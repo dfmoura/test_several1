@@ -98,6 +98,8 @@ class ContratacaoOut(BaseModel):
     # Responsável operacional na filial (não ACL).
     acompanhada_por_mim: bool = False
     responsavel: dict[str, Any] | None = None
+    # Questionamento ao órgão (operacional — não ACL).
+    questionamento: dict[str, Any] | None = None
 
 
 class ContratacaoDetalheOut(ContratacaoOut):
@@ -152,6 +154,7 @@ def _contratacao_out(
     tipos: list[str] | None = None,
     acompanhada_por_mim: bool = False,
     responsavel: dict[str, Any] | None = None,
+    questionamento: dict[str, Any] | None = None,
 ) -> ContratacaoOut:
     return ContratacaoOut(
         id=c.id,
@@ -174,6 +177,7 @@ def _contratacao_out(
         tipos_item=tipos or [],
         acompanhada_por_mim=bool(acompanhada_por_mim),
         responsavel=responsavel,
+        questionamento=questionamento,
     )
 
 
@@ -262,6 +266,14 @@ def listar_contratacoes(
             "minhas|sem (pessoal) · com|sem_resp (cobertura filial) · todas (default)."
         ),
     ),
+    questionamento: str | None = Query(
+        None,
+        max_length=12,
+        description=(
+            "com|sem|enviado|respondido — questionamento ativo na filial · "
+            "vazio = todas."
+        ),
+    ),
     periodo_aplicado: PeriodoAplicado = Depends(periodo_query),
 ) -> ContratacoesListaOut:
     # Import local: evita ciclo compras ↔ consultas ↔ enriquecimento.
@@ -270,6 +282,7 @@ def listar_contratacoes(
         contar_contratacoes_escopo,
         listar_contratacoes_escopo,
     )
+    from app.questionamento.service import mapa_questionamentos
 
     size = page_size or limit or 50
     size = max(1, min(100, int(size)))
@@ -288,8 +301,18 @@ def listar_contratacoes(
                 "acompanhamento inválido. Use: minhas, sem, com, sem_resp ou todas."
             ),
         )
+    modo_q = (questionamento or "").strip().lower() or None
+    if modo_q in ("", "todas", "all"):
+        modo_q = None
+    if modo_q and modo_q not in ("com", "sem", "enviado", "respondido"):
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "questionamento inválido. Use: com, sem, enviado, respondido ou todas."
+            ),
+        )
     filial_ids: list[int] | None = None
-    if modo_acomp in ("com", "sem_resp"):
+    if modo_acomp in ("com", "sem_resp") or modo_q is not None:
         if ctx.unidade_contexto is not None and ctx.unidade_contexto.tipo == "filial":
             filial_ids = [int(ctx.unidade_contexto.id)]
         elif ctx.ids_filiais:
@@ -310,7 +333,11 @@ def listar_contratacoes(
         acompanhamento_usuario_id=(
             user.id if modo_acomp in ("minhas", "sem") else None
         ),
-        acompanhamento_unidade_ids=filial_ids,
+        acompanhamento_unidade_ids=(
+            filial_ids if modo_acomp in ("com", "sem_resp") else None
+        ),
+        questionamento=modo_q,
+        questionamento_unidade_ids=filial_ids if modo_q is not None else None,
     )
     total = contar_contratacoes_escopo(db, **filt)
     if total == 0:
@@ -348,6 +375,9 @@ def listar_contratacoes(
     responsaveis = mapa_responsaveis(
         db, contratacao_ids=cids, unidade_id=filial_id
     )
+    questionamentos = mapa_questionamentos(
+        db, contratacao_ids=cids, unidade_id=filial_id
+    )
     out: list[ContratacaoOut] = []
     for c in rows:
         n_itens = (
@@ -365,6 +395,7 @@ def listar_contratacoes(
                 tipos=tipos_map.get(c.id_compra, []),
                 acompanhada_por_mim=flags.get(c.id, False),
                 responsavel=responsaveis.get(c.id),
+                questionamento=questionamentos.get(c.id),
             )
         )
     return ContratacoesListaOut(
@@ -441,9 +472,13 @@ def detalhe_contratacao(
         esta_acompanhada,
         responsavel_da_contratacao,
     )
+    from app.questionamento.service import questionamento_da_contratacao
 
     filial_id = _filial_id_ctx(ctx)
     resp = responsavel_da_contratacao(
+        db, contratacao_id=c.id, unidade_id=filial_id
+    )
+    quest = questionamento_da_contratacao(
         db, contratacao_id=c.id, unidade_id=filial_id
     )
     base = _contratacao_out(
@@ -457,6 +492,7 @@ def detalhe_contratacao(
             unidade_id=filial_id,
         ),
         responsavel=resp,
+        questionamento=quest,
     )
     return ContratacaoDetalheOut(
         **base.model_dump(),

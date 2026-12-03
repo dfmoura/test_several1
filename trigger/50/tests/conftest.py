@@ -2,10 +2,59 @@
 
 from __future__ import annotations
 
+import hashlib
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
+
+
+def _cpf_dv(digitos: str, pesos: range) -> str:
+    total = sum(int(d) * p for d, p in zip(digitos, pesos, strict=True))
+    resto = total % 11
+    return "0" if resto < 2 else str(11 - resto)
+
+
+def cpf_valido_de(seed: str) -> str:
+    """Gera CPF válido e estável a partir de um seed (ex.: username)."""
+    n = int(hashlib.sha256(seed.encode()).hexdigest()[:8], 16) % (10**9)
+    base = f"{n:09d}"
+    if base == base[0] * 9:
+        base = "123456789"
+    d1 = _cpf_dv(base, range(10, 1, -1))
+    d2 = _cpf_dv(base + d1, range(11, 1, -1))
+    return base + d1 + d2
+
+
+def perfil_usuario(username: str, **overrides) -> dict:
+    """Campos de perfil exigidos no POST /api/auth/usuarios."""
+    local = username.replace(".", "_").replace("-", "_")
+    body = {
+        "nome": f"Nome Completo {username}",
+        "email": f"{local}@example.com",
+        "telefone": "11987654321",
+        "cpf": cpf_valido_de(username),
+        "data_nascimento": "1990-05-15",
+    }
+    body.update(overrides)
+    return body
+
+
+def usuario_create_payload(
+    username: str,
+    *,
+    password: str = "consulta1",
+    papel: str = "consulta",
+    **overrides,
+) -> dict:
+    payload = {
+        "username": username,
+        "password": password,
+        "papel": papel,
+        **perfil_usuario(username),
+    }
+    payload.update(overrides)
+    return payload
 
 
 @pytest.fixture()

@@ -7,6 +7,7 @@ from datetime import date
 
 from app.compras.sync_contratacoes import sincronizar_contratacoes_uasg
 from app.database import FilialUasg, Orgao, Uasg
+from tests.conftest import usuario_create_payload
 
 
 def _uid(prefix: str = "u") -> str:
@@ -243,11 +244,11 @@ def test_lentes_matriz_rede_e_filial_unidade(client, db):
     user_f = _uid("fil")
     um = client.post(
         "/api/auth/usuarios",
-        json={"username": user_m, "password": "consulta1", "papel": "consulta"},
+        json=usuario_create_payload(user_m),
     ).json()
     uf = client.post(
         "/api/auth/usuarios",
-        json={"username": user_f, "password": "consulta1", "papel": "consulta"},
+        json=usuario_create_payload(user_f),
     ).json()
     assert (
         client.post(

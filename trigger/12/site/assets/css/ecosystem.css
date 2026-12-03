@@ -530,8 +530,33 @@ a.eco-node:hover {
   color: #94a3b8;
 }
 
-.eco-contact-cta .btn-primary {
+.eco-contact-cta .btn-primary,
+.eco-contact-cta .btn-whatsapp {
   width: 100%;
+}
+
+.eco-contact-alt {
+  display: block;
+  text-align: center;
+  font-size: 0.88rem;
+  color: #94a3b8;
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+
+.eco-contact-alt:hover {
+  color: #fff;
+}
+
+.eco-contact-details a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.eco-contact-details a:hover {
+  color: var(--eco-navy);
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
 }
 
 body.page-ecosystem .footer-brand p {

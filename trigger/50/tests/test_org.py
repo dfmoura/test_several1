@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import uuid
 
+from tests.conftest import usuario_create_payload
+
 
 def _uid(prefix: str = "u") -> str:
     return f"{prefix}_{uuid.uuid4().hex[:8]}"
@@ -58,7 +60,7 @@ def test_admin_cria_org_matriz_filial_e_vinculo(client):
     cons = _uid("cons")
     u = client.post(
         "/api/auth/usuarios",
-        json={"username": cons, "password": "consulta1", "papel": "consulta"},
+        json=usuario_create_payload(cons),
     )
     assert u.status_code == 201
     uid = u.json()["id"]
@@ -112,7 +114,7 @@ def test_isolamento_filial_nao_ve_outra(client):
     user_a = _uid("fa")
     ua = client.post(
         "/api/auth/usuarios",
-        json={"username": user_a, "password": "consulta1", "papel": "consulta"},
+        json=usuario_create_payload(user_a),
     ).json()
     client.post(
         f"/api/org/unidades/{f1['id']}/usuarios",
@@ -181,7 +183,7 @@ def test_matriz_expande_filiais_no_acl(client):
     user_m = _uid("mat")
     um = client.post(
         "/api/auth/usuarios",
-        json={"username": user_m, "password": "consulta1", "papel": "consulta"},
+        json=usuario_create_payload(user_m),
     ).json()
     client.post(
         f"/api/org/unidades/{m['id']}/usuarios",
@@ -534,11 +536,7 @@ def test_editar_e_excluir_vinculo_usuario_unidade(client):
     ).json()
     user = client.post(
         "/api/auth/usuarios",
-        json={
-            "username": _uid("vinc"),
-            "password": "consulta1",
-            "papel": "consulta",
-        },
+        json=usuario_create_payload(_uid("vinc")),
     ).json()
     uid = user["id"]
     filial_id = filial["id"]

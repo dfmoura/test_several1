@@ -7,6 +7,7 @@ import uuid
 from app import database
 from app.compras.sync_uasg import sincronizar_uasgs_municipio
 from app.territorial.service import sync_municipio_filial
+from tests.conftest import usuario_create_payload
 
 
 def _uid(prefix: str = "u") -> str:
@@ -178,7 +179,7 @@ def test_isolamento_territorio_entre_filiais(client):
     user = _uid("fa")
     ua = client.post(
         "/api/auth/usuarios",
-        json={"username": user, "password": "consulta1", "papel": "consulta"},
+        json=usuario_create_payload(user),
     ).json()
     client.post(
         f"/api/org/unidades/{f1['id']}/usuarios",

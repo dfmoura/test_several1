@@ -11,7 +11,7 @@
     href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600;8..60,700&display=swap"
     rel="stylesheet"
   />
-    <link rel="stylesheet" href="/static/style.css?v=osb50-91" />
+    <link rel="stylesheet" href="/static/style.css?v=osb50-104" />
 </head>
 <body>
   <!-- ===== AUTH (layout UX trigger/23 — sem Power BI) ===== -->
@@ -116,6 +116,14 @@
         <div class="nav-group" data-nav-group="analise">
           <div class="nav-group-label">Análise</div>
           <a href="#inicio" data-nav="inicio" class="nav-btn active">Início</a>
+          <a
+            href="#consolidado"
+            data-nav="consolidado"
+            class="nav-btn"
+            id="nav-consolidado"
+            hidden
+            >Consolidado</a
+          >
           <a href="#alertas" data-nav="alertas" class="nav-btn" id="nav-alertas">Alertas</a>
           <a href="#compras" data-nav="compras" class="nav-btn" id="nav-compras" hidden>Compras.gov</a>
           <a href="#propostas" data-nav="propostas" class="nav-btn" id="nav-propostas" hidden>Propostas abertas</a>
@@ -412,6 +420,30 @@
                     <p class="ind-kpi-rate muted" id="ind-acompanhamento-taxa" hidden></p>
                   </div>
                   <div
+                    class="ind-kpi ind-kpi--dual"
+                    id="ind-kpi-questionamento"
+                    hidden
+                    title="Contratações com questionamento ao órgão competente (enviado) e com resposta registrada."
+                  >
+                    <h3>Questionamento</h3>
+                    <p class="ind-kpi-hint">Enviados · respondidos</p>
+                    <div
+                      class="ind-kpi-dual"
+                      role="group"
+                      aria-label="Questionamentos enviados e respondidos"
+                    >
+                      <div class="ind-kpi-metric ind-kpi-metric--contratado">
+                        <span class="ind-kpi-metric-label">Enviados</span>
+                        <p class="ind-kpi-n" id="ind-questionamento-enviados">0</p>
+                      </div>
+                      <div class="ind-kpi-metric ind-kpi-metric--homologado">
+                        <span class="ind-kpi-metric-label">Respondidos</span>
+                        <p class="ind-kpi-n" id="ind-questionamento-respondidos">0</p>
+                      </div>
+                    </div>
+                    <p class="ind-kpi-rate muted" id="ind-questionamento-taxa" hidden></p>
+                  </div>
+                  <div
                     class="ind-kpi"
                     id="ind-kpi-filiais"
                     hidden
@@ -442,11 +474,42 @@
                     <p class="ind-kpi-hint">Localidades monitoradas (IBGE)</p>
                     <p class="ind-kpi-n" id="ind-municipios">—</p>
                   </div>
+                  <div
+                    class="ind-kpi ind-kpi--dual"
+                    id="ind-kpi-vencedores-municipio"
+                    hidden
+                    title="Funil: Homologadas → Empresas (CNPJ distintos nos 07.3) → Local/Fora pela sede. 1 contratação pode ter N empresas. Fonte: 07.3 × enriquecimento CNPJ × municípios da visão."
+                  >
+                    <h3 id="ind-vencedores-municipio-titulo">Empresas</h3>
+                    <p class="ind-kpi-hint" id="ind-vencedores-municipio-hint">
+                      CNPJ · local × fora
+                    </p>
+                    <div
+                      class="ind-kpi-dual"
+                      id="ind-vencedores-municipio-group"
+                      role="group"
+                      aria-label="Empresas vencedoras com sede local e fora"
+                    >
+                      <div class="ind-kpi-metric ind-kpi-metric--contratado">
+                        <span class="ind-kpi-metric-label">Local</span>
+                        <p class="ind-kpi-n" id="ind-vencedores-no-municipio">0</p>
+                      </div>
+                      <div class="ind-kpi-metric ind-kpi-metric--homologado">
+                        <span class="ind-kpi-metric-label">Fora</span>
+                        <p class="ind-kpi-n" id="ind-vencedores-fora">0</p>
+                      </div>
+                    </div>
+                    <p
+                      class="ind-kpi-rate muted"
+                      id="ind-vencedores-municipio-taxa"
+                      hidden
+                    ></p>
+                  </div>
                 </div>
               </div>
             </div>
 
-            <!-- Lente rede: rede geográfica (mapa + ranking) + tabela completa sob demanda -->
+            <!-- Lente rede: mapa + ranking (tabela consolidada = menu Análise → Consolidado) -->
             <div class="card" id="ind-painel-rede" hidden>
               <div class="card-body">
                 <div class="page-header-row ind-comp-header">
@@ -505,33 +568,6 @@
                   </div>
                 </div>
 
-                <details class="ind-rede-table-details" id="ind-rede-table-details">
-                  <summary>Ver tabela completa</summary>
-                  <div
-                    class="table-wrap table-wrap--scroll-y"
-                    style="margin-top:0.65rem"
-                    aria-label="Andamento por filial — tabela com rolagem"
-                  >
-                    <table class="data-table">
-                      <thead>
-                        <tr>
-                          <th>Filial</th>
-                          <th>UF</th>
-                          <th>Código</th>
-                          <th>UASGs</th>
-                          <th>Contratações</th>
-                          <th title="Contratações com resultado no PNCP">Homologadas</th>
-                          <th title="Processos com ≥1 usuário da filial acompanhando (preferência)">Com resp.</th>
-                          <th title="Processos sem responsável na filial">Sem resp.</th>
-                          <th title="Valor estimado das contratações">Valor</th>
-                          <th title="Valor homologado das contratações com resultado PNCP">Valor homologado</th>
-                          <th>Municípios</th>
-                        </tr>
-                      </thead>
-                      <tbody id="tbody-comp-filial"></tbody>
-                    </table>
-                  </div>
-                </details>
               </div>
             </div>
 
@@ -659,7 +695,7 @@
                 >
                   <div class="ind-geo-toolbar">
                     <p class="ind-geo-hint muted" id="ind-geo-hint">
-                      Sede do vencedor homologado · somente valores homologados
+                      Mapa = contratações homologadas por sede · KPI Empresas = CNPJ distintos
                     </p>
                     <div
                       class="ind-geo-mode-toggle"
@@ -720,6 +756,221 @@
               </div>
             </div>
             <!-- Listagem de contratações: só em Compras.gov (visão filial). Início = KPIs + análise. -->
+          </div>
+        </section>
+
+        <!-- Consolidado: visão matriz — totais por filial (menu Análise). -->
+        <section id="view-consolidado" class="view" hidden aria-label="Consolidado por filial">
+          <div class="stack-gap">
+            <div class="card">
+              <div class="card-body">
+                <p class="muted" id="consol-contexto">—</p>
+                <div
+                  class="ind-periodo-bar"
+                  id="consol-periodo-bar"
+                  role="group"
+                  aria-label="Período do consolidado por filial"
+                >
+                  <div
+                    class="ind-periodo-toggle"
+                    role="tablist"
+                    aria-label="Preset de período"
+                    id="consol-periodo-toggle"
+                  >
+                    <button
+                      type="button"
+                      class="ind-periodo-btn active"
+                      role="tab"
+                      aria-selected="true"
+                      data-periodo="ano_atual"
+                    >
+                      Ano atual
+                    </button>
+                    <button
+                      type="button"
+                      class="ind-periodo-btn"
+                      role="tab"
+                      aria-selected="false"
+                      data-periodo="ano_anterior"
+                    >
+                      Ano anterior
+                    </button>
+                    <button
+                      type="button"
+                      class="ind-periodo-btn"
+                      role="tab"
+                      aria-selected="false"
+                      data-periodo="quadrimestre"
+                    >
+                      Quadrimestre
+                    </button>
+                    <button
+                      type="button"
+                      class="ind-periodo-btn"
+                      role="tab"
+                      aria-selected="false"
+                      data-periodo="intervalo"
+                    >
+                      Intervalo
+                    </button>
+                    <button
+                      type="button"
+                      class="ind-periodo-btn"
+                      role="tab"
+                      aria-selected="false"
+                      data-periodo="tudo"
+                    >
+                      Tudo
+                    </button>
+                  </div>
+                  <div class="ind-periodo-slot" id="consol-periodo-slot">
+                    <p
+                      class="ind-periodo-rotulo muted"
+                      id="consol-periodo-rotulo"
+                      aria-live="polite"
+                    >
+                      —
+                    </p>
+                    <form
+                      id="form-consol-periodo-intervalo"
+                      class="ind-periodo-intervalo"
+                      hidden
+                      aria-label="Intervalo personalizado"
+                    >
+                      <div class="ind-periodo-campo">
+                        <label for="consol-data-inicio">De</label>
+                        <input type="date" id="consol-data-inicio" required />
+                      </div>
+                      <div class="ind-periodo-campo">
+                        <label for="consol-data-fim">Até</label>
+                        <input type="date" id="consol-data-fim" required />
+                      </div>
+                      <button type="submit" class="btn btn-primary btn-sm">Aplicar</button>
+                    </form>
+                    <div
+                      id="consol-periodo-quad-wrap"
+                      class="ind-periodo-quad"
+                      hidden
+                      role="group"
+                      aria-label="Quadrimestre"
+                    >
+                      <div class="ind-quad-ano-wrap">
+                        <button
+                          type="button"
+                          class="ind-quad-ano-btn"
+                          id="consol-quad-ano-prev"
+                          aria-label="Ano anterior"
+                        >
+                          ‹
+                        </button>
+                        <span class="ind-quad-ano" id="consol-quad-ano" aria-live="polite"
+                          >2026</span
+                        >
+                        <button
+                          type="button"
+                          class="ind-quad-ano-btn"
+                          id="consol-quad-ano-next"
+                          aria-label="Próximo ano"
+                        >
+                          ›
+                        </button>
+                      </div>
+                      <div class="ind-quad-slider-wrap">
+                        <input
+                          type="range"
+                          id="consol-quad-range"
+                          class="ind-quad-range"
+                          min="1"
+                          max="3"
+                          step="1"
+                          value="3"
+                          aria-valuemin="1"
+                          aria-valuemax="3"
+                          aria-valuenow="3"
+                          aria-label="Quadrimestre do ano"
+                        />
+                        <div class="ind-quad-ticks" aria-hidden="true">
+                          <span>Q1</span><span>Q2</span><span>Q3</span>
+                        </div>
+                      </div>
+                      <p class="ind-periodo-rotulo muted" id="consol-quad-rotulo">—</p>
+                    </div>
+                  </div>
+                </div>
+
+                <div
+                  class="table-wrap table-wrap--scroll-y table-wrap--consol"
+                  style="margin-top:0.85rem"
+                  aria-label="Consolidado por filial — tabela com rolagem"
+                >
+                  <table class="data-table" id="consol-table-filiais">
+                    <thead>
+                      <tr>
+                        <th title="Unidade filial da rede OSB">OSB filial</th>
+                        <th class="th-num" title="Quantidade de contratações no período">
+                          Contratações
+                        </th>
+                        <th
+                          class="th-num"
+                          title="Contratações com resultado homologado no PNCP"
+                        >
+                          Homologadas
+                        </th>
+                        <th
+                          class="th-num"
+                          title="Ponte Homologadas → vencedores: empresas (CNPJ) distintas com ≥1 item 07.3 nas UASGs da filial. 1 contratação pode gerar N empresas. Mesmo universo do KPI Vencedores."
+                        >
+                          Empresas
+                        </th>
+                        <th
+                          class="th-num"
+                          title="Das Empresas: quantas têm sede no município da filial (CNPJ × IBGE)."
+                        >
+                          Local
+                        </th>
+                        <th
+                          class="th-num"
+                          title="Das Empresas: quantas têm sede fora do município da filial (CNPJ × IBGE). Local+Fora pode ser &lt; Empresas se houver CNPJ sem IBGE."
+                        >
+                          Fora
+                        </th>
+                        <th
+                          class="th-num"
+                          title="Soma do valor estimado das licitações/contratações"
+                        >
+                          Valor estimado
+                        </th>
+                        <th
+                          class="th-num"
+                          title="Soma do valor homologado das contratações com resultado PNCP"
+                        >
+                          Valor homologado
+                        </th>
+                        <th
+                          class="th-num"
+                          title="Contratações com ≥1 responsável na filial (acompanhamento)"
+                        >
+                          Acompanhadas
+                        </th>
+                        <th
+                          class="th-num"
+                          title="Contratações com questionamento enviado ao órgão"
+                        >
+                          Questionamentos
+                        </th>
+                        <th
+                          class="th-num"
+                          title="Questionamentos com resposta registrada"
+                        >
+                          Respondidos
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody id="tbody-consolidado-filial"></tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
           </div>
         </section>
 
@@ -842,6 +1093,19 @@
                       <option value="sem_resp">Sem responsável</option>
                       <option value="minhas">Que eu acompanho</option>
                       <option value="sem">Que eu não acompanho</option>
+                    </select>
+                  </div>
+                  <div class="form-group compras-fg-compact">
+                    <label for="compras-filtro-questionamento">Questionamento</label>
+                    <select
+                      id="compras-filtro-questionamento"
+                      title="Questionamento ao órgão competente — não altera permissões"
+                    >
+                      <option value="">Todos</option>
+                      <option value="com">Com questionamento</option>
+                      <option value="sem">Sem questionamento</option>
+                      <option value="enviado">Enviado (aguardando)</option>
+                      <option value="respondido">Respondido</option>
                     </select>
                   </div>
                   <div class="form-group compras-filtro-actions">
@@ -2155,29 +2419,69 @@
             <div class="card-body">
               <h3 id="titulo-usuario">Novo usuário</h3>
               <p class="muted small" id="desc-usuario" style="margin:0.35rem 0 0;font-size:12.5px">
-                Conta de login. O acesso operacional às unidades é definido em Organização → vínculos.
+                Perfil institucional e conta de login. O acesso operacional às unidades é definido em Organização → vínculos.
               </p>
-              <form id="form-usuario" class="form-row" style="margin-top:0.85rem">
-                <div class="form-group">
-                  <label for="usr-username">Usuário</label>
-                  <input id="usr-username" required minlength="3" maxlength="80" autocomplete="off" />
+              <form id="form-usuario" class="stack-gap" style="margin-top:0.85rem">
+                <div class="form-row">
+                  <div class="form-group" style="flex:2;min-width:220px">
+                    <label for="usr-nome">Nome completo</label>
+                    <input id="usr-nome" required minlength="3" maxlength="200" autocomplete="name" />
+                  </div>
+                  <div class="form-group">
+                    <label for="usr-cpf">CPF</label>
+                    <input
+                      id="usr-cpf"
+                      required
+                      inputmode="numeric"
+                      autocomplete="off"
+                      maxlength="14"
+                      placeholder="000.000.000-00"
+                    />
+                  </div>
+                  <div class="form-group">
+                    <label for="usr-nascimento">Data de nascimento</label>
+                    <input id="usr-nascimento" type="date" required />
+                  </div>
                 </div>
-                <div class="form-group">
-                  <label for="usr-password" id="label-usr-password">Senha</label>
-                  <input id="usr-password" type="password" required minlength="6" maxlength="200" autocomplete="new-password" />
+                <div class="form-row">
+                  <div class="form-group" style="flex:2;min-width:220px">
+                    <label for="usr-email">E-mail</label>
+                    <input id="usr-email" type="email" required maxlength="254" autocomplete="email" />
+                  </div>
+                  <div class="form-group">
+                    <label for="usr-telefone">Telefone</label>
+                    <input
+                      id="usr-telefone"
+                      required
+                      inputmode="numeric"
+                      autocomplete="tel"
+                      maxlength="15"
+                      placeholder="(11) 98888-7777"
+                    />
+                  </div>
                 </div>
-                <div class="form-group">
-                  <label for="usr-papel">Papel plataforma</label>
-                  <select id="usr-papel">
-                    <option value="consulta">Consulta</option>
-                    <option value="admin">Admin geral</option>
-                  </select>
-                </div>
-                <div class="form-group" style="justify-content:flex-end">
-                  <label>&nbsp;</label>
-                  <div style="display:flex;gap:0.5rem;flex-wrap:wrap">
-                    <button type="submit" class="btn btn-primary" id="btn-usuario-submit">Criar</button>
-                    <button type="button" class="btn btn-secondary" id="btn-usuario-cancelar" hidden>Cancelar</button>
+                <div class="form-row">
+                  <div class="form-group">
+                    <label for="usr-username">Usuário (login)</label>
+                    <input id="usr-username" required minlength="3" maxlength="80" autocomplete="off" />
+                  </div>
+                  <div class="form-group">
+                    <label for="usr-password" id="label-usr-password">Senha</label>
+                    <input id="usr-password" type="password" required minlength="6" maxlength="200" autocomplete="new-password" />
+                  </div>
+                  <div class="form-group">
+                    <label for="usr-papel">Papel plataforma</label>
+                    <select id="usr-papel">
+                      <option value="consulta">Consulta</option>
+                      <option value="admin">Admin geral</option>
+                    </select>
+                  </div>
+                  <div class="form-group" style="justify-content:flex-end">
+                    <label>&nbsp;</label>
+                    <div style="display:flex;gap:0.5rem;flex-wrap:wrap">
+                      <button type="submit" class="btn btn-primary" id="btn-usuario-submit">Criar</button>
+                      <button type="button" class="btn btn-secondary" id="btn-usuario-cancelar" hidden>Cancelar</button>
+                    </div>
                   </div>
                 </div>
               </form>
@@ -2190,7 +2494,9 @@
                 <table class="data-table">
                   <thead>
                     <tr>
+                      <th>Nome</th>
                       <th>Usuário</th>
+                      <th>E-mail</th>
                       <th>Papel</th>
                       <th>Ativo</th>
                       <th>Sessão</th>
@@ -2319,6 +2625,15 @@
             title="Assume o acompanhamento desta contratação nesta filial (1 responsável — não altera permissões)"
           >
             Assumir
+          </button>
+          <button
+            type="button"
+            class="btn btn-secondary btn-sm"
+            id="btn-compras-questionamento"
+            hidden
+            title="Registra questionamento ao órgão competente (exige responsável na filial)"
+          >
+            Registrar questionamento
           </button>
           <button type="button" class="btn btn-secondary btn-sm" id="modal-compras-fechar">Fechar</button>
         </div>
@@ -2481,6 +2796,6 @@
     </div>
   </dialog>
 
-  <script src="/static/app.js?v=osb50-91" defer></script>
+  <script src="/static/app.js?v=osb50-104" defer></script>
 </body>
 </html>

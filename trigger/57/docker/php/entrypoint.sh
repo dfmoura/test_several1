@@ -1,0 +1,93 @@
+#!/bin/sh
+set -e
+cd /var/www/html
+
+if [ ! -f artisan ]; then
+  echo "literp-entrypoint: apps/api ainda sem Laravel (artisan ausente)." >&2
+  exec "$@"
+fi
+
+if [ ! -f vendor/autoload.php ]; then
+  composer install --no-interaction --prefer-dist
+fi
+
+if [ ! -f .env ]; then
+  cp .env.example .env 2>/dev/null || true
+fi
+
+if ! grep -qE '^APP_KEY=base64:[A-Za-z0-9+/=]{20,}$' .env 2>/dev/null; then
+  sed -i 's/^APP_KEY=.*/APP_KEY=/' .env 2>/dev/null || true
+  php artisan key:generate --force --no-interaction || true
+fi
+
+ENV_KEY="$(grep -E '^APP_KEY=' .env 2>/dev/null | head -1 | cut -d= -f2-)"
+if printf '%s' "$ENV_KEY" | grep -qE '^base64:[A-Za-z0-9+/=]{20,}$'; then
+  case "${APP_KEY:-}" in
+    ''|'null'|null) export APP_KEY="$ENV_KEY" ;;
+  esac
+  if ! printf '%s' "${APP_KEY:-}" | grep -qE '^base64:[A-Za-z0-9+/=]{20,}$'; then
+    export APP_KEY="$ENV_KEY"
+  fi
+fi
+
+_set_env() {
+  _k="$1"
+  _v="$2"
+  [ -z "$_v" ] && return 0
+  if grep -qE "^${_k}=" .env 2>/dev/null; then
+    _esc=$(printf '%s' "$_v" | sed -e 's/[\\|&]/\\\\&/g')
+    sed -i "s|^${_k}=.*|${_k}=${_esc}|" .env
+  else
+    printf '%s=%s\n' "$_k" "$_v" >> .env
+  fi
+}
+
+_set_env DB_CONNECTION "${DB_CONNECTION:-mysql}"
+_set_env DB_HOST "${DB_HOST:-mysql}"
+_set_env DB_PORT "${DB_PORT:-3306}"
+_set_env DB_DATABASE "${DB_DATABASE:-literp}"
+_set_env DB_USERNAME "${DB_USERNAME:-literp}"
+_set_env DB_PASSWORD "${DB_PASSWORD:-literp_secret}"
+_set_env REDIS_HOST "${REDIS_HOST:-redis}"
+_set_env REDIS_PORT "${REDIS_PORT:-6379}"
+_set_env CACHE_STORE "${CACHE_STORE:-redis}"
+_set_env QUEUE_CONNECTION "${QUEUE_CONNECTION:-redis}"
+_set_env SESSION_DRIVER "${SESSION_DRIVER:-redis}"
+_set_env ERP_STAGE "${ERP_STAGE:-local}"
+_set_env APP_URL "${APP_URL:-http://localhost:8057}"
+_set_env SANCTUM_STATEFUL_DOMAINS "${SANCTUM_STATEFUL_DOMAINS:-localhost:8057,127.0.0.1:8057}"
+# vazio = cookie host-only (localhost e 127.0.0.1 sem Domain quebrado)
+if [ -n "${SESSION_DOMAIN:-}" ]; then
+  _set_env SESSION_DOMAIN "$SESSION_DOMAIN"
+else
+  _set_env SESSION_DOMAIN ""
+fi
+_set_env ADMIN_EMAIL "${ADMIN_EMAIL:-admin@literp.local}"
+_set_env ADMIN_PASSWORD "${ADMIN_PASSWORD:-Admin@Literp57}"
+
+# Espera MySQL (só no processo api com migrate)
+if [ "${LITERP_BOOT_MIGRATE:-}" = "true" ]; then
+  echo "literp-entrypoint: aguardando MySQL..."
+  i=0
+  until php -r 'try { new PDO("mysql:host=".getenv("DB_HOST").";port=3306;dbname=".getenv("DB_DATABASE"), getenv("DB_USERNAME"), getenv("DB_PASSWORD")); exit(0);} catch (Throwable $e) { exit(1); }' 2>/dev/null; do
+    i=$((i + 1))
+    if [ "$i" -ge 60 ]; then
+      echo "literp-entrypoint: MySQL indisponível após espera." >&2
+      break
+    fi
+    sleep 1
+  done
+  echo "literp-entrypoint: php artisan migrate --force"
+  if ! php artisan migrate --force --no-interaction; then
+    echo "literp-entrypoint: MIGRATE FALHOU — colunas novas podem faltar (ex.: cnae)." >&2
+    # local: não engolir falha; prod/homolog pode setar LITERP_BOOT_MIGRATE_SOFT=true
+    if [ "${LITERP_BOOT_MIGRATE_SOFT:-}" != "true" ]; then
+      exit 1
+    fi
+  fi
+  if [ "${LITERP_BOOT_SEED:-}" = "true" ]; then
+    php artisan db:seed --force --no-interaction || true
+  fi
+fi
+
+exec "$@"

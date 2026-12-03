@@ -1,0 +1,38 @@
+# OpenSSL 3 — cofre A1 (PKCS#12 ICP-Brasil).
+# A1 brasileiros usam 3DES/RC2; sem provider legacy o upload falha como "senha incorreta".
+# ADR: docs/adr/ADR_002_CERTIFICADO_A1.md
+
+openssl_conf = openssl_init
+
+[openssl_init]
+providers = provider_sect
+ssl_conf = ssl_sect
+
+[provider_sect]
+default = default_sect
+legacy = legacy_sect
+
+[default_sect]
+activate = 1
+
+[legacy_sect]
+activate = 1
+
+[ssl_sect]
+system_default = system_default_sect
+
+[system_default_sect]
+MinProtocol = TLSv1.2
+CipherString = DEFAULT:@SECLEVEL=2
+
+[req]
+default_bits = 2048
+default_md = sha256
+distinguished_name = req_distinguished_name
+string_mask = utf8only
+prompt = no
+
+[req_distinguished_name]
+countryName = BR
+organizationName = LITERP
+commonName = localhost

@@ -1,0 +1,7 @@
+# NF-e destinadas — piloto entrada (emitente 01423183000110 · série 1 · nov/2026)
+# Uso:
+#   make dfe-chaves
+#   # ou: docker compose exec api php artisan dfe:buscar-chaves --file=storage/app/dfe-inbox/chaves-piloto-entrada.txt
+# Pré-reqs: Empresa + A1 apto + ERP_STAGE=production (notas comerciais) + worker
+31261101423183000110550010000068631000000016
+31261101423183000110550010000068811000000014

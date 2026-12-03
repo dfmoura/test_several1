@@ -5,6 +5,7 @@ from __future__ import annotations
 import uuid
 
 from app.auth.passwords import hash_senha, verificar_senha
+from tests.conftest import cpf_valido_de, usuario_create_payload
 
 
 def _uid(prefix: str = "u") -> str:
@@ -124,10 +125,16 @@ def test_admin_cria_consulta(client):
     consulta = _uid("cons")
     r = client.post(
         "/api/auth/usuarios",
-        json={"username": consulta, "password": "consulta1", "papel": "consulta"},
+        json=usuario_create_payload(consulta),
     )
     assert r.status_code == 201
-    assert r.json()["papel"] == "consulta"
+    body = r.json()
+    assert body["papel"] == "consulta"
+    assert body["nome"]
+    assert body["email"]
+    assert body["cpf"] == cpf_valido_de(consulta)
+    assert body["telefone"] == "11987654321"
+    assert body["data_nascimento"] == "1990-05-15"
 
     lista = client.get("/api/auth/usuarios")
     assert lista.status_code == 200
@@ -158,7 +165,7 @@ def test_permissoes_paginas_admin_vs_consulta(client):
     assert (
         client.post(
             "/api/auth/usuarios",
-            json={"username": consulta, "password": "consulta1", "papel": "consulta"},
+            json=usuario_create_payload(consulta),
         ).status_code
         == 201
     )
@@ -211,7 +218,7 @@ def test_admin_edita_desativa_e_libera_sessao_usuario(client):
     consulta = _uid("cons")
     criado = client.post(
         "/api/auth/usuarios",
-        json={"username": consulta, "password": "consulta1", "papel": "consulta"},
+        json=usuario_create_payload(consulta),
     )
     assert criado.status_code == 201
     uid = criado.json()["id"]
@@ -278,3 +285,56 @@ def test_admin_edita_desativa_e_libera_sessao_usuario(client):
     assert liberar.status_code == 200
     assert liberar.json()["ok"] is True
     assert liberar.json()["sessoes_encerradas"] >= 1
+
+
+def test_cadastro_usuario_exige_perfil_e_rejeita_cpf_email_duplicados(client):
+    admin = _uid("adm")
+    assert (
+        client.post(
+            "/api/auth/bootstrap",
+            json={"username": admin, "password": "admin123"},
+        ).status_code
+        == 200
+    )
+
+    incompleto = client.post(
+        "/api/auth/usuarios",
+        json={"username": _uid("sem"), "password": "consulta1", "papel": "consulta"},
+    )
+    assert incompleto.status_code == 422
+
+    u1 = _uid("p1")
+    ok = client.post("/api/auth/usuarios", json=usuario_create_payload(u1))
+    assert ok.status_code == 201, ok.text
+
+    cpf_ruim = client.post(
+        "/api/auth/usuarios",
+        json=usuario_create_payload(_uid("p2"), cpf="11111111111"),
+    )
+    assert cpf_ruim.status_code == 400
+
+    dup_email = client.post(
+        "/api/auth/usuarios",
+        json=usuario_create_payload(
+            _uid("p3"),
+            email=ok.json()["email"],
+        ),
+    )
+    assert dup_email.status_code == 409
+
+    dup_cpf = client.post(
+        "/api/auth/usuarios",
+        json=usuario_create_payload(
+            _uid("p4"),
+            cpf=ok.json()["cpf"],
+        ),
+    )
+    assert dup_cpf.status_code == 409
+
+    patch = client.patch(
+        f"/api/auth/usuarios/{ok.json()['id']}",
+        json={"nome": "Nome Atualizado Completo", "telefone": "2133334444"},
+    )
+    assert patch.status_code == 200, patch.text
+    assert patch.json()["nome"] == "Nome Atualizado Completo"
+    assert patch.json()["telefone"] == "2133334444"

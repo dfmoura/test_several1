@@ -1,0 +1,515 @@
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { CadastroTabs } from '../components/CadastroTabs'
+import { CepLookupField } from '../components/CepLookupField'
+import { CnaesAtividadesPanel } from '../components/CnaesAtividadesPanel'
+import { QsaSociosPanel } from '../components/QsaSociosPanel'
+import {
+  api,
+  type CnaeSecundario,
+  type CnpjConsultaDados,
+  type SocioQsa,
+} from '../lib/api'
+import { patchEnderecoFromCep } from '../lib/cepConsulta'
+import { normalizeCnaesSecundarios, normalizeQsa } from '../lib/cnpjConsulta'
+
+type Aptidao = {
+  apto: boolean
+  itens: Record<string, boolean>
+  faltantes: string[]
+}
+
+type Cliente = {
+  id: number
+  codigo: string
+  documento: string
+  nome: string
+  nome_fantasia?: string | null
+  ie?: string | null
+  ind_ie_dest?: number | null
+  finalidade?: string | null
+  consumidor_final?: boolean
+  im?: string | null
+  suframa?: string | null
+  cnae?: string | null
+  cnae_descricao?: string | null
+  cnaes_secundarios?: CnaeSecundario[] | null
+  email?: string | null
+  email_xml?: string | null
+  telefone?: string | null
+  cep?: string | null
+  logradouro?: string | null
+  numero?: string | null
+  complemento?: string | null
+  bairro?: string | null
+  municipio?: string | null
+  municipio_ibge?: string | null
+  uf?: string | null
+  aptidao: Aptidao
+}
+
+type FormState = {
+  documento: string
+  nome: string
+  nome_fantasia: string
+  ie: string
+  finalidade: string
+  consumidor_final: boolean
+  im: string
+  suframa: string
+  cnae: string
+  cnae_descricao: string
+  cnaes_secundarios: CnaeSecundario[]
+  email: string
+  email_xml: string
+  telefone: string
+  cep: string
+  logradouro: string
+  numero: string
+  complemento: string
+  bairro: string
+  municipio: string
+  municipio_ibge: string
+  uf: string
+}
+
+const TABS = ['Identificação', 'Atividades', 'Sócios'] as const
+
+const empty: FormState = {
+  documento: '',
+  nome: '',
+  nome_fantasia: '',
+  ie: '',
+  finalidade: 'REVENDA',
+  consumidor_final: false,
+  im: '',
+  suframa: '',
+  cnae: '',
+  cnae_descricao: '',
+  cnaes_secundarios: [],
+  email: '',
+  email_xml: '',
+  telefone: '',
+  cep: '',
+  logradouro: '',
+  numero: '',
+  complemento: '',
+  bairro: '',
+  municipio: '',
+  municipio_ibge: '',
+  uf: '',
+}
+
+const LABELS: Record<string, string> = {
+  documento: 'CNPJ/CPF válido',
+  nome: 'Nome / razão',
+  ind_ie_dest: 'indIEDest',
+  ie_coerente: 'IE coerente com indIEDest',
+  endereco: 'Endereço + CEP + UF',
+  municipio_ibge: 'IBGE município',
+  email: 'E-mail',
+  finalidade: 'Finalidade (recomendado)',
+  papel_cliente: 'Papel CLIENTE/AMBOS',
+}
+
+/** IE manda — indIEDest derivado (padrão 43). */
+function deriveIndIeDest(ie: string): number {
+  const raw = ie.trim().toUpperCase()
+  if (!raw) return 9
+  const norm = raw.replace(/\s+/g, ' ')
+  if (['ISENTO', 'ISENTA', 'IE ISENTO', 'IE ISENTA'].includes(norm)) return 2
+  if (/\d/.test(norm)) return 1
+  return 9
+}
+
+function indLabel(ind: number): string {
+  if (ind === 1) return '1 — Contribuinte ICMS'
+  if (ind === 2) return '2 — Isento'
+  return '9 — Não contribuinte'
+}
+
+function fromCliente(c: Cliente): FormState {
+  return {
+    documento: c.documento ?? '',
+    nome: c.nome ?? '',
+    nome_fantasia: c.nome_fantasia ?? '',
+    ie: c.ie ?? '',
+    finalidade: c.finalidade ?? 'REVENDA',
+    consumidor_final: Boolean(c.consumidor_final),
+    im: c.im ?? '',
+    suframa: c.suframa ?? '',
+    cnae: c.cnae ?? '',
+    cnae_descricao: c.cnae_descricao ?? '',
+    cnaes_secundarios: normalizeCnaesSecundarios(c.cnaes_secundarios),
+    email: c.email ?? '',
+    email_xml: c.email_xml ?? '',
+    telefone: c.telefone ?? '',
+    cep: c.cep ?? '',
+    logradouro: c.logradouro ?? '',
+    numero: c.numero ?? '',
+    complemento: c.complemento ?? '',
+    bairro: c.bairro ?? '',
+    municipio: c.municipio ?? '',
+    municipio_ibge: c.municipio_ibge ?? '',
+    uf: c.uf ?? '',
+  }
+}
+
+export function ClientesPage() {
+  const [lista, setLista] = useState<Cliente[]>([])
+  const [form, setForm] = useState<FormState>(empty)
+  const [aptidao, setAptidao] = useState<Aptidao | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [tab, setTab] = useState<string>('Identificação')
+  const [socios, setSocios] = useState<SocioQsa[]>([])
+  const cepMarkRef = useRef<((cep: string) => void) | null>(null)
+
+  const indDerivado = useMemo(() => deriveIndIeDest(form.ie), [form.ie])
+
+  async function load() {
+    const res = await api<{ clientes: Cliente[] }>('/api/v1/clientes')
+    setLista(res.clientes)
+  }
+
+  useEffect(() => {
+    load().catch((err) => setError(err instanceof Error ? err.message : 'Erro'))
+  }, [])
+
+  function setField<K extends keyof FormState>(key: K, value: FormState[K]) {
+    setForm((prev) => {
+      const next = { ...prev, [key]: value }
+      if (key === 'finalidade' && value === 'USO_CONSUMO') {
+        next.consumidor_final = true
+      }
+      return next
+    })
+  }
+
+  async function buscarCnpj() {
+    setBusy(true)
+    setError(null)
+    setMsg(null)
+    try {
+      const res = await api<{ dados: CnpjConsultaDados }>('/api/v1/clientes/consultar-cnpj', {
+        method: 'POST',
+        body: JSON.stringify({ cnpj: form.documento }),
+      })
+      const d = res.dados
+      const sec = normalizeCnaesSecundarios(d.cnaes_secundarios)
+      const qsa = normalizeQsa(d.qsa)
+      setForm((prev) => ({
+        ...prev,
+        documento: d.documento || prev.documento,
+        nome: d.nome || prev.nome,
+        nome_fantasia: d.nome_fantasia || prev.nome_fantasia,
+        cnae: d.cnae || prev.cnae,
+        cnae_descricao: d.cnae_descricao || prev.cnae_descricao,
+        cnaes_secundarios: sec.length > 0 ? sec : prev.cnaes_secundarios,
+        email: d.email || prev.email,
+        email_xml: d.email || prev.email_xml,
+        telefone: d.telefone || prev.telefone,
+        cep: d.cep || prev.cep,
+        logradouro: d.logradouro || prev.logradouro,
+        numero: d.numero || prev.numero,
+        complemento: d.complemento || prev.complemento,
+        bairro: d.bairro || prev.bairro,
+        municipio: d.municipio || prev.municipio,
+        municipio_ibge: d.municipio_ibge || prev.municipio_ibge,
+        uf: d.uf || prev.uf,
+      }))
+      if (d.cep) cepMarkRef.current?.(d.cep)
+      setSocios(qsa)
+      setMsg(
+        `Dados + CNAEs/QSA carregados (${sec.length} CNAE(s) secundário(s), ${qsa.length} sócio(s)). Informe IE e salve.`,
+      )
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Falha na consulta')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function salvar(e: FormEvent) {
+    e.preventDefault()
+    setBusy(true)
+    setError(null)
+    setMsg(null)
+    try {
+      const res = await api<Cliente>('/api/v1/clientes', {
+        method: 'POST',
+        body: JSON.stringify({
+          ...form,
+          ind_ie_dest: indDerivado,
+          finalidade: form.finalidade || null,
+          consumidor_final: form.consumidor_final,
+          email_xml: form.email_xml.trim() || form.email.trim() || null,
+          cnae: form.cnae || null,
+          cnae_descricao: form.cnae_descricao || null,
+          cnaes_secundarios: form.cnaes_secundarios,
+        }),
+      })
+      setForm(fromCliente(res))
+      setAptidao(res.aptidao)
+      setMsg(res.aptidao.apto ? 'Cliente salvo e apto a NF-e.' : 'Cliente salvo — complete o checklist.')
+      await load()
+    } catch (err) {
+      const anyErr = err as Error & { data?: { message?: string; errors?: Record<string, string[]> } }
+      if (anyErr.data?.errors) {
+        setError(Object.values(anyErr.data.errors).flat().join(' · '))
+      } else {
+        setError(anyErr.message || 'Falha ao salvar')
+      }
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function editar(c: Cliente) {
+    setForm(fromCliente(c))
+    setAptidao(c.aptidao)
+    setSocios([])
+    setTab('Identificação')
+    setMsg(null)
+    setError(null)
+  }
+
+  function novo() {
+    setForm(empty)
+    setAptidao(null)
+    setSocios([])
+    setTab('Identificação')
+    setMsg(null)
+    setError(null)
+  }
+
+  return (
+    <div className="page">
+      <header className="page-head">
+        <h1>Clientes</h1>
+        <p className="muted">Destinatário NF-e · indIEDest derivado da IE (ADR-007).</p>
+      </header>
+
+      <section className="panel">
+        <h2>Cadastrados</h2>
+        {lista.length === 0 ? (
+          <p className="muted">
+            Nenhum destinatário ainda. Cadastre CPF/CNPJ completo (IE + IBGE) antes de faturar.
+          </p>
+        ) : (
+          <ul className="doc-list">
+            {lista.map((c) => (
+              <li key={c.id}>
+                <button type="button" className="linkish" onClick={() => editar(c)}>
+                  {c.codigo} · {c.nome} · {c.documento} ·{' '}
+                  {c.aptidao.apto ? 'apto NF-e' : 'incompleto'}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <button type="button" className="btn secondary" onClick={novo}>
+          Novo cliente
+        </button>
+      </section>
+
+      <form className="panel cadastro-ficha" onSubmit={salvar}>
+        <CadastroTabs
+          tabs={[...TABS]}
+          active={tab}
+          onChange={setTab}
+          counts={{
+            Atividades: form.cnaes_secundarios.length + (form.cnae ? 1 : 0),
+            Sócios: socios.length,
+          }}
+        />
+
+        {tab === 'Identificação' && (
+          <div className="form-grid">
+            <div className="row cnpj-row">
+              <label>
+                CNPJ / CPF
+                <input
+                  value={form.documento}
+                  onChange={(e) => setField('documento', e.target.value)}
+                  required
+                />
+              </label>
+              <button type="button" className="btn secondary" onClick={buscarCnpj} disabled={busy}>
+                Buscar CNPJ (API free)
+              </button>
+            </div>
+
+            <label>
+              Nome / razão social
+              <input value={form.nome} onChange={(e) => setField('nome', e.target.value)} required />
+            </label>
+            <label>
+              Nome fantasia
+              <input
+                value={form.nome_fantasia}
+                onChange={(e) => setField('nome_fantasia', e.target.value)}
+              />
+            </label>
+
+            <label>
+              IE
+              <input
+                value={form.ie}
+                onChange={(e) => setField('ie', e.target.value)}
+                placeholder="número, ISENTO ou vazio"
+              />
+            </label>
+            <label>
+              indIEDest (calculado)
+              <input value={indLabel(indDerivado)} readOnly title="Derivado automaticamente da IE" />
+            </label>
+
+            <label>
+              Finalidade
+              <select value={form.finalidade} onChange={(e) => setField('finalidade', e.target.value)}>
+                <option value="REVENDA">Revenda</option>
+                <option value="INDUSTRIALIZACAO">Industrialização</option>
+                <option value="USO_CONSUMO">Uso e consumo</option>
+              </select>
+            </label>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={form.consumidor_final}
+                onChange={(e) => setField('consumidor_final', e.target.checked)}
+              />
+              Consumidor final
+            </label>
+
+            <label>
+              IM
+              <input value={form.im} onChange={(e) => setField('im', e.target.value)} />
+            </label>
+            <label>
+              SUFRAMA
+              <input value={form.suframa} onChange={(e) => setField('suframa', e.target.value)} />
+            </label>
+
+            <label>
+              E-mail
+              <input
+                type="email"
+                value={form.email}
+                onChange={(e) => setField('email', e.target.value)}
+              />
+            </label>
+            <label>
+              E-mail XML / DANFE
+              <input
+                type="email"
+                value={form.email_xml}
+                onChange={(e) => setField('email_xml', e.target.value)}
+                placeholder="Se vazio, usa o e-mail"
+              />
+            </label>
+            <label>
+              Telefone
+              <input value={form.telefone} onChange={(e) => setField('telefone', e.target.value)} />
+            </label>
+
+            <CepLookupField
+              value={form.cep}
+              disabled={busy}
+              markRef={cepMarkRef}
+              onCepChange={(cep) => setField('cep', cep)}
+              onConsulta={(d) => {
+                setForm((prev) => ({ ...prev, ...patchEnderecoFromCep(d, prev) }))
+              }}
+              onOk={(m) => {
+                setError(null)
+                setMsg(m)
+              }}
+              onErr={(m) => {
+                if (m) setError(m)
+              }}
+            />
+            <label>
+              Logradouro
+              <input value={form.logradouro} onChange={(e) => setField('logradouro', e.target.value)} />
+            </label>
+            <label>
+              Número
+              <input value={form.numero} onChange={(e) => setField('numero', e.target.value)} />
+            </label>
+            <label>
+              Complemento
+              <input
+                value={form.complemento}
+                onChange={(e) => setField('complemento', e.target.value)}
+              />
+            </label>
+            <label>
+              Bairro
+              <input value={form.bairro} onChange={(e) => setField('bairro', e.target.value)} />
+            </label>
+            <label>
+              Município
+              <input value={form.municipio} onChange={(e) => setField('municipio', e.target.value)} />
+            </label>
+            <label>
+              IBGE
+              <input
+                value={form.municipio_ibge}
+                onChange={(e) => setField('municipio_ibge', e.target.value)}
+              />
+            </label>
+            <label>
+              UF
+              <input
+                value={form.uf}
+                maxLength={2}
+                onChange={(e) => setField('uf', e.target.value.toUpperCase())}
+              />
+            </label>
+          </div>
+        )}
+
+        {tab === 'Atividades' && (
+          <CnaesAtividadesPanel
+            cnae={form.cnae}
+            cnaeDescricao={form.cnae_descricao}
+            cnaesSecundarios={form.cnaes_secundarios}
+            onCnaeChange={(v) => setField('cnae', v)}
+            onCnaeDescricaoChange={(v) => setField('cnae_descricao', v)}
+          />
+        )}
+
+        {tab === 'Sócios' && (
+          <QsaSociosPanel
+            socios={socios}
+            loading={busy}
+            emptyHint="Consulte o CNPJ na aba Identificação para carregar o QSA (não é gravado)."
+          />
+        )}
+
+        {msg && <p className="ok">{msg}</p>}
+        {error && <p className="err">{error}</p>}
+        <button type="submit" className="btn" disabled={busy}>
+          {busy ? 'Salvando…' : 'Salvar cliente'}
+        </button>
+      </form>
+
+      {aptidao && (
+        <section className="panel">
+          <h2>Checklist apto a NF-e</h2>
+          <ul className="checklist">
+            {Object.entries(aptidao.itens).map(([k, ok]) => (
+              <li key={k} data-ok={ok}>
+                <span>{ok ? '✓' : '○'}</span> {LABELS[k] ?? k}
+              </li>
+            ))}
+          </ul>
+          <p className="muted">
+            {aptidao.apto ? 'Pronto para faturar/emitir.' : 'Complete os itens pendentes.'}
+          </p>
+        </section>
+      )}
+    </div>
+  )
+}

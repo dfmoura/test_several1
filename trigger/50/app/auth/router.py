@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
@@ -46,12 +46,22 @@ class UsuarioCreateIn(BaseModel):
     username: str = Field(min_length=3, max_length=80)
     password: str = Field(min_length=6, max_length=200)
     papel: str = Field(default="consulta", max_length=20)
+    nome: str = Field(min_length=3, max_length=200)
+    email: str = Field(min_length=5, max_length=254)
+    telefone: str = Field(min_length=8, max_length=20)
+    cpf: str = Field(min_length=11, max_length=14)
+    data_nascimento: date
 
 
 class UsuarioUpdateIn(BaseModel):
     ativo: bool | None = None
     password: str | None = Field(default=None, min_length=6, max_length=200)
     papel: str | None = Field(default=None, max_length=20)
+    nome: str | None = Field(default=None, min_length=3, max_length=200)
+    email: str | None = Field(default=None, min_length=5, max_length=254)
+    telefone: str | None = Field(default=None, min_length=8, max_length=20)
+    cpf: str | None = Field(default=None, min_length=11, max_length=14)
+    data_nascimento: date | None = None
 
 
 class UsuarioOut(BaseModel):
@@ -59,6 +69,11 @@ class UsuarioOut(BaseModel):
     username: str
     papel: str
     ativo: bool
+    nome: str | None = None
+    email: str | None = None
+    telefone: str | None = None
+    cpf: str | None = None
+    data_nascimento: date | None = None
     criado_em: datetime | None = None
 
     model_config = {"from_attributes": True}
@@ -117,7 +132,8 @@ def _permissoes(user: Usuario) -> dict:
 
     Admin: todas as páginas do menu.
     Consulta: só o grupo Análise, sem Alertas. Compras/Propostas/CNPJs
-    ainda dependem da visão filial no frontend (escopo ≠ papel).
+    dependem da visão filial; Consolidado depende da visão matriz
+    (escopo ≠ papel — filtrado no frontend).
     """
     admin = user.papel == PAPEL_ADMIN
     return {
@@ -126,6 +142,7 @@ def _permissoes(user: Usuario) -> dict:
         "paginas": {
             # Análise
             "inicio": True,
+            "consolidado": True,  # UI: só visão matriz/rede (escopo ≠ papel)
             "alertas": admin,
             "compras": True,
             "propostas": True,
@@ -279,6 +296,7 @@ def bootstrap_admin(
             username=body.username,
             senha=body.password,
             papel=PAPEL_ADMIN,
+            exigir_perfil=False,
         )
         sessao = criar_sessao(db, user)
     except AuthError as exc:
@@ -399,6 +417,12 @@ def post_usuario(
             username=body.username,
             senha=body.password,
             papel=body.papel,
+            nome=body.nome,
+            email=body.email,
+            telefone=body.telefone,
+            cpf=body.cpf,
+            data_nascimento=body.data_nascimento,
+            exigir_perfil=True,
         )
     except AuthError as exc:
         raise _http_from_auth(exc) from exc
@@ -419,6 +443,11 @@ def patch_usuario(
             ativo=body.ativo,
             nova_senha=body.password,
             papel=body.papel,
+            nome=body.nome,
+            email=body.email,
+            telefone=body.telefone,
+            cpf=body.cpf,
+            data_nascimento=body.data_nascimento,
         )
     except AuthError as exc:
         raise _http_from_auth(exc) from exc

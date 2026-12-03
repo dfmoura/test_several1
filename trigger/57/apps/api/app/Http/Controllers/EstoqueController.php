@@ -1,0 +1,286 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\EstoqueMovimento;
+use App\Models\EstoqueSaldo;
+use App\Models\EstoqueVolume;
+use App\Models\Produto;
+use App\Services\Auditoria\AuditoriaService;
+use App\Services\Estoque\EstoqueMovimentoService;
+use App\Services\Estoque\EstoqueVolumeService;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+
+class EstoqueController extends Controller
+{
+    public function __construct(
+        private readonly EstoqueMovimentoService $movimentosSvc,
+        private readonly EstoqueVolumeService $volumesSvc,
+        private readonly AuditoriaService $auditoria,
+    ) {}
+
+    public function saldos(): JsonResponse
+    {
+        $rows = EstoqueSaldo::query()
+            ->with('produto:id,codigo,descricao,unidade_interna,estoqueavel')
+            ->orderBy('produto_id')
+            ->get();
+        $resumo = $this->volumesSvc->resumoDisponivelPorProduto(
+            $rows->pluck('produto_id')->map(fn ($id) => (int) $id)->all()
+        );
+
+        $saldos = $rows->map(function (EstoqueSaldo $s) use ($resumo) {
+            $vol = $resumo[(int) $s->produto_id] ?? null;
+
+            return [
+                'produto_id' => $s->produto_id,
+                'produto_codigo' => $s->produto?->codigo,
+                'descricao' => $s->produto?->descricao,
+                'unidade' => $s->produto?->unidade_interna,
+                'qtde' => (string) $s->qtde,
+                'custo_medio' => (string) $s->custo_medio,
+                'volumes_disponiveis' => $vol['volumes_disponiveis'] ?? 0,
+                'qtde_volumes' => $vol['qtde_volumes'] ?? null,
+            ];
+        });
+
+        return response()->json(['saldos' => $saldos]);
+    }
+
+    public function volumes(Request $request): JsonResponse
+    {
+        $produtoId = $request->query('produto_id');
+        $q = EstoqueVolume::query()
+            ->with('produto:id,codigo,descricao,unidade_interna')
+            ->orderByDesc('id')
+            ->limit(200);
+        if ($produtoId !== null && $produtoId !== '') {
+            $q->where('produto_id', (int) $produtoId);
+        }
+        if ($request->query('status')) {
+            $q->where('status', (string) $request->query('status'));
+        }
+        // Picking de venda: oculta rolos já vinculados (unique venda_item_volumes).
+        if (filter_var($request->query('livre_picking'), FILTER_VALIDATE_BOOLEAN)) {
+            $q->whereNotExists(function ($sub) {
+                $sub->selectRaw('1')
+                    ->from('venda_item_volumes')
+                    ->whereColumn('venda_item_volumes.estoque_volume_id', 'estoque_volumes.id');
+            });
+        }
+
+        $volumes = $q->get()->map(fn (EstoqueVolume $v) => [
+            'id' => $v->id,
+            'codigo' => $v->codigo,
+            'produto_id' => $v->produto_id,
+            'produto_codigo' => $v->produto?->codigo,
+            'descricao' => $v->produto?->descricao,
+            'unidade' => $v->produto?->unidade_interna,
+            'qtde' => (string) $v->qtde,
+            'status' => $v->status,
+            'documento_entrada_id' => $v->documento_entrada_id,
+            'n_item' => $v->n_item,
+            'observacao' => $v->observacao,
+            'created_at' => $v->created_at?->toIso8601String(),
+        ]);
+
+        return response()->json(['volumes' => $volumes]);
+    }
+
+    public function movimentos(): JsonResponse
+    {
+        $movs = EstoqueMovimento::query()
+            ->with('produto:id,codigo,descricao')
+            ->orderByDesc('id')
+            ->limit(100)
+            ->get()
+            ->map(fn (EstoqueMovimento $m) => [
+                'codigo' => $m->codigo,
+                'tipo' => $m->tipo,
+                'produto_codigo' => $m->produto?->codigo,
+                'descricao' => $m->produto?->descricao,
+                'qtde' => (string) $m->qtde,
+                'custo_unitario' => (string) $m->custo_unitario,
+                'observacao' => $m->observacao,
+                'documento_entrada_id' => $m->documento_entrada_id,
+                'n_item' => $m->n_item,
+                'created_at' => $m->created_at?->toIso8601String(),
+            ]);
+
+        return response()->json(['movimentos' => $movs]);
+    }
+
+    public function ajuste(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'produto_id' => ['required', 'integer', 'exists:produtos,id'],
+            'sentido' => ['required', 'string', Rule::in(['entrada', 'saida'])],
+            'qtde' => ['required', 'numeric', 'gt:0'],
+            'custo_unitario' => ['nullable', 'numeric', 'min:0'],
+            'motivo' => ['required', 'string', 'max:80'],
+            'observacao' => ['nullable', 'string', 'max:200'],
+            // ADR_015 — mesma composição opcional do Receber NF (só entrada).
+            'qcom_significa' => ['nullable', 'string', Rule::in(['ETIQUETAS', 'ROLOS'])],
+            'composicao' => ['nullable', 'array'],
+            'composicao.*.rolos' => ['required_with:composicao', 'integer', 'min:1'],
+            'composicao.*.etiquetas_por_rolo' => ['required_with:composicao', 'numeric', 'gt:0'],
+            'volumes' => ['nullable', 'array'],
+            'volumes.*.qtde' => ['required_with:volumes', 'numeric', 'gt:0'],
+        ]);
+
+        $produto = Produto::query()->findOrFail((int) $data['produto_id']);
+        $sentido = (string) $data['sentido'];
+        $qtdeInformada = (string) $data['qtde'];
+        $custoInformado = array_key_exists('custo_unitario', $data) && $data['custo_unitario'] !== null
+            ? (string) $data['custo_unitario']
+            : null;
+        $composicao = isset($data['composicao']) && is_array($data['composicao']) ? $data['composicao'] : null;
+        $volumesIn = isset($data['volumes']) && is_array($data['volumes']) ? $data['volumes'] : null;
+        $temVolumes = $composicao !== null || $volumesIn !== null;
+
+        if ($temVolumes && $sentido !== 'entrada') {
+            throw ValidationException::withMessages([
+                'composicao' => 'Declarar rolos só é permitido na entrada manual.',
+            ]);
+        }
+
+        $qtdeMov = $qtdeInformada;
+        $qtdesIntVol = null;
+        $resolvedVol = null;
+
+        if ($temVolumes) {
+            $modo = isset($data['qcom_significa'])
+                ? strtoupper(trim((string) $data['qcom_significa']))
+                : 'ETIQUETAS';
+            // n_item=1: chave de erro estável (espelho da linha única do ajuste).
+            $resolvedVol = $this->volumesSvc->resolverParaEntrada(
+                $produto,
+                $modo,
+                $qtdeInformada,
+                $composicao,
+                $volumesIn,
+                1,
+            );
+            $qtdeMov = $resolvedVol['qtde_mov'];
+            $qtdesIntVol = $resolvedVol['qtdes_internas'];
+
+            // ROLOS: custo informado = R$/rolo (leitura comercial NF 6881) → MOV em R$/etiqueta.
+            if (
+                $resolvedVol['modo'] === 'ROLOS'
+                && $custoInformado !== null
+                && $custoInformado !== ''
+                && bccomp($qtdeMov, '0', 6) === 1
+            ) {
+                $total = bcmul($custoInformado, $qtdeInformada, 6);
+                $custoInformado = bcdiv($total, $qtdeMov, 6);
+            }
+        }
+
+        $observacao = $data['observacao'] ?? null;
+        if ($resolvedVol !== null) {
+            $tag = $resolvedVol['modo'].' · '.$resolvedVol['n_rolos'].' rolo(s)';
+            $observacao = $observacao !== null && trim((string) $observacao) !== ''
+                ? trim((string) $observacao).' · '.$tag
+                : $tag;
+        }
+
+        $user = $request->user();
+        $payload = DB::transaction(function () use (
+            $produto,
+            $sentido,
+            $qtdeMov,
+            $user,
+            $custoInformado,
+            $data,
+            $observacao,
+            $qtdesIntVol,
+            $resolvedVol,
+        ) {
+            $res = $this->movimentosSvc->ajusteManual(
+                $produto,
+                $sentido,
+                $qtdeMov,
+                $user,
+                $custoInformado,
+                (string) $data['motivo'],
+                $observacao,
+            );
+
+            $volumesOut = null;
+            $volumesQtde = null;
+            if ($qtdesIntVol !== null) {
+                $criados = $this->volumesSvc->criarNaEntrada(
+                    $produto,
+                    $res['movimento'],
+                    $qtdesIntVol,
+                    null,
+                    null,
+                    $user,
+                );
+                $volumesOut = array_map(static fn (EstoqueVolume $v) => [
+                    'codigo' => $v->codigo,
+                    'qtde' => (string) $v->qtde,
+                    'status' => $v->status,
+                ], $criados);
+                $volumesQtde = count($criados);
+            }
+
+            return [
+                'res' => $res,
+                'volumes' => $volumesOut,
+                'volumes_qtde' => $volumesQtde,
+                'qcom_significa' => $resolvedVol['modo'] ?? null,
+            ];
+        });
+
+        $res = $payload['res'];
+
+        $this->auditoria->registrar(
+            'estoque.ajuste',
+            $user,
+            'estoque_movimento',
+            $res['movimento']->id,
+            after: [
+                'codigo' => $res['movimento']->codigo,
+                'tipo' => $res['movimento']->tipo,
+                'sentido' => $sentido,
+                'produto' => $produto->codigo,
+                'qtde' => (string) $res['movimento']->qtde,
+                'saldo' => (string) $res['saldo']->qtde,
+                'volumes_qtde' => $payload['volumes_qtde'],
+            ],
+            meta: [
+                'motivo' => $data['motivo'],
+                'qcom_significa' => $payload['qcom_significa'],
+            ],
+            request: $request,
+        );
+
+        $body = [
+            'movimento' => [
+                'codigo' => $res['movimento']->codigo,
+                'tipo' => $res['movimento']->tipo,
+                'qtde' => (string) $res['movimento']->qtde,
+                'custo_unitario' => (string) $res['movimento']->custo_unitario,
+                'observacao' => $res['movimento']->observacao,
+            ],
+            'saldo' => [
+                'produto_id' => $res['saldo']->produto_id,
+                'produto_codigo' => $produto->codigo,
+                'qtde' => (string) $res['saldo']->qtde,
+                'custo_medio' => (string) $res['saldo']->custo_medio,
+            ],
+        ];
+        if ($payload['volumes'] !== null) {
+            $body['volumes'] = $payload['volumes'];
+            $body['volumes_qtde'] = $payload['volumes_qtde'];
+            $body['qcom_significa'] = $payload['qcom_significa'];
+        }
+
+        return response()->json($body, 201);
+    }
+}

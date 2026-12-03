@@ -1085,39 +1085,33 @@ table.data-table td.td-actions .btn-icon {
   padding: 0.2rem 0.55rem;
 }
 
-.ind-rede-table-details {
-  margin-top: 1rem;
-  border-top: 1px solid var(--line-soft);
-  padding-top: 0.65rem;
+/* Consolidado (menu Análise) — tabela dedicada */
+.table-wrap--consol {
+  --ind-table-viewport-rows: 14;
 }
 
-.ind-rede-table-details > summary {
-  cursor: pointer;
-  font-size: 0.82rem;
+#consol-table-filiais th {
+  white-space: nowrap;
+}
+
+table.data-table td.td-num {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  text-align: right;
+}
+
+table.data-table th.th-num {
+  text-align: right;
+}
+
+.consol-filial-nome {
   font-weight: 600;
-  color: var(--text-soft);
-  list-style: none;
-  user-select: none;
 }
 
-.ind-rede-table-details > summary::-webkit-details-marker {
-  display: none;
-}
-
-.ind-rede-table-details > summary::before {
-  content: "▸";
-  display: inline-block;
-  margin-right: 0.35rem;
-  transition: transform 0.12s ease;
-}
-
-.ind-rede-table-details[open] > summary::before {
-  transform: rotate(90deg);
-}
-
-.ind-rede-table-details[open] > summary {
-  color: var(--ink);
-  margin-bottom: 0.15rem;
+.consol-filial-uf {
+  font-size: 0.78rem;
+  font-weight: 500;
+  letter-spacing: 0.04em;
 }
 
 .ind-rede-bubble-icon {
@@ -2478,6 +2472,35 @@ button.link-vencedor:hover {
 #table-propostas .mark-acomp--outro {
   color: var(--text-soft, #566571);
   opacity: 0.85;
+}
+
+/* Questionamento ao órgão: enviado (warn) × respondido (accent). */
+#table-compras .mark-quest,
+#table-propostas .mark-quest {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-left: 0.25rem;
+  vertical-align: -0.15em;
+  width: 1rem;
+  height: 1rem;
+  flex-shrink: 0;
+  line-height: 0;
+}
+
+#table-compras .mark-quest svg,
+#table-propostas .mark-quest svg {
+  display: block;
+}
+
+#table-compras .mark-quest--enviado,
+#table-propostas .mark-quest--enviado {
+  color: var(--warn, #9a742f);
+}
+
+#table-compras .mark-quest--respondido,
+#table-propostas .mark-quest--respondido {
+  color: var(--steel, #35617f);
 }
 
 #table-compras tr.compras-row--acomp td.col-num-compra strong,

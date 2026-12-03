@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 
 from sqlalchemy import (
     Boolean,
+    Date,
     DateTime,
     Float,
     ForeignKey,
@@ -86,7 +87,12 @@ class Usuario(Base):
     senha_hash: Mapped[str] = mapped_column(String(200), nullable=False)
     # admin = administrador geral da plataforma; consulta = usuário vinculado a unidades
     papel: Mapped[str] = mapped_column(String(20), nullable=False, default="consulta")
+    # Perfil institucional (cadastro); login permanece em username.
     nome: Mapped[str | None] = mapped_column(String(200))
+    email: Mapped[str | None] = mapped_column(String(254))
+    telefone: Mapped[str | None] = mapped_column(String(11))
+    cpf: Mapped[str | None] = mapped_column(String(11))
+    data_nascimento: Mapped[date | None] = mapped_column(Date)
     ativo: Mapped[bool] = mapped_column(Boolean, default=True)
     criado_em: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
     atualizado_em: Mapped[datetime] = mapped_column(
@@ -102,7 +108,11 @@ class Usuario(Base):
         cascade="all, delete-orphan",
     )
 
-    __table_args__ = (Index("uq_usuarios_username", "username", unique=True),)
+    __table_args__ = (
+        Index("uq_usuarios_username", "username", unique=True),
+        Index("uq_usuarios_email", "email", unique=True),
+        Index("uq_usuarios_cpf", "cpf", unique=True),
+    )
 
 
 class Sessao(Base):
@@ -602,6 +612,56 @@ class UsuarioContratacao(Base):
     )
 
 
+STATUS_QUESTIONAMENTO = frozenset({"enviado", "respondido"})
+
+
+class QuestionamentoContratacao(Base):
+    """Questionamento ao órgão competente sobre contratação acompanhada.
+
+    Um questionamento ativo por (contratação, filial). Ciclo ``enviado`` →
+    ``respondido``. Preferência operacional — não é ACL. Índice parcial único
+    em ``_migrate_questionamento_unico_filial``.
+    """
+
+    __tablename__ = "questionamento_contratacao"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    contratacao_id: Mapped[int] = mapped_column(
+        ForeignKey("contratacoes.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    unidade_id: Mapped[int] = mapped_column(
+        ForeignKey("unidades.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    usuario_id: Mapped[int] = mapped_column(
+        ForeignKey("usuarios.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="enviado")
+    referencia: Mapped[str | None] = mapped_column(String(120))
+    observacao: Mapped[str | None] = mapped_column(String(500))
+    ativo: Mapped[bool] = mapped_column(Boolean, default=True)
+    enviado_em: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    respondido_em: Mapped[datetime | None] = mapped_column(DateTime)
+    criado_em: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    atualizado_em: Mapped[datetime] = mapped_column(
+        DateTime, server_default=func.now(), onupdate=func.now()
+    )
+
+    __table_args__ = (
+        Index(
+            "ix_questionamento_unidade_ativo_status",
+            "unidade_id",
+            "ativo",
+            "status",
+        ),
+    )
+
+
 class ItemContratacao(Base):
     """Item de contratação PNCP — join id_compra / id_compra_item."""
 
@@ -887,6 +947,27 @@ def _migrate_columns() -> None:
         }
         if user_cols and "nome" not in user_cols:
             conn.execute(text("ALTER TABLE usuarios ADD COLUMN nome VARCHAR(200)"))
+        if user_cols and "email" not in user_cols:
+            conn.execute(text("ALTER TABLE usuarios ADD COLUMN email VARCHAR(254)"))
+        if user_cols and "telefone" not in user_cols:
+            conn.execute(text("ALTER TABLE usuarios ADD COLUMN telefone VARCHAR(11)"))
+        if user_cols and "cpf" not in user_cols:
+            conn.execute(text("ALTER TABLE usuarios ADD COLUMN cpf VARCHAR(11)"))
+        if user_cols and "data_nascimento" not in user_cols:
+            conn.execute(text("ALTER TABLE usuarios ADD COLUMN data_nascimento DATE"))
+        if user_cols:
+            conn.execute(
+                text(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS uq_usuarios_email "
+                    "ON usuarios(email)"
+                )
+            )
+            conn.execute(
+                text(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS uq_usuarios_cpf "
+                    "ON usuarios(cpf)"
+                )
+            )
 
         sess_cols = {
             row[1] for row in conn.execute(text("PRAGMA table_info(sessoes)")).fetchall()
@@ -998,10 +1079,71 @@ def _migrate_acompanhamento_unico_filial() -> None:
         conn.commit()
 
 
+def _migrate_questionamento_unico_filial() -> None:
+    """Garante 1 questionamento ativo por (contratação, filial) + índice parcial."""
+    with engine.connect() as conn:
+        tables = {
+            r[0]
+            for r in conn.execute(
+                text("SELECT name FROM sqlite_master WHERE type='table'")
+            ).fetchall()
+        }
+        if "questionamento_contratacao" not in tables:
+            return
+
+        dups = conn.execute(
+            text(
+                """
+                SELECT contratacao_id, unidade_id, COUNT(*) AS n
+                FROM questionamento_contratacao
+                WHERE ativo = 1
+                GROUP BY contratacao_id, unidade_id
+                HAVING n > 1
+                """
+            )
+        ).fetchall()
+        for contratacao_id, unidade_id, _n in dups:
+            ids = [
+                int(r[0])
+                for r in conn.execute(
+                    text(
+                        """
+                        SELECT id FROM questionamento_contratacao
+                        WHERE ativo = 1
+                          AND contratacao_id = :c
+                          AND unidade_id = :u
+                        ORDER BY COALESCE(atualizado_em, criado_em) DESC, id DESC
+                        """
+                    ),
+                    {"c": contratacao_id, "u": unidade_id},
+                ).fetchall()
+            ]
+            for rid in ids[1:]:
+                conn.execute(
+                    text(
+                        "UPDATE questionamento_contratacao SET ativo = 0 WHERE id = :id"
+                    ),
+                    {"id": rid},
+                )
+
+        conn.execute(
+            text(
+                """
+                CREATE UNIQUE INDEX IF NOT EXISTS
+                uq_questionamento_ativo_filial
+                ON questionamento_contratacao (contratacao_id, unidade_id)
+                WHERE ativo = 1
+                """
+            )
+        )
+        conn.commit()
+
+
 def init_db() -> None:
     Base.metadata.create_all(engine)
     _migrate_columns()
     _migrate_acompanhamento_unico_filial()
+    _migrate_questionamento_unico_filial()
     db = SessionLocal()
     try:
         from app.alertas.seed import garantir_seed_alertas

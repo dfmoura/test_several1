@@ -1,0 +1,244 @@
+# LITERP — base Compose (seguro: MySQL/Redis/API sem porta no host).
+# Local: make up → inclui docker-compose.local.yml
+# Não rode só este arquivo no notebook se precisar de browser.
+
+name: literp57
+
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: literp57_mysql
+    command:
+      [
+        "--default-authentication-plugin=mysql_native_password",
+        "--character-set-server=utf8mb4",
+        "--collation-server=utf8mb4_unicode_ci",
+        "--innodb-buffer-pool-size=128M",
+        "--max-connections=40",
+        "--performance-schema=OFF",
+        "--skip-name-resolve",
+      ]
+    environment:
+      MYSQL_DATABASE: ${DB_DATABASE:-literp}
+      MYSQL_USER: ${DB_USERNAME:-literp}
+      MYSQL_PASSWORD: ${DB_PASSWORD:-literp_secret}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-root_secret}
+    volumes:
+      - mysqldata:/var/lib/mysql
+      - ./docker/mysql/my.cnf:/etc/mysql/conf.d/literp.cnf:ro
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "mysqladmin",
+          "ping",
+          "-h",
+          "127.0.0.1",
+          "-uroot",
+          "-p${DB_ROOT_PASSWORD:-root_secret}",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+    mem_limit: 384m
+    networks:
+      - backend
+    security_opt:
+      - no-new-privileges:true
+
+  redis:
+    image: redis:7-alpine
+    container_name: literp57_redis
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "64mb", "--maxmemory-policy", "allkeys-lru"]
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+    mem_limit: 96m
+    networks:
+      - backend
+    security_opt:
+      - no-new-privileges:true
+
+  api:
+    build:
+      context: ./docker/php
+      dockerfile: Dockerfile
+    container_name: literp57_api
+    working_dir: /var/www/html
+    volumes:
+      - ./apps/api:/var/www/html
+      - ./docker/php/php.ini:/usr/local/etc/php/conf.d/99-literp.ini:ro
+      - ./docker/php/openssl.cnf:/usr/local/etc/ssl/openssl-literp.cnf:ro
+      - ./docker/php/entrypoint.sh:/usr/local/bin/literp-entrypoint:ro
+      - storage_private:/var/www/html/storage/app/private
+    environment: &api_env
+      APP_NAME: ${APP_NAME:-LITERP}
+      APP_ENV: ${APP_ENV:-local}
+      APP_DEBUG: ${APP_DEBUG:-true}
+      APP_URL: ${APP_URL:-http://localhost:8057}
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:8057}
+      OPENSSL_CONF: /usr/local/etc/ssl/openssl-literp.cnf
+      ERP_STAGE: ${ERP_STAGE:-local}
+      NFE_DRIVER: ${NFE_DRIVER:-sefaz}
+      NFE_HTTP_TIMEOUT_SEC: ${NFE_HTTP_TIMEOUT_SEC:-60}
+      DFE_DRIVER: ${DFE_DRIVER:-sefaz}
+      DFE_HTTP_TIMEOUT_SEC: ${DFE_HTTP_TIMEOUT_SEC:-45}
+      LOG_CHANNEL: stderr
+      DB_CONNECTION: mysql
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_DATABASE: ${DB_DATABASE:-literp}
+      DB_USERNAME: ${DB_USERNAME:-literp}
+      DB_PASSWORD: ${DB_PASSWORD:-literp_secret}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      CACHE_STORE: ${CACHE_STORE:-redis}
+      QUEUE_CONNECTION: ${QUEUE_CONNECTION:-redis}
+      SESSION_DRIVER: ${SESSION_DRIVER:-redis}
+      SESSION_DOMAIN: ${SESSION_DOMAIN:-}
+      SANCTUM_STATEFUL_DOMAINS: ${SANCTUM_STATEFUL_DOMAINS:-localhost:8057,127.0.0.1:8057}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@literp.local}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-Admin@Literp57}
+      FISCAL_EMISSOR: ${FISCAL_EMISSOR:-sefaz}
+      A1_EXIGE_CNPJ_IDENTICO: ${A1_EXIGE_CNPJ_IDENTICO:-true}
+      BRASILAPI_BASE: ${BRASILAPI_BASE:-https://brasilapi.com.br/api}
+      LITERP_BOOT_MIGRATE: "true"
+      LITERP_BOOT_SEED: ${LITERP_BOOT_SEED:-true}
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "php -r 'exit(@file_get_contents(\"http://127.0.0.1:8000/api/v1/health\")===false?1:0);'",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 40s
+    restart: unless-stopped
+    mem_limit: 256m
+    networks:
+      - frontend
+      - backend
+    security_opt:
+      - no-new-privileges:true
+
+  worker:
+    build:
+      context: ./docker/php
+      dockerfile: Dockerfile
+    container_name: literp57_worker
+    working_dir: /var/www/html
+    volumes:
+      - ./apps/api:/var/www/html
+      - ./docker/php/php.ini:/usr/local/etc/php/conf.d/99-literp.ini:ro
+      - ./docker/php/openssl.cnf:/usr/local/etc/ssl/openssl-literp.cnf:ro
+      - ./docker/php/entrypoint.sh:/usr/local/bin/literp-entrypoint:ro
+      - storage_private:/var/www/html/storage/app/private
+    environment:
+      <<: *api_env
+      LITERP_BOOT_MIGRATE: "false"
+    command:
+      [
+        "php",
+        "-d",
+        "memory_limit=256M",
+        "artisan",
+        "queue:work",
+        "redis",
+        "--sleep=1",
+        "--tries=3",
+        "--timeout=240",
+        "--max-time=3600",
+      ]
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      api:
+        condition: service_started
+    restart: unless-stopped
+    mem_limit: 256m
+    networks:
+      - backend
+    security_opt:
+      - no-new-privileges:true
+
+  scheduler:
+    build:
+      context: ./docker/php
+      dockerfile: Dockerfile
+    container_name: literp57_scheduler
+    working_dir: /var/www/html
+    volumes:
+      - ./apps/api:/var/www/html
+      - ./docker/php/php.ini:/usr/local/etc/php/conf.d/99-literp.ini:ro
+      - ./docker/php/openssl.cnf:/usr/local/etc/ssl/openssl-literp.cnf:ro
+      - ./docker/php/entrypoint.sh:/usr/local/bin/literp-entrypoint:ro
+      - storage_private:/var/www/html/storage/app/private
+    environment:
+      <<: *api_env
+      LITERP_BOOT_MIGRATE: "false"
+    command:
+      [
+        "php",
+        "-d",
+        "memory_limit=128M",
+        "artisan",
+        "schedule:work",
+      ]
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      api:
+        condition: service_started
+    restart: unless-stopped
+    mem_limit: 128m
+    networks:
+      - backend
+    security_opt:
+      - no-new-privileges:true
+
+  web:
+    image: nginx:1.27-alpine
+    container_name: literp57_web
+    volumes:
+      - ./apps/web/dist:/var/www/web:ro
+      - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      api:
+        condition: service_started
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 20s
+    restart: unless-stopped
+    mem_limit: 64m
+    networks:
+      - frontend
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  mysqldata:
+  redisdata:
+  storage_private:
+
+networks:
+  frontend:
+  backend:

@@ -1,0 +1,149 @@
+# Superfície de API — LITERP
+
+**Status:** Especificação (contrato alvo)  
+**Base:** `/api/v1` · JSON · autenticação por sessão/token Sanctum
+
+---
+
+## Convenções
+
+- Erros: `{ "message", "code", "errors?" }`
+- Paginação: `page`, `per_page`, `meta`
+- Idempotência: header `Idempotency-Key` em faturar / emitir / confirmar entrada
+- Audit: atos sensíveis registram `actor_id`, ip, before/after seguro
+
+## Auth
+
+| Método | Path | Nota |
+|--------|------|------|
+| POST | `/auth/login` | rate limit |
+| POST | `/auth/logout` | |
+| GET | `/auth/me` | |
+
+## Empresa
+
+| Método | Path | Nota |
+|--------|------|------|
+| GET | `/empresa` | singleton |
+| PUT | `/empresa` | atualiza ficha |
+| POST | `/empresa/consultar-cnpj` | body `{ cnpj }` → dados API free |
+| GET | `/empresa/aptidao` | checklist |
+
+## Certificado A1
+
+| Método | Path | Nota |
+|--------|------|------|
+| GET | `/empresa/certificado-a1` | só metadados |
+| POST | `/empresa/certificado-a1` | multipart `arquivo`, `senha` |
+| DELETE | `/empresa/certificado-a1` | auditado |
+
+**Proibido:** qualquer GET que devolva binário/senha.
+
+## Parceiros
+
+| Método | Path |
+|--------|------|
+| GET/POST | `/parceiros` |
+| GET/PUT | `/parceiros/{id}` |
+| POST | `/parceiros/consultar-cnpj` |
+
+Query: `papel=FORNECEDOR|CLIENTE|AMBOS`
+
+## Consulta CEP (cadastros)
+
+| Método | Path | Nota |
+|--------|------|------|
+| GET | `/consulta/cep/{cep}` | ViaCEP + BrasilAPI + OpenCEP · cache · perm `parceiros.escrever` ou `empresa.gerir` |
+
+Resposta: `{ data: { cep, logradouro, bairro, localidade, uf, ibge, fonte, … } }` — sem geo/rota.
+
+## Clientes (atalho fiscal — BL-009)
+
+| Método | Path | Nota |
+|--------|------|------|
+| GET | `/clientes` | papel CLIENTE/AMBOS + aptidão |
+| POST | `/clientes` | upsert por documento |
+| GET/PUT | `/clientes/{id}` | |
+| POST | `/clientes/consultar-cnpj` | mesmo adapter BrasilAPI da empresa |
+
+## Produtos
+
+| Método | Path |
+|--------|------|
+| GET/POST | `/produtos` |
+| GET/PUT | `/produtos/{id}` |
+| GET | `/produtos/{id}/saldos` |
+
+## Entrada fiscal / DF-e
+
+| Método | Path | Nota |
+|--------|------|------|
+| GET | `/entradas` | caixa local (upload + DFE) |
+| GET | `/entradas/caixa/status` | NSU/sync/avisos |
+| POST | `/entradas/caixa/sync` | enfileira job (local = no-op SEFAZ) |
+| POST | `/entradas/upload` | XML manual → preview |
+| GET | `/entradas/{id}` | metadados + preview + conferência (de-para) |
+| POST | `/entradas/{id}/ignorar` | sem interesse (`IGNORADO`) |
+| POST | `/entradas/{id}/reabrir` | `IGNORADO` → caixa |
+| POST | `/entradas/{id}/garantir-fornecedor` | upsert emitente sem MOV |
+| POST | `/entradas/{id}/preparar-itens` | SKU/de-para sem MOV |
+| POST | `/entradas/{id}/confirmar` | humano confirma → MOV · opcional `itens[].composicao` / `volumes` (ADR_015) |
+
+## Estoque
+
+| Método | Path | Nota |
+|--------|------|------|
+| GET | `/estoque/saldos` | inclui `volumes_disponiveis` |
+| GET | `/estoque/volumes` | query `produto_id`, `status` |
+| GET | `/estoque/movimentos` | |
+| POST | `/estoque/ajustes` | MOV AJUSTE · entrada opcional `composicao` / `volumes` / `qcom_significa` (ADR_015, mesmo padrão do confirmar NF) |
+
+Sem `PUT` de saldo. Volumes não escrevem saldo.
+
+## Vendas (BL-010)
+
+| Método | Path | Nota |
+|--------|------|------|
+| GET/POST | `/vendas` | rascunho valida saldo |
+| GET/PUT | `/vendas/{id}` | PUT só RASCUNHO |
+| POST | `/vendas/{id}/confirmar` | revalida saldo; **sem MOV** |
+| POST | `/vendas/{id}/cancelar` | RASCUNHO/CONFIRMADA sem FAT |
+
+## Faturamento / fiscal saída (BL-011+)
+
+| Método | Path | Nota |
+|--------|------|------|
+| POST | `/vendas/{id}/faturar/preview` | TIT planejados + DFS |
+| POST | `/vendas/{id}/faturar` | FAT+TIT+DFS PLANEJADO; VEN→FATURADA |
+| GET | `/faturamentos` | |
+| GET | `/faturamentos/{id}` | |
+| POST | `/faturamentos/{id}/estornar` | só se DFS≠AUTORIZADO (ok após CANCELADO) |
+| POST | `/faturamentos/{id}/emitir-nf` | body `{ modo: auto\|stub\|lab_oficial\|sefaz }` |
+| POST | `/faturamentos/{id}/cancelar-nf` | `{ justificativa }` · evento 110111 · estorna estoque |
+| POST | `/faturamentos/{id}/carta-correcao` | `{ texto, n_seq_evento? }` · 110110 |
+| POST | `/faturamentos/{id}/consultar-sefaz` | consulta protocolo |
+| GET | `/faturamentos/{id}/danfe` | DANFE HTML data (também CANCELADA) |
+| GET | `/faturamentos/{id}/xml` | download nfeProc |
+| GET | `/fiscal/status` | capacidades emissão/eventos |
+
+## Financeiro
+
+| Método | Path | Nota |
+|--------|------|------|
+| GET | `/titulos` | |
+| POST | `/titulos/{id}/baixar` | ABERTO→BAIXADO; idempotente |
+
+## Admin / segurança (BL-014)
+
+| Método | Path | Nota |
+|--------|------|------|
+| GET | `/auditoria` | `auditoria.ler` |
+| GET/POST | `/usuarios` | BL futura |
+
+Rotas sensíveis exigem middleware `perm:…`. SoD: `entradas.conferir` × `financeiro.escrever` → 403 (exceto ADMIN).
+
+## Health
+
+| Método | Path |
+|--------|------|
+| GET | `/health` | público interno |

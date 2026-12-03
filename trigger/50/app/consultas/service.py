@@ -331,6 +331,8 @@ def indicadores(
     ``acompanhamentos_meus`` (lente unidade): preferência pessoal — não é ACL.
     ``contratacoes_com_acompanhamento`` / ``_sem_`` (unidade, rede, plataforma):
     cobertura operacional distinct no escopo — não é soma das filiais.
+    ``contratacoes_com_questionamento`` / ``_respondido`` / ``_pendente``:
+    questionamentos ativos (enviado→respondido) — distinct no escopo.
     """
     periodo = periodo or periodo_tudo()
     ids_periodo = _ids_compra_no_periodo(
@@ -352,6 +354,9 @@ def indicadores(
             "acompanhamentos_meus": 0,
             "contratacoes_com_acompanhamento": 0,
             "contratacoes_sem_acompanhamento": 0,
+            "contratacoes_com_questionamento": 0,
+            "contratacoes_questionamento_respondido": 0,
+            "contratacoes_questionamento_pendente": 0,
         }
     else:
         if ids_periodo is not None and not ids_periodo:
@@ -407,6 +412,9 @@ def indicadores(
             "acompanhamentos_meus": 0,
             "contratacoes_com_acompanhamento": 0,
             "contratacoes_sem_acompanhamento": 0,
+            "contratacoes_com_questionamento": 0,
+            "contratacoes_questionamento_respondido": 0,
+            "contratacoes_questionamento_pendente": 0,
         }
 
         if ids_filiais is not None:
@@ -504,6 +512,32 @@ def indicadores(
         base["contratacoes_com_acompanhamento"] = n_com
         base["contratacoes_sem_acompanhamento"] = max(0, n_ctr - n_com)
 
+        from app.questionamento.service import (
+            cobertura_rede as cobertura_questionamento_rede,
+        )
+
+        cob_q = cobertura_questionamento_rede(
+            db,
+            ids_filiais=ids_filiais,
+            escopo_uasgs=escopo_uasgs,
+            ids_periodo=ids_periodo,
+        )
+        n_q = min(int(cob_q.get("com_questionamento") or 0), n_ctr)
+        n_qr = min(int(cob_q.get("questionamento_respondido") or 0), n_q)
+        base["contratacoes_com_questionamento"] = n_q
+        base["contratacoes_questionamento_respondido"] = n_qr
+        base["contratacoes_questionamento_pendente"] = max(0, n_q - n_qr)
+
+    # Vencedores no município × fora — sede cadastral vs FilialMunicipio.
+    base["vencedores_municipio"] = _vencedores_municipio_indicador(
+        db,
+        unidade=unidade,
+        ids_filiais=ids_filiais,
+        escopo_uasgs=escopo_uasgs,
+        ids_periodo=ids_periodo,
+        lente=lente,
+    )
+
     return {
         "unidade_id": unidade.id if unidade else None,
         "unidade_tipo": unidade.tipo if unidade else None,
@@ -513,6 +547,86 @@ def indicadores(
         "periodo_aplicado": periodo.to_dict(),
         **base,
     }
+
+
+def _ids_filiais_referencia(
+    db: Session,
+    *,
+    unidade: Unidade | None,
+    ids_filiais: list[int] | None,
+) -> list[int]:
+    """Filiais cujos municípios IBGE definem a referência local×fora."""
+    if unidade is not None and unidade.tipo == "filial":
+        return [int(unidade.id)]
+    if ids_filiais is not None:
+        return [int(x) for x in ids_filiais]
+    if unidade is not None and unidade.tipo == "matriz":
+        return list(
+            db.scalars(
+                select(Unidade.id).where(
+                    Unidade.organizacao_id == unidade.organizacao_id,
+                    Unidade.tipo == "filial",
+                    Unidade.ativo.is_(True),
+                )
+            ).all()
+        )
+    # Plataforma (admin sem filtro): união de todas as filiais ativas.
+    return list(
+        db.scalars(
+            select(Unidade.id).where(
+                Unidade.tipo == "filial",
+                Unidade.ativo.is_(True),
+            )
+        ).all()
+    )
+
+
+def _ibges_municipios_ativos(db: Session, ids_filiais: list[int]) -> set[int]:
+    if not ids_filiais:
+        return set()
+    rows = db.scalars(
+        select(FilialMunicipio.codigo_municipio_ibge).where(
+            FilialMunicipio.unidade_id.in_(ids_filiais),
+            FilialMunicipio.ativo.is_(True),
+        )
+    ).all()
+    out: set[int] = set()
+    for raw in rows:
+        try:
+            out.add(int(raw))
+        except (TypeError, ValueError):
+            continue
+    return out
+
+
+def _vencedores_municipio_indicador(
+    db: Session,
+    *,
+    unidade: Unidade | None,
+    ids_filiais: list[int] | None,
+    escopo_uasgs: list[str] | None,
+    ids_periodo: set[str] | None,
+    lente: str,
+) -> dict[str, Any]:
+    """KPI dual: empresas vencedoras no município × fora (Início)."""
+    from app.consultas.distribuicao import (
+        _participacao_vazia,
+        participacao_vencedores_municipio,
+    )
+
+    if lente not in {LENTE_UNIDADE, LENTE_REDE, LENTE_PLATAFORMA}:
+        return _participacao_vazia()
+
+    ids_ref = _ids_filiais_referencia(
+        db, unidade=unidade, ids_filiais=ids_filiais
+    )
+    ibges = _ibges_municipios_ativos(db, ids_ref)
+    return participacao_vencedores_municipio(
+        db,
+        escopo_uasgs=escopo_uasgs,
+        ids_periodo=ids_periodo,
+        ibges_referencia=ibges,
+    )
 
 
 def status_operacional(db: Session) -> dict[str, Any]:
@@ -612,6 +726,15 @@ def _row_filial_vazia(
         # Preferência operacional (não ACL): distinct processos com ≥1 acompanhante.
         "com_acompanhamento": 0,
         "sem_acompanhamento": 0,
+        # Questionamento ao órgão (operacional — não ACL).
+        "com_questionamento": 0,
+        "questionamento_respondido": 0,
+        "questionamento_pendente": 0,
+        # Vencedores: empresas (CNPJ) distintas nos 07.3 → depois local × fora.
+        "vencedores_total": 0,
+        "vencedores_local": 0,
+        "vencedores_fora": 0,
+        "vencedores_tem_referencia": False,
         # Sede geográfica (município ativo mais antigo) — mapa da rede.
         "uf": None,
         "ibge": None,
@@ -810,6 +933,7 @@ def _agregar_por_filial(
         mun = _municipios_por_filial(db, list(acc.keys()))
         for fid, row in acc.items():
             row["municipios"] = mun.get(fid, 0)
+            row["vencedores_tem_referencia"] = int(row["municipios"]) > 0
         _aplicar_sede_geo(db, acc)
         rows = sorted(
             acc.values(), key=lambda x: (-int(x["total"]), str(x["filial_nome"]))
@@ -871,6 +995,42 @@ def _agregar_por_filial(
         total = int(row["total"])
         row["com_acompanhamento"] = com
         row["sem_acompanhamento"] = max(0, total - com)
+
+    from app.questionamento.service import (
+        cobertura_por_filial as cobertura_questionamento_por_filial,
+    )
+
+    cob_q = cobertura_questionamento_por_filial(
+        db,
+        ids_filiais=list(acc.keys()),
+        escopo_uasgs=escopo_uasgs,
+        ids_periodo=ids_periodo,
+    )
+    for fid, row in acc.items():
+        qrow = cob_q.get(fid) or {}
+        n_q = int(qrow.get("com_questionamento") or 0)
+        n_qr = int(qrow.get("questionamento_respondido") or 0)
+        n_qr = min(n_qr, n_q)
+        row["com_questionamento"] = n_q
+        row["questionamento_respondido"] = n_qr
+        row["questionamento_pendente"] = max(0, n_q - n_qr)
+
+    from app.consultas.distribuicao import vencedores_municipio_por_filial
+
+    cob_v = vencedores_municipio_por_filial(
+        db,
+        ids_filiais=list(acc.keys()),
+        escopo_uasgs=escopo_uasgs,
+        ids_periodo=ids_periodo,
+    )
+    for fid, row in acc.items():
+        vrow = cob_v.get(fid) or {}
+        row["vencedores_total"] = int(vrow.get("vencedores_total") or 0)
+        row["vencedores_local"] = int(vrow.get("vencedores_local") or 0)
+        row["vencedores_fora"] = int(vrow.get("vencedores_fora") or 0)
+        row["vencedores_tem_referencia"] = bool(
+            vrow.get("vencedores_tem_referencia")
+        )
 
     _aplicar_sede_geo(db, acc)
 
@@ -1288,6 +1448,8 @@ def _stmt_contratacoes_filtradas(
     acompanhamento: str | None = None,
     acompanhamento_usuario_id: int | None = None,
     acompanhamento_unidade_ids: list[int] | None = None,
+    questionamento: str | None = None,
+    questionamento_unidade_ids: list[int] | None = None,
 ):
     """Select base de contratações no escopo (sem limit/offset). ``None`` = vazio.
 
@@ -1295,6 +1457,9 @@ def _stmt_contratacoes_filtradas(
     - ``minhas`` | ``sem`` — preferência pessoal (requer ``acompanhamento_usuario_id``)
     - ``com`` | ``sem_resp`` — cobertura da filial (≥1 responsável;
       usa ``acompanhamento_unidade_ids`` quando informado)
+    ``questionamento``:
+    - ``com`` | ``sem`` | ``enviado`` | ``respondido`` — ativo na filial
+      (``questionamento_unidade_ids``)
     Não altera ACL.
     """
     if escopo_uasgs is not None and not escopo_uasgs:
@@ -1366,6 +1531,22 @@ def _stmt_contratacoes_filtradas(
             stmt = stmt.where(Contratacao.id.in_(sub_cob))
         else:
             stmt = stmt.where(~Contratacao.id.in_(sub_cob))
+
+    modo_q = (questionamento or "").strip().lower()
+    if modo_q in ("com", "sem", "enviado", "respondido"):
+        from app.questionamento.service import subquery_questionamento_ids
+
+        if modo_q == "sem":
+            sub_q = subquery_questionamento_ids(questionamento_unidade_ids)
+            stmt = stmt.where(~Contratacao.id.in_(sub_q))
+        elif modo_q == "com":
+            sub_q = subquery_questionamento_ids(questionamento_unidade_ids)
+            stmt = stmt.where(Contratacao.id.in_(sub_q))
+        else:
+            sub_q = subquery_questionamento_ids(
+                questionamento_unidade_ids, status=modo_q
+            )
+            stmt = stmt.where(Contratacao.id.in_(sub_q))
     return stmt
 
 
@@ -1384,6 +1565,8 @@ def contar_contratacoes_escopo(
     acompanhamento: str | None = None,
     acompanhamento_usuario_id: int | None = None,
     acompanhamento_unidade_ids: list[int] | None = None,
+    questionamento: str | None = None,
+    questionamento_unidade_ids: list[int] | None = None,
 ) -> int:
     """Total de contratações que batem nos filtros (paginação)."""
     stmt = _stmt_contratacoes_filtradas(
@@ -1400,6 +1583,8 @@ def contar_contratacoes_escopo(
         acompanhamento=acompanhamento,
         acompanhamento_usuario_id=acompanhamento_usuario_id,
         acompanhamento_unidade_ids=acompanhamento_unidade_ids,
+        questionamento=questionamento,
+        questionamento_unidade_ids=questionamento_unidade_ids,
     )
     if stmt is None:
         return 0
@@ -1428,12 +1613,15 @@ def listar_contratacoes_escopo(
     acompanhamento: str | None = None,
     acompanhamento_usuario_id: int | None = None,
     acompanhamento_unidade_ids: list[int] | None = None,
+    questionamento: str | None = None,
+    questionamento_unidade_ids: list[int] | None = None,
 ) -> list[Contratacao]:
     """Lista contratações do escopo com filtros de domínio e período.
 
     ``material_ou_servico``: ``M`` ou ``S`` — exige item correspondente.
     Ordenação whitelist (``sort``/``sort_dir``) **antes** de ``offset``/``limit``.
     ``acompanhamento``: ``minhas``|``sem``|``com``|``sem_resp`` — não ACL.
+    ``questionamento``: ``com``|``sem``|``enviado``|``respondido`` — não ACL.
     """
     stmt = _stmt_contratacoes_filtradas(
         db,
@@ -1449,6 +1637,8 @@ def listar_contratacoes_escopo(
         acompanhamento=acompanhamento,
         acompanhamento_usuario_id=acompanhamento_usuario_id,
         acompanhamento_unidade_ids=acompanhamento_unidade_ids,
+        questionamento=questionamento,
+        questionamento_unidade_ids=questionamento_unidade_ids,
     )
     if stmt is None:
         return []

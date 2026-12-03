@@ -1,0 +1,19 @@
+# Overlay LOCAL — portas no host (nunca na borda pública sem firewall).
+# Ativado por: make up | COMPOSE_FILE=docker-compose.yml:docker-compose.local.yml
+
+services:
+  mysql:
+    ports:
+      - "${DB_PORT:-33057}:3306"
+
+  redis:
+    ports:
+      - "${REDIS_PORT_HOST:-63057}:6379"
+
+  api:
+    ports:
+      - "${API_PORT:-8050}:8000"
+
+  web:
+    ports:
+      - "${WEB_PORT:-8057}:80"

@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import re
 import secrets
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -18,6 +19,10 @@ from app.config import (
     MAX_CONSULTA,
 )
 from app.database import PAPEIS_USUARIO, Sessao, Usuario
+
+_EMAIL_RE = re.compile(r"^[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}$")
+_IDADE_MINIMA = 16
+_IDADE_MAXIMA = 120
 
 PAPEL_ADMIN = "admin"
 PAPEL_CONSULTA = "consulta"
@@ -93,6 +98,88 @@ def _validar_papel(papel: str) -> str:
     return p
 
 
+def _validar_nome(nome: str) -> str:
+    n = " ".join((nome or "").split())
+    if len(n) < 3 or len(n) > 200:
+        raise AuthError("Nome completo deve ter entre 3 e 200 caracteres.")
+    return n
+
+
+def _validar_email(email: str) -> str:
+    e = (email or "").strip().lower()
+    if not e or len(e) > 254 or not _EMAIL_RE.fullmatch(e):
+        raise AuthError("E-mail inválido.")
+    return e
+
+
+def _validar_telefone(telefone: str) -> str:
+    digits = re.sub(r"\D", "", telefone or "")
+    if len(digits) == 13 and digits.startswith("55"):
+        digits = digits[2:]
+    if len(digits) not in (10, 11):
+        raise AuthError("Telefone deve ter DDD + número (10 ou 11 dígitos).")
+    if digits[0] == "0":
+        raise AuthError("Telefone inválido.")
+    return digits
+
+
+def _cpf_dv(digitos: str, pesos: range) -> str:
+    total = sum(int(d) * p for d, p in zip(digitos, pesos, strict=True))
+    resto = total % 11
+    return "0" if resto < 2 else str(11 - resto)
+
+
+def _validar_cpf(cpf: str) -> str:
+    digits = re.sub(r"\D", "", cpf or "")
+    if len(digits) != 11 or digits == digits[0] * 11:
+        raise AuthError("CPF inválido.")
+    d1 = _cpf_dv(digits[:9], range(10, 1, -1))
+    d2 = _cpf_dv(digits[:9] + d1, range(11, 1, -1))
+    if digits[-2:] != d1 + d2:
+        raise AuthError("CPF inválido.")
+    return digits
+
+
+def _validar_data_nascimento(valor: date | str) -> date:
+    if isinstance(valor, date):
+        d = valor
+    else:
+        try:
+            d = date.fromisoformat(str(valor).strip()[:10])
+        except ValueError as exc:
+            raise AuthError("Data de nascimento inválida.") from exc
+    hoje = date.today()
+    if d > hoje:
+        raise AuthError("Data de nascimento não pode ser futura.")
+    idade = hoje.year - d.year - ((hoje.month, hoje.day) < (d.month, d.day))
+    if idade < _IDADE_MINIMA:
+        raise AuthError(f"Idade mínima: {_IDADE_MINIMA} anos.")
+    if idade > _IDADE_MAXIMA:
+        raise AuthError("Data de nascimento inválida.")
+    return d
+
+
+def _checar_unicidade_perfil(
+    db: Session,
+    *,
+    email: str | None,
+    cpf: str | None,
+    excluir_id: int | None = None,
+) -> None:
+    if email:
+        q = select(Usuario).where(Usuario.email == email)
+        if excluir_id is not None:
+            q = q.where(Usuario.id != excluir_id)
+        if db.scalar(q):
+            raise AuthError("Já existe um usuário com este e-mail.", status_code=409)
+    if cpf:
+        q = select(Usuario).where(Usuario.cpf == cpf)
+        if excluir_id is not None:
+            q = q.where(Usuario.id != excluir_id)
+        if db.scalar(q):
+            raise AuthError("Já existe um usuário com este CPF.", status_code=409)
+
+
 def _checar_teto(db: Session, papel: str, *, excluir_id: int | None = None) -> None:
     limites = limites_atual(db)
     if excluir_id is not None:
@@ -123,19 +210,65 @@ def criar_usuario(
     username: str,
     senha: str,
     papel: str,
+    nome: str | None = None,
+    email: str | None = None,
+    telefone: str | None = None,
+    cpf: str | None = None,
+    data_nascimento: date | str | None = None,
+    exigir_perfil: bool = True,
 ) -> Usuario:
-    nome = _validar_username(username)
+    login = _validar_username(username)
     papel_ok = _validar_papel(papel)
-    existente = db.scalar(select(Usuario).where(Usuario.username == nome))
+    existente = db.scalar(select(Usuario).where(Usuario.username == login))
     if existente:
         raise AuthError("Já existe um usuário com este nome.", status_code=409)
     _checar_teto(db, papel_ok)
+
+    nome_ok: str | None = None
+    email_ok: str | None = None
+    telefone_ok: str | None = None
+    cpf_ok: str | None = None
+    nasc_ok: date | None = None
+    if exigir_perfil:
+        if not all([nome, email, telefone, cpf, data_nascimento is not None]):
+            raise AuthError(
+                "Informe nome completo, e-mail, telefone, CPF e data de nascimento."
+            )
+        nome_ok = _validar_nome(nome or "")
+        email_ok = _validar_email(email or "")
+        telefone_ok = _validar_telefone(telefone or "")
+        cpf_ok = _validar_cpf(cpf or "")
+        nasc_ok = _validar_data_nascimento(data_nascimento)  # type: ignore[arg-type]
+        _checar_unicidade_perfil(db, email=email_ok, cpf=cpf_ok)
+    else:
+        if nome:
+            nome_ok = _validar_nome(nome)
+        if email:
+            email_ok = _validar_email(email)
+        if telefone:
+            telefone_ok = _validar_telefone(telefone)
+        if cpf:
+            cpf_ok = _validar_cpf(cpf)
+        if data_nascimento is not None and data_nascimento != "":
+            nasc_ok = _validar_data_nascimento(data_nascimento)
+        _checar_unicidade_perfil(db, email=email_ok, cpf=cpf_ok)
+
     try:
         senha_h = hash_senha(senha)
     except ValueError as exc:
         raise AuthError(str(exc)) from exc
 
-    user = Usuario(username=nome, senha_hash=senha_h, papel=papel_ok, ativo=True)
+    user = Usuario(
+        username=login,
+        senha_hash=senha_h,
+        papel=papel_ok,
+        nome=nome_ok,
+        email=email_ok,
+        telefone=telefone_ok,
+        cpf=cpf_ok,
+        data_nascimento=nasc_ok,
+        ativo=True,
+    )
     db.add(user)
     db.commit()
     db.refresh(user)
@@ -339,6 +472,11 @@ def atualizar_usuario(
     ativo: bool | None = None,
     nova_senha: str | None = None,
     papel: str | None = None,
+    nome: str | None = None,
+    email: str | None = None,
+    telefone: str | None = None,
+    cpf: str | None = None,
+    data_nascimento: date | str | None = None,
 ) -> Usuario:
     user = obter_usuario(db, uid)
 
@@ -377,6 +515,26 @@ def atualizar_usuario(
             raise AuthError(str(exc)) from exc
         encerrar_sessoes_usuario(db, user.id)
 
+    email_ok = _validar_email(email) if email is not None else None
+    cpf_ok = _validar_cpf(cpf) if cpf is not None else None
+    if email is not None or cpf is not None:
+        _checar_unicidade_perfil(
+            db,
+            email=email_ok,
+            cpf=cpf_ok,
+            excluir_id=user.id,
+        )
+    if nome is not None:
+        user.nome = _validar_nome(nome)
+    if email is not None:
+        user.email = email_ok
+    if telefone is not None:
+        user.telefone = _validar_telefone(telefone)
+    if cpf is not None:
+        user.cpf = cpf_ok
+    if data_nascimento is not None:
+        user.data_nascimento = _validar_data_nascimento(data_nascimento)
+
     db.commit()
     db.refresh(user)
     return user
@@ -393,4 +551,5 @@ def garantir_bootstrap_env(db: Session) -> Usuario | None:
         username=AUTH_BOOTSTRAP_USERNAME,
         senha=AUTH_BOOTSTRAP_PASSWORD,
         papel=PAPEL_ADMIN,
+        exigir_perfil=False,
     )

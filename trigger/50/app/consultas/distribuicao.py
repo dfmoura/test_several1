@@ -17,7 +17,15 @@ from sqlalchemy.orm import Session
 from app.compras.normalizers import normalizar_ni
 from app.consultas.periodo import PeriodoAplicado, periodo_tudo
 from app.consultas.vencedores import _UF_NOMES, _ids_compra_no_recorte, _parse_valor
-from app.database import Contratacao, Fornecedor, ResultadoItem
+from app.database import (
+    Contratacao,
+    FilialMunicipio,
+    FilialUasg,
+    Fornecedor,
+    ResultadoItem,
+    Uasg,
+    Unidade,
+)
 
 Metrica = Literal["quantidade", "valor"]
 _LIMITE_MUNICIPIOS = 400
@@ -346,3 +354,283 @@ def distribuicao_geografica(
         "interpretacao": empty["interpretacao"],
         "fonte": "sqlite_nativo",
     }
+
+
+def _participacao_vazia(*, municipios_referencia: int = 0) -> dict[str, Any]:
+    return {
+        "no_municipio": 0,
+        "fora": 0,
+        "sem_ibge": 0,
+        "total": 0,
+        "classificados": 0,
+        "municipios_referencia": int(municipios_referencia),
+        "taxa_local": None,
+        "tem_referencia": municipios_referencia > 0,
+    }
+
+
+def participacao_vencedores_municipio(
+    db: Session,
+    *,
+    escopo_uasgs: list[str] | None,
+    ids_periodo: set[str] | None,
+    ibges_referencia: set[int],
+) -> dict[str, Any]:
+    """Empresas vencedoras (NI distintos) no município × fora.
+
+    Universo: fornecedores com ≥1 item homologado (07.3) no escopo/período.
+    Classificação pela sede cadastral (``fornecedores.codigo_municipio_ibge``)
+    frente ao conjunto de municípios de referência da visão:
+    - filial: municípios ativos da filial;
+    - matriz/rede: união dos municípios ativos das filiais no escopo.
+    """
+    n_ref = len(ibges_referencia)
+    empty = _participacao_vazia(municipios_referencia=n_ref)
+
+    if escopo_uasgs is not None and not escopo_uasgs:
+        return empty
+    if ids_periodo is not None and not ids_periodo:
+        return empty
+
+    stmt = select(
+        ResultadoItem.ni_fornecedor,
+        ResultadoItem.fornecedor_id,
+    ).where(
+        ResultadoItem.ni_fornecedor.is_not(None),
+        ResultadoItem.ni_fornecedor != "",
+    )
+    if ids_periodo is not None:
+        stmt = stmt.where(ResultadoItem.id_compra.in_(list(ids_periodo)))
+    elif escopo_uasgs is not None:
+        ids_compra = select(Contratacao.id_compra).where(
+            Contratacao.unidade_compradora.in_(escopo_uasgs)
+        )
+        stmt = stmt.where(ResultadoItem.id_compra.in_(ids_compra))
+
+    rows = db.execute(stmt).all()
+    if not rows:
+        return empty
+
+    nis: set[str] = set()
+    forn_ids: set[int] = set()
+    for ni_raw, fid in rows:
+        ni = normalizar_ni(ni_raw)
+        if ni:
+            nis.add(ni)
+        if fid:
+            forn_ids.add(int(fid))
+
+    if not nis:
+        return empty
+
+    by_ni: dict[str, Fornecedor] = {}
+    if forn_ids:
+        for f in db.scalars(
+            select(Fornecedor).where(Fornecedor.id.in_(list(forn_ids)))
+        ).all():
+            if f.ni:
+                by_ni[f.ni] = f
+    missing = nis - set(by_ni)
+    if missing:
+        for f in db.scalars(
+            select(Fornecedor).where(Fornecedor.ni.in_(list(missing)))
+        ).all():
+            by_ni[f.ni] = f
+
+    no_mun: set[str] = set()
+    fora: set[str] = set()
+    sem_ibge: set[str] = set()
+    ref = ibges_referencia
+
+    for ni in nis:
+        forn = by_ni.get(ni)
+        ibge = forn.codigo_municipio_ibge if forn else None
+        if ibge is None:
+            sem_ibge.add(ni)
+            continue
+        try:
+            ibge_i = int(ibge)
+        except (TypeError, ValueError):
+            sem_ibge.add(ni)
+            continue
+        if not ref:
+            # Sem município associado à visão: não inventa «fora».
+            continue
+        if ibge_i in ref:
+            no_mun.add(ni)
+        else:
+            fora.add(ni)
+
+    classificados = len(no_mun) + len(fora)
+    taxa: float | None = None
+    if classificados > 0:
+        taxa = round(100.0 * len(no_mun) / classificados, 1)
+
+    return {
+        "no_municipio": len(no_mun),
+        "fora": len(fora),
+        "sem_ibge": len(sem_ibge),
+        "total": len(nis),
+        "classificados": classificados,
+        "municipios_referencia": n_ref,
+        "taxa_local": taxa,
+        "tem_referencia": n_ref > 0,
+    }
+
+
+def vencedores_municipio_por_filial(
+    db: Session,
+    *,
+    ids_filiais: list[int],
+    escopo_uasgs: list[str] | None,
+    ids_periodo: set[str] | None,
+) -> dict[int, dict[str, Any]]:
+    """Local × fora por filial — mesmo critério do KPI ``vencedores_municipio``.
+
+    Universo por filial: NI distintos com item homologado (07.3) nas UASGs
+    daquela filial (no período). Referência: municípios ativos da filial.
+    UASG compartilhada conta em cada filial vinculada (mesmo padrão de
+    ``_agregar_por_filial``).
+    """
+    out: dict[int, dict[str, Any]] = {}
+    if not ids_filiais:
+        return out
+
+    for fid in ids_filiais:
+        out[int(fid)] = {
+            "vencedores_local": 0,
+            "vencedores_fora": 0,
+            "vencedores_sem_ibge": 0,
+            "vencedores_total": 0,
+            "vencedores_tem_referencia": False,
+        }
+
+    # Municípios de referência por filial
+    ibges_por_filial: dict[int, set[int]] = {int(f): set() for f in ids_filiais}
+    for fid, ibge_raw in db.execute(
+        select(FilialMunicipio.unidade_id, FilialMunicipio.codigo_municipio_ibge).where(
+            FilialMunicipio.unidade_id.in_(ids_filiais),
+            FilialMunicipio.ativo.is_(True),
+        )
+    ).all():
+        try:
+            ibges_por_filial[int(fid)].add(int(ibge_raw))
+        except (TypeError, ValueError):
+            continue
+    for fid, refs in ibges_por_filial.items():
+        out[fid]["vencedores_tem_referencia"] = len(refs) > 0
+
+    if escopo_uasgs is not None and not escopo_uasgs:
+        return out
+    if ids_periodo is not None and not ids_periodo:
+        return out
+
+    # UASG → filiais do escopo
+    stmt_mapa = (
+        select(Uasg.codigo_uasg, FilialUasg.unidade_id)
+        .join(FilialUasg, FilialUasg.uasg_id == Uasg.id)
+        .join(Unidade, Unidade.id == FilialUasg.unidade_id)
+        .where(
+            FilialUasg.ativo.is_(True),
+            Unidade.tipo == "filial",
+            Unidade.ativo.is_(True),
+            FilialUasg.unidade_id.in_(ids_filiais),
+        )
+    )
+    if escopo_uasgs is not None:
+        stmt_mapa = stmt_mapa.where(Uasg.codigo_uasg.in_(escopo_uasgs))
+
+    uasg_filiais: dict[str, list[int]] = defaultdict(list)
+    for codigo, fid in db.execute(stmt_mapa).all():
+        if not codigo:
+            continue
+        uasg_filiais[str(codigo)].append(int(fid))
+    if not uasg_filiais:
+        return out
+
+    # NI por UASG (vencedores 07.3 no período)
+    stmt = (
+        select(
+            Contratacao.unidade_compradora,
+            ResultadoItem.ni_fornecedor,
+            ResultadoItem.fornecedor_id,
+        )
+        .join(ResultadoItem, ResultadoItem.id_compra == Contratacao.id_compra)
+        .where(
+            ResultadoItem.ni_fornecedor.is_not(None),
+            ResultadoItem.ni_fornecedor != "",
+            Contratacao.unidade_compradora.in_(list(uasg_filiais.keys())),
+        )
+    )
+    if ids_periodo is not None:
+        stmt = stmt.where(ResultadoItem.id_compra.in_(list(ids_periodo)))
+
+    nis_por_uasg: dict[str, set[str]] = defaultdict(set)
+    forn_ids: set[int] = set()
+    all_nis: set[str] = set()
+    for codigo, ni_raw, fid in db.execute(stmt).all():
+        if not codigo:
+            continue
+        ni = normalizar_ni(ni_raw)
+        if not ni:
+            continue
+        key = str(codigo)
+        nis_por_uasg[key].add(ni)
+        all_nis.add(ni)
+        if fid:
+            forn_ids.add(int(fid))
+
+    if not all_nis:
+        return out
+
+    by_ni: dict[str, Fornecedor] = {}
+    if forn_ids:
+        for f in db.scalars(
+            select(Fornecedor).where(Fornecedor.id.in_(list(forn_ids)))
+        ).all():
+            if f.ni:
+                by_ni[f.ni] = f
+    missing = all_nis - set(by_ni)
+    if missing:
+        for f in db.scalars(
+            select(Fornecedor).where(Fornecedor.ni.in_(list(missing)))
+        ).all():
+            by_ni[f.ni] = f
+
+    # Agrega NIs por filial (união das UASGs da filial)
+    nis_por_filial: dict[int, set[str]] = defaultdict(set)
+    for codigo, nis in nis_por_uasg.items():
+        for fid in uasg_filiais.get(codigo, []):
+            nis_por_filial[fid].update(nis)
+
+    for fid, nis in nis_por_filial.items():
+        ref = ibges_por_filial.get(fid) or set()
+        no_mun: set[str] = set()
+        fora: set[str] = set()
+        sem_ibge: set[str] = set()
+        for ni in nis:
+            forn = by_ni.get(ni)
+            ibge = forn.codigo_municipio_ibge if forn else None
+            if ibge is None:
+                sem_ibge.add(ni)
+                continue
+            try:
+                ibge_i = int(ibge)
+            except (TypeError, ValueError):
+                sem_ibge.add(ni)
+                continue
+            if not ref:
+                continue
+            if ibge_i in ref:
+                no_mun.add(ni)
+            else:
+                fora.add(ni)
+        out[fid] = {
+            "vencedores_local": len(no_mun),
+            "vencedores_fora": len(fora),
+            "vencedores_sem_ibge": len(sem_ibge),
+            "vencedores_total": len(nis),
+            "vencedores_tem_referencia": len(ref) > 0,
+        }
+
+    return out

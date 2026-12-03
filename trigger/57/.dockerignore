@@ -1,0 +1,13 @@
+.git
+.tmp
+.docker-data
+apps/api/vendor
+apps/api/node_modules
+apps/web/node_modules
+**/*.md
+docs
+*.pfx
+*.p12
+.env
+.env.*
+!.env.example

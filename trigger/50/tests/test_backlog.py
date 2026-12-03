@@ -6,6 +6,7 @@ import uuid
 from datetime import datetime
 
 from app.backlog.seed import _SEED_ITENS
+from tests.conftest import usuario_create_payload
 
 
 def _uid(prefix: str = "u") -> str:
@@ -99,7 +100,7 @@ def test_backlog_consulta_sem_admin_ok_escrita_negada(client):
     username = _uid("cli")
     cri = client.post(
         "/api/auth/usuarios",
-        json={"username": username, "password": "senha123", "papel": "consulta"},
+        json=usuario_create_payload(username, password="senha123"),
     )
     assert cri.status_code in (200, 201), cri.text
 

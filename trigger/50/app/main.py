@@ -31,6 +31,7 @@ from app.mapa import router as mapa_router
 from app.ops import router as ops_router
 from app.org import router as org_router
 from app.propostas_abertas import router as propostas_abertas_router
+from app.questionamento import router as questionamento_router
 from app.territorial import router as territorial_router
 
 
@@ -62,6 +63,7 @@ app.include_router(config_router)
 app.include_router(compras_router)
 app.include_router(propostas_abertas_router)
 app.include_router(acompanhamento_router)
+app.include_router(questionamento_router)
 app.include_router(coleta_router)
 app.include_router(enriquecimento_router)
 app.include_router(consultas_router)

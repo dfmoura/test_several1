@@ -29,6 +29,9 @@
   /** Telas de Análise que só existem em visão de filial (escopo ≠ papel). */
   const NAV_SOMENTE_FILIAL = new Set(["compras", "propostas", "vencedores"]);
 
+  /** Telas de Análise que só existem em visão matriz/rede (não filial). */
+  const NAV_SOMENTE_REDE = new Set(["consolidado"]);
+
   /** Páginas admin-only se /me vier sem mapa completo (fallback seguro). */
   const NAV_ADMIN_FALLBACK = new Set([
     "alertas",
@@ -215,6 +218,7 @@
       const name = a.dataset.nav;
       let show = paginaPermitida(name, me);
       if (show && NAV_SOMENTE_FILIAL.has(name)) show = filial;
+      if (show && NAV_SOMENTE_REDE.has(name)) show = !filial;
       a.hidden = !show;
     });
     document.querySelectorAll("[data-nav-group]").forEach((g) => {
@@ -375,9 +379,14 @@
     name = resolveViewName(name);
     const papelOk = paginaPermitida(name);
     const filialOk = !NAV_SOMENTE_FILIAL.has(name) || isVisaoFilial();
-    if (!papelOk || !filialOk) {
+    const redeOk = !NAV_SOMENTE_REDE.has(name) || !isVisaoFilial();
+    if (!papelOk || !filialOk || !redeOk) {
       if (!papelOk) {
         flashUnidade("Esta tela está disponível apenas para administradores.");
+      } else if (!redeOk) {
+        flashUnidade(
+          "Consolidado por filial está disponível apenas na visão de matriz.",
+        );
       } else {
         flashUnidade(
           name === "vencedores"
@@ -401,6 +410,7 @@
     const view = $(`view-${name}`);
     if (view) view.hidden = false;
     if (name === "inicio") loadIndicadores();
+    if (name === "consolidado") loadConsolidadoFiliais();
     if (name === "alertas") loadAlertas();
     if (name === "compras") loadCompras();
     if (name === "propostas") loadPropostas();
@@ -526,9 +536,14 @@
       navigate("inicio");
       return true;
     }
+    if (view === "consolidado" && isVisaoFilial(body)) {
+      navigate("inicio");
+      return true;
+    }
     if (view === "territorio") await loadTerritorio();
     if (view === "configuracao") await loadConfiguracao();
     if (view === "inicio") await loadIndicadores();
+    if (view === "consolidado") await loadConsolidadoFiliais();
     if (view === "compras") await loadCompras();
     if (view === "propostas") await loadPropostas();
     if (view === "vencedores") await loadVencedores();
@@ -1015,11 +1030,34 @@
     return papel;
   }
 
+  function formatCpfMask(digits) {
+    const d = onlyDigits(digits).slice(0, 11);
+    if (d.length <= 3) return d;
+    if (d.length <= 6) return `${d.slice(0, 3)}.${d.slice(3)}`;
+    if (d.length <= 9) return `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6)}`;
+    return `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6, 9)}-${d.slice(9)}`;
+  }
+
+  function formatTelefoneMask(digits) {
+    const d = onlyDigits(digits).slice(0, 11);
+    if (d.length <= 2) return d.length ? `(${d}` : "";
+    if (d.length <= 6) return `(${d.slice(0, 2)}) ${d.slice(2)}`;
+    if (d.length <= 10) {
+      return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`;
+    }
+    return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
+  }
+
+  function isoDateOnly(val) {
+    if (!val) return "";
+    return String(val).slice(0, 10);
+  }
+
   function resetUsuarioForm() {
     state.usuarioEdit = null;
     $("titulo-usuario").textContent = "Novo usuário";
     $("desc-usuario").textContent =
-      "Conta de login. O acesso operacional às unidades é definido em Organização → vínculos.";
+      "Perfil institucional e conta de login. O acesso operacional às unidades é definido em Organização → vínculos.";
     $("btn-usuario-submit").textContent = "Criar";
     $("btn-usuario-cancelar").hidden = true;
     $("usr-username").disabled = false;
@@ -1041,7 +1079,12 @@
     };
     $("titulo-usuario").textContent = "Editar usuário";
     $("desc-usuario").textContent =
-      "Altere papel ou senha. O nome de usuário não muda. Desativar a conta encerra a sessão ativa.";
+      "Altere perfil, papel ou senha. O login (usuário) não muda. Desativar a conta encerra a sessão ativa.";
+    $("usr-nome").value = u.nome || "";
+    $("usr-cpf").value = u.cpf ? formatCpfMask(u.cpf) : "";
+    $("usr-nascimento").value = isoDateOnly(u.data_nascimento);
+    $("usr-email").value = u.email || "";
+    $("usr-telefone").value = u.telefone ? formatTelefoneMask(u.telefone) : "";
     $("usr-username").value = u.username;
     $("usr-username").disabled = true;
     $("usr-papel").value = u.papel === "admin" ? "admin" : "consulta";
@@ -1052,7 +1095,7 @@
     $("btn-usuario-submit").textContent = "Salvar alterações";
     $("btn-usuario-cancelar").hidden = false;
     $("form-usuario").scrollIntoView({ behavior: "smooth", block: "nearest" });
-    $("usr-papel").focus();
+    $("usr-nome").focus();
   }
 
   async function loadUsuarios() {
@@ -1060,13 +1103,14 @@
     const editSnapshot = state.usuarioEdit;
     const { res, body } = await api("/api/auth/usuarios");
     if (!res.ok) return;
+    state.usuarios = Array.isArray(body) ? body : [];
     const meId = state.me?.id;
     $("tbody-usuarios").innerHTML =
       body
         .map((u) => {
           const isSelf = meId != null && u.id === meId;
           const acoes = [
-            `<button type="button" class="btn btn-secondary btn-sm" data-edit-usr="${u.id}" data-username="${escapeHtml(u.username)}" data-papel="${escapeHtml(u.papel)}" data-ativo="${u.ativo ? "1" : "0"}">Editar</button>`,
+            `<button type="button" class="btn btn-secondary btn-sm" data-edit-usr="${u.id}">Editar</button>`,
             u.ativo
               ? `<button type="button" class="btn btn-danger btn-sm" data-desativar-usr="${u.id}" data-username="${escapeHtml(u.username)}"${isSelf ? " disabled title=\"Não desative a própria sessão por aqui\"" : ""}>Desativar</button>`
               : `<button type="button" class="btn btn-secondary btn-sm" data-ativar-usr="${u.id}" data-username="${escapeHtml(u.username)}">Ativar</button>`,
@@ -1077,23 +1121,21 @@
             );
           }
           return `<tr>
+        <td>${escapeHtml(u.nome || "—")}</td>
         <td>${escapeHtml(u.username)}${isSelf ? ' <span class="muted small">(você)</span>' : ""}</td>
+        <td>${escapeHtml(u.email || "—")}</td>
         <td>${escapeHtml(labelPapelPlataforma(u.papel))}</td>
         <td>${u.ativo ? "Sim" : "Não"}</td>
         <td>${u.sessao_ativa ? "Ativa" : "—"}</td>
         <td class="td-actions">${acoes.join("")}</td>
       </tr>`;
         })
-        .join("") || `<tr><td colspan="5" class="muted">Nenhum usuário.</td></tr>`;
+        .join("") || `<tr><td colspan="7" class="muted">Nenhum usuário.</td></tr>`;
 
     $("tbody-usuarios").querySelectorAll("[data-edit-usr]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        entrarEdicaoUsuario({
-          id: Number(btn.dataset.editUsr),
-          username: btn.dataset.username,
-          papel: btn.dataset.papel,
-          ativo: btn.dataset.ativo === "1",
-        });
+        const u = state.usuarios.find((x) => x.id === Number(btn.dataset.editUsr));
+        if (u) entrarEdicaoUsuario(u);
       });
     });
     $("tbody-usuarios").querySelectorAll("[data-desativar-usr]").forEach((btn) => {
@@ -1189,14 +1231,42 @@
     resetUsuarioForm();
   });
 
+  $("usr-cpf")?.addEventListener("input", () => {
+    const el = $("usr-cpf");
+    el.value = formatCpfMask(el.value);
+  });
+  $("usr-telefone")?.addEventListener("input", () => {
+    const el = $("usr-telefone");
+    el.value = formatTelefoneMask(el.value);
+  });
+
   $("form-usuario").addEventListener("submit", async (ev) => {
     ev.preventDefault();
     const edit = state.usuarioEdit;
     const papel = $("usr-papel").value;
     const password = $("usr-password").value;
+    const cpfDigits = onlyDigits($("usr-cpf").value);
+    const telDigits = onlyDigits($("usr-telefone").value);
+    if (cpfDigits.length !== 11) {
+      flashUnidade("CPF deve ter 11 dígitos.");
+      $("usr-cpf").focus();
+      return;
+    }
+    if (telDigits.length !== 10 && telDigits.length !== 11) {
+      flashUnidade("Telefone deve ter DDD + número (10 ou 11 dígitos).");
+      $("usr-telefone").focus();
+      return;
+    }
+    const perfil = {
+      nome: $("usr-nome").value.trim(),
+      email: $("usr-email").value.trim(),
+      telefone: telDigits,
+      cpf: cpfDigits,
+      data_nascimento: $("usr-nascimento").value,
+    };
 
     if (edit) {
-      const payload = { papel };
+      const payload = { papel, ...perfil };
       if (password) payload.password = password;
       const { res, body } = await api(`/api/auth/usuarios/${edit.id}`, {
         method: "PATCH",
@@ -1222,6 +1292,7 @@
         username: $("usr-username").value.trim(),
         password,
         papel,
+        ...perfil,
       }),
     });
     if (!res.ok) {
@@ -2541,8 +2612,9 @@
         `Hom. ${indGeoFmtNum(resumo.contratacoes)} · ${fmtMoedaCompact(resumo.valor)}` +
         ` · ${modo}${foco} · ${indGeoFmtNum(resumo.ufs)} UF${sem}`;
       foot.title =
-        `Vencedores homologados com sede: ${indGeoFmtNum(resumo.contratacoes)} contr. · ` +
-        `${fmtMoedaBr(resumo.valor)}. KPIs do escopo permanecem no topo.`;
+        `Mapa = contratações homologadas com sede do vencedor na UF/município` +
+        ` (${indGeoFmtNum(resumo.contratacoes)} contr. · ${fmtMoedaBr(resumo.valor)}).` +
+        ` KPI Empresas no topo = CNPJ distintos (local × fora).`;
     }
     indGeoRenderRanking();
   }
@@ -3282,8 +3354,10 @@
     const painelRede = $("ind-painel-rede");
     const kpiFiliais = $("ind-kpi-filiais");
     const kpiCobertura = $("ind-kpi-cobertura-acompanhamento");
+    const kpiQuest = $("ind-kpi-questionamento");
     const kpiUasgs = $("ind-kpi-uasgs");
     const kpiAcomp = $("ind-kpi-acompanhamentos");
+    const kpiVencMun = $("ind-kpi-vencedores-municipio");
     const blocoUasg = $("ind-bloco-uasg");
 
     indLenteUnidade = !!isUnidade;
@@ -3324,10 +3398,61 @@
           "Contratações com ≥1 responsável na filial (preferência operacional — não ACL) e sem responsável.";
       }
     }
+    // Questionamento (enviados × respondidos): mesma lente do responsável.
+    if (kpiQuest) {
+      kpiQuest.hidden = !(showRede || isUnidade);
+      kpiQuest.classList.toggle("ind-kpi--acao", !!isUnidade);
+      if (isUnidade) {
+        kpiQuest.setAttribute("role", "button");
+        kpiQuest.tabIndex = 0;
+        kpiQuest.setAttribute(
+          "aria-label",
+          "Questionamento — ver enviados em Compras.gov",
+        );
+        kpiQuest.title =
+          "Contratações com questionamento ao órgão (enviado × respondido). Clique para abrir enviados em Compras.gov.";
+      } else {
+        kpiQuest.removeAttribute("role");
+        kpiQuest.removeAttribute("tabindex");
+        kpiQuest.removeAttribute("aria-label");
+        kpiQuest.title =
+          "Contratações com questionamento ao órgão competente (enviados × respondidos) — distinct na rede.";
+      }
+    }
     // Matriz/rede: UASG é detalhe da filial — não poluir KPI nem comparativos.
     if (kpiUasgs) kpiUasgs.hidden = !!isRede;
     // Contagem pessoal fica na API; UI prioriza cobertura (filtros em Compras/Propostas).
     if (kpiAcomp) kpiAcomp.hidden = true;
+    // Empresas (CNPJ) local × fora: filial e matriz — mesmo funil do Consolidado.
+    if (kpiVencMun) {
+      const showVencMun = !!(isUnidade || showRede);
+      kpiVencMun.hidden = !showVencMun;
+      const hint = $("ind-vencedores-municipio-hint");
+      const group = $("ind-vencedores-municipio-group");
+      const titulo = $("ind-vencedores-municipio-titulo");
+      if (titulo) titulo.textContent = "Empresas";
+      if (isUnidade) {
+        if (hint) hint.textContent = "CNPJ · local × fora";
+        if (group) {
+          group.setAttribute(
+            "aria-label",
+            "Empresas vencedoras com sede no município da filial e fora",
+          );
+        }
+        kpiVencMun.title =
+          "Funil: Homologadas → Empresas (CNPJ nos 07.3) → Local/Fora (sede no município da filial). 1 contratação pode ter N empresas. Fonte: 07.3 × CNPJ × IBGE.";
+      } else {
+        if (hint) hint.textContent = "CNPJ · OSB × fora";
+        if (group) {
+          group.setAttribute(
+            "aria-label",
+            "Empresas vencedoras com sede nos municípios da OSB e fora",
+          );
+        }
+        kpiVencMun.title =
+          "Funil: Homologadas → Empresas (CNPJ nos 07.3) → Local/Fora (sede nos municípios da rede OSB). 1 contratação pode ter N empresas. Visão consolidada da rede.";
+      }
+    }
     if (blocoUasg) blocoUasg.hidden = !!isRede;
     if (!isUnidade && indAnalise === "geo") {
       indAnalise = "comparativos";
@@ -3345,6 +3470,15 @@
     navigate("compras");
   }
 
+  /** KPI Questionamento (filial) → Compras.gov «Enviado (aguardando)». */
+  function abrirComprasQuestionamentoEnviado() {
+    if (!isVisaoFilial()) return;
+    const sel = $("compras-filtro-questionamento");
+    if (sel) sel.value = "enviado";
+    if (location.hash !== "#compras") location.hash = "compras";
+    navigate("compras");
+  }
+
   $("ind-kpi-cobertura-acompanhamento")?.addEventListener("click", (ev) => {
     if (!indLenteUnidade) return;
     ev.preventDefault();
@@ -3355,6 +3489,17 @@
     if (ev.key !== "Enter" && ev.key !== " ") return;
     ev.preventDefault();
     abrirComprasComResponsavel();
+  });
+  $("ind-kpi-questionamento")?.addEventListener("click", (ev) => {
+    if (!indLenteUnidade) return;
+    ev.preventDefault();
+    abrirComprasQuestionamentoEnviado();
+  });
+  $("ind-kpi-questionamento")?.addEventListener("keydown", (ev) => {
+    if (!indLenteUnidade) return;
+    if (ev.key !== "Enter" && ev.key !== " ") return;
+    ev.preventDefault();
+    abrirComprasQuestionamentoEnviado();
   });
 
   /** Taxa discreta sob KPI dual (homologado / universo). Oculta se base = 0. */
@@ -3376,6 +3521,64 @@
     el.textContent = `${shown}% ${rotulo}`;
     el.title = `${shown}% do universo — ${rotulo}`;
     el.hidden = false;
+  }
+
+  /** KPI dual: Empresas (CNPJ) local × fora — funil Homologadas → Empresas → sede. */
+  function renderIndVencedoresMunicipio(vm) {
+    const elNo = $("ind-vencedores-no-municipio");
+    const elFora = $("ind-vencedores-fora");
+    const hint = $("ind-vencedores-municipio-hint");
+    if (!elNo || !elFora) return;
+
+    const fmtQtd = (n) => Number(n || 0).toLocaleString("pt-BR");
+    const data = vm && typeof vm === "object" ? vm : null;
+    const temRef = !!(data && data.tem_referencia);
+    const nNo = temRef ? Number(data.no_municipio) || 0 : 0;
+    const nFora = temRef ? Number(data.fora) || 0 : 0;
+    const nSem = data ? Number(data.sem_ibge) || 0 : 0;
+    const nTotal = data ? Number(data.total) || 0 : 0;
+    const classificados = temRef ? nNo + nFora : 0;
+    const redeHint = !indLenteUnidade;
+
+    if (!temRef) {
+      elNo.textContent = "—";
+      elFora.textContent = "—";
+      const msg =
+        nTotal > 0
+          ? `Associe município IBGE à filial · ${fmtQtd(nTotal)} empresa(s) no período`
+          : "Associe município IBGE à filial para classificar sede local × fora";
+      elNo.title = msg;
+      elFora.title = msg;
+      if (hint) {
+        hint.textContent = nTotal
+          ? `${fmtQtd(nTotal)} CNPJ · sem município ref.`
+          : "CNPJ · local × fora";
+      }
+      setIndKpiTaxa("ind-vencedores-municipio-taxa", 0, 0, "local");
+      return;
+    }
+
+    elNo.textContent = fmtQtd(nNo);
+    elFora.textContent = fmtQtd(nFora);
+    const extraSem = nSem ? ` · ${fmtQtd(nSem)} sem IBGE` : "";
+    elNo.title = `${fmtQtd(nNo)} de ${fmtQtd(nTotal)} empresa(s) · sede local${extraSem}`;
+    elFora.title = `${fmtQtd(nFora)} de ${fmtQtd(nTotal)} empresa(s) · sede fora${extraSem}`;
+    if (hint) {
+      hint.textContent = redeHint
+        ? `${fmtQtd(nTotal)} CNPJ · OSB × fora`
+        : `${fmtQtd(nTotal)} CNPJ · local × fora`;
+    }
+    setIndKpiTaxa("ind-vencedores-municipio-taxa", nNo, classificados, "local");
+    const taxaEl = $("ind-vencedores-municipio-taxa");
+    if (taxaEl && !taxaEl.hidden && nTotal > 0) {
+      const pctTxt = taxaEl.textContent || "";
+      taxaEl.textContent = `${fmtQtd(nTotal)} emp. · ${pctTxt}`;
+      taxaEl.title =
+        `${fmtQtd(nTotal)} empresas (CNPJ) nos 07.3` +
+        ` · ${fmtQtd(classificados)} classificadas (local+fora)` +
+        extraSem +
+        ` · ${pctTxt}`;
+    }
   }
 
   async function loadIndicadores() {
@@ -3440,6 +3643,17 @@
         $("ind-acompanhamento-sem").title = fmtQtd(nSem);
       }
       setIndKpiTaxa("ind-acompanhamento-taxa", nCom, nCtr, "com responsável");
+      const nQ = Number(b.contratacoes_com_questionamento) || 0;
+      const nQr = Number(b.contratacoes_questionamento_respondido) || 0;
+      if ($("ind-questionamento-enviados")) {
+        $("ind-questionamento-enviados").textContent = fmtQtd(nQ);
+        $("ind-questionamento-enviados").title = fmtQtd(nQ);
+      }
+      if ($("ind-questionamento-respondidos")) {
+        $("ind-questionamento-respondidos").textContent = fmtQtd(nQr);
+        $("ind-questionamento-respondidos").title = fmtQtd(nQr);
+      }
+      setIndKpiTaxa("ind-questionamento-taxa", nQr, nQ, "respondidos");
       $("ind-uasgs").textContent =
         b.uasgs_monitoradas != null ? String(b.uasgs_monitoradas) : "—";
       $("ind-municipios").textContent =
@@ -3453,6 +3667,7 @@
           b.acompanhamentos_meus ?? 0
         );
       }
+      renderIndVencedoresMunicipio(b.vencedores_municipio);
     } else {
       aplicarPeriodoRotulo(null);
       const detail = ind.body?.detail;
@@ -3473,37 +3688,8 @@
       syncIndMetricaToggle();
       renderIndComparativosCharts(c);
 
-      const tf = $("tbody-comp-filial");
-      if (tf) {
-        tf.innerHTML = (c.por_filial || []).length
-          ? c.por_filial
-              .map((r) => {
-                const v = fmtMoedaBr(r.valor ?? 0);
-                const vh = fmtMoedaBr(r.valor_homologado ?? 0);
-                const com = r.com_acompanhamento ?? 0;
-                const sem =
-                  r.sem_acompanhamento != null
-                    ? r.sem_acompanhamento
-                    : Math.max(0, (r.total ?? 0) - com);
-                const uf = (r.uf || "").trim().toUpperCase() || "—";
-                return `<tr>
-                  <td>${escHtml(r.filial_nome)}</td>
-                  <td>${escHtml(uf)}</td>
-                  <td>${escHtml(r.filial_codigo || "—")}</td>
-                  <td>${r.uasgs ?? 0}</td>
-                  <td>${r.total ?? 0}</td>
-                  <td>${r.homologadas ?? 0}</td>
-                  <td title="Com responsável (usuário da filial)">${com}</td>
-                  <td title="Sem responsável">${sem}</td>
-                  <td class="td-money" title="${escHtml(v)}">${escHtml(v)}</td>
-                  <td class="td-money" title="${escHtml(vh)}">${escHtml(vh)}</td>
-                  <td>${r.municipios ?? 0}</td>
-                </tr>`;
-              })
-              .join("")
-          : '<tr><td colspan="11" class="muted">Nenhuma filial no escopo.</td></tr>';
-      }
       // Mapa da rede (matriz): mesmos dados de por_filial — isolado do mapa de vencedores.
+      // Tabela consolidada: menu Análise → Consolidado (não no Início).
       if (!indLenteUnidade && (c.por_filial || []).length >= 0) {
         IND_REDE.ufFocus = null;
         IND_REDE.filialFocus = null;
@@ -3517,6 +3703,303 @@
       ensureIndGeoLoaded(true);
     }
   }
+
+  /* ========== Consolidado por filial (menu Análise · visão matriz) ========== */
+  const CONSOL_PERIODO_KEY = "osb50_consol_periodo";
+  const CONSOL_PERIODO_INI_KEY = "osb50_consol_periodo_ini";
+  const CONSOL_PERIODO_FIM_KEY = "osb50_consol_periodo_fim";
+  const CONSOL_QUAD_ANO_KEY = "osb50_consol_quad_ano";
+  const CONSOL_QUAD_Q_KEY = "osb50_consol_quad_q";
+  const CONSOL_PERIODOS_OK = IND_PERIODOS_OK;
+
+  let consolPeriodo = (() => {
+    let raw = sessionStorage.getItem(CONSOL_PERIODO_KEY) || "ano_atual";
+    if (raw === "quadrimestre_atual") raw = "quadrimestre";
+    return CONSOL_PERIODOS_OK.has(raw) ? raw : "ano_atual";
+  })();
+  let consolQuadAno = (() => {
+    const n = Number(sessionStorage.getItem(CONSOL_QUAD_ANO_KEY));
+    return Number.isFinite(n) && n >= 2000 && n <= 2100
+      ? n
+      : new Date().getFullYear();
+  })();
+  let consolQuadQ = (() => {
+    const n = Number(sessionStorage.getItem(CONSOL_QUAD_Q_KEY));
+    return n === 1 || n === 2 || n === 3 ? n : indQuadCorrente();
+  })();
+
+  function persistConsolQuad() {
+    sessionStorage.setItem(CONSOL_QUAD_ANO_KEY, String(consolQuadAno));
+    sessionStorage.setItem(CONSOL_QUAD_Q_KEY, String(consolQuadQ));
+  }
+
+  function syncConsolPeriodoUi() {
+    document
+      .querySelectorAll("#consol-periodo-toggle .ind-periodo-btn")
+      .forEach((btn) => {
+        const on = btn.dataset.periodo === consolPeriodo;
+        btn.classList.toggle("active", on);
+        btn.setAttribute("aria-selected", on ? "true" : "false");
+      });
+
+    const rotulo = $("consol-periodo-rotulo");
+    const formInt = $("form-consol-periodo-intervalo");
+    const quadWrap = $("consol-periodo-quad-wrap");
+    const isInt = consolPeriodo === "intervalo";
+    const isQuad = consolPeriodo === "quadrimestre";
+
+    if (rotulo) rotulo.hidden = isInt || isQuad;
+    if (formInt) formInt.hidden = !isInt;
+    if (quadWrap) quadWrap.hidden = !isQuad;
+
+    if (isInt) {
+      const ini = $("consol-data-inicio");
+      const fim = $("consol-data-fim");
+      if (ini && !ini.value) {
+        ini.value = sessionStorage.getItem(CONSOL_PERIODO_INI_KEY) || "";
+      }
+      if (fim && !fim.value) {
+        fim.value = sessionStorage.getItem(CONSOL_PERIODO_FIM_KEY) || "";
+      }
+    }
+
+    if (isQuad) {
+      const anoEl = $("consol-quad-ano");
+      const range = $("consol-quad-range");
+      const qRotulo = $("consol-quad-rotulo");
+      if (anoEl) anoEl.textContent = String(consolQuadAno);
+      if (range) {
+        range.value = String(consolQuadQ);
+        range.setAttribute("aria-valuenow", String(consolQuadQ));
+      }
+      if (qRotulo) {
+        qRotulo.textContent = `${consolQuadAno} · ${IND_QUAD_LABELS[consolQuadQ] || `Q${consolQuadQ}`}`;
+      }
+    }
+  }
+
+  function consolPeriodoParams() {
+    const params = new URLSearchParams();
+    params.set("periodo", consolPeriodo);
+    if (consolPeriodo === "intervalo") {
+      const ini =
+        $("consol-data-inicio")?.value ||
+        sessionStorage.getItem(CONSOL_PERIODO_INI_KEY) ||
+        "";
+      const fim =
+        $("consol-data-fim")?.value ||
+        sessionStorage.getItem(CONSOL_PERIODO_FIM_KEY) ||
+        "";
+      if (ini) params.set("data_inicio", ini);
+      if (fim) params.set("data_fim", fim);
+    } else if (consolPeriodo === "quadrimestre") {
+      params.set("ano", String(consolQuadAno));
+      params.set("quadrimestre", String(consolQuadQ));
+    }
+    return params;
+  }
+
+  function aplicarConsolPeriodoRotulo(periodoAplicado) {
+    const el = $("consol-periodo-rotulo");
+    const qRotulo = $("consol-quad-rotulo");
+    if (consolPeriodo === "quadrimestre") {
+      if (qRotulo) {
+        qRotulo.textContent = periodoAplicado?.rotulo
+          ? periodoAplicado.rotulo
+          : `${consolQuadAno} · ${IND_QUAD_LABELS[consolQuadQ] || `Q${consolQuadQ}`}`;
+      }
+      return;
+    }
+    if (consolPeriodo === "intervalo") return;
+    if (!el) return;
+    if (periodoAplicado?.rotulo) {
+      el.textContent = `Período: ${periodoAplicado.rotulo}`;
+      return;
+    }
+    const labels = {
+      ano_atual: "Ano atual",
+      ano_anterior: "Ano anterior",
+      tudo: "Todo o histórico",
+    };
+    el.textContent = `Período: ${labels[consolPeriodo] || consolPeriodo}`;
+  }
+
+  function renderConsolidadoFiliais(rows) {
+    const tf = $("tbody-consolidado-filial");
+    if (!tf) return;
+    const fmtQtd = (n) => Number(n || 0).toLocaleString("pt-BR");
+    const list = Array.isArray(rows) ? rows : [];
+    tf.innerHTML = list.length
+      ? list
+          .map((r) => {
+            const vEst = fmtMoedaBr(r.valor ?? 0);
+            const vEstC = fmtMoedaCompact(r.valor ?? 0);
+            const vHom = fmtMoedaBr(r.valor_homologado ?? 0);
+            const vHomC = fmtMoedaCompact(r.valor_homologado ?? 0);
+            const nTotal = r.total ?? 0;
+            const nHom = r.homologadas ?? 0;
+            const nAcomp = r.com_acompanhamento ?? 0;
+            const nQ = r.com_questionamento ?? 0;
+            const nQr = r.questionamento_respondido ?? 0;
+            const temVencRef = !!r.vencedores_tem_referencia;
+            const nVTotal = Number(r.vencedores_total) || 0;
+            const nVLocal = temVencRef ? Number(r.vencedores_local) || 0 : null;
+            const nVFora = temVencRef ? Number(r.vencedores_fora) || 0 : null;
+            const nClass = (nVLocal || 0) + (nVFora || 0);
+            const cellSplit = (n, onde) =>
+              n == null
+                ? `<td class="td-num muted" title="Associe município IBGE à filial para classificar sede local × fora">—</td>`
+                : `<td class="td-num" title="${escHtml(
+                    `${fmtQtd(n)} de ${fmtQtd(nVTotal)} empresa(s) · sede ${onde}`,
+                  )}">${escHtml(fmtQtd(n))}</td>`;
+            const uf = (r.uf || "").trim().toUpperCase();
+            const codigo = (r.filial_codigo || "").trim();
+            const nome = r.filial_nome || "—";
+            const meta = [uf, codigo].filter(Boolean).join(" · ");
+            const titleFilial = meta ? `${nome} · ${meta}` : nome;
+            const titleEmp =
+              nVTotal > 0
+                ? `${fmtQtd(nVTotal)} CNPJ distintos nos resultados 07.3` +
+                  (temVencRef
+                    ? ` · ${fmtQtd(nClass)} classificados (local+fora)`
+                    : "") +
+                  ` · a partir de ${fmtQtd(nHom)} homologada(s)`
+                : `Nenhuma empresa vencedora no período · ${fmtQtd(nHom)} homologada(s)`;
+            return `<tr>
+              <td title="${escHtml(titleFilial)}">
+                <span class="consol-filial-nome">${escHtml(nome)}</span>${
+                  uf
+                    ? ` <span class="muted consol-filial-uf">${escHtml(uf)}</span>`
+                    : ""
+                }
+              </td>
+              <td class="td-num">${escHtml(fmtQtd(nTotal))}</td>
+              <td class="td-num" title="Homologadas no PNCP">${escHtml(fmtQtd(nHom))}</td>
+              <td class="td-num" title="${escHtml(titleEmp)}">${escHtml(fmtQtd(nVTotal))}</td>
+              ${cellSplit(nVLocal, "no município da filial")}
+              ${cellSplit(nVFora, "fora do município da filial")}
+              <td class="td-money td-num" title="${escHtml(vEst)}">${escHtml(vEstC)}</td>
+              <td class="td-money td-num" title="${escHtml(vHom)}">${escHtml(vHomC)}</td>
+              <td class="td-num" title="Com responsável na filial">${escHtml(fmtQtd(nAcomp))}</td>
+              <td class="td-num" title="Questionamentos enviados">${escHtml(fmtQtd(nQ))}</td>
+              <td class="td-num" title="Questionamentos respondidos">${escHtml(fmtQtd(nQr))}</td>
+            </tr>`;
+          })
+          .join("")
+      : '<tr><td colspan="11" class="muted">Nenhuma filial no escopo.</td></tr>';
+  }
+
+  async function loadConsolidadoFiliais() {
+    if (isVisaoFilial()) {
+      flashUnidade(
+        "Consolidado por filial está disponível apenas na visão de matriz.",
+      );
+      navigate("inicio");
+      return;
+    }
+    syncConsolPeriodoUi();
+    const periodoQs = consolPeriodoParams();
+    if (
+      consolPeriodo === "intervalo" &&
+      (!periodoQs.get("data_inicio") || !periodoQs.get("data_fim"))
+    ) {
+      return;
+    }
+
+    const ctx = $("consol-contexto");
+    if (ctx) {
+      const esc = state.me?.escopo?.rotulo;
+      const base = esc
+        ? `Escopo: ${esc} — totais por filial da rede.`
+        : "Totais por filial da rede OSB.";
+      // Funil: Homologadas (processos) → Empresas (CNPJ 07.3) → Local/Fora (sede).
+      ctx.textContent = `${base} Funil: Homologadas → Empresas (CNPJ) → Local/Fora.`;
+    }
+
+    const comp = await api(`/api/consultas/comparativos?${periodoQs}`);
+    if (!comp.res.ok) {
+      const detail = comp.body?.detail;
+      if (ctx && detail) {
+        ctx.textContent =
+          typeof detail === "string" ? detail : "Falha ao carregar consolidado.";
+      }
+      renderConsolidadoFiliais([]);
+      return;
+    }
+    const c = comp.body;
+    aplicarConsolPeriodoRotulo(c.periodo_aplicado);
+    renderConsolidadoFiliais(c.por_filial || []);
+  }
+
+  $("consol-periodo-toggle")?.addEventListener("click", (ev) => {
+    const btn = ev.target.closest(".ind-periodo-btn");
+    if (!btn?.dataset.periodo) return;
+    const next = btn.dataset.periodo;
+    if (!CONSOL_PERIODOS_OK.has(next)) return;
+    if (next === consolPeriodo && next !== "intervalo") return;
+    consolPeriodo = next;
+    sessionStorage.setItem(CONSOL_PERIODO_KEY, consolPeriodo);
+    if (consolPeriodo === "quadrimestre") {
+      if (!sessionStorage.getItem(CONSOL_QUAD_ANO_KEY)) {
+        consolQuadAno = new Date().getFullYear();
+      }
+      if (!sessionStorage.getItem(CONSOL_QUAD_Q_KEY)) {
+        consolQuadQ = indQuadCorrente();
+      }
+      persistConsolQuad();
+    }
+    syncConsolPeriodoUi();
+    if (consolPeriodo === "intervalo") {
+      const ini = $("consol-data-inicio")?.value;
+      const fim = $("consol-data-fim")?.value;
+      if (!ini || !fim) return;
+    }
+    loadConsolidadoFiliais();
+  });
+  $("form-consol-periodo-intervalo")?.addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    const ini = $("consol-data-inicio")?.value;
+    const fim = $("consol-data-fim")?.value;
+    if (!ini || !fim) return;
+    if (ini > fim) {
+      flashUnidade("A data inicial não pode ser posterior à final.");
+      return;
+    }
+    consolPeriodo = "intervalo";
+    sessionStorage.setItem(CONSOL_PERIODO_KEY, consolPeriodo);
+    sessionStorage.setItem(CONSOL_PERIODO_INI_KEY, ini);
+    sessionStorage.setItem(CONSOL_PERIODO_FIM_KEY, fim);
+    syncConsolPeriodoUi();
+    loadConsolidadoFiliais();
+  });
+  function aplicarConsolQuadERecarregar() {
+    consolPeriodo = "quadrimestre";
+    sessionStorage.setItem(CONSOL_PERIODO_KEY, consolPeriodo);
+    persistConsolQuad();
+    syncConsolPeriodoUi();
+    loadConsolidadoFiliais();
+  }
+  $("consol-quad-ano-prev")?.addEventListener("click", () => {
+    consolQuadAno = Math.max(2000, consolQuadAno - 1);
+    aplicarConsolQuadERecarregar();
+  });
+  $("consol-quad-ano-next")?.addEventListener("click", () => {
+    consolQuadAno = Math.min(2100, consolQuadAno + 1);
+    aplicarConsolQuadERecarregar();
+  });
+  $("consol-quad-range")?.addEventListener("input", (ev) => {
+    const v = Number(ev.target.value);
+    if (v !== 1 && v !== 2 && v !== 3) return;
+    consolQuadQ = v;
+    persistConsolQuad();
+    syncConsolPeriodoUi();
+  });
+  $("consol-quad-range")?.addEventListener("change", (ev) => {
+    const v = Number(ev.target.value);
+    if (v !== 1 && v !== 2 && v !== 3) return;
+    consolQuadQ = v;
+    aplicarConsolQuadERecarregar();
+  });
 
   $("ind-analise-toggle")?.addEventListener("click", (ev) => {
     const btn = ev.target.closest(".ind-analise-btn");
@@ -4075,6 +4558,7 @@
     const numero = $("compras-filtro-numero")?.value?.trim();
     const q = $("compras-filtro-q")?.value?.trim();
     const acompanhamento = $("compras-filtro-acompanhamento")?.value?.trim();
+    const questionamento = $("compras-filtro-questionamento")?.value?.trim();
     if (uasg) params.set("codigo_uasg", uasg);
     if (situacao) params.set("situacao", situacao);
     if (tipo) params.set("material_ou_servico", tipo);
@@ -4088,6 +4572,14 @@
       acompanhamento === "sem_resp"
     ) {
       params.set("acompanhamento", acompanhamento);
+    }
+    if (
+      questionamento === "com" ||
+      questionamento === "sem" ||
+      questionamento === "enviado" ||
+      questionamento === "respondido"
+    ) {
+      params.set("questionamento", questionamento);
     }
     (multiSelectOf("#compras-filtro-modalidade")?.getValues() || []).forEach(
       (cod) => {
@@ -4172,6 +4664,22 @@
     return ` <span class="mark-acomp ${mod}" title="${escHtml(title)}" role="img" aria-label="${escHtml(title)}">${svg}</span>`;
   }
 
+  const SVG_QUEST =
+    '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false">' +
+    '<path fill="currentColor" d="M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM8 13a5 5 0 1 1 0-10 5 5 0 0 1 0 10zm0-2.1a.85.85 0 1 0 0 1.7.85.85 0 0 0 0-1.7zm.1-6.15c-1.35 0-2.25.8-2.25 1.85h1.3c0-.45.35-.75.95-.75.5 0 .9.28.9.75 0 .4-.2.6-.75.95l-.4.25c-.55.35-.9.8-.9 1.55v.35h1.3v-.25c0-.35.12-.55.55-.85l.4-.25c.85-.55 1.2-1.15 1.2-1.9 0-1.2-1-1.95-2.4-1.95z"/>' +
+    "</svg>";
+
+  function pillQuestionamento(obj) {
+    const q = obj?.questionamento;
+    if (!q || !q.status) return "";
+    const respondido = q.status === "respondido";
+    const title = respondido
+      ? "Questionamento respondido pelo órgão"
+      : "Questionamento enviado — aguardando resposta";
+    const mod = respondido ? "mark-quest--respondido" : "mark-quest--enviado";
+    return ` <span class="mark-quest ${mod}" title="${escHtml(title)}" role="img" aria-label="${escHtml(title)}">${SVG_QUEST}</span>`;
+  }
+
   function metaResponsavel(obj) {
     const r = obj?.responsavel;
     if (!r) return "";
@@ -4179,7 +4687,21 @@
     return ` · Responsável: ${r.username || r.id}`;
   }
 
+  function metaQuestionamento(obj) {
+    const q = obj?.questionamento;
+    if (!q || !q.status) return "";
+    if (q.status === "respondido") return " · Questionamento respondido";
+    return " · Questionamento enviado";
+  }
+
+  function rotuloQuestionamento(q) {
+    if (!q || !q.status) return "—";
+    if (q.status === "respondido") return "Respondido";
+    return "Enviado (aguardando)";
+  }
+
   let comprasModalResponsavel = null;
+  let comprasModalQuestionamento = null;
 
   function syncBtnComprasAcompanhar() {
     const btn = $("btn-compras-acompanhar");
@@ -4206,6 +4728,37 @@
     }
   }
 
+  function syncBtnComprasQuestionamento() {
+    const btn = $("btn-compras-questionamento");
+    if (!btn) return;
+    if (!comprasModalId || !isVisaoFilial()) {
+      btn.hidden = true;
+      return;
+    }
+    const q = comprasModalQuestionamento;
+    const temResp = !!(comprasModalResponsavel || comprasModalAcompanhada);
+    if (!temResp && !q) {
+      btn.hidden = true;
+      return;
+    }
+    btn.hidden = false;
+    btn.disabled = false;
+    if (!q) {
+      btn.textContent = "Registrar questionamento";
+      btn.title =
+        "Registra questionamento ao órgão competente (exige responsável na filial)";
+      return;
+    }
+    if (q.status === "enviado") {
+      btn.textContent = "Marcar respondido";
+      btn.title = "Registra que o órgão competente respondeu o questionamento";
+      return;
+    }
+    // Respondido: ação secundária de correção (retirar).
+    btn.textContent = "Retirar questionamento";
+    btn.title = "Retira o registro de questionamento desta contratação";
+  }
+
   function renderComprasTabela() {
     const tbody = $("tbody-contratacoes");
     if (!tbody) return;
@@ -4227,7 +4780,7 @@
           ? `${c.unidade_compradora} · ${c.unidade_nome}`
           : c.unidade_compradora || "—";
         const temResp = !!c.responsavel;
-        const mark = pillResponsavel(c);
+        const mark = pillResponsavel(c) + pillQuestionamento(c);
         // Objeto: filtro (q) + modal — fora da grade para liberar colunas operacionais.
         return `<tr data-id="${c.id}" class="${temResp ? "compras-row--acomp" : ""}" title="Ver detalhes — objeto no modal">
           <td class="col-num-compra" title="${escHtml(numTitle)}"><strong>${escHtml(num)}</strong>${
@@ -4280,13 +4833,15 @@
     comprasModalId = body.id || Number(id);
     comprasModalAcompanhada = !!body.acompanhada_por_mim;
     comprasModalResponsavel = body.responsavel || null;
+    comprasModalQuestionamento = body.questionamento || null;
     syncBtnComprasAcompanhar();
+    syncBtnComprasQuestionamento();
     $("modal-compras-titulo").textContent =
       body.numero_controle_pncp || body.numero || body.id_compra || "Detalhe";
     $("modal-compras-meta").textContent =
       `UASG ${body.unidade_compradora} · ${body.modalidade_descricao || "—"} · ${
         body.situacao || "—"
-      }${metaResponsavel(body)}`;
+      }${metaResponsavel(body)}${metaQuestionamento(body)}`;
     dlPairs($("modal-compras-ident"), [
       ["Nº compra", body.numero],
       ["Modalidade", body.modalidade_descricao],
@@ -4300,6 +4855,7 @@
           ? "Você"
           : body.responsavel?.username || "—",
       ],
+      ["Questionamento", rotuloQuestionamento(body.questionamento)],
     ]);
     dlPairs($("modal-compras-prazos"), [
       ["Publicação PNCP", body.data_publicacao_pncp],
@@ -4365,10 +4921,90 @@
     comprasModalId = null;
     comprasModalAcompanhada = false;
     comprasModalResponsavel = null;
+    comprasModalQuestionamento = null;
     syncBtnComprasAcompanhar();
+    syncBtnComprasQuestionamento();
     if (!dlg) return;
     if (typeof dlg.close === "function") dlg.close();
     else dlg.removeAttribute("open");
+  }
+
+  function _atualizarDlCampo(ident, label, valor) {
+    if (!ident) return;
+    const dts = [...ident.querySelectorAll("dt")];
+    const dt = dts.find((el) => el.textContent === label);
+    if (dt && dt.nextElementSibling) {
+      dt.nextElementSibling.textContent = valor;
+    }
+  }
+
+  async function acaoQuestionamentoCompra() {
+    if (!comprasModalId || !isVisaoFilial()) return;
+    const btn = $("btn-compras-questionamento");
+    const q = comprasModalQuestionamento;
+    let method = "POST";
+    let path = `/api/questionamento/contratacoes/${comprasModalId}`;
+    if (q && q.status === "enviado") {
+      path = `/api/questionamento/contratacoes/${comprasModalId}/responder`;
+    } else if (q && q.status === "respondido") {
+      if (
+        !window.confirm(
+          "Retirar o registro de questionamento desta contratação?",
+        )
+      ) {
+        return;
+      }
+      method = "DELETE";
+    } else if (!comprasModalResponsavel && !comprasModalAcompanhada) {
+      flashUnidade(
+        "Assuma o acompanhamento antes de registrar o questionamento.",
+      );
+      return;
+    }
+    if (btn) btn.disabled = true;
+    const opts = { method };
+    // Registrar: JSON vazio evita 422 com Content-Type application/json sem corpo.
+    if (method === "POST" && !q) opts.body = "{}";
+    const { res, body } = await api(path, opts);
+    if (btn) btn.disabled = false;
+    if (!res.ok) {
+      flashUnidade(
+        formatDetail(body?.detail) || "Falha ao atualizar questionamento.",
+      );
+      return;
+    }
+    const ativo = body?.ativo !== false && method !== "DELETE";
+    comprasModalQuestionamento = ativo
+      ? {
+          id: body.id,
+          status: body.status,
+          referencia: body.referencia,
+          enviado_em: body.enviado_em,
+          respondido_em: body.respondido_em,
+        }
+      : null;
+    syncBtnComprasQuestionamento();
+    const item = comprasLastItems.find((c) => c.id === comprasModalId);
+    if (item) item.questionamento = comprasModalQuestionamento;
+    renderComprasTabela();
+    const meta = $("modal-compras-meta");
+    if (meta && meta.textContent) {
+      meta.textContent = meta.textContent
+        .replace(/\s·\sQuestionamento (enviado|respondido)$/i, "")
+        .concat(metaQuestionamento({ questionamento: comprasModalQuestionamento }));
+    }
+    _atualizarDlCampo(
+      $("modal-compras-ident"),
+      "Questionamento",
+      rotuloQuestionamento(comprasModalQuestionamento),
+    );
+    flashUnidade(
+      !comprasModalQuestionamento
+        ? "Questionamento retirado."
+        : comprasModalQuestionamento.status === "respondido"
+          ? "Questionamento marcado como respondido."
+          : "Questionamento registrado como enviado.",
+    );
   }
 
   async function toggleAcompanhamentoCompra() {
@@ -4405,6 +5041,7 @@
         }
       : null;
     syncBtnComprasAcompanhar();
+    syncBtnComprasQuestionamento();
     const item = comprasLastItems.find((c) => c.id === comprasModalId);
     if (item) {
       item.acompanhada_por_mim = comprasModalAcompanhada;
@@ -4415,11 +5052,13 @@
     if (meta && meta.textContent) {
       meta.textContent = meta.textContent
         .replace(/\s·\s(Associada a você|Você acompanha|Você é o responsável|Responsável:.*)$/, "")
+        .replace(/\s·\sQuestionamento (enviado|respondido)$/i, "")
         .concat(
           comprasModalAcompanhada
             ? " · Você é o responsável"
             : "",
-        );
+        )
+        .concat(metaQuestionamento({ questionamento: comprasModalQuestionamento }));
     }
     const ident = $("modal-compras-ident");
     if (ident) {
@@ -4527,6 +5166,11 @@
     comprasIrPagina(comprasPage + 1);
   });
   $("modal-compras-fechar")?.addEventListener("click", () => fecharModalCompras());
+  $("btn-compras-questionamento")?.addEventListener("click", (ev) => {
+    ev.preventDefault();
+    acaoQuestionamentoCompra();
+  });
+
   $("btn-compras-acompanhar")?.addEventListener("click", (ev) => {
     ev.preventDefault();
     ev.stopPropagation();
@@ -5710,7 +6354,7 @@
       total > size
         ? `Mostrando ${from}–${to} de ${total}`
         : `${total} fornecedor(es)`;
-    meta.textContent = `${faixa} · CNPJs vencedores`;
+    meta.textContent = `${faixa} · empresas (CNPJ) vencedoras`;
   }
 
   function renderVencedoresTabela() {

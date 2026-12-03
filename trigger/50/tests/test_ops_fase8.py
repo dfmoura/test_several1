@@ -6,6 +6,7 @@ import uuid
 from pathlib import Path
 
 from app.config import POWER_BI_ENABLED
+from tests.conftest import usuario_create_payload
 
 
 def _uid(prefix: str = "u") -> str:
@@ -75,7 +76,7 @@ def test_acesso_restrito_bloqueia_consulta_mantem_admin(client):
     cons = _uid("cons")
     cri = client.post(
         "/api/auth/usuarios",
-        json={"username": cons, "password": "consulta1", "papel": "consulta"},
+        json=usuario_create_payload(cons),
     )
     assert cri.status_code in (200, 201), cri.text
 

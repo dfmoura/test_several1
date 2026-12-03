@@ -7,6 +7,7 @@ from datetime import date
 
 from app.compras.sync_contratacoes import sincronizar_contratacoes_uasg
 from app.database import FilialUasg, Orgao, Uasg
+from tests.conftest import usuario_create_payload
 
 
 def _uid(prefix: str = "u") -> str:
@@ -210,7 +211,7 @@ def test_usuario_filial_associa_somente_seu_escopo(client, db):
     user = _uid("anal")
     uf = client.post(
         "/api/auth/usuarios",
-        json={"username": user, "password": "consulta1", "papel": "consulta"},
+        json=usuario_create_payload(user),
     ).json()
     assert (
         client.post(
@@ -256,7 +257,7 @@ def test_assumir_transfere_responsavel_unico(client, db):
     user_b = _uid("analb")
     uf = client.post(
         "/api/auth/usuarios",
-        json={"username": user_b, "password": "consulta1", "papel": "consulta"},
+        json=usuario_create_payload(user_b),
     ).json()
     assert (
         client.post(

@@ -1,4 +1,4 @@
-# Pronto para testar — Ícone responsável (eu × demais)
+# Pronto para testar — Funil Empresas (matriz + filial)
 
 ## Abrir agora
 
@@ -7,36 +7,27 @@
 | Papel | Usuário | Senha |
 |-------|---------|-------|
 | Admin | `admin` | `admin123` |
-| Consulta | `consulta` | `consulta1` |
 
-**Ctrl+F5** (obrigatório · cache `osb50-91`).  
-Se pedir sessão ativa → **Encerrar sessão anterior e entrar**.  
-Visão: **filial** (não rede) → menu **Compras.gov**.
-
-Health: http://localhost:8097/api/health → `"status":"ok"`
+**Ctrl+F5** (obrigatório · cache `osb50-104`).  
+Se pedir sessão ativa → **Encerrar sessão anterior e entrar**.
 
 ---
 
-## Checklist — responsável único
+## Checklist
 
-### Visão filial · Compras.gov
-1. Abrir contratação **sem** responsável → botão **Assumir**.
-2. Após assumir: ícone pessoa **preenchido** (accent) na coluna Nº / Modalidade; tooltip **Você é o responsável**; meta/campo **Responsável: Você**.
-3. Com outro usuário na mesma filial:
-   - Grade mostra ícone pessoa **contorno** (muted); tooltip **Responsável: {username}** (nome não na célula).
-   - Modal: **Responsável: nome**.
-   - **Assumir** pede confirmação e transfere (só 1 responsável).
-4. **Deixar de acompanhar** só para quem é o responsável.
+### Início (matriz e filial)
+1. KPI **Empresas** (antes “Vencedores”) · dual **Local · Fora**
+2. Hint com total: `N CNPJ · local × fora` (ou `OSB × fora` na matriz)
+3. Taxa: `N emp. · X% local`
+4. Tooltip do card: funil Homologadas → Empresas → Local/Fora
 
-### Propostas abertas
-1. Mesmo ícone eu × demais na coluna Compra (nome só no tooltip/modal).
+### Consolidado (só matriz)
+1. Menu **Consolidado** · ordem: Homologadas → Empresas → Local → Fora
+2. Mesmo critério do KPI Empresas
 
-### Início
-1. KPI **Responsável · Com · sem** continua coerente com a cobertura.
-
-### Regressão
-- Filtros Com/Sem responsável e Que eu acompanho.
-- Território / Associar município intacto.
+### Distribuição geográfica (só filial)
+1. Hint do mapa: *Mapa = contratações · KPI Empresas = CNPJ*
+2. Footer do mapa com a mesma distinção no title
 
 ---
 
