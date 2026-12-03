@@ -3485,6 +3485,9 @@ class OrdemProducaoService
      * Largura do papel na OP (mm) = largura_cm × colunas × 10.
      * É a largura da bobina que a ordem pede (ficha: largura × colunas), não a pista da etiqueta sozinha.
      * Sem colunas no snapshot → 1 coluna.
+     *
+     * Sem float: mesma escala dimensional do volume (`PadraoDecimal::SCALE_DIM`).
+     * 8,3 cm × 3 = 249,00 mm (spec comercial). Dízima 8,3333…×3 → 250,00 mm após half-up.
      */
     public static function larguraMmEspecificacao(mixed $spec): ?string
     {
@@ -3494,20 +3497,35 @@ class OrdemProducaoService
         if (! is_array($spec)) {
             return null;
         }
-        $cm = $spec['largura_cm'] ?? $spec['larguraCm'] ?? null;
-        if ($cm === null || $cm === '') {
+        $cmRaw = $spec['largura_cm'] ?? $spec['larguraCm'] ?? null;
+        if ($cmRaw === null || $cmRaw === '') {
             return null;
         }
         $colunas = (int) ($spec['colunas'] ?? 1);
         if ($colunas < 1) {
             $colunas = 1;
         }
-        $mm = (float) str_replace(',', '.', (string) $cm) * 10 * $colunas;
-        if ($mm <= 0) {
+
+        // JSON pode trazer número; PadraoDecimal::parse rejeita float — canônico em string.
+        if (is_float($cmRaw) || is_int($cmRaw)) {
+            $cmRaw = rtrim(rtrim(sprintf('%.10F', (float) $cmRaw), '0'), '.');
+        }
+        $cm = PadraoDecimal::parse(str_replace(',', '.', trim((string) $cmRaw)));
+        if ($cm === null || bccomp($cm, '0', PadraoDecimal::SCALE_DIM + 6) <= 0) {
             return null;
         }
 
-        return (string) $mm;
+        $mm = bcmul(
+            bcmul($cm, '10', PadraoDecimal::SCALE_DIM + 6),
+            (string) $colunas,
+            PadraoDecimal::SCALE_DIM + 6
+        );
+        $mm = PadraoDecimal::roundHalfUp($mm, PadraoDecimal::SCALE_DIM);
+        if (bccomp($mm, '0', PadraoDecimal::SCALE_DIM) <= 0) {
+            return null;
+        }
+
+        return $mm;
     }
 
     /**

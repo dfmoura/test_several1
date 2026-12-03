@@ -279,6 +279,10 @@ pronto-op-gate-saida-critica:
 pronto-op-coleta-largura:
 	bash scripts/pronto-op-coleta-largura.sh
 
+# Host com Docker: OP papel 249 mm × bobina 250 mm (partida)
+pronto-op-coleta-249:
+	bash scripts/pronto-op-coleta-249.sh
+
 # Host com Docker: OP com Passa/partida + grade bobinas a devolver no kit
 pronto-op-passa-bobinas:
 	bash scripts/pronto-op-passa-bobinas.sh
