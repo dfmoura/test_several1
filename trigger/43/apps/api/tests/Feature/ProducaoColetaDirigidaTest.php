@@ -1492,4 +1492,63 @@ class ProducaoColetaDirigidaTest extends TestCase
         $this->assertSame('300.0000', (string) collect($ok->json('data.materiais'))
             ->firstWhere('id', $this->matPapel->id)['qtde_requisitada']);
     }
+
+    public function test_aguardando_material_quando_saldo_sku_sem_largura_compativel(): void
+    {
+        Sanctum::actingAs($this->user);
+
+        // Papel 210 mm; volumes sem L×C não entram na coleta — saldo SKU permanece alto.
+        $item = PedidoItem::query()->findOrFail($this->op->pedido_item_id);
+        $item->especificacao = ['largura_cm' => '21', 'colunas' => 1];
+        $item->save();
+
+        foreach ([$this->loteVencido, $this->loteVigente, $this->loteSemValidade] as $lote) {
+            $lote->largura_mm = null;
+            $lote->comprimento_m = null;
+            $lote->save();
+        }
+
+        $show = $this->withHeaders($this->h())->getJson("/api/v1/ordens-producao/{$this->op->id}");
+        $show->assertOk();
+        $papel = collect($show->json('data.materiais'))->firstWhere('componente', 'PAPEL');
+        $this->assertNotNull($papel);
+        $this->assertTrue($papel['aguardando_material']);
+        $this->assertFalse($papel['retirada']['suficiente']);
+        $this->assertSame([], $papel['retirada']['volumes']);
+        $this->assertSame([], $papel['retirada']['candidatos']);
+        $this->assertSame('0.0000', $papel['qtde_disponivel']);
+        $this->assertTrue($show->json('data.disponibilidade.aguardando_material'));
+    }
+
+    public function test_sem_aguardando_quando_volume_na_largura_cobre(): void
+    {
+        Sanctum::actingAs($this->user);
+
+        $item = PedidoItem::query()->findOrFail($this->op->pedido_item_id);
+        $item->especificacao = ['largura_cm' => '21', 'colunas' => 1];
+        $item->save();
+
+        // Só a bobina vigente com L=210 mm e área suficiente; as outras ficam fora da faixa.
+        $this->loteVencido->largura_mm = '180.00';
+        $this->loteVencido->save();
+        $this->loteVigente->largura_mm = '210.00';
+        $this->loteVigente->comprimento_m = '571.4286';
+        $this->loteVigente->qtde = '120.0000';
+        $this->loteVigente->save();
+        $this->loteSemValidade->largura_mm = '180.00';
+        $this->loteSemValidade->save();
+
+        $this->matPapel->qtde_planejada = '100.0000';
+        $this->matPapel->save();
+
+        $show = $this->withHeaders($this->h())->getJson("/api/v1/ordens-producao/{$this->op->id}");
+        $show->assertOk();
+        $papel = collect($show->json('data.materiais'))->firstWhere('componente', 'PAPEL');
+        $this->assertNotNull($papel);
+        $this->assertFalse($papel['aguardando_material']);
+        $this->assertTrue($papel['retirada']['suficiente']);
+        $this->assertNotEmpty($papel['retirada']['volumes']);
+        $this->assertSame([$this->loteVigente->id], collect($papel['retirada']['volumes'])->pluck('lote_id')->all());
+        $this->assertSame('120.0000', $papel['qtde_disponivel']);
+    }
 }

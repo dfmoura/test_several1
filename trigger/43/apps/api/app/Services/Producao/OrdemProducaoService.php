@@ -2525,6 +2525,27 @@ class OrdemProducaoService
                     : PadraoDecimal::roundHalfUp('0', PadraoDecimal::SCALE_QTY);
                 $aguardando = bccomp($faltante, '0', PadraoDecimal::SCALE_QTY) > 0;
             }
+
+            // Bobina: disponibilidade = mesma largura da coleta (não saldo SKU agregado).
+            $retirada = null;
+            if (! $escolher && $m->produto) {
+                $retirada = $this->coleta->daLinha($empresa, $o, $m);
+                if ($pendente && $this->coleta->baixaVolumeInteiro($m->produto)) {
+                    $disponivel = $this->somaQtdeVolumesRetirada($retirada);
+                    $faltante = PadraoDecimal::roundHalfUp(
+                        (string) ($retirada['qtde_faltante'] ?? '0'),
+                        PadraoDecimal::SCALE_QTY
+                    );
+                    if (bccomp($planejada, '0', PadraoDecimal::SCALE_QTY) > 0
+                        && bccomp($faltante, '0', PadraoDecimal::SCALE_QTY) <= 0
+                        && empty($retirada['suficiente'])
+                    ) {
+                        // Cobertura em metros pode falhar com faltante 0 em m² — ainda aguarda.
+                        $faltante = $planejada;
+                    }
+                    $aguardando = empty($retirada['suficiente']);
+                }
+            }
             if ($aguardando) {
                 $linhasComFaltante++;
             }
@@ -2607,7 +2628,7 @@ class OrdemProducaoService
                 'aguardando_material' => $aguardando,
                 'saida_movimento_id' => $m->saida_movimento_id,
                 'retorno_movimento_id' => $m->retorno_movimento_id,
-                'retirada' => ! $escolher && $m->produto ? $this->coleta->daLinha($empresa, $o, $m) : null,
+                'retirada' => $retirada,
             ];
         })->all();
 
@@ -3436,6 +3457,28 @@ class OrdemProducaoService
         $s = trim((string) $raw);
 
         return ($s !== '' && $s !== '—') ? $s : null;
+    }
+
+    /**
+     * Soma m² (qtde_volume) dos volumes manuseáveis na largura da coleta.
+     *
+     * @param  array<string, mixed>  $retirada
+     */
+    private function somaQtdeVolumesRetirada(array $retirada): string
+    {
+        $soma = '0';
+        foreach ([...($retirada['volumes'] ?? []), ...($retirada['candidatos'] ?? [])] as $vol) {
+            if (! is_array($vol)) {
+                continue;
+            }
+            $q = (string) ($vol['qtde_volume'] ?? $vol['qtde_retirar'] ?? '0');
+            if (bccomp($q, '0', PadraoDecimal::SCALE_QTY) <= 0) {
+                continue;
+            }
+            $soma = bcadd($soma, $q, PadraoDecimal::SCALE_QTY + 4);
+        }
+
+        return PadraoDecimal::roundHalfUp($soma, PadraoDecimal::SCALE_QTY);
     }
 
     /**

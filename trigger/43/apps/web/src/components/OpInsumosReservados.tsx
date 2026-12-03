@@ -26,6 +26,7 @@ import {
   formatVolumeDimensao,
   insumoComMetragem,
   larguraMmDoMaterial,
+  larguraMmNecessidadeOp,
   linhaConfirmarSugerida,
   modoRetirada,
   nomeProdutoLinha,
@@ -1140,6 +1141,10 @@ export function OpInsumosReservados({ op, podeEstoque, canWrite, onOp }: Props) 
                 );
                 const escolhidos = volumes[m.id] ?? [];
                 const sugestaoFefo = volumesDaSugestao(m);
+                const poolLargura = volumesParaEscolha(m);
+                const papelMm = larguraMmNecessidadeOp(m, op);
+                const rotuloPapelMm =
+                  papelMm > 0 ? `${formatDecimalBr(papelMm, 0)} mm` : null;
                 /** Já saiu: todos os volumes baixados (inclui perda). Devolver usa volumes_a_devolver na API. */
                 const baixados = m.retirada?.volumes_baixados ?? [];
                 const un = unidadeExibicao(m.unidade || m.retirada?.unidade);
@@ -1367,18 +1372,35 @@ export function OpInsumosReservados({ op, podeEstoque, canWrite, onOp }: Props) 
 
                     {porVolume && estado !== 'ja_saiu' ? (
                       escolhidos.length === 0 ? (
-                        volumeDireto ? (
+                        volumeDireto && poolLargura.length === 0 ? (
                           <p className="form-hint" style={{ marginTop: 0 }}>
-                            Escolha o volume da largura do papel desta ordem.
+                            Sem saldo nesta largura
+                            {rotuloPapelMm ? ` (${rotuloPapelMm})` : ''}. Confira L×C dos volumes no
+                            estoque.
+                          </p>
+                        ) : volumeDireto ? (
+                          <p className="form-hint" style={{ marginTop: 0 }}>
+                            Escolha o volume da largura do papel desta ordem
+                            {rotuloPapelMm ? ` (${rotuloPapelMm})` : ''}.
                           </p>
                         ) : m.escolher_produto && produtoId <= 0 ? (
                           <p className="form-hint" style={{ marginTop: 0 }}>
                             Escolha o item antes dos volumes.
                           </p>
-                        ) : estado === 'sem_estoque' && sugestaoFefo.length === 0 ? (
-                          <p className="form-hint" style={{ marginTop: 0 }}>
-                            Sem saldo nesta largura.
-                          </p>
+                        ) : poolLargura.length === 0 ? (
+                          <>
+                            {m.produto ? (
+                              <p className="op-insumo-previsto">
+                                <span>Produto</span>
+                                <strong>{nomeProdutoLinha(m.produto)}</strong>
+                              </p>
+                            ) : null}
+                            <p className="form-hint" style={{ marginTop: 0 }}>
+                              Sem saldo nesta largura
+                              {rotuloPapelMm ? ` (${rotuloPapelMm})` : ''}. Confira L×C dos volumes no
+                              estoque.
+                            </p>
+                          </>
                         ) : (
                           <>
                             {m.produto ? (
@@ -1392,9 +1414,7 @@ export function OpInsumosReservados({ op, podeEstoque, canWrite, onOp }: Props) 
                                 <p className="form-hint" style={{ margin: 0 }}>
                                   Sugestão FEFO · {sugestaoFefo.length}{' '}
                                   {sugestaoFefo.length === 1 ? 'bobina' : 'bobinas'}
-                                  {op.pedido_item?.largura_mm
-                                    ? ` · ${formatDecimalBr(Number(op.pedido_item.largura_mm), 0)} mm`
-                                    : ''}
+                                  {rotuloPapelMm ? ` · ${rotuloPapelMm}` : ''}
                                   — ainda não escolhida.
                                 </p>
                                 {podeEditar ? (
@@ -1415,7 +1435,9 @@ export function OpInsumosReservados({ op, podeEstoque, canWrite, onOp }: Props) 
                               </div>
                             ) : (
                               <p className="form-hint" style={{ marginTop: 0 }}>
-                                Sem sugestão nesta largura — escolha o volume (+ volume).
+                                Sem sugestão FEFO nesta largura
+                                {rotuloPapelMm ? ` (${rotuloPapelMm})` : ''} — escolha o volume (+
+                                volume).
                               </p>
                             )}
                           </>

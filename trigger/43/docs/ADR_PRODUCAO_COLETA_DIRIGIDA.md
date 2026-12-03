@@ -70,4 +70,8 @@ A OP já baixa MP/EMB com `SAIDA_PRODUCAO` via `EstoqueSaldoWriter` (empenho lev
 
 Além da faixa `L ≈ papel`, a escolha de volumes de bobina M2 pode listar `L > papel` (mesmo SKU) para partida/refile. Cobertura em metro linear na **largura do papel**. Baixa continua bobina inteira. Norma: [`ADR_PRODUCAO_PARTIDA_BOBINA.md`](ADR_PRODUCAO_PARTIDA_BOBINA.md).
 
+## Emenda 2026-12-03 — disponibilidade OP = largura da coleta
+
+`aguardando_material` / `qtde_disponivel` / `qtde_faltante` da linha de **bobina** na OP seguem a **mesma** regra de largura da coleta (`planejarBobinaInteira` / `daLinha.suficiente`), não o saldo SKU agregado. Volume sem `largura_mm` ou com L &lt; papel não conta. UX do kit: «Sem saldo nesta largura» quando o pool elegível está vazio — sem empurrar «+ volume» como se houvesse lista.
+
 Alterar esta ADR exige decisão explícita (produção + estoque). Sem segundo writer e sem empenho pesado sem ADR novo.

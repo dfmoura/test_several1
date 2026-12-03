@@ -25,6 +25,11 @@ type Props = {
   mostrarMetragem?: boolean;
   /** Largura da pista/SKU para derivar metros quando o volume não traz comprimento. */
   larguraMmFallback?: number;
+  /**
+   * Largura mínima do papel da OP (mm). Empty state de bobina cita L ≥ este valor.
+   * Sem isto, mantém o texto genérico de saldo.
+   */
+  larguraMmPapel?: number;
   onToggle: (loteId: number, marcado: boolean) => void;
   onQtde: (loteId: number, qtde: string) => void;
 };
@@ -42,10 +47,24 @@ export function VolumePickTable({
   mostrarProduto = false,
   mostrarMetragem = false,
   larguraMmFallback = 0,
+  larguraMmPapel = 0,
   onToggle,
   onQtde,
 }: Props) {
   if (marcas.length === 0) {
+    const mm =
+      larguraMmPapel > 0
+        ? formatDecimalBr(larguraMmPapel, 0)
+        : larguraMmFallback > 0
+          ? formatDecimalBr(larguraMmFallback, 0)
+          : null;
+    if (mostrarMetragem && mm) {
+      return (
+        <p className="muted">
+          Nenhum volume com L ≥ {mm} mm neste SKU — confira L×C no estoque.
+        </p>
+      );
+    }
     return <p className="muted">Nenhum volume com saldo para este produto.</p>;
   }
 

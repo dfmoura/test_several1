@@ -291,8 +291,12 @@ function avisoSemLinha(
 ): string | null {
   if (ctx.porVolume && ctx.jaSaiu) return 'Já saiu da prateleira.';
   if (ctx.porVolume && ctx.volumeDireto) return null;
-  if (ctx.porVolume && m.escolher_produto && ctx.produtoId > 0) return 'Nenhum volume nesta lista.';
-  if (ctx.porVolume && ctx.estado === 'sem_estoque') return 'Sem saldo neste item.';
+  if (ctx.porVolume && m.escolher_produto && ctx.produtoId > 0) {
+    return 'Sem saldo nesta largura — confira L×C no estoque.';
+  }
+  if (ctx.porVolume && ctx.estado === 'sem_estoque') {
+    return 'Sem saldo nesta largura — confira L×C no estoque.';
+  }
   if (ctx.porVolume) return 'Nenhum volume nesta lista.';
   if ((m.opcoes ?? []).length === 0 && m.escolher_produto) return 'Nenhum item com saldo.';
   return 'Sem saldo neste item.';

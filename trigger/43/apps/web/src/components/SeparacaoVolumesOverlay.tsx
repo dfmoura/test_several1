@@ -11,6 +11,7 @@ import type { OpRetiradaVolume, OrdemProducao, OrdemProducaoMaterial } from '../
 import {
   balancoMetragem,
   larguraMmDoMaterial,
+  larguraMmNecessidadeOp,
   ordenarMarcasPorLocal,
   qtdeVolumeTotal,
   textoBalancoSaida,
@@ -71,6 +72,7 @@ export function SeparacaoVolumesOverlay({
   const qrRef = useRef<HTMLInputElement>(null);
   const comMetragem = Boolean(metragem);
   const larguraFallback = metragem ? larguraMmDoMaterial(metragem.material) : 0;
+  const larguraPapel = metragem ? larguraMmNecessidadeOp(metragem.material, metragem.op) : 0;
 
   const volDo = (loteId: number) => volumes.find((v) => v.lote_id === loteId);
 
@@ -267,6 +269,7 @@ export function SeparacaoVolumesOverlay({
             mostrarProduto={mostrarProduto}
             mostrarMetragem={comMetragem}
             larguraMmFallback={larguraFallback}
+            larguraMmPapel={larguraPapel}
             onToggle={(loteId, marcado) => {
               if (comMetragem && marcado) {
                 const vol = volDo(loteId);

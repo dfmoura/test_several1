@@ -275,6 +275,10 @@ pronto-retiradas:
 pronto-op-gate-saida-critica:
 	bash scripts/pronto-op-gate-saida-critica.sh
 
+# Host com Docker: OP FLM/LAM com bobinas na largura — Usar sugestão / + volume
+pronto-op-coleta-largura:
+	bash scripts/pronto-op-coleta-largura.sh
+
 # Host com Docker: OP com Passa/partida + grade bobinas a devolver no kit
 pronto-op-passa-bobinas:
 	bash scripts/pronto-op-passa-bobinas.sh
