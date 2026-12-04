@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { PageHeader } from '../components/PageHeader';
 import { StatusPill } from '../components/StatusPill';
 import { DocumentoFiscalPreviaCard } from '../components/DocumentoFiscalPrevia';
+import { IconCheck } from '../components/NavIcons';
 import { ParceiroCombobox } from '../components/ParceiroCombobox';
 import {
   identidadeParteComercial,
@@ -222,6 +223,10 @@ export function PedidoDetailPage() {
   );
   const descontoAplicado = fechamentoPedido.desconto;
   const totalPedido = fechamentoPedido.total;
+  const podeEditarPedidoCliente = Boolean(
+    pedido?.pode_editar_pedido_cliente &&
+      (hasPermission('orcamento.escrever') || hasPermission('faturamento.escrever')),
+  );
 
   return (
     <>
@@ -348,34 +353,12 @@ export function PedidoDetailPage() {
                     <strong>{condicaoTexto}</strong>
                   </div>
                 ) : null}
-                <div>
-                  <span>Pedido / OC do cliente</span>
-                  {pedido.pode_editar_pedido_cliente &&
-                  (hasPermission('orcamento.escrever') || hasPermission('faturamento.escrever')) ? (
-                    <div className="btn-row" style={{ marginTop: '0.25rem', flexWrap: 'wrap' }}>
-                      <input
-                        id="ped-pedido-cliente"
-                        className="input"
-                        value={pedidoClienteEdit}
-                        onChange={(e) => setPedidoClienteEdit(e.target.value)}
-                        maxLength={60}
-                        placeholder="Nº da OC / PO do cliente"
-                        disabled={busy}
-                        style={{ minWidth: '12rem', flex: '1 1 12rem' }}
-                      />
-                      <button
-                        type="button"
-                        className="btn btn-secondary"
-                        disabled={busy}
-                        onClick={() => void salvarPedidoCliente()}
-                      >
-                        Salvar
-                      </button>
-                    </div>
-                  ) : (
+                {!podeEditarPedidoCliente ? (
+                  <div>
+                    <span>Pedido / OC do cliente</span>
                     <strong>{pedido.pedido_cliente?.trim() ? pedido.pedido_cliente : '—'}</strong>
-                  )}
-                </div>
+                  </div>
+                ) : null}
                 {pedido.orcamento?.codigo ? (
                   <div>
                     <span>Orçamento</span>
@@ -422,6 +405,37 @@ export function PedidoDetailPage() {
                   </div>
                 ) : null}
               </div>
+
+              {podeEditarPedidoCliente ? (
+                <div className="ped-pedido-cliente-edit">
+                  <label htmlFor="ped-pedido-cliente">Pedido / OC do cliente</label>
+                  <div className="input-action">
+                    <input
+                      id="ped-pedido-cliente"
+                      className="input"
+                      value={pedidoClienteEdit}
+                      onChange={(e) => setPedidoClienteEdit(e.target.value)}
+                      maxLength={60}
+                      placeholder="Nº da OC / PO do cliente"
+                      disabled={busy}
+                      autoComplete="off"
+                    />
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      disabled={busy}
+                      onClick={() => void salvarPedidoCliente()}
+                      title="Gravar referência do comprador (PO / OC)"
+                    >
+                      <IconCheck />
+                      Salvar
+                    </button>
+                  </div>
+                  <p className="form-hint">
+                    Referência externa do comprador — entra nos Dados adicionais da NF-e.
+                  </p>
+                </div>
+              ) : null}
 
               {pedido.observacao ? (
                 <p className="orc-lock-note">

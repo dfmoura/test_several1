@@ -6431,6 +6431,29 @@ table.data-table td.acoes {
   font-size: 0.82rem;
 }
 
+/* OC / PO do cliente — edição fora do meta strip (padrão input-action). */
+.ped-pedido-cliente-edit {
+  margin-top: 0.85rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid var(--border);
+  max-width: 28rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.ped-pedido-cliente-edit > label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+.ped-pedido-cliente-edit .form-hint {
+  margin: 0;
+}
+
 .ped-detail-resumo .ped-detail-total strong {
   font-family: var(--font-display);
   font-size: 0.92rem;
