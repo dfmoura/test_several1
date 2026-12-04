@@ -191,4 +191,28 @@ class DocumentoFiscalSaida extends Model
 
         return $this->eOficial();
     }
+
+    /**
+     * XML oficial nfeProc guardado na autorização SEFAZ (ou driver de ensaio).
+     * Stub local e NFS-e não gravam este arquivo.
+     */
+    public function xmlNfe(): ?string
+    {
+        if ($this->tipo !== self::TIPO_NFE) {
+            return null;
+        }
+        $rj = is_array($this->response_json) ? $this->response_json : [];
+        $xml = $rj['xml_nfe'] ?? null;
+        if (! is_string($xml)) {
+            return null;
+        }
+        $xml = trim($xml);
+
+        return $xml !== '' ? $xml : null;
+    }
+
+    public function temXmlNfe(): bool
+    {
+        return $this->xmlNfe() !== null;
+    }
 }

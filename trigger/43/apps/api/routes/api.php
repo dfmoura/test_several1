@@ -443,6 +443,7 @@ Route::prefix('v1')->group(function () {
 
         Route::get('/faturamentos', [FaturamentoController::class, 'index']);
         Route::get('/faturamentos/{faturamento}', [FaturamentoController::class, 'show']);
+        Route::get('/faturamentos/{faturamento}/documentos/{documento}/xml', [FaturamentoController::class, 'downloadXml']);
         Route::post('/faturamentos/{faturamento}/estornar', [FaturamentoController::class, 'estornar']);
         Route::put('/faturamentos/{faturamento}/transporte', [FaturamentoController::class, 'atualizarTransporte']);
         Route::put('/faturamentos/{faturamento}/nfe-qtde-modo', [FaturamentoController::class, 'atualizarNfeQtdeModo']);

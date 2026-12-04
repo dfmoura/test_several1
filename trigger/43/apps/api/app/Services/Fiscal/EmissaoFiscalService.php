@@ -12,6 +12,8 @@ use App\Support\PadraoDecimal;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
 
 /**
@@ -420,6 +422,38 @@ class EmissaoFiscalService
     }
 
     /**
+     * Stream do nfeProc já guardado na autorização — sem remontar XML nem falar com SEFAZ.
+     * Espelha o download da NF-e de entrada (cofre / response_json.xml_nfe).
+     */
+    public function downloadXmlNfe(Empresa $empresa, Faturamento $fat, DocumentoFiscalSaida $doc): StreamedResponse
+    {
+        $this->assertEmpresa($empresa, $fat);
+        if ($doc->empresa_id !== $empresa->id || (int) $doc->faturamento_id !== (int) $fat->id) {
+            abort(404);
+        }
+
+        $xml = $doc->xmlNfe();
+        if ($xml === null) {
+            throw ValidationException::withMessages([
+                'xml' => ['Esta NF-e não tem XML oficial armazenado.'],
+            ]);
+        }
+
+        $chave = preg_replace('/\D/', '', (string) ($doc->chave ?? '')) ?: null;
+        $filename = $chave !== null && strlen($chave) === 44
+            ? 'NFe-'.$chave.'.xml'
+            : 'NFe-'.$doc->codigo.'.xml';
+
+        return response()->streamDownload(
+            static function () use ($xml): void {
+                echo $xml;
+            },
+            $filename,
+            ['Content-Type' => 'application/xml; charset=utf-8']
+        );
+    }
+
+    /**
      * @param  array{hub: \App\Models\FiscalHub, ambiente: string, base_url: string, token: string, provedor: string}  $runtime
      * @deprecated Focus — mantido só para compat; não chamado no caminho NF-e.
      */
@@ -618,6 +652,7 @@ class EmissaoFiscalService
             'enviado_em' => optional($d->enviado_em)?->toIso8601String(),
             'autorizado_em' => optional($d->autorizado_em)?->toIso8601String(),
             'saida_estoque' => $this->saidaVenda->movimentoOut($d),
+            'xml_disponivel' => $d->temXmlNfe(),
             'previa' => $this->previaDe($d, $fat, $payload),
             'envio_hub' => $payload === [] ? null : $this->payloads->paraEnvio($payload),
         ];

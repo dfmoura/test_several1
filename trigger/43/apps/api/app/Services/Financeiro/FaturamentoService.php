@@ -392,6 +392,18 @@ class FaturamentoService
     }
 
     /**
+     * Download do nfeProc da NF-e de saída (irmão do DANFE).
+     *
+     * @return \Symfony\Component\HttpFoundation\StreamedResponse
+     */
+    public function downloadXmlDocumento(Empresa $empresa, Faturamento $faturamento, DocumentoFiscalSaida $documento)
+    {
+        $this->assertEmpresaFat($empresa, $faturamento);
+
+        return $this->emissao->downloadXmlNfe($empresa, $faturamento, $documento);
+    }
+
+    /**
      * @return array<string, mixed>
      */
     public function toOut(Faturamento $f, bool $detalhe = false): array

@@ -3074,6 +3074,8 @@ export type DocumentoFiscalSaida = {
       unidade: string;
     }>;
   } | null;
+  /** true quando response_json.xml_nfe (nfeProc) está guardado — irmão do DANFE. */
+  xml_disponivel?: boolean;
   previa?: DocumentoFiscalPrevia;
   envio_hub?: Record<string, unknown> | null;
 };

@@ -25,6 +25,22 @@ export function hrefFichaNfe(faturamentoId: number, documentoId: number): string
   return `${hrefFaturamento(faturamentoId)}/nf/${documentoId}/ficha`;
 }
 
+/** API path — download do nfeProc (não é rota de tela). */
+export function apiPathXmlNfe(faturamentoId: number, documentoId: number): string {
+  return `/faturamentos/${faturamentoId}/documentos/${documentoId}/xml`;
+}
+
+export function nomeArquivoXmlNfe(doc: {
+  codigo: string;
+  chave?: string | null;
+}): string {
+  const chave = (doc.chave ?? '').replace(/\D/g, '');
+  if (chave.length === 44) {
+    return `NFe-${chave}.xml`;
+  }
+  return `NFe-${doc.codigo}.xml`;
+}
+
 export function hrefEtiquetasEmbalagem(embalagemId: number): string {
   return `/pa-embalagens/${embalagemId}/etiquetas`;
 }

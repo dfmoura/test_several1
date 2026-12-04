@@ -3,7 +3,13 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { DocumentoFiscalFichaSheet } from '../components/DocumentoFiscalFichaSheet';
 import { api, type DocumentoFiscalSaida, type Faturamento } from '../lib/api';
 import { useAuth } from '../lib/auth';
-import { hrefFaturamento, hrefFaturamentos } from '../lib/cobrancaUi';
+import {
+  apiPathXmlNfe,
+  hrefFaturamento,
+  hrefFaturamentos,
+  nomeArquivoXmlNfe,
+} from '../lib/cobrancaUi';
+import { nfeXmlDisponivel } from '../lib/fiscalUi';
 import { voltarDaFicha } from '../lib/fichaNav';
 import { brandDocumentTitle } from '../lib/brand';
 
@@ -14,6 +20,7 @@ export function DocumentoFiscalFichaPage() {
   const [fat, setFat] = useState<Faturamento | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
+  const [baixandoXml, setBaixandoXml] = useState(false);
   const emitidoEm = useMemo(() => new Date(), []);
 
   const empresaNome = useMemo(() => {
@@ -69,6 +76,20 @@ export function DocumentoFiscalFichaPage() {
   }, [fat, doc]);
 
   const voltarPath = id ? hrefFaturamento(id) : hrefFaturamentos();
+  const podeXml = Boolean(fat && doc && nfeXmlDisponivel(doc));
+
+  const baixarXml = async () => {
+    if (!fat || !doc || !podeXml || baixandoXml) return;
+    setBaixandoXml(true);
+    setError('');
+    try {
+      await api.download(apiPathXmlNfe(fat.id, doc.id), nomeArquivoXmlNfe(doc));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Não foi possível baixar o XML.');
+    } finally {
+      setBaixandoXml(false);
+    }
+  };
 
   return (
     <div className="ficha-page">
@@ -91,14 +112,26 @@ export function DocumentoFiscalFichaPage() {
               : 'Prévia da NF-e (DANFE) · A4 · Imprimir ou salvar como PDF'}
           </span>
         </div>
-        <button
-          type="button"
-          className="btn btn-primary"
-          disabled={!doc}
-          onClick={() => window.print()}
-        >
-          Imprimir nota
-        </button>
+        <div className="btn-row">
+          {podeXml ? (
+            <button
+              type="button"
+              className="btn btn-secondary"
+              disabled={baixandoXml}
+              onClick={() => void baixarXml()}
+            >
+              {baixandoXml ? 'Baixando…' : 'Baixar XML'}
+            </button>
+          ) : null}
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={!doc}
+            onClick={() => window.print()}
+          >
+            Imprimir nota
+          </button>
+        </div>
       </div>
 
       {loading && <div className="loading ficha-loading">Carregando nota…</div>}

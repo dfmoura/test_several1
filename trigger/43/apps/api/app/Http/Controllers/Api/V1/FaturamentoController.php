@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Models\DocumentoFiscalSaida;
 use App\Models\Empresa;
 use App\Models\Faturamento;
 use App\Models\Pedido;
@@ -10,6 +11,7 @@ use App\Services\Financeiro\FaturamentoService;
 use App\Support\ListPeriodo;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class FaturamentoController extends Controller
 {
@@ -184,6 +186,22 @@ class FaturamentoController extends Controller
                 isset($data['n_seq_evento']) ? (int) $data['n_seq_evento'] : null
             ),
         ]);
+    }
+
+    /** XML oficial (nfeProc) — mesma permissão de quem abre a ficha DANFE. */
+    public function downloadXml(
+        Request $request,
+        Faturamento $faturamento,
+        DocumentoFiscalSaida $documento
+    ): StreamedResponse {
+        $this->authorizeShow($request);
+        $this->assertEmpresaFat($faturamento);
+
+        return $this->faturamentos->downloadXmlDocumento(
+            $this->empresa(),
+            $faturamento,
+            $documento
+        );
     }
 
     private function authorizeRead(Request $request): void

@@ -254,6 +254,7 @@ class EmissaoFiscalSaidaTest extends TestCase
         $this->assertSame('PLANEJADO', $ok->json('data.documentos_fiscais.0.status'));
         $this->assertNull($ok->json('data.documentos_fiscais.0.chave'));
         $this->assertNull($ok->json('data.documentos_fiscais.0.numero'));
+        $this->assertFalse($ok->json('data.documentos_fiscais.0.xml_disponivel'));
         $this->assertFalse($ok->json('data.documentos_fiscais.0.previa.oficial'));
         $this->assertNull($ok->json('data.documentos_fiscais.0.previa.chave'));
         $this->assertNull($ok->json('data.documentos_fiscais.0.previa.numero'));
@@ -326,7 +327,60 @@ class EmissaoFiscalSaidaTest extends TestCase
         $this->assertTrue($ok->json('data.documentos_fiscais.0.previa.oficial'));
         $this->assertNotNull($ok->json('data.documentos_fiscais.0.chave'));
         $this->assertNotNull($ok->json('data.documentos_fiscais.0.numero'));
+        $this->assertTrue($ok->json('data.documentos_fiscais.0.xml_disponivel'));
         $this->assertSame(1, DocumentoFiscalSaida::query()->count());
+    }
+
+    public function test_download_xml_nfe_oficial_e_bloqueia_sem_xml(): void
+    {
+        $this->habilitarSefazFake();
+
+        $ped = $this->criarPedidoProduzido();
+        $ok = $this->withHeaders($this->h())->postJson("/api/v1/pedidos/{$ped->id}/faturar");
+        $ok->assertCreated();
+        $fatId = (int) $ok->json('data.id');
+        $docId = (int) $ok->json('data.documentos_fiscais.0.id');
+        $chave = (string) $ok->json('data.documentos_fiscais.0.chave');
+
+        $xml = $this->withHeaders($this->h())
+            ->get("/api/v1/faturamentos/{$fatId}/documentos/{$docId}/xml");
+        $xml->assertOk();
+        $xml->assertHeader('content-type', 'application/xml; charset=utf-8');
+        $corpo = $xml->streamedContent();
+        $this->assertStringContainsString('nfeProc', $corpo);
+        $this->assertStringContainsString($chave, $corpo);
+        $this->assertStringContainsString(
+            'NFe-'.$chave.'.xml',
+            (string) $xml->headers->get('content-disposition')
+        );
+
+        $outsider = User::query()->create([
+            'codigo' => 'USR-NFE-XML',
+            'name' => 'Outra XML',
+            'email' => 'outra.xml@test.local',
+            'password' => bcrypt('secret'),
+            'ativo' => true,
+            'empresa_default_id' => $this->outraEmp->id,
+        ]);
+        $outsider->givePermissionTo(['faturamento.ler', 'faturamento.escrever']);
+        $outsider->empresas()->attach($this->outraEmp->id, ['padrao' => true]);
+        Sanctum::actingAs($outsider);
+        $this->withHeaders($this->h($this->outraEmp))
+            ->get("/api/v1/faturamentos/{$fatId}/documentos/{$docId}/xml")
+            ->assertNotFound();
+
+        Sanctum::actingAs($this->comercial);
+        config(['erp.fiscal_emissor' => 'stub', 'erp.stage' => 'local', 'erp.nfe.driver' => 'sefaz']);
+        $pedStub = $this->criarPedidoProduzido();
+        $stub = $this->withHeaders($this->h())->postJson("/api/v1/pedidos/{$pedStub->id}/faturar");
+        $stub->assertCreated();
+        $this->assertFalse($stub->json('data.documentos_fiscais.0.xml_disponivel'));
+        $stubFat = (int) $stub->json('data.id');
+        $stubDoc = (int) $stub->json('data.documentos_fiscais.0.id');
+        $this->withHeaders($this->h())
+            ->getJson("/api/v1/faturamentos/{$stubFat}/documentos/{$stubDoc}/xml")
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['xml']);
     }
 
     public function test_endereco_incompleto_nao_envia_nfe_nem_consome_numero(): void

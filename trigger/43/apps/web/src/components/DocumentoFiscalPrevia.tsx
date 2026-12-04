@@ -1,12 +1,19 @@
-import type { DocumentoFiscalSaida } from '../lib/api';
+import { useState } from 'react';
+import { api, type DocumentoFiscalSaida } from '../lib/api';
 import {
   formatCnpjCpf,
   formatCurrency,
   formatDecimalBr,
   formatUnitPrice,
 } from '../lib/format';
-import { docFiscalStatusLabel, docFiscalTipoLabel, nfePodeEventoSefaz, nfsePodeCancelarSefin } from '../lib/fiscalUi';
-import { hrefFichaNfe } from '../lib/cobrancaUi';
+import {
+  docFiscalStatusLabel,
+  docFiscalTipoLabel,
+  nfePodeEventoSefaz,
+  nfeXmlDisponivel,
+  nfsePodeCancelarSefin,
+} from '../lib/fiscalUi';
+import { apiPathXmlNfe, hrefFichaNfe, nomeArquivoXmlNfe } from '../lib/cobrancaUi';
 import { onAbrirFichaClick } from '../lib/fichaNav';
 import { StatusPill } from './StatusPill';
 
@@ -48,6 +55,25 @@ export function DocumentoFiscalPreviaCard({
   const nfse = doc.tipo === 'NFSE';
   const podeCancelar = Boolean(onAbrirCancelamentoSefaz) && nfePodeEventoSefaz(doc);
   const podeCancelarNfse = Boolean(onAbrirCancelamentoNfse) && nfsePodeCancelarSefin(doc);
+  const podeXml = nfeXmlDisponivel(doc);
+  const [baixandoXml, setBaixandoXml] = useState(false);
+  const [erroXml, setErroXml] = useState('');
+
+  const baixarXml = async () => {
+    if (!podeXml || baixandoXml) return;
+    setBaixandoXml(true);
+    setErroXml('');
+    try {
+      await api.download(
+        apiPathXmlNfe(faturamentoId, doc.id),
+        nomeArquivoXmlNfe(doc),
+      );
+    } catch (e) {
+      setErroXml(e instanceof Error ? e.message : 'Não foi possível baixar o XML.');
+    } finally {
+      setBaixandoXml(false);
+    }
+  };
 
   return (
     <article className={`nf-previa${oficial || cancelada ? '' : ' nf-previa--rascunho'}${cancelada ? ' nf-previa--cancelada' : ''}`}>
@@ -76,6 +102,16 @@ export function DocumentoFiscalPreviaCard({
           >
             Imprimir nota
           </a>
+          {podeXml ? (
+            <button
+              type="button"
+              className="btn btn-secondary"
+              disabled={baixandoXml}
+              onClick={() => void baixarXml()}
+            >
+              {baixandoXml ? 'Baixando…' : 'Baixar XML'}
+            </button>
+          ) : null}
           {cobrancaHref ? (
             <a
               href={cobrancaHref}
@@ -98,6 +134,7 @@ export function DocumentoFiscalPreviaCard({
           <StatusPill status={docFiscalStatusLabel(doc.status, simulada)} />
         </div>
       </header>
+      {erroXml ? <p className="form-error">{erroXml}</p> : null}
 
       <p className={`nf-previa-banner${oficial && !cancelada ? ' is-ok' : ''}${cancelada ? ' is-cancelada' : ''}`}>
         {previa?.aviso ??

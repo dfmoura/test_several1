@@ -67,6 +67,11 @@ export function nfeCanceladaSefaz(doc: DocumentoFiscalSaida | null | undefined):
   return Boolean(doc && doc.tipo === 'NFE' && doc.status === 'CANCELADO' && doc.chave);
 }
 
+/** NF-e de saída com nfeProc guardado — botão Baixar XML ao lado do DANFE. */
+export function nfeXmlDisponivel(doc: DocumentoFiscalSaida | null | undefined): boolean {
+  return Boolean(doc && doc.tipo === 'NFE' && doc.xml_disponivel === true);
+}
+
 /** NFS-e autorizada na SEFIN, com chave de 50 dígitos. Ensaio e stub ficam de fora. */
 export function nfsePodeCancelarSefin(doc: DocumentoFiscalSaida | null | undefined): boolean {
   if (!doc || doc.tipo !== 'NFSE') return false;
