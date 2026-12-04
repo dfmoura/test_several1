@@ -3137,6 +3137,15 @@ export type FaturamentoPreview = {
   bloqueios?: string[];
   familia_fiscal?: string | null;
   embalagem?: PaEmbalagemResumo | null;
+  /** PED com item PA: UI de escolha ROLO/ETIQUETA no faturar. */
+  pode_escolher_nfe_qtde_modo?: boolean;
+  /** Default inteligente (ROLO c/ embalagem; senão ETIQUETA). Override no faturar. */
+  nfe_qtde_modo_sugerido?: string | null;
+  nfe_qtde_modo_opcoes?: Array<{
+    value: string;
+    label: string | null;
+    exige_embalagem?: boolean;
+  }>;
   transporte?: {
     modo_entrega: string;
     mod_frete: string;

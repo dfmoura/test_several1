@@ -908,6 +908,140 @@ class EmissaoFiscalSaidaTest extends TestCase
         );
     }
 
+    public function test_preview_expoe_modalidade_nfe_qtde_e_faturar_aceita_override(): void
+    {
+        $ped = $this->criarPedidoProduzido([
+            'valor_total' => '7000.00',
+        ]);
+        $item = $ped->itens->first();
+        $item->qtde_pedida = '20000.0000';
+        $item->qtde_produzida = '20000.0000';
+        $item->qtde_faturavel = '20000.0000';
+        $item->valor_total = '7000.00';
+        $item->save();
+
+        $op = \App\Models\OrdemProducao::query()->create([
+            'empresa_id' => $this->empresa->id,
+            'codigo' => 'OP-2026-NFE-MODO',
+            'pedido_id' => $ped->id,
+            'pedido_item_id' => $item->id,
+            'status' => \App\Models\OrdemProducao::STATUS_CONCLUIDA,
+            'qtde_planejada' => '20000.0000',
+            'qtde_boa' => '20000.0000',
+            'qtde_refugo' => '0.0000',
+            'concluida_em' => now(),
+        ]);
+        \App\Models\PaEmbalagem::query()->create([
+            'empresa_id' => $this->empresa->id,
+            'codigo' => 'EMB-NFE-MODO',
+            'pedido_id' => $ped->id,
+            'pedido_item_id' => $item->id,
+            'ordem_producao_id' => $op->id,
+            'status' => \App\Models\PaEmbalagem::STATUS_CONFIRMADA,
+            'qtde_etiquetas' => '20000.0000',
+            'qtde_bobinas' => 20,
+            'qtde_caixas' => 2,
+            'etiq_por_rolo' => 1000,
+            'rolos_por_caixa' => 10,
+            'tubete' => '3"',
+            'saida_etiqueta' => 'ESQUERDA',
+            'origem' => \App\Models\PaEmbalagem::ORIGEM_MANUAL,
+            'confirmada_em' => now(),
+        ]);
+
+        $prev = $this->withHeaders($this->h())->getJson("/api/v1/pedidos/{$ped->id}/faturamento-preview");
+        $prev->assertOk()
+            ->assertJsonPath('data.pode_escolher_nfe_qtde_modo', true)
+            ->assertJsonPath('data.nfe_qtde_modo_sugerido', 'ROLO')
+            ->assertJsonPath('data.nfe_qtde_modo_opcoes.0.value', 'ROLO')
+            ->assertJsonPath('data.nfe_qtde_modo_opcoes.1.value', 'ETIQUETA')
+            ->assertJsonPath('data.embalagem.qtde_bobinas', 20)
+            ->assertJsonPath('data.embalagem.qtde_caixas', 2);
+
+        $ok = $this->withHeaders($this->h())->postJson("/api/v1/pedidos/{$ped->id}/faturar", [
+            'nfe_qtde_modo' => 'ETIQUETA',
+        ]);
+        $ok->assertCreated()
+            ->assertJsonPath('data.nfe_qtde_modo', 'ETIQUETA');
+
+        $payload = DocumentoFiscalSaida::query()->first()?->payload_json ?? [];
+        $this->assertSame([
+            [
+                'quantidade' => '2',
+                'especie' => 'CAIXA',
+                'marca' => 'RLP',
+                'numeracao' => '1-2',
+            ],
+        ], $payload['volumes'] ?? null);
+        $this->assertSame(20000.0, (float) ($payload['items'][0]['quantidade_comercial'] ?? 0));
+        $this->assertNotSame('RL', $payload['items'][0]['unidade_comercial'] ?? null);
+
+        $fat = Faturamento::query()->first();
+        $this->assertNotNull($fat);
+        $linha = $fat->itens()->first();
+        $this->assertNotNull($linha);
+        $this->assertSame(20000.0, (float) $linha->qtde);
+        $this->assertNotSame('RL', (string) $linha->unidade);
+    }
+
+    public function test_faturar_rolo_sem_embalagem_rejeita_e_default_com_embalagem_grava_rolo(): void
+    {
+        $semEmb = $this->criarPedidoProduzido();
+        $rej = $this->withHeaders($this->h())->postJson("/api/v1/pedidos/{$semEmb->id}/faturar", [
+            'nfe_qtde_modo' => 'ROLO',
+        ]);
+        $rej->assertStatus(422)->assertJsonValidationErrors(['nfe_qtde_modo']);
+
+        $ped = $this->criarPedidoProduzido();
+        $item = $ped->itens->first();
+        $op = \App\Models\OrdemProducao::query()->create([
+            'empresa_id' => $this->empresa->id,
+            'codigo' => 'OP-2026-NFE-ROLO',
+            'pedido_id' => $ped->id,
+            'pedido_item_id' => $item->id,
+            'status' => \App\Models\OrdemProducao::STATUS_CONCLUIDA,
+            'qtde_planejada' => '10000.0000',
+            'qtde_boa' => '10000.0000',
+            'qtde_refugo' => '0.0000',
+            'concluida_em' => now(),
+        ]);
+        \App\Models\PaEmbalagem::query()->create([
+            'empresa_id' => $this->empresa->id,
+            'codigo' => 'EMB-NFE-ROLO',
+            'pedido_id' => $ped->id,
+            'pedido_item_id' => $item->id,
+            'ordem_producao_id' => $op->id,
+            'status' => \App\Models\PaEmbalagem::STATUS_CONFIRMADA,
+            'qtde_etiquetas' => '10000.0000',
+            'qtde_bobinas' => 10,
+            'qtde_caixas' => 2,
+            'etiq_por_rolo' => 1000,
+            'rolos_por_caixa' => 5,
+            'tubete' => '3"',
+            'saida_etiqueta' => 'ESQUERDA',
+            'origem' => \App\Models\PaEmbalagem::ORIGEM_MANUAL,
+            'confirmada_em' => now(),
+        ]);
+
+        $ok = $this->withHeaders($this->h())->postJson("/api/v1/pedidos/{$ped->id}/faturar", [
+            'nfe_qtde_modo' => 'ROLO',
+        ]);
+        $ok->assertCreated()
+            ->assertJsonPath('data.nfe_qtde_modo', 'ROLO');
+
+        $payload = DocumentoFiscalSaida::query()->first()?->payload_json ?? [];
+        $this->assertSame(10.0, (float) ($payload['items'][0]['quantidade_comercial'] ?? 0));
+        $this->assertSame('RL', $payload['items'][0]['unidade_comercial'] ?? null);
+        $this->assertSame([
+            [
+                'quantidade' => '2',
+                'especie' => 'CAIXA',
+                'marca' => 'RLP',
+                'numeracao' => '1-2',
+            ],
+        ], $payload['volumes'] ?? null);
+    }
+
     public function test_peso_da_nota_usa_m2_travado_e_160_gramas(): void
     {
         $ped = $this->criarPedidoProduzido([

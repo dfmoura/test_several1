@@ -130,7 +130,7 @@ class FaturamentoService
     }
 
     /**
-     * @param  array<string, mixed>  $data  mod_frete / transportador_id (ADR_NFE_TRANSPORTE_SAIDA)
+     * @param  array<string, mixed>  $data  mod_frete / transportador_id / nfe_qtde_modo
      * @return array<string, mixed>
      */
     public function faturar(Empresa $empresa, Pedido $pedido, array $data = []): array
@@ -150,7 +150,8 @@ class FaturamentoService
         }
 
         $transporte = $this->transporte->resolver($empresa, $pedido, $data);
-        $nfeQtdeModo = $this->nfeQtde->sugerir($empresa, $pedido);
+        // Modalidade no domínio fiscal — confirmada no payload (ou default) antes de emitirSeApto.
+        $nfeQtdeModo = $this->nfeQtde->resolver($empresa, $pedido, $data);
 
         $precisaCob = $this->formaEmiteCobranca($calc['forma_pagamento'])
             && bccomp($calc['valor_a_cobrar'], '0', PadraoDecimal::SCALE_MONEY) > 0;
@@ -483,10 +484,7 @@ class FaturamentoService
                     : null;
                 $out['pode_editar_transporte'] = $this->podeEditarTransporte($f);
                 $out['pode_editar_nfe_qtde_modo'] = $this->podeEditarTransporte($f);
-                $out['nfe_qtde_modo_opcoes'] = [
-                    ['value' => Faturamento::NFE_QTDE_ROLO, 'label' => Faturamento::nfeQtdeModoLabel(Faturamento::NFE_QTDE_ROLO), 'exige_embalagem' => true],
-                    ['value' => Faturamento::NFE_QTDE_ETIQUETA, 'label' => Faturamento::nfeQtdeModoLabel(Faturamento::NFE_QTDE_ETIQUETA), 'exige_embalagem' => false],
-                ];
+                $out['nfe_qtde_modo_opcoes'] = $this->nfeQtde->opcoes();
                 $out['nfe_qtde_modo_sugerido'] = ($emp && $ped)
                     ? $this->nfeQtde->sugerir($emp, $ped)
                     : Faturamento::NFE_QTDE_ETIQUETA;
@@ -542,23 +540,8 @@ class FaturamentoService
             ]);
         }
 
-        $modo = strtoupper(trim((string) ($data['nfe_qtde_modo'] ?? '')));
-        if (! in_array($modo, Faturamento::NFE_QTDE_MODOS, true)) {
-            throw ValidationException::withMessages([
-                'nfe_qtde_modo' => ['Informe ROLO ou ETIQUETA.'],
-            ]);
-        }
-
         $pedido = $faturamento->pedido ?? Pedido::query()->findOrFail((int) $faturamento->pedido_id);
-        if ($modo === Faturamento::NFE_QTDE_ROLO) {
-            $embs = $this->embalagem->confirmadasDoPedido($empresa, $pedido);
-            $temBobina = $embs->contains(fn ($e) => (int) $e->qtde_bobinas >= 1);
-            if (! $temBobina) {
-                throw ValidationException::withMessages([
-                    'nfe_qtde_modo' => ['Para emitir por rolo, confirme a embalagem PA (bobinas) na OP.'],
-                ]);
-            }
-        }
+        $modo = $this->nfeQtde->resolver($empresa, $pedido, $data, obrigatorio: true);
 
         $faturamento->nfe_qtde_modo = $modo;
         $faturamento->save();
@@ -789,10 +772,11 @@ class FaturamentoService
             $pedido->empresa ?? Empresa::query()->findOrFail($pedido->empresa_id),
             $pedido
         );
-        if ($familia === 'PA-ETQ' && ! $embResumo) {
+        $podeEscolherNfeQtde = $this->nfeQtde->pedidoTemPa($pedido);
+        if ($podeEscolherNfeQtde && ! $embResumo) {
             $avisos[] = 'Sem embalagem PA confirmada na OP: a NF sai por etiqueta (UN), sem quantidade em bobinas (ROLO) e sem observação detalhada de med/modelo/composição. Embalar na OP antes de faturar se quiser ROLO e obs. das bobinas.';
         } elseif ($embResumo) {
-            $avisos[] = 'Embalagem: '.$embResumo['resumo'].' (volumes = caixas; ROLO disponível na quantidade da NF).';
+            $avisos[] = 'Embalagem: '.$embResumo['resumo'].' (volumes = caixas; escolha ROLO ou ETIQUETA na quantidade da NF).';
         }
         $emp = $pedido->empresa ?? Empresa::query()->find($pedido->empresa_id);
         if ($emp) {
@@ -842,6 +826,11 @@ class FaturamentoService
             'avisos' => $avisos,
             'bloqueios' => array_values(array_unique($bloqueios)),
             'embalagem' => $embResumo,
+            'pode_escolher_nfe_qtde_modo' => $podeEscolherNfeQtde,
+            'nfe_qtde_modo_sugerido' => $emp
+                ? $this->nfeQtde->sugerir($emp, $pedido)
+                : Faturamento::NFE_QTDE_ETIQUETA,
+            'nfe_qtde_modo_opcoes' => $this->nfeQtde->opcoes(),
             'transporte' => $emp
                 ? $this->transporte->previewOut($emp, $pedido)
                 : null,

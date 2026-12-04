@@ -52,17 +52,19 @@ Pronto 100% — faturar etiqueta sob medida por ROLO (padrão) ou ETIQUETA
 Roteiro
   1. Hard refresh (Ctrl+Shift+R)
   2. Pedidos → PED-2026-EMBNF02  (status PRODUZIDO · embalagem já confirmada)
-  3. Faturar
-  4. No FAT → card «Quantidade na NF-e»
-       · Por rolo (bobina)  ← padrão
+  3. No preview do PED → card «Quantidade na NF-e» (antes de confirmar)
+       · Por rolo (bobina)  ← padrão com embalagem
        · Por etiqueta (UN)  ← override (amostra / sem rebobinar)
-  5. Salvar quantidade NF → abrir prévia / DANFE
+  4. Faturar e gerar cobranças (modalidade vai no payload; emissão usa a escolha)
+  5. Abrir FAT / prévia / DANFE
        · ROLO: qCom = bobinas · uCom = RL · infAdProd com total UN
-       · ETIQUETA: qCom = UN · infAdProd com BOB
+       · ETIQUETA: qCom = UN · volumes = caixas intactos · bobinas em obs.
+  6. (Opcional) Enquanto NF não oficial: FAT → «Quantidade na NF-e» ainda edita
 
 Se ROLO bloquear: Ordens de produção → OP-2026-EMBNF02 → Embalar → voltar ao PED.
 
 Cobrança / TIT / estoque continuam em etiquetas — só a NF muda a unidade.
+Volumes de entrega (caixas) não mudam com a modalidade.
 
 Norma: docs/ADR_PA_EMBALAGEM_BOBINA_CAIXA.md · docs/MAPA_FATURAMENTO.md
 EOF

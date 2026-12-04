@@ -174,7 +174,9 @@ Há casos pequenos (amostra, sem rebobinar) que emitem **por etiqueta** (`UN`).
 
 Campo `faturamentos.nfe_qtde_modo` = `ROLO` | `ETIQUETA`.  
 Default no faturar: `ROLO` se houver embalagem com bobinas; senão `ETIQUETA`.  
-UI no FAT permite override enquanto a NF não for oficial. `ROLO` exige embalagem confirmada.
+**Escolha canônica:** no preview/faturar do PED (`nfe_qtde_modo` no payload), antes de `emitirSeApto`.  
+UI no FAT ainda permite override enquanto a NF não for oficial. `ROLO` exige embalagem confirmada.  
+Domínio: `NfePaQtdeModalidade` (sugerir · resolver · aplicarItem · opcoes). Comercial/TIT/`SAIDA_VENDA` intactos.
 
 **Proibido:** mudar `qtde_faturavel`/preço do FAT; inventar rolos sem `pa_embalagens`; `qCom` em CAIXA.
 

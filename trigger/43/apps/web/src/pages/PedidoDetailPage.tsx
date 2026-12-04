@@ -33,6 +33,7 @@ import { pedStatusLabel } from '../lib/producaoUi';
 
 const MOD_FRETE_CIF = '0';
 const MOD_FRETE_FOB = '1';
+const NFE_QTDE_ETIQUETA = 'ETIQUETA';
 
 export function PedidoDetailPage() {
   const { id } = useParams();
@@ -48,6 +49,7 @@ export function PedidoDetailPage() {
   const [motivoEstorno, setMotivoEstorno] = useState('');
   const [modFrete, setModFrete] = useState(MOD_FRETE_CIF);
   const [transportador, setTransportador] = useState<Parceiro | null>(null);
+  const [nfeQtdeModo, setNfeQtdeModo] = useState(NFE_QTDE_ETIQUETA);
   const [pedidoClienteEdit, setPedidoClienteEdit] = useState('');
 
   const load = async () => {
@@ -77,6 +79,7 @@ export function PedidoDetailPage() {
           } else {
             setTransportador(null);
           }
+          setNfeQtdeModo(prev.data.nfe_qtde_modo_sugerido ?? NFE_QTDE_ETIQUETA);
         } catch {
           setPreview(null);
         }
@@ -153,11 +156,27 @@ export function PedidoDetailPage() {
       setErr('Entrega por terceiros exige transportador cadastrado na NF-e.');
       return;
     }
+    if (
+      preview?.pode_escolher_nfe_qtde_modo &&
+      nfeQtdeModo === 'ROLO' &&
+      !preview.embalagem
+    ) {
+      setErr('Para emitir por rolo, confirme a embalagem PA (bobinas) na OP.');
+      return;
+    }
     setBusy(true);
     setErr(null);
     setMsg(null);
     try {
-      const payload: { mod_frete?: string; transportador_id?: number | null } = {};
+      const payload: {
+        mod_frete?: string;
+        transportador_id?: number | null;
+        nfe_qtde_modo?: string;
+      } = {};
+      if (preview?.pode_escolher_nfe_qtde_modo) {
+        // Modalidade confirmada no ato — emissão automática usa este valor.
+        payload.nfe_qtde_modo = nfeQtdeModo;
+      }
       if (preview?.transporte) {
         payload.mod_frete = modFrete;
         payload.transportador_id = preview.transporte.exige_transportador
@@ -709,11 +728,47 @@ export function PedidoDetailPage() {
                         </p>
                       );
                     })}
-                    {preview.familia_fiscal === 'PA-ETQ' && !preview.embalagem ? (
-                      <p className="form-hint" style={{ marginTop: '0.5rem' }}>
-                        Sem embalagem confirmada: faturar agora gera NF por etiqueta — ROLO e obs.
-                        de bobinas só após embalar na OP.
-                      </p>
+                    {preview.pode_escolher_nfe_qtde_modo && !preview.ja_faturado ? (
+                      <div className="form-section" style={{ marginTop: '1rem' }}>
+                        <h4 style={{ marginBottom: '0.5rem' }}>Quantidade na NF-e</h4>
+                        <p className="muted" style={{ marginTop: 0 }}>
+                          Item da nota em rolo (RL) ou etiqueta (UN). Cobrança, estoque e a grade
+                          comercial do faturamento continuam em etiquetas. Volumes de entrega
+                          (caixas) não mudam com esta escolha.
+                        </p>
+                        <div className="form-row" style={{ marginBottom: '0.75rem' }}>
+                          <label className="form-label" htmlFor="fat-nfe-qtde-modo">
+                            Modalidade
+                          </label>
+                          <select
+                            id="fat-nfe-qtde-modo"
+                            className="input"
+                            value={nfeQtdeModo}
+                            onChange={(e) => setNfeQtdeModo(e.target.value)}
+                            disabled={busy}
+                          >
+                            {(preview.nfe_qtde_modo_opcoes ?? []).map((o) => (
+                              <option
+                                key={o.value}
+                                value={o.value}
+                                disabled={Boolean(o.exige_embalagem) && !preview.embalagem}
+                              >
+                                {o.label ?? o.value}
+                                {o.exige_embalagem ? ' — exige embalagem' : ''}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        {preview.embalagem ? (
+                          <p className="form-hint" style={{ marginBottom: 0 }}>
+                            Embalagem: {preview.embalagem.resumo}. Volumes na NF = caixas.
+                          </p>
+                        ) : (
+                          <p className="form-hint" style={{ marginBottom: 0 }}>
+                            Sem embalagem: só etiqueta (UN). Embalar na OP para liberar ROLO.
+                          </p>
+                        )}
+                      </div>
                     ) : null}
                     {preview.transporte && !preview.ja_faturado ? (
                       <div className="form-section" style={{ marginTop: '1rem' }}>

@@ -6,9 +6,11 @@ use App\Models\Empresa;
 use App\Models\Faturamento;
 use App\Models\PaEmbalagem;
 use App\Models\Pedido;
+use App\Models\PedidoItem;
 use App\Services\Producao\PaEmbalagemService;
 use App\Support\PadraoDecimal;
 use Illuminate\Support\Collection;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Quantidade comercial na NF-e de PA: rolo (RL) ou etiqueta (UN).
@@ -26,6 +28,9 @@ final class NfePaQtdeModalidade
 
     public function __construct(private readonly PaEmbalagemService $embalagem) {}
 
+    /**
+     * @return list<string>
+     */
     public static function modos(): array
     {
         return [self::MODO_ROLO, self::MODO_ETIQUETA];
@@ -40,6 +45,47 @@ final class NfePaQtdeModalidade
         };
     }
 
+    public static function ehFamiliaPa(?string $familia): bool
+    {
+        $fam = strtoupper(trim((string) $familia));
+
+        return str_starts_with($fam, 'PA-') || $fam === 'PA';
+    }
+
+    /**
+     * @return list<array{value: string, label: string|null, exige_embalagem: bool}>
+     */
+    public function opcoes(): array
+    {
+        return [
+            [
+                'value' => self::MODO_ROLO,
+                'label' => self::label(self::MODO_ROLO),
+                'exige_embalagem' => true,
+            ],
+            [
+                'value' => self::MODO_ETIQUETA,
+                'label' => self::label(self::MODO_ETIQUETA),
+                'exige_embalagem' => false,
+            ],
+        ];
+    }
+
+    public function pedidoTemPa(Pedido $pedido): bool
+    {
+        $pedido->loadMissing('itens');
+        foreach ($pedido->itens as $item) {
+            if ($item->status === PedidoItem::STATUS_CANCELADO) {
+                continue;
+            }
+            if (self::ehFamiliaPa($item->familia_fiscal)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     public function sugerir(Empresa $empresa, Pedido $pedido): string
     {
         $embs = $this->embalagem->confirmadasDoPedido($empresa, $pedido);
@@ -50,6 +96,58 @@ final class NfePaQtdeModalidade
         }
 
         return self::MODO_ETIQUETA;
+    }
+
+    /**
+     * Resolve modalidade a partir do request (ou default inteligente).
+     * ROLO exige embalagem PA com bobinas.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public function resolver(
+        Empresa $empresa,
+        Pedido $pedido,
+        array $data,
+        bool $obrigatorio = false,
+    ): string {
+        $raw = array_key_exists('nfe_qtde_modo', $data)
+            ? strtoupper(trim((string) $data['nfe_qtde_modo']))
+            : '';
+
+        if ($raw === '') {
+            if ($obrigatorio) {
+                throw ValidationException::withMessages([
+                    'nfe_qtde_modo' => ['Informe ROLO ou ETIQUETA.'],
+                ]);
+            }
+
+            return $this->sugerir($empresa, $pedido);
+        }
+
+        if (! in_array($raw, self::modos(), true)) {
+            throw ValidationException::withMessages([
+                'nfe_qtde_modo' => ['Informe ROLO ou ETIQUETA.'],
+            ]);
+        }
+
+        $this->assertPermitido($empresa, $pedido, $raw);
+
+        return $raw;
+    }
+
+    public function assertPermitido(Empresa $empresa, Pedido $pedido, string $modo): void
+    {
+        if ($modo !== self::MODO_ROLO) {
+            return;
+        }
+
+        $embs = $this->embalagem->confirmadasDoPedido($empresa, $pedido);
+        $temBobina = $embs->contains(fn ($e) => (int) $e->qtde_bobinas >= 1);
+        if (! $temBobina) {
+            throw ValidationException::withMessages([
+                'nfe_qtde_modo' => ['Para emitir por rolo, confirme a embalagem PA (bobinas) na OP.'],
+            ]);
+        }
     }
 
     public function efetivo(Faturamento $fat, Empresa $empresa, ?Pedido $pedido): string
@@ -78,8 +176,7 @@ final class NfePaQtdeModalidade
         $fam = strtoupper(trim((string) ($linha['familia_fiscal'] ?? '')));
         // Só PA leva embalagem → infAdProd. REV/SVC/setup não herdam bobina/medida da etiqueta
         // (PED misto: 1 embalagem do job PA não pode virar obs do ribbon).
-        $ehPa = str_starts_with($fam, 'PA-') || $fam === 'PA';
-        if (! $ehPa) {
+        if (! self::ehFamiliaPa($fam)) {
             return [
                 'linha' => $linha,
                 'inf_ad' => null,

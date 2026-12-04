@@ -63,6 +63,7 @@ class FaturamentoController extends Controller
         $data = $request->validate([
             'mod_frete' => ['nullable', 'string', 'size:1'],
             'transportador_id' => ['nullable', 'integer'],
+            'nfe_qtde_modo' => ['nullable', 'string', 'in:ROLO,ETIQUETA'],
         ]);
 
         return response()->json([

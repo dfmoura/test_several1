@@ -20,6 +20,7 @@ class NfePaQtdeModalidadeRevendaTest extends TestCase
             'qtde_bobinas' => 5,
             'qtde_caixas' => 1,
             'qtde_etiquetas' => '5000.0000',
+            'etiq_por_rolo' => 1000,
             'tubete' => '3"',
             'saida_etiqueta' => 'ESQUERDA',
             'caixa_medida' => '500x300x300',
@@ -46,9 +47,8 @@ class NfePaQtdeModalidadeRevendaTest extends TestCase
             ],
         ], $embs, NfePaQtdeModalidade::MODO_ETIQUETA);
 
-        $this->assertNotNull($pa['inf_ad']);
-        $this->assertStringContainsString('BOB', (string) $pa['inf_ad']);
-        $this->assertStringContainsString('COUCHE FASSON 20G', (string) $pa['inf_ad']);
+        // infAdProd = composição de rolos (spec/CX/tubete ficam fora da nota).
+        $this->assertSame('5 rolos com 1000 etiquetas', $pa['inf_ad']);
 
         $rev = $svc->aplicarItem([
             'pedido_item_id' => 20,
