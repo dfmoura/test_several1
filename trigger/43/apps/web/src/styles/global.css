@@ -8935,6 +8935,20 @@ tr.row-inactive td {
   font-size: 0.8rem;
   color: var(--text-muted);
   line-height: 1.35;
+  min-width: 0;
+}
+
+/* Ações da ficha (imprimir / XML): bloco compacto à direita, sem quebrar no meio. */
+.ficha-toolbar-actions {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 0.5rem;
+  flex: 0 0 auto;
+}
+
+.ficha-toolbar-actions .btn {
+  flex: 0 0 auto;
 }
 
 /* Botão de impressão: uma linha, sem ceder espaço ao hint. */
@@ -8948,7 +8962,8 @@ tr.row-inactive td {
     flex-wrap: wrap;
   }
 
-  .ficha-toolbar > .btn {
+  .ficha-toolbar > .btn,
+  .ficha-toolbar-actions {
     margin-left: auto;
   }
 }

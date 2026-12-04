@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { DocumentoFiscalFichaSheet } from '../components/DocumentoFiscalFichaSheet';
+import { IconDownload, IconPrint } from '../components/NavIcons';
 import { api, type DocumentoFiscalSaida, type Faturamento } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import {
@@ -12,6 +13,19 @@ import {
 import { nfeXmlDisponivel } from '../lib/fiscalUi';
 import { voltarDaFicha } from '../lib/fichaNav';
 import { brandDocumentTitle } from '../lib/brand';
+
+function toolbarHintFiscal(doc: DocumentoFiscalSaida | undefined): string {
+  if (doc?.tipo === 'NFSE') {
+    if (doc.status === 'CANCELADO' || doc.previa?.cancelada || doc.previa?.danfse?.cancelada) {
+      return 'DANFSe · NFS-e cancelada · A4';
+    }
+    if (doc.previa?.danfse?.layout_oficial) {
+      return 'DANFSe · A4 · Imprimir ou salvar como PDF';
+    }
+    return 'DANFSe · A4 · sem valor fiscal neste ambiente';
+  }
+  return 'DANFE · A4 · Imprimir ou salvar como PDF';
+}
 
 export function DocumentoFiscalFichaPage() {
   const { id, docId } = useParams<{ id: string; docId: string }>();
@@ -102,24 +116,18 @@ export function DocumentoFiscalFichaPage() {
           >
             Voltar ao faturamento
           </button>
-          <span className="ficha-toolbar-hint">
-            {doc?.tipo === 'NFSE'
-              ? doc.status === 'CANCELADO' || doc.previa?.cancelada || doc.previa?.danfse?.cancelada
-                ? 'DANFSe nacional · NFS-e cancelada · A4'
-                : doc.previa?.danfse?.layout_oficial
-                  ? 'DANFSe nacional · A4 · Imprimir ou salvar como PDF'
-                  : 'DANFSe nacional · A4 · sem valor fiscal neste ambiente'
-              : 'Prévia da NF-e (DANFE) · A4 · Imprimir ou salvar como PDF'}
-          </span>
+          <span className="ficha-toolbar-hint">{toolbarHintFiscal(doc)}</span>
         </div>
-        <div className="btn-row">
+        <div className="ficha-toolbar-actions">
           {podeXml ? (
             <button
               type="button"
               className="btn btn-secondary"
               disabled={baixandoXml}
               onClick={() => void baixarXml()}
+              title="Baixar XML oficial (nfeProc)"
             >
+              <IconDownload />
               {baixandoXml ? 'Baixando…' : 'Baixar XML'}
             </button>
           ) : null}
@@ -128,7 +136,9 @@ export function DocumentoFiscalFichaPage() {
             className="btn btn-primary"
             disabled={!doc}
             onClick={() => window.print()}
+            title="Imprimir ou salvar como PDF"
           >
+            <IconPrint />
             Imprimir nota
           </button>
         </div>
