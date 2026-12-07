@@ -52,3 +52,8 @@ Saída física/contábil de estoque **não** ocorre na confirmação da venda �
 - Confirmar **reserva** volumes (`RESERVADO`); não baixa saldo.
 - Cancelar (pré-FAT) libera volumes.
 - Sem volumes = comportamento flat anterior.
+
+### Emenda 2026-12-06 — ADR_017 tipo de entrega
+
+- `tipo_entrega`: `RETIRAR` (default) · `PROPRIA` · `TERCEIROS`.
+- Só TERCEIROS soma frete em `venda.total` e ecoa na NF; ver ADR_017.

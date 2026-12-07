@@ -193,6 +193,7 @@ final class EstoqueVolumeService
 
     /**
      * Cria volumes DISPONÍVEIS amarrados ao MOV de entrada. Idempotente por MOV.
+     * modelo_id opcional: modelo comercial da linha da NF (ADR_016 · por item/rolo).
      *
      * @param  list<string>  $qtdesInternas
      * @return list<EstoqueVolume>
@@ -204,9 +205,10 @@ final class EstoqueVolumeService
         ?int $documentoEntradaId,
         ?int $nItem,
         User $user,
+        ?int $modeloId = null,
     ): array {
         return DB::transaction(function () use (
-            $produto, $movimento, $qtdesInternas, $documentoEntradaId, $nItem, $user
+            $produto, $movimento, $qtdesInternas, $documentoEntradaId, $nItem, $user, $modeloId
         ) {
             $ja = EstoqueVolume::query()
                 ->where('estoque_movimento_id', $movimento->id)
@@ -225,6 +227,7 @@ final class EstoqueVolumeService
                 $vol = EstoqueVolume::query()->create([
                     'codigo' => $this->nextCodigo(),
                     'produto_id' => $produto->id,
+                    'modelo_id' => $modeloId,
                     'qtde' => $qtde,
                     'status' => 'DISPONIVEL',
                     'documento_entrada_id' => $documentoEntradaId,
@@ -453,9 +456,12 @@ final class EstoqueVolumeService
 
     private function nextCodigo(): string
     {
-        $n = (int) EstoqueVolume::query()->count() + 1;
-
-        return 'VOL-'.str_pad((string) $n, 5, '0', STR_PAD_LEFT);
+        return \App\Support\CodigoSequencia::next(
+            'volume',
+            'VOL-',
+            5,
+            fn () => \App\Support\CodigoSequencia::maxSufixo('estoque_volumes'),
+        );
     }
 
     private function normQty(string $q): string

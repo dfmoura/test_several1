@@ -19,7 +19,9 @@ Registrar a intenção comercial de revenda a partir do estoque disponível.
 5. Cliente obrigatório; apto exigido no faturar.
 6. Modo picking: `volume_ids` → qtde = Σ etiquetas; caixas em `n_caixas` (frete NF).
 7. Venda flat (só qtde) permanece válida.
+8. Entrega (`tipo_entrega`): `RETIRAR` | `PROPRIA` | `TERCEIROS` (ADR_017). Só TERCEIROS adiciona frete ao total e ecoa na NF; default `RETIRAR` = comportamento histórico.
+9. Cobrança (ADR_018 / BL-038): no rascunho, escolher **Pix (`PAGA`)** ou **Seguir sem cobrança (`DISPENSADA`)** antes de Confirmar. `NENHUMA` bloqueia. TERCEIROS: frete (ERP ou link) antes de confirmar.
 
 ## Fora
 
-Orçamento gráfico, comissão, força de vendas mobile (P3).
+Orçamento gráfico, comissão, força de vendas mobile (P3). Expedição ENT- / WMS (P3).

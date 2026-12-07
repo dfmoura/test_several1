@@ -34,14 +34,14 @@ use Spatie\Permission\Models\Role;
 class EmpresaOnboardingService
 {
     /**
-     * CNPJs do seed legado RLP (quando ainda existem no banco lab).
-     * NÃO incluir CNPJ real da TRIGGER nem de licenciados.
+     * CNPJs do seed legado (lab) — só mudam o texto do 422 de CNPJ duplicado.
+     * NÃO incluir CNPJ oficial de contrato (ex. UDI 58820046000137): o livro real
+     * se assume com plataforma:vincular-empresa, não como “demo”.
      *
      * @var list<string>
      */
     private const CNPJS_DEMO_SEED = [
-        '01423183000110', // RLP EMP-00001 seed
-        '58820046000137', // UDI EMP-00002 seed
+        '01423183000110', // RLP EMP-00001 seed (lab)
     ];
 
     public static function maxEmpresasPorConta(): int

@@ -254,7 +254,7 @@ export function ProdutosPage({ user }: Props = {}) {
           method: 'POST',
           body: JSON.stringify(body),
         })
-        setMsg(`${p.codigo} criado — use Estoque para entrada manual ou Receber NF.`)
+        setMsg(`${p.codigo} criado. Use Estoque ou Receber NF para entrada.`)
       }
       resetForm()
       await refresh()
@@ -269,7 +269,7 @@ export function ProdutosPage({ user }: Props = {}) {
     <div className="page">
       <PageHeader
         title="Produtos"
-        description="SKU com busca fiscal por código ou descrição. Clique no campo para ver o catálogo."
+        description="Cadastro fiscal do SKU."
         actions={
           <Link className="btn secondary" to="/estoque">
             Ir ao estoque
@@ -361,9 +361,7 @@ export function ProdutosPage({ user }: Props = {}) {
 
           <section className="fiscal-section">
             <h3 className="fiscal-section-title">Classificação</h3>
-            <p className="fiscal-section-lead">
-              Clique no campo para abrir o catálogo. Digite código ou trecho da descrição.
-            </p>
+            <p className="fiscal-section-lead">Busque por código ou descrição.</p>
             <div className="fiscal-grid">
               <div className="span-2">
                 <FiscalCombobox
@@ -394,7 +392,7 @@ export function ProdutosPage({ user }: Props = {}) {
                   allowEmpty
                   emptyLabel="Sem CEST"
                   formatCodigo={formatCest}
-                  hint="Opcional. Prefira “Sem CEST” se não houver ST."
+                  hint="Opcional. Use “Sem CEST” se não houver ST."
                   search={searchCest}
                   onChange={(codigo) => setField('cest', codigo)}
                 />
@@ -419,8 +417,7 @@ export function ProdutosPage({ user }: Props = {}) {
           <section className="fiscal-section">
             <h3 className="fiscal-section-title">Tributação de saída</h3>
             <p className="fiscal-section-lead">
-              Simples/MEI: CSOSN 102 + PIS/COFINS 07. Regime normal (CRT 3): CST 00 + PIS/COFINS
-              01 com alíquotas (vazio = defaults da empresa, espelho NF 6881).
+              Simples: CSOSN 102. Regime normal: CST 00. Campos vazios usam o padrão da empresa.
             </p>
             <div className="fiscal-grid">
               <FiscalCombobox
@@ -484,7 +481,7 @@ export function ProdutosPage({ user }: Props = {}) {
                   onChange={(e) => setField('aliquota_icms', e.target.value)}
                   placeholder="12.0000"
                 />
-                <span className="fiscal-combo-hint">Só CRT 2/3. Vazio = default config.</span>
+                <span className="fiscal-combo-hint">Só CRT 2/3. Vazio = padrão.</span>
               </label>
               <label>
                 Alíq. PIS %
@@ -512,8 +509,7 @@ export function ProdutosPage({ user }: Props = {}) {
           <section className="fiscal-section">
             <h3 className="fiscal-section-title">Reforma tributária (IBS/CBS)</h3>
             <p className="fiscal-section-lead">
-              Alíquota CBS já vem preenchida (ano-teste 2026). Para NF-e de mercadoria use
-              cClassTrib 000001 (CST 000). cClassTrib preenche o CST CBS.
+              CBS já vem com alíquota padrão. Em mercadoria use cClassTrib 000001.
             </p>
             <div className="fiscal-grid">
               <div className="span-2">
@@ -523,7 +519,7 @@ export function ProdutosPage({ user }: Props = {}) {
                   disabled={!canWrite || busy}
                   digitsOnly
                   maxLength={6}
-                  hint="Padrão NF-e: 000001 · 3 primeiros dígitos → CST CBS."
+                  hint="Padrão: 000001 (preenche CST CBS)."
                   search={searchCClassTrib}
                   onChange={(codigo) => {
                     setForm((prev) => ({
@@ -553,7 +549,7 @@ export function ProdutosPage({ user }: Props = {}) {
                   placeholder={ALIQ_CBS_PADRAO}
                 />
                 <span className="fiscal-combo-hint">
-                  Padrão ano-teste 2026: {ALIQ_CBS_PADRAO}% — ajuste só com orientação contábil.
+                  Padrão {ALIQ_CBS_PADRAO}% — altere só com orientação contábil.
                 </span>
               </label>
             </div>

@@ -50,7 +50,8 @@ services:
   redis:
     image: redis:7-alpine
     container_name: literp57_redis
-    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "64mb", "--maxmemory-policy", "allkeys-lru"]
+    # noeviction: fila/sessão/locks no mesmo Redis — LRU descartava jobs (P0).
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "96mb", "--maxmemory-policy", "noeviction"]
     volumes:
       - redisdata:/data
     healthcheck:
@@ -59,7 +60,7 @@ services:
       timeout: 3s
       retries: 20
     restart: unless-stopped
-    mem_limit: 96m
+    mem_limit: 128m
     networks:
       - backend
     security_opt:
@@ -100,6 +101,7 @@ services:
       REDIS_PORT: 6379
       CACHE_STORE: ${CACHE_STORE:-redis}
       QUEUE_CONNECTION: ${QUEUE_CONNECTION:-redis}
+      REDIS_QUEUE_RETRY_AFTER: ${REDIS_QUEUE_RETRY_AFTER:-300}
       SESSION_DRIVER: ${SESSION_DRIVER:-redis}
       SESSION_DOMAIN: ${SESSION_DOMAIN:-}
       SANCTUM_STATEFUL_DOMAINS: ${SANCTUM_STATEFUL_DOMAINS:-localhost:8057,127.0.0.1:8057}
@@ -108,8 +110,34 @@ services:
       FISCAL_EMISSOR: ${FISCAL_EMISSOR:-sefaz}
       A1_EXIGE_CNPJ_IDENTICO: ${A1_EXIGE_CNPJ_IDENTICO:-true}
       BRASILAPI_BASE: ${BRASILAPI_BASE:-https://brasilapi.com.br/api}
+      SUPERFRETE_DRIVER: ${SUPERFRETE_DRIVER:-sandbox}
+      SUPERFRETE_TOKEN: ${SUPERFRETE_TOKEN:-}
+      SUPERFRETE_BASE_URL: ${SUPERFRETE_BASE_URL:-https://sandbox.superfrete.com}
+      SUPERFRETE_USER_AGENT: ${SUPERFRETE_USER_AGENT:-LITERP/1.0 (ops@literp.local)}
+      SUPERFRETE_PLATFORM: ${SUPERFRETE_PLATFORM:-LITERP}
+      SUPERFRETE_SERVICES: ${SUPERFRETE_SERVICES:-1,2,17}
+      SUPERFRETE_HTTP_TIMEOUT_SEC: ${SUPERFRETE_HTTP_TIMEOUT_SEC:-90}
+      SUPERFRETE_PDF_WAIT_SEC: ${SUPERFRETE_PDF_WAIT_SEC:-130}
+      SUPERFRETE_PDF_POLL_SEC: ${SUPERFRETE_PDF_POLL_SEC:-8}
+      SUPERFRETE_INSURANCE_MIN: ${SUPERFRETE_INSURANCE_MIN:-27}
+      FRETE_ROLO_ALTURA_CM: ${FRETE_ROLO_ALTURA_CM:-15}
+      FRETE_ROLO_LARGURA_CM: ${FRETE_ROLO_LARGURA_CM:-15}
+      FRETE_ROLO_COMPRIMENTO_CM: ${FRETE_ROLO_COMPRIMENTO_CM:-15}
+      FRETE_ROLO_PESO_KG: ${FRETE_ROLO_PESO_KG:-1}
+      CHECKOUT_PUBLIC_BASE_URL: ${CHECKOUT_PUBLIC_BASE_URL:-http://localhost:8057}
+      CHECKOUT_REQUIRE_PAGAMENTO: ${CHECKOUT_REQUIRE_PAGAMENTO:-true}
+      CHECKOUT_TOKEN_TTL_HOURS: ${CHECKOUT_TOKEN_TTL_HOURS:-72}
+      INTER_COBRANCA_DRIVER: ${INTER_COBRANCA_DRIVER:-fake}
+      INTER_CLIENT_ID: ${INTER_CLIENT_ID:-}
+      INTER_CLIENT_SECRET: ${INTER_CLIENT_SECRET:-}
+      INTER_CERT_PATH: ${INTER_CERT_PATH:-}
+      INTER_KEY_PATH: ${INTER_KEY_PATH:-}
+      INTER_CONTA_CORRENTE: ${INTER_CONTA_CORRENTE:-}
+      INTER_WEBHOOK_SECRET: ${INTER_WEBHOOK_SECRET:-}
       LITERP_BOOT_MIGRATE: "true"
       LITERP_BOOT_SEED: ${LITERP_BOOT_SEED:-true}
+      # >1 worker evita freeze total em SOAP SEFAZ/Inter (P0 artisan serve).
+      PHP_CLI_SERVER_WORKERS: ${PHP_CLI_SERVER_WORKERS:-4}
     depends_on:
       mysql:
         condition: service_healthy

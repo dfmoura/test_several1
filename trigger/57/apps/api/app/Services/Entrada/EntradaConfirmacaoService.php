@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Services\Estoque\EstoqueMovimentoService;
 use App\Services\Estoque\EstoqueVolumeService;
 use App\Services\Parceiros\ParceiroService;
+use App\Services\Produtos\ModeloService;
 use App\Services\Produtos\ProdutoService;
 use App\Support\Cnpj;
 use Illuminate\Support\Facades\DB;
@@ -18,6 +19,7 @@ final class EntradaConfirmacaoService
     public function __construct(
         private readonly ParceiroService $parceiros,
         private readonly ProdutoService $produtos,
+        private readonly ModeloService $modelos,
         private readonly EstoqueMovimentoService $estoque,
         private readonly EstoqueVolumeService $volumes,
     ) {}
@@ -28,6 +30,8 @@ final class EntradaConfirmacaoService
      *     n_item:int,
      *     estoqueavel?: bool,
      *     produto_id?: int|null,
+     *     modelo_id?: int|null,
+     *     modelo_novo?: string|null,
      *     qcom_significa?: 'ETIQUETAS'|'ROLOS',
      *     composicao?: list<array{rolos?: int, etiquetas_por_rolo?: string|int|float}>|null,
      *     volumes?: list<array{qtde?: string|int|float}>|null
@@ -74,22 +78,36 @@ final class EntradaConfirmacaoService
                 'produto_id' => isset($row['produto_id']) && $row['produto_id'] !== '' && $row['produto_id'] !== null
                     ? (int) $row['produto_id']
                     : null,
+                'modelo_id' => array_key_exists('modelo_id', $row)
+                    ? (isset($row['modelo_id']) && $row['modelo_id'] !== '' && $row['modelo_id'] !== null
+                        ? (int) $row['modelo_id']
+                        : null)
+                    : false,
+                'modelo_novo' => array_key_exists('modelo_novo', $row)
+                    ? (isset($row['modelo_novo']) && trim((string) $row['modelo_novo']) !== ''
+                        ? trim((string) $row['modelo_novo'])
+                        : null)
+                    : false,
                 'qcom_significa' => in_array($modo, ['ETIQUETAS', 'ROLOS'], true) ? $modo : null,
                 'composicao' => isset($row['composicao']) && is_array($row['composicao']) ? $row['composicao'] : null,
                 'volumes' => isset($row['volumes']) && is_array($row['volumes']) ? $row['volumes'] : null,
             ];
         }
 
-        // Preferência: preparação prévia (cadastro sem estoque) quando humano não reenviou produto_id.
+        // Preferência: preparação prévia (cadastro sem estoque) quando humano não reenviou produto_id/modelo.
         $prepByItem = [];
+        $prepModeloByItem = [];
         $prepItens = is_array($preview['preparacao']['itens'] ?? null) ? $preview['preparacao']['itens'] : [];
         foreach ($prepItens as $row) {
             if (isset($row['n_item'], $row['produto_id'])) {
                 $prepByItem[(int) $row['n_item']] = (int) $row['produto_id'];
             }
+            if (isset($row['n_item'], $row['modelo_id']) && $row['modelo_id']) {
+                $prepModeloByItem[(int) $row['n_item']] = (int) $row['modelo_id'];
+            }
         }
 
-        return DB::transaction(function () use ($doc, $user, $emitente, $itens, $flags, $opts, $prepByItem) {
+        return DB::transaction(function () use ($doc, $user, $emitente, $itens, $flags, $opts, $prepByItem, $prepModeloByItem) {
             $locked = DocumentoEntrada::query()->where('id', $doc->id)->lockForUpdate()->firstOrFail();
             if ($locked->status === 'LANCADO') {
                 throw ValidationException::withMessages(['documento' => 'Documento já confirmado (LANCADO).']);
@@ -105,6 +123,8 @@ final class EntradaConfirmacaoService
 
             $resultadoItens = [];
             $movimentos = [];
+            /** @var array<int, int> $modeloSkuNesteDoc produto_id => modelo_id (default do SKU nesta NF) */
+            $modeloSkuNesteDoc = [];
 
             foreach ($itens as $item) {
                 $nItem = (int) ($item['n_item'] ?? 0);
@@ -121,6 +141,34 @@ final class EntradaConfirmacaoService
                 );
                 $produto = $resolved['produto'];
 
+                $modeloIdFlag = $flags[$nItem]['modelo_id'] ?? false;
+                $modeloNovoFlag = $flags[$nItem]['modelo_novo'] ?? false;
+                $modeloId = $modeloIdFlag === false
+                    ? ($prepModeloByItem[$nItem] ?? null)
+                    : $modeloIdFlag;
+                $modeloNovo = $modeloNovoFlag === false ? null : $modeloNovoFlag;
+
+                $modeloResolved = $this->modelos->resolver(
+                    is_int($modeloId) ? $modeloId : null,
+                    is_string($modeloNovo) ? $modeloNovo : null,
+                );
+                $modeloCriado = false;
+                $modeloLinhaId = null;
+                $modeloLinhaCodigo = null;
+                $modeloLinhaNome = null;
+                if ($modeloResolved !== null) {
+                    $applied = $this->modelos->aplicarAoProdutoNaEntrada(
+                        $produto,
+                        $modeloResolved,
+                        $modeloSkuNesteDoc,
+                    );
+                    $produto = $applied['produto'];
+                    $modeloCriado = $modeloResolved['criado'];
+                    $modeloLinhaId = (int) $modeloResolved['modelo']->id;
+                    $modeloLinhaCodigo = $modeloResolved['modelo']->codigo;
+                    $modeloLinhaNome = $modeloResolved['modelo']->nome;
+                }
+
                 $linha = [
                     'n_item' => $nItem,
                     'c_prod' => $item['c_prod'] ?? null,
@@ -129,6 +177,11 @@ final class EntradaConfirmacaoService
                     'produto_criado' => $resolved['criado'],
                     'vinculado' => $resolved['vinculado'],
                     'estoqueavel' => $estoqueavel,
+                    // Resultado por item — não ecoar default do SKU quando a linha não pediu modelo.
+                    'modelo_id' => $modeloLinhaId,
+                    'modelo_codigo' => $modeloLinhaCodigo,
+                    'modelo_nome' => $modeloLinhaNome,
+                    'modelo_criado' => $modeloCriado,
                     'movimento' => null,
                     'saldo' => null,
                 ];
@@ -193,11 +246,13 @@ final class EntradaConfirmacaoService
                             $locked->id,
                             $nItem,
                             $user,
+                            $modeloLinhaId,
                         );
                         $linha['volumes'] = array_map(static fn ($v) => [
                             'codigo' => $v->codigo,
                             'qtde' => (string) $v->qtde,
                             'status' => $v->status,
+                            'modelo_id' => $v->modelo_id ? (int) $v->modelo_id : null,
                         ], $criados);
                         $linha['volumes_qtde'] = count($criados);
                     }

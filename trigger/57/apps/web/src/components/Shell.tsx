@@ -1,5 +1,8 @@
 import { Link, NavLink, Outlet } from 'react-router-dom'
 import { can, type User } from '../lib/api'
+import { BRAND } from '../lib/brand'
+import { BrandBar } from './BrandBar'
+import { TriggerByline } from './TriggerAttribution'
 
 type Props = {
   user: User
@@ -58,11 +61,20 @@ const NAV: NavGroup[] = [
         label: 'Certificado A1',
         perms: ['a1.gerir', 'empresa.gerir'],
       },
+      {
+        to: '/integracoes',
+        label: 'Integrações',
+        hint: 'SuperFrete · API Cobrança',
+        perms: ['empresa.gerir'],
+      },
     ],
   },
   {
     label: 'Sistema',
-    items: [{ to: '/auditoria', label: 'Auditoria', perms: ['auditoria.ler'] }],
+    items: [
+      { to: '/seguranca', label: 'Segurança', hint: 'Authenticator (MFA)' },
+      { to: '/auditoria', label: 'Auditoria', perms: ['auditoria.ler'] },
+    ],
   },
 ]
 
@@ -72,9 +84,10 @@ export function Shell({ user, onLogout }: Props) {
       <aside className="side no-print">
         <div className="brand-block">
           <Link to="/" className="brand-link">
-            LITERP
+            {BRAND.product.name}
           </Link>
-          <p className="brand-tag">Compra · estoque · venda · NF-e</p>
+          <p className="brand-tag">{BRAND.product.tagline}</p>
+          <TriggerByline className="brand-byline" />
         </div>
 
         <nav className="side-nav">
@@ -93,7 +106,6 @@ export function Shell({ user, onLogout }: Props) {
                     className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}
                   >
                     <span>{item.label}</span>
-                    {item.hint ? <small>{item.hint}</small> : null}
                   </NavLink>
                 ))}
               </div>
@@ -102,11 +114,14 @@ export function Shell({ user, onLogout }: Props) {
         </nav>
 
         <div className="side-foot">
-          <span className="user">{user.name}</span>
-          <span className="muted tiny">{user.role_nome ?? user.role ?? 'sem papel'}</span>
-          <button type="button" className="linkish" onClick={onLogout}>
-            Sair
-          </button>
+          <BrandBar />
+          <div className="side-foot-user">
+            <span className="user">{user.name}</span>
+            <span className="muted tiny">{user.role_nome ?? user.role ?? 'sem papel'}</span>
+            <button type="button" className="linkish" onClick={onLogout}>
+              Sair
+            </button>
+          </div>
         </div>
       </aside>
       <main className="main">

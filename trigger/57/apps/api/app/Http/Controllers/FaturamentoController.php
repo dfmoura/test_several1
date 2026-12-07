@@ -24,12 +24,14 @@ class FaturamentoController extends Controller
         private readonly AuditoriaService $auditoria,
     ) {}
 
-    public function index(): JsonResponse
+    public function index(Request $request): JsonResponse
     {
-        $list = $this->faturamentos->listar();
+        $pg = \App\Support\Paginacao::fromRequest($request, 50);
+        $out = $this->faturamentos->listar($pg['page'], $pg['per_page']);
 
         return response()->json([
-            'faturamentos' => $list->map(fn (Faturamento $f) => $this->toOut($f)),
+            'faturamentos' => $out['items']->map(fn (Faturamento $f) => $this->toOut($f))->values(),
+            'meta' => $out['meta'],
         ]);
     }
 
@@ -300,12 +302,14 @@ class FaturamentoController extends Controller
         ]);
     }
 
-    public function titulos(): JsonResponse
+    public function titulos(Request $request): JsonResponse
     {
-        $list = $this->faturamentos->listarTitulos();
+        $pg = \App\Support\Paginacao::fromRequest($request, 100, 200);
+        $out = $this->faturamentos->listarTitulos($pg['page'], $pg['per_page']);
 
         return response()->json([
-            'titulos' => $list->map(fn (Titulo $t) => $this->tituloOut($t)),
+            'titulos' => $out['items']->map(fn (Titulo $t) => $this->tituloOut($t))->values(),
+            'meta' => $out['meta'],
         ]);
     }
 
@@ -347,6 +351,7 @@ class FaturamentoController extends Controller
             'valor' => (string) $t->valor,
             'vencimento' => $t->vencimento?->toDateString(),
             'baixado_em' => $t->baixado_em?->toIso8601String(),
+            'baixa_origem' => $t->baixa_origem,
             'parceiro_id' => $t->parceiro_id,
             'cliente' => $t->cliente ? [
                 'id' => $t->cliente->id,
@@ -378,6 +383,17 @@ class FaturamentoController extends Controller
                 'id' => $f->venda->id,
                 'codigo' => $f->venda->codigo,
                 'status' => $f->venda->status,
+                'tipo_entrega' => $f->venda->tipo_entrega ?: 'RETIRAR',
+                'frete_valor' => number_format((float) ($f->venda->frete_valor ?? 0), 2, '.', ''),
+                'frete_origem' => $f->venda->freteOrigem(),
+                'frete_servico_nome' => $f->venda->frete_servico_nome,
+                'frete_etiqueta_id' => $f->venda->frete_etiqueta_id,
+                'frete_etiqueta_status' => $f->venda->frete_etiqueta_status,
+                'frete_tracking' => $f->venda->frete_tracking,
+                'frete_etiqueta_job' => $f->venda->frete_etiqueta_job,
+                'frete_etiqueta_erro' => $f->venda->frete_etiqueta_erro,
+                'frete_etiqueta_pronta' => $f->venda->etiquetaFretePronta(),
+                'elegivel_etiqueta' => $f->venda->elegivelEtiquetaSuperFrete(),
             ] : null,
             'cliente' => $f->cliente ? [
                 'id' => $f->cliente->id,
@@ -392,6 +408,8 @@ class FaturamentoController extends Controller
                 'valor' => (string) $t->valor,
                 'vencimento' => $t->vencimento?->toDateString(),
                 'status' => $t->status,
+                'baixado_em' => $t->baixado_em?->toIso8601String(),
+                'baixa_origem' => $t->baixa_origem,
             ])->values()->all(),
             'dfs' => $f->dfs ? [
                 'id' => $f->dfs->id,
@@ -409,6 +427,7 @@ class FaturamentoController extends Controller
                 'origem' => $f->dfs->payload_preview['origem'] ?? null,
                 'protocolo' => $f->dfs->payload_preview['protocolo']
                     ?? ($f->dfs->payload_preview['danfe']['protocolo'] ?? null),
+                'autorizado_em' => $f->dfs->autorizado_em?->toIso8601String(),
                 'pode_cancelar' => $f->dfs->status === 'AUTORIZADO'
                     && is_string($f->dfs->chave_acesso)
                     && strlen(preg_replace('/\D/', '', $f->dfs->chave_acesso) ?: '') === 44,

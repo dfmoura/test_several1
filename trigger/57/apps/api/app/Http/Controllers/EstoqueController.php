@@ -26,12 +26,52 @@ class EstoqueController extends Controller
     public function saldos(): JsonResponse
     {
         $rows = EstoqueSaldo::query()
-            ->with('produto:id,codigo,descricao,unidade_interna,estoqueavel')
+            ->with([
+                'produto:id,codigo,descricao,unidade_interna,estoqueavel,modelo_id',
+                'produto.modelo:id,codigo,nome',
+            ])
             ->orderBy('produto_id')
             ->get();
-        $resumo = $this->volumesSvc->resumoDisponivelPorProduto(
-            $rows->pluck('produto_id')->map(fn ($id) => (int) $id)->all()
-        );
+        $produtoIds = $rows->pluck('produto_id')->map(fn ($id) => (int) $id)->all();
+        $resumo = $this->volumesSvc->resumoDisponivelPorProduto($produtoIds);
+
+        // Agregação por (SKU × modelo) a partir dos rolos — custo médio permanece no saldo do SKU.
+        $custoPorProduto = [];
+        foreach ($rows as $s) {
+            $custoPorProduto[(int) $s->produto_id] = (string) $s->custo_medio;
+        }
+        $porModelo = [];
+        if ($produtoIds !== []) {
+            $vols = EstoqueVolume::query()
+                ->with(['modelo:id,codigo,nome', 'produto:id,codigo,descricao,unidade_interna,modelo_id', 'produto.modelo:id,codigo,nome'])
+                ->whereIn('produto_id', $produtoIds)
+                ->where('status', 'DISPONIVEL')
+                ->get();
+            foreach ($vols as $v) {
+                $pid = (int) $v->produto_id;
+                $mid = $v->modelo_id
+                    ? (int) $v->modelo_id
+                    : ($v->produto?->modelo_id ? (int) $v->produto->modelo_id : null);
+                // Uma linha por SKU×modelo (não fundir SKUs distintos no mesmo modelo).
+                $chave = $mid ? 'p-'.$pid.'-m-'.$mid : 'p-'.$pid.'-sem';
+                if (! isset($porModelo[$chave])) {
+                    $porModelo[$chave] = [
+                        'produto_id' => $pid,
+                        'produto_codigo' => $v->produto?->codigo,
+                        'descricao' => $v->produto?->descricao,
+                        'modelo_id' => $mid,
+                        'modelo_codigo' => $v->modelo?->codigo ?? $v->produto?->modelo?->codigo,
+                        'modelo_nome' => $v->modelo?->nome ?? $v->produto?->modelo?->nome,
+                        'unidade' => $v->produto?->unidade_interna,
+                        'qtde' => '0',
+                        'custo_medio' => $custoPorProduto[$pid] ?? '0',
+                        'volumes_disponiveis' => 0,
+                    ];
+                }
+                $porModelo[$chave]['qtde'] = bcadd($porModelo[$chave]['qtde'], (string) $v->qtde, 6);
+                $porModelo[$chave]['volumes_disponiveis']++;
+            }
+        }
 
         $saldos = $rows->map(function (EstoqueSaldo $s) use ($resumo) {
             $vol = $resumo[(int) $s->produto_id] ?? null;
@@ -40,6 +80,9 @@ class EstoqueController extends Controller
                 'produto_id' => $s->produto_id,
                 'produto_codigo' => $s->produto?->codigo,
                 'descricao' => $s->produto?->descricao,
+                'modelo_id' => $s->produto?->modelo_id ? (int) $s->produto->modelo_id : null,
+                'modelo_codigo' => $s->produto?->modelo?->codigo,
+                'modelo_nome' => $s->produto?->modelo?->nome,
                 'unidade' => $s->produto?->unidade_interna,
                 'qtde' => (string) $s->qtde,
                 'custo_medio' => (string) $s->custo_medio,
@@ -48,14 +91,21 @@ class EstoqueController extends Controller
             ];
         });
 
-        return response()->json(['saldos' => $saldos]);
+        return response()->json([
+            'saldos' => $saldos,
+            'saldos_por_modelo' => array_values($porModelo),
+        ]);
     }
 
     public function volumes(Request $request): JsonResponse
     {
         $produtoId = $request->query('produto_id');
         $q = EstoqueVolume::query()
-            ->with('produto:id,codigo,descricao,unidade_interna')
+            ->with([
+                'produto:id,codigo,descricao,unidade_interna,modelo_id',
+                'produto.modelo:id,codigo,nome',
+                'modelo:id,codigo,nome',
+            ])
             ->orderByDesc('id')
             ->limit(200);
         if ($produtoId !== null && $produtoId !== '') {
@@ -73,20 +123,30 @@ class EstoqueController extends Controller
             });
         }
 
-        $volumes = $q->get()->map(fn (EstoqueVolume $v) => [
-            'id' => $v->id,
-            'codigo' => $v->codigo,
-            'produto_id' => $v->produto_id,
-            'produto_codigo' => $v->produto?->codigo,
-            'descricao' => $v->produto?->descricao,
-            'unidade' => $v->produto?->unidade_interna,
-            'qtde' => (string) $v->qtde,
-            'status' => $v->status,
-            'documento_entrada_id' => $v->documento_entrada_id,
-            'n_item' => $v->n_item,
-            'observacao' => $v->observacao,
-            'created_at' => $v->created_at?->toIso8601String(),
-        ]);
+        $volumes = $q->get()->map(function (EstoqueVolume $v) {
+            // Preferência: modelo do rolo (linha da NF); fallback default do SKU.
+            $modeloId = $v->modelo_id ? (int) $v->modelo_id : ($v->produto?->modelo_id ? (int) $v->produto->modelo_id : null);
+            $modeloCodigo = $v->modelo?->codigo ?? $v->produto?->modelo?->codigo;
+            $modeloNome = $v->modelo?->nome ?? $v->produto?->modelo?->nome;
+
+            return [
+                'id' => $v->id,
+                'codigo' => $v->codigo,
+                'produto_id' => $v->produto_id,
+                'produto_codigo' => $v->produto?->codigo,
+                'descricao' => $v->produto?->descricao,
+                'modelo_id' => $modeloId,
+                'modelo_codigo' => $modeloCodigo,
+                'modelo_nome' => $modeloNome,
+                'unidade' => $v->produto?->unidade_interna,
+                'qtde' => (string) $v->qtde,
+                'status' => $v->status,
+                'documento_entrada_id' => $v->documento_entrada_id,
+                'n_item' => $v->n_item,
+                'observacao' => $v->observacao,
+                'created_at' => $v->created_at?->toIso8601String(),
+            ];
+        });
 
         return response()->json(['volumes' => $volumes]);
     }
@@ -94,7 +154,10 @@ class EstoqueController extends Controller
     public function movimentos(): JsonResponse
     {
         $movs = EstoqueMovimento::query()
-            ->with('produto:id,codigo,descricao')
+            ->with([
+                'produto:id,codigo,descricao,modelo_id',
+                'produto.modelo:id,codigo,nome',
+            ])
             ->orderByDesc('id')
             ->limit(100)
             ->get()
@@ -103,6 +166,9 @@ class EstoqueController extends Controller
                 'tipo' => $m->tipo,
                 'produto_codigo' => $m->produto?->codigo,
                 'descricao' => $m->produto?->descricao,
+                'modelo_id' => $m->produto?->modelo_id ? (int) $m->produto->modelo_id : null,
+                'modelo_codigo' => $m->produto?->modelo?->codigo,
+                'modelo_nome' => $m->produto?->modelo?->nome,
                 'qtde' => (string) $m->qtde,
                 'custo_unitario' => (string) $m->custo_unitario,
                 'observacao' => $m->observacao,
@@ -220,6 +286,7 @@ class EstoqueController extends Controller
                     null,
                     null,
                     $user,
+                    $produto->modelo_id ? (int) $produto->modelo_id : null,
                 );
                 $volumesOut = array_map(static fn (EstoqueVolume $v) => [
                     'codigo' => $v->codigo,

@@ -1,5 +1,7 @@
 # LITERP — PHP CLI (artisan serve + worker + scheduler)
-# Pin 8.4.27 alinhado ao hardening do ecossistema TRIGGER (CVE fixes).
+# Pin ≥ 8.4.27 = fix CVE-2026-109618 / 109619 (PHP2Shell). Não baixar a linha.
+# Mitigação CVE-2026-115560: session.upload_progress.enabled=0 em php.ini / php.prod.ini.
+# Host Lightsail kernel (CVE-2026-98432): docs/ops/CVE_LIGHTSAIL_PHP_KERNEL.md — não é PHP.
 FROM php:8.4.27-cli-bookworm
 
 RUN apt-get update && apt-get install -y --no-install-recommends \

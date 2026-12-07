@@ -6,6 +6,7 @@ use App\Models\DocumentoEntrada;
 use App\Models\Parceiro;
 use App\Models\User;
 use App\Services\Parceiros\ParceiroService;
+use App\Services\Produtos\ModeloService;
 use App\Services\Produtos\ProdutoService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -13,12 +14,14 @@ use Illuminate\Validation\ValidationException;
 /**
  * Cadastros pré-estoque (padrão 43 lite): fornecedor + SKU/de-para sem MOV.
  * Ignorar/reabrir espelha "sem interesse" do 43.
+ * Modelo comercial opcional (ADR_016) — select-or-create sem MOV.
  */
 final class EntradaPreparacaoService
 {
     public function __construct(
         private readonly ParceiroService $parceiros,
         private readonly ProdutoService $produtos,
+        private readonly ModeloService $modelos,
     ) {}
 
     public function ignorar(DocumentoEntrada $doc, User $user): DocumentoEntrada
@@ -105,9 +108,9 @@ final class EntradaPreparacaoService
     }
 
     /**
-     * Cria/vincula SKUs + de-para sem MOV.
+     * Cria/vincula SKUs + de-para (+ modelo opcional) sem MOV.
      *
-     * @param  list<array{n_item:int, estoqueavel?:bool, produto_id?:int|null}>  $itensOpts
+     * @param  list<array{n_item:int, estoqueavel?:bool, produto_id?:int|null, modelo_id?:int|null, modelo_novo?:string|null}>  $itensOpts
      * @return array{documento: DocumentoEntrada, fornecedor: Parceiro, itens: list<array<string, mixed>>}
      */
     public function prepararItens(DocumentoEntrada $doc, array $itensOpts = [], bool $sobrescreverEmitente = false): array
@@ -135,11 +138,19 @@ final class EntradaPreparacaoService
                 'produto_id' => isset($row['produto_id']) && $row['produto_id'] !== '' && $row['produto_id'] !== null
                     ? (int) $row['produto_id']
                     : null,
+                'modelo_id' => isset($row['modelo_id']) && $row['modelo_id'] !== '' && $row['modelo_id'] !== null
+                    ? (int) $row['modelo_id']
+                    : null,
+                'modelo_novo' => isset($row['modelo_novo']) && trim((string) $row['modelo_novo']) !== ''
+                    ? trim((string) $row['modelo_novo'])
+                    : null,
             ];
         }
 
         return DB::transaction(function () use ($doc, $fornecedor, $itens, $flags, $preview) {
             $resultado = [];
+            /** @var array<int, int> $modeloSkuNesteDoc produto_id => modelo_id (default do SKU nesta NF) */
+            $modeloSkuNesteDoc = [];
             foreach ($itens as $item) {
                 $nItem = (int) ($item['n_item'] ?? 0);
                 $estoqueavel = $flags[$nItem]['estoqueavel']
@@ -152,16 +163,31 @@ final class EntradaPreparacaoService
                     $estoqueavel,
                     $produtoId,
                 );
+                $produto = $resolved['produto'];
+
+                $modeloOut = $this->aplicarModeloItem(
+                    $produto,
+                    $flags[$nItem]['modelo_id'] ?? null,
+                    $flags[$nItem]['modelo_novo'] ?? null,
+                    $modeloSkuNesteDoc,
+                );
+                if ($modeloOut['produto']) {
+                    $produto = $modeloOut['produto'];
+                }
 
                 $resultado[] = [
                     'n_item' => $nItem,
                     'c_prod' => $item['c_prod'] ?? null,
-                    'produto_id' => $resolved['produto']->id,
-                    'produto_codigo' => $resolved['produto']->codigo,
+                    'produto_id' => $produto->id,
+                    'produto_codigo' => $produto->codigo,
                     'produto_criado' => $resolved['criado'],
                     'vinculado' => $resolved['vinculado'],
                     'estoqueavel' => $estoqueavel,
                     'de_para_id' => $resolved['de_para']->id,
+                    'modelo_id' => $modeloOut['modelo_id'],
+                    'modelo_codigo' => $modeloOut['modelo_codigo'],
+                    'modelo_nome' => $modeloOut['modelo_nome'],
+                    'modelo_criado' => $modeloOut['modelo_criado'],
                 ];
             }
 
@@ -248,6 +274,30 @@ final class EntradaPreparacaoService
             $nItem = (int) ($item['n_item'] ?? 0);
             $sug = $this->produtos->sugerirParaItem($parModel, $item);
             $prepRow = $prepItens[$nItem] ?? null;
+            // Prep por n_item é a fonte de verdade do modelo na NF (mesmo cProd / mesmo SKU).
+            // null explícito na prep NÃO cai no default do SKU (evita “vazar” modelo entre linhas).
+            $prepTemModelo = is_array($prepRow) && array_key_exists('modelo_id', $prepRow);
+            $modeloIdConf = $prepTemModelo
+                ? ($prepRow['modelo_id'] !== null && $prepRow['modelo_id'] !== ''
+                    ? (int) $prepRow['modelo_id']
+                    : null)
+                : ($sug['de_para']['modelo_id'] ?? null);
+            $modeloSugerido = null;
+            if ($modeloIdConf !== null) {
+                if ($prepTemModelo && ($prepRow['modelo_id'] ?? null)) {
+                    $modeloSugerido = [
+                        'id' => $modeloIdConf,
+                        'codigo' => $prepRow['modelo_codigo'] ?? null,
+                        'nome' => $prepRow['modelo_nome'] ?? null,
+                    ];
+                } elseif (isset($sug['de_para']['modelo_id'])) {
+                    $modeloSugerido = [
+                        'id' => (int) $sug['de_para']['modelo_id'],
+                        'codigo' => $sug['de_para']['modelo_codigo'] ?? null,
+                        'nome' => $sug['de_para']['modelo_nome'] ?? null,
+                    ];
+                }
+            }
             $outItens[] = [
                 'n_item' => $nItem,
                 'c_prod' => $item['c_prod'] ?? null,
@@ -259,6 +309,9 @@ final class EntradaPreparacaoService
                 'preparado' => $prepRow,
                 'produto_sugerido_id' => $prepRow['produto_id']
                     ?? ($sug['de_para']['produto_id'] ?? null),
+                'modelo_sugerido_id' => $modeloIdConf,
+                'modelo_sugerido' => $modeloSugerido,
+                'modelo_da_preparacao' => $prepTemModelo,
             ];
         }
 
@@ -266,6 +319,40 @@ final class EntradaPreparacaoService
             'fornecedor' => $fornecedor,
             'itens' => $outItens,
             'preparacao' => $preview['preparacao'] ?? null,
+        ];
+    }
+
+    /**
+     * @param  array<int, int>  $modeloSkuNesteDoc
+     * @return array{produto: ?\App\Models\Produto, modelo_id: ?int, modelo_codigo: ?string, modelo_nome: ?string, modelo_criado: bool}
+     */
+    private function aplicarModeloItem(
+        \App\Models\Produto $produto,
+        ?int $modeloId,
+        ?string $modeloNovo,
+        array &$modeloSkuNesteDoc,
+    ): array {
+        $resolved = $this->modelos->resolver($modeloId, $modeloNovo);
+        if ($resolved === null) {
+            // Sem payload nesta linha: não ecoar produtos.modelo_id (evita vazar para outros n_item).
+            return [
+                'produto' => null,
+                'modelo_id' => null,
+                'modelo_codigo' => null,
+                'modelo_nome' => null,
+                'modelo_criado' => false,
+            ];
+        }
+
+        $applied = $this->modelos->aplicarAoProdutoNaEntrada($produto, $resolved, $modeloSkuNesteDoc);
+        $modelo = $resolved['modelo'];
+
+        return [
+            'produto' => $applied['produto'],
+            'modelo_id' => $modelo->id,
+            'modelo_codigo' => $modelo->codigo,
+            'modelo_nome' => $modelo->nome,
+            'modelo_criado' => $resolved['criado'],
         ];
     }
 

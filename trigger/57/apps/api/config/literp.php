@@ -5,9 +5,18 @@ return [
     'fiscal_emissor' => env('FISCAL_EMISSOR', 'stub'),
     /** Local/homolog lab: simula AUTORIZADO + MOV. Sempre false em production. */
     'permitir_autorizacao_lab' => env('ERP_STAGE', 'local') !== 'production',
-    'a1_exige_cnpj_identico' => (bool) env('A1_EXIGE_CNPJ_IDENTICO', false),
+    // Homolog/prod: fail-closed se env sumir. Local pode relaxar via .env.
+    'a1_exige_cnpj_identico' => filter_var(
+        env(
+            'A1_EXIGE_CNPJ_IDENTICO',
+            env('ERP_STAGE', 'local') === 'local' ? false : true
+        ),
+        FILTER_VALIDATE_BOOLEAN
+    ),
     'a1_alerta_dias' => (int) env('A1_ALERTA_DIAS', 30),
     'brasilapi_base' => env('BRASILAPI_BASE', 'https://brasilapi.com.br/api'),
+    /** Cache CNPJ BrasilAPI (segundos) — reduz abuso da API free. */
+    'cnpj_cache_ttl_sec' => max(60, (int) env('CNPJ_CACHE_TTL_SEC', 86400)),
 
     /*
     | CEP (endereço NF-e) — padrão trigger/43, lite.
@@ -125,5 +134,86 @@ return [
                 ],
             ],
         ],
+    ],
+
+    /*
+    | Checkout público + pré-recebimento Inter (ADR-018 / BL-032…034).
+    | public_base_url = subdomínio tunnel (ex. https://sandliterp.triggerti.com).
+    */
+    'checkout' => [
+        'public_base_url' => env('CHECKOUT_PUBLIC_BASE_URL', env('FRONTEND_URL', env('APP_URL'))),
+        'require_pagamento' => filter_var(env('CHECKOUT_REQUIRE_PAGAMENTO', true), FILTER_VALIDATE_BOOLEAN),
+        'token_ttl_hours' => (int) env('CHECKOUT_TOKEN_TTL_HOURS', 72),
+    ],
+
+    /*
+    | Cobrança Inter Bolepix — ADR-018.
+    | fake = lab · sandbox/production = OAuth + mTLS (cert/key no .env).
+    */
+    'cobranca' => [
+        'driver' => env('INTER_COBRANCA_DRIVER', 'fake'), // fake | sandbox | production
+        'client_id' => env('INTER_CLIENT_ID', ''),
+        'client_secret' => env('INTER_CLIENT_SECRET', ''),
+        'cert_path' => env('INTER_CERT_PATH', ''),
+        'key_path' => env('INTER_KEY_PATH', ''),
+        'conta_corrente' => env('INTER_CONTA_CORRENTE', ''),
+        'webhook_secret' => env('INTER_WEBHOOK_SECRET', ''),
+        'timeout_sec' => (float) env('INTER_HTTP_TIMEOUT_SEC', 30),
+        // URLs alinhadas ao FLEXOERP/43 (sandbox oficial Inter).
+        'token_url' => env(
+            'INTER_TOKEN_URL',
+            env('INTER_COBRANCA_DRIVER', 'fake') === 'production'
+                ? 'https://cdpj.partners.bancointer.com.br/oauth/v2/token'
+                : 'https://cdpj-sandbox.partners.bancointer.com.br/oauth/v2/token'
+        ),
+        'base_url' => env(
+            'INTER_BASE_URL',
+            env('INTER_COBRANCA_DRIVER', 'fake') === 'production'
+                ? 'https://cdpj.partners.bancointer.com.br'
+                : 'https://cdpj-sandbox.partners.bancointer.com.br'
+        ),
+    ],
+
+    /*
+    | Frete terceiros — ADR-017 / BL-028…031 (SuperFrete).
+    | fake = lab/testes sem rede · sandbox/production = HTTP real.
+    | Token só via .env (nunca no front).
+    */
+    'frete' => [
+        'driver' => env('SUPERFRETE_DRIVER', 'sandbox'), // fake | sandbox | production
+        'token' => env('SUPERFRETE_TOKEN', ''),
+        'base_url' => env(
+            'SUPERFRETE_BASE_URL',
+            env('SUPERFRETE_DRIVER', 'sandbox') === 'production'
+                ? 'https://api.superfrete.com'
+                : 'https://sandbox.superfrete.com'
+        ),
+        // Formato docs: Aplicacao (email@dominio.com)
+        'user_agent' => env('SUPERFRETE_USER_AGENT', 'LITERP (ops@literp.local)'),
+        'platform' => env('SUPERFRETE_PLATFORM', 'LITERP'),
+        // cart/calculator no sandbox costuma passar de 30s.
+        'timeout_sec' => (float) env('SUPERFRETE_HTTP_TIMEOUT_SEC', 90),
+        // Após checkout, sandbox/production pode demorar ~1–2 min para liberar o PDF.
+        'pdf_wait_sec' => (float) env('SUPERFRETE_PDF_WAIT_SEC', 130),
+        'pdf_poll_sec' => (int) env('SUPERFRETE_PDF_POLL_SEC', 8),
+        // SuperFrete Correios: valor segurado mínimo (erro "abaixo do limite mínimo de R$ 27,00").
+        'insurance_min' => (float) env('SUPERFRETE_INSURANCE_MIN', 27),
+        'services' => env('SUPERFRETE_SERVICES', '1,2,17'),
+        /** Cubagem estimada do rolo (cotação). */
+        'rolo' => [
+            'height' => (float) env('FRETE_ROLO_ALTURA_CM', 15),
+            'width' => (float) env('FRETE_ROLO_LARGURA_CM', 15),
+            'length' => (float) env('FRETE_ROLO_COMPRIMENTO_CM', 15),
+            'weight' => (float) env('FRETE_ROLO_PESO_KG', 1),
+        ],
+    ],
+
+    /*
+    | Sessão de acesso (ADR-020) — cookie Sanctum SPA + claim em users.
+    | Idle autoritativo no claim (sessao_visto_em); SESSION_LIFETIME deve ser ≥ idle.
+    */
+    'auth' => [
+        'idle_minutes' => max(1, (int) env('AUTH_IDLE_MINUTES', 30)),
+        'max_usuarios_simultaneos' => max(1, (int) env('AUTH_MAX_USUARIOS_SIMULTANEOS', 1)),
     ],
 ];

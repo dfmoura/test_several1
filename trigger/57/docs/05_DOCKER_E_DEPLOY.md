@@ -92,9 +92,9 @@ Imagem PHP deve carregar `OPENSSL_CONF` com provider **legacy** — sem isso, A1
 - Teste de restore em homolog periódico.
 - Backup **não** inclui PFX em claro (só ciphertext do cofre no dump — proteger o dump).
 
-## 10. Estado atual (BL-002)
+## 10. Estado atual
 
-Stack dockerizada operacional:
+Stack dockerizada operacional (domínio completo: empresa, A1, DF-e, estoque, vendas, FAT/NF-e, checkout).
 
 ```bash
 cp -n .env.example .env
@@ -104,4 +104,5 @@ make health
 
 - Web: http://localhost:8057  
 - API direta: http://localhost:8050/api/v1/health  
-- Domínio (empresa, A1, NF…) começa na **BL-003** — ainda não implementado.
+
+**Lightsail (homolog/prod):** [`ops/LIGHTSAIL_E_DEPLOY.md`](ops/LIGHTSAIL_E_DEPLOY.md) — `make aws-check` / `make up-aws`, seed/debug fail-closed, Redis `noeviction`, workers PHP ≥ 4.

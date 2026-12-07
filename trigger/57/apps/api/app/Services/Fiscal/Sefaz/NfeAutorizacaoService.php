@@ -54,8 +54,28 @@ final class NfeAutorizacaoService
             throw new RuntimeException('Certificado A1 não está apto para emissão NF-e (CNPJ idêntico + vigente).');
         }
 
-        $num = $this->numeracao->reservar($empresa);
-        $built = $this->builder->montar($empresa, $dest, $fat, $num, $this->tpAmb());
+        // Reuso de nNF/chave se já houve tentativa PROCESSANDO/ERRO (P0-07) — evita buraco de numeração.
+        $chaveExistente = preg_replace('/\D/', '', (string) ($doc->chave_acesso ?: '')) ?: '';
+        $podeReusar = strlen($chaveExistente) === 44
+            && (int) ($doc->serie ?? 0) > 0
+            && (int) ($doc->numero ?? 0) > 0
+            && in_array((string) $doc->status, ['PROCESSANDO', 'ERRO'], true);
+
+        if ($podeReusar) {
+            $num = [
+                'serie' => (int) $doc->serie,
+                'numero' => (int) $doc->numero,
+            ];
+            $built = $this->builder->montar($empresa, $dest, $fat, $num, $this->tpAmb());
+            // Se o builder gerar outra chave (dados mudaram), reserva nova.
+            if (($built['chave'] ?? '') !== $chaveExistente) {
+                $num = $this->numeracao->reservar($empresa);
+                $built = $this->builder->montar($empresa, $dest, $fat, $num, $this->tpAmb());
+            }
+        } else {
+            $num = $this->numeracao->reservar($empresa);
+            $built = $this->builder->montar($empresa, $dest, $fat, $num, $this->tpAmb());
+        }
 
         $doc->serie = $num['serie'];
         $doc->numero = $num['numero'];
@@ -68,6 +88,7 @@ final class NfeAutorizacaoService
             'chave' => $built['chave'],
             'serie' => $num['serie'],
             'numero' => $num['numero'],
+            'reuso_numeracao' => $podeReusar && ($built['chave'] ?? '') === $chaveExistente,
             'enviado_em' => now()->toIso8601String(),
         ]);
         $doc->save();

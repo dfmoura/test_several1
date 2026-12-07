@@ -1,0 +1,6 @@
+# Colar em /etc/cloudflared/config.yml ANTES do catch-all:
+#   - service: http_status:404
+#
+# Não remover painel / flexorc / viazap.
+  - hostname: sandliterp.triggerti.com
+    service: http://localhost:8057

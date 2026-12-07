@@ -6,6 +6,7 @@
 |--|--|
 | **URL** | http://localhost:8057 |
 | **Login** | `admin@literp.local` / `Admin@Literp57` |
+| **MFA (opcional)** | Menu **Segurança** → ativar Authenticator (ADR-019); sem MFA o login fica igual |
 | **XML demo** | `docs/fixtures/lab-nfe-ciclo.xml` |
 | **XML rolos mistos (6863)** | `docs/fixtures/lab-nfe-rolos-bopp-6863.xml` |
 | **XML rolos ×1000 (6881)** | `docs/fixtures/lab-nfe-rolos-bopp-6881.xml` |

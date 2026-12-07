@@ -161,15 +161,24 @@ final class DfeCaixaService
 
         $estado = $this->estadoOuCriar();
         if (in_array($estado->sync_status, [DfeSyncEstado::STATUS_QUEUED, DfeSyncEstado::STATUS_RUNNING], true)) {
-            $st = $this->status();
+            // TTL: job evicted / worker morto não trava a caixa para sempre (P0-09).
+            $ancora = $estado->last_enqueue_at ?? $estado->updated_at ?? null;
+            $orfao = $ancora === null || $ancora->lt(now()->subMinutes(15));
+            if ($orfao) {
+                $estado->sync_status = DfeSyncEstado::STATUS_IDLE;
+                $estado->last_error = 'Sync órfão liberado automaticamente (timeout 15 min).';
+                $estado->save();
+            } else {
+                $st = $this->status();
 
-            return [
-                'enfileirado' => false,
-                'mensagem' => 'Já existe sync em andamento ('.$estado->sync_status.').',
-                'estado' => $st['estado'],
-                'pode_sincronizar' => false,
-                'sync_bloqueio' => null,
-            ];
+                return [
+                    'enfileirado' => false,
+                    'mensagem' => 'Já existe sync em andamento ('.$estado->sync_status.').',
+                    'estado' => $st['estado'],
+                    'pode_sincronizar' => false,
+                    'sync_bloqueio' => null,
+                ];
+            }
         }
 
         $estado->sync_status = DfeSyncEstado::STATUS_QUEUED;
@@ -221,32 +230,55 @@ final class DfeCaixaService
         try {
             $dist = $this->dfe->distPorNsu($empresa, (int) $estado->ult_nsu);
             $importados = 0;
+            $falhas = 0;
+            $pulados = 0;
             foreach ($dist['documentos'] as $doc) {
-                $res = $this->entradas->ingestNfeXml(
-                    $doc['xml'],
-                    null,
-                    $empresa,
-                    'DFE',
-                    (int) $doc['nsu'],
-                    (string) $doc['schema'],
-                );
-                if ($res['criado']) {
-                    $importados++;
+                $schema = strtolower((string) ($doc['schema'] ?? ''));
+                // Eventos AN não são NF-e de entrada — não abortar o lote (P0-08).
+                if ($schema !== '' && (str_contains($schema, 'resevento') || str_contains($schema, 'procevento'))) {
+                    $pulados++;
+
+                    continue;
+                }
+                try {
+                    $res = $this->entradas->ingestNfeXml(
+                        $doc['xml'],
+                        null,
+                        $empresa,
+                        'DFE',
+                        (int) $doc['nsu'],
+                        (string) ($doc['schema'] ?? ''),
+                    );
+                    if ($res['criado']) {
+                        $importados++;
+                    }
+                } catch (\Throwable $docEx) {
+                    $falhas++;
+                    // Continua o lote — um XML inválido/divergente não congela ult_nsu.
+                    report($docEx);
                 }
             }
 
+            // Sempre avança NSU do retorno AN, mesmo com falhas pontuais.
             $estado->ult_nsu = (int) ($dist['ult_nsu'] ?? $estado->ult_nsu);
             $estado->max_nsu = (int) ($dist['max_nsu'] ?? $estado->max_nsu);
             $estado->docs_importados = (int) $estado->docs_importados + $importados;
             $estado->sync_status = DfeSyncEstado::STATUS_IDLE;
             $estado->last_sync_at = now();
-            $estado->last_error = null;
+            $estado->last_error = $falhas > 0
+                ? "Sync ok com {$falhas} falha(s) de documento (NSU avançou)."
+                : null;
             $estado->save();
+
+            $msg = $dist['mensagem'] ?? 'Sync concluído.';
+            if ($falhas > 0 || $pulados > 0) {
+                $msg .= " · importados={$importados} falhas={$falhas} eventos_pulados={$pulados}";
+            }
 
             return [
                 'chamado' => (bool) ($dist['chamado'] ?? false),
                 'importados' => $importados,
-                'mensagem' => $dist['mensagem'] ?? 'Sync concluído.',
+                'mensagem' => $msg,
                 'ambiente' => $dist['ambiente'] ?? null,
             ];
         } catch (\Throwable $e) {
@@ -289,6 +321,11 @@ final class DfeCaixaService
             ]);
         }
 
+        $cooldown = $this->motivoCooldownConsumoIndevido();
+        if ($cooldown !== null) {
+            throw ValidationException::withMessages(['sync' => $cooldown]);
+        }
+
         $cnpj = preg_replace('/\D/', '', (string) $empresa->cnpj) ?: '';
         $cuf = NfeChaveAcesso::cuf((string) ($empresa->uf ?: 'MG'));
         $tpAmb = in_array($stage, ['production', 'prod', 'producao'], true) ? 1 : 2;
@@ -322,6 +359,7 @@ final class DfeCaixaService
                     );
 
                     if ($ret->consumoIndevido()) {
+                        $this->marcarErro('SEFAZ '.self::MARCA_CONSUMO_INDEVIDO.' (cStat 656) em consChNFe.');
                         $falhas[] = [
                             'chave' => $chave,
                             'erro' => 'SEFAZ consumo indevido (656). Aguarde o cooldown antes de tentar de novo.',
@@ -475,7 +513,8 @@ final class DfeCaixaService
         });
     }
 
-    private function marcarErro(string $msg): void
+    /** Público para buscar-xml / consChNFe pontual registrar cooldown 656. */
+    public function marcarErro(string $msg): void
     {
         $estado = $this->estadoOuCriar();
         $estado->sync_status = DfeSyncEstado::STATUS_ERRO;

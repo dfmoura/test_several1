@@ -273,7 +273,7 @@ class EmpresaFiscalRules
             $pendenciasEmissao[] = 'Empresa precisa estar ATIVA';
         }
         if (! $vendaAtiva) {
-            $pendenciasEmissao[] = 'Venda desligada nesta empresa (EMP-00002 até parecer Contador+Direção)';
+            $pendenciasEmissao[] = 'Venda desligada nesta empresa';
         }
 
         $pendenciasNfse = [];

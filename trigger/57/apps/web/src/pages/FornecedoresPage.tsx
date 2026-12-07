@@ -190,7 +190,7 @@ export function FornecedoresPage() {
       if (d.cep) cepMarkRef.current?.(d.cep)
       setSocios(qsa)
       setMsg(
-        `Dados + CNAEs/QSA carregados (${sec.length} CNAE(s) secundário(s), ${qsa.length} sócio(s)). Preferência: origem via XML (ADR-004).`,
+        `Dados carregados (${sec.length} CNAE(s), ${qsa.length} sócio(s)). Preferência: origem via XML.`,
       )
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Falha na consulta')
@@ -216,7 +216,7 @@ export function FornecedoresPage() {
         }),
       })
       setForm(fromFornecedor(res))
-      setMsg('Fornecedor salvo. Entradas por XML continuam sendo a origem canônica.')
+      setMsg('Fornecedor salvo. Preferência: origem via Receber NF (XML).')
       await load()
     } catch (err) {
       const anyErr = err as Error & { data?: { message?: string; errors?: Record<string, string[]> } }
@@ -250,9 +250,7 @@ export function FornecedoresPage() {
     <div className="page">
       <header className="page-head">
         <h1>Fornecedores</h1>
-        <p className="muted">
-          Consulta e correção fiscal. Criação preferencial via Receber NF (XML) — ADR-004.
-        </p>
+        <p className="muted">Consulta e correção. Preferência: criar via Receber NF (XML).</p>
       </header>
 
       <section className="panel">
@@ -299,7 +297,7 @@ export function FornecedoresPage() {
                 />
               </label>
               <button type="button" className="btn secondary" onClick={buscarCnpj} disabled={busy}>
-                Buscar CNPJ (API free)
+                Buscar CNPJ
               </button>
             </div>
 
@@ -324,7 +322,7 @@ export function FornecedoresPage() {
               />
             </label>
             <label>
-              indIEDest (calculado)
+              Indicador de IE (calculado)
               <input value={indLabel(indDerivado)} readOnly />
             </label>
             <label>
@@ -440,7 +438,7 @@ export function FornecedoresPage() {
           <QsaSociosPanel
             socios={socios}
             loading={busy}
-            emptyHint="Consulte o CNPJ na aba Identificação para carregar o QSA (não é gravado)."
+            emptyHint="Consulte o CNPJ na aba Identificação para carregar os sócios."
           />
         )}
 

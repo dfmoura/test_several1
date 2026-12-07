@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
+import { CadastroTabs } from '../components/CadastroTabs'
 import { PageHeader } from '../components/PageHeader'
 import { api, can, type User } from '../lib/api'
 
@@ -7,6 +8,9 @@ type Saldo = {
   produto_id: number
   produto_codigo?: string
   descricao?: string
+  modelo_id?: number | null
+  modelo_codigo?: string | null
+  modelo_nome?: string | null
   unidade?: string
   qtde: string
   custo_medio: string
@@ -14,11 +18,26 @@ type Saldo = {
   qtde_volumes?: string | null
 }
 
+/** Agregado por SKU×modelo a partir dos rolos (mesmo SKU · vários modelos). */
+type SaldoModelo = {
+  produto_id: number
+  produto_codigo?: string
+  descricao?: string
+  modelo_id?: number | null
+  modelo_codigo?: string | null
+  modelo_nome?: string | null
+  unidade?: string
+  qtde: string
+  custo_medio: string
+  volumes_disponiveis: number
+}
+
 type Volume = {
   id: number
   codigo: string
   produto_codigo?: string
   descricao?: string
+  modelo_nome?: string | null
   unidade?: string
   qtde: string
   status: string
@@ -31,6 +50,7 @@ type Mov = {
   tipo: string
   produto_codigo?: string
   descricao?: string
+  modelo_nome?: string | null
   qtde: string
   custo_unitario: string
   observacao?: string | null
@@ -44,6 +64,8 @@ type ProdutoOpt = {
   unidade_interna: string
   estoqueavel: boolean
   ativo: boolean
+  modelo?: { id: number; codigo: string; nome: string } | null
+  modelo_id?: number | null
 }
 
 type ComposicaoRolo = { rolos: string; etiquetas_por_rolo: string }
@@ -90,8 +112,14 @@ function contarRolos(rows: ComposicaoRolo[]): number {
   return rows.reduce((acc, r) => acc + (Number(r.rolos) || 0), 0)
 }
 
+function rotuloProduto(p: { codigo: string; descricao: string; modelo?: { nome: string } | null; modelo_nome?: string | null }) {
+  const modelo = p.modelo?.nome || p.modelo_nome
+  return modelo ? `${p.codigo} — ${p.descricao} · ${modelo}` : `${p.codigo} — ${p.descricao}`
+}
+
 export function EstoquePage({ user }: Props = {}) {
   const [saldos, setSaldos] = useState<Saldo[]>([])
+  const [saldosModeloApi, setSaldosModeloApi] = useState<SaldoModelo[]>([])
   const [volumes, setVolumes] = useState<Volume[]>([])
   const [movs, setMovs] = useState<Mov[]>([])
   const [produtos, setProdutos] = useState<ProdutoOpt[]>([])
@@ -104,10 +132,53 @@ export function EstoquePage({ user }: Props = {}) {
   const [declararRolos, setDeclararRolos] = useState(false)
   const [qcomSignifica, setQcomSignifica] = useState<QcomSignifica>('ETIQUETAS')
   const [composicao, setComposicao] = useState<ComposicaoRolo[]>([{ rolos: '1', etiquetas_por_rolo: '1000' }])
+  const [saldoTab, setSaldoTab] = useState('Por SKU')
   const [error, setError] = useState<string | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const canAjuste = can(user, 'estoque.escrever')
+
+  const modelosPorSku = useMemo(() => {
+    const map = new Map<number, string[]>()
+    for (const s of saldosModeloApi) {
+      const nome = s.modelo_nome?.trim()
+      if (!nome) continue
+      const list = map.get(s.produto_id) ?? []
+      if (!list.includes(nome)) list.push(nome)
+      map.set(s.produto_id, list)
+    }
+    return map
+  }, [saldosModeloApi])
+
+  /** Custo médio vive no saldo do SKU — eco na visão por modelo. */
+  const custoMedioPorSku = useMemo(() => {
+    const map = new Map<number, string>()
+    for (const s of saldos) map.set(s.produto_id, s.custo_medio)
+    return map
+  }, [saldos])
+
+  /** Linhas planas (sem título de grupo): ordenadas por modelo · SKU. */
+  const linhasPorModelo = useMemo(() => {
+    const fonte: Array<Saldo | SaldoModelo> =
+      saldosModeloApi.length > 0 ? saldosModeloApi : saldos
+    return [...fonte].sort((a, b) => {
+      const na = a.modelo_nome?.trim() || 'Sem modelo'
+      const nb = b.modelo_nome?.trim() || 'Sem modelo'
+      if (na === 'Sem modelo' && nb !== 'Sem modelo') return 1
+      if (nb === 'Sem modelo' && na !== 'Sem modelo') return -1
+      const byModelo = na.localeCompare(nb, 'pt-BR')
+      if (byModelo !== 0) return byModelo
+      return String(a.produto_codigo ?? '').localeCompare(String(b.produto_codigo ?? ''), 'pt-BR')
+    })
+  }, [saldos, saldosModeloApi])
+
+  const nModelos = useMemo(() => {
+    const keys = new Set<string>()
+    for (const s of linhasPorModelo) {
+      keys.add(s.modelo_id ? `m-${s.modelo_id}` : `sem-${s.produto_id}`)
+    }
+    return keys.size
+  }, [linhasPorModelo])
 
   const somaEtq = useMemo(() => somaComposicao(composicao), [composicao])
   const nRolos = useMemo(() => contarRolos(composicao), [composicao])
@@ -120,7 +191,7 @@ export function EstoquePage({ user }: Props = {}) {
 
   async function refresh() {
     const [s, v, m, p] = await Promise.all([
-      api<{ saldos: Saldo[] }>('/api/v1/estoque/saldos'),
+      api<{ saldos: Saldo[]; saldos_por_modelo?: SaldoModelo[] }>('/api/v1/estoque/saldos'),
       api<{ volumes: Volume[] }>('/api/v1/estoque/volumes?status=DISPONIVEL').catch(() => ({
         volumes: [] as Volume[],
       })),
@@ -128,6 +199,7 @@ export function EstoquePage({ user }: Props = {}) {
       api<{ produtos: ProdutoOpt[] }>('/api/v1/produtos?ativos=1').catch(() => ({ produtos: [] })),
     ])
     setSaldos(s.saldos)
+    setSaldosModeloApi(s.saldos_por_modelo ?? [])
     setVolumes(v.volumes)
     setMovs(m.movimentos)
     setProdutos(p.produtos.filter((x) => x.estoqueavel && x.ativo))
@@ -200,7 +272,7 @@ export function EstoquePage({ user }: Props = {}) {
     <div className="page">
       <PageHeader
         title="Estoque"
-        description="Saldo em UN via MOV. Rolos (volumes) são físicos com qtde variável — eco do saldo, não segundo estoque."
+        description="Saldos e ajustes. Rolos são opcionais."
         actions={
           <>
             <Link className="btn secondary" to="/produtos">
@@ -219,8 +291,7 @@ export function EstoquePage({ user }: Props = {}) {
         <section className="panel">
           <h2>Entrada / saída manual</h2>
           <p className="muted">
-            Gera movimento <code>AJUSTE</code>. Entrada pode declarar rolos (mesmo padrão do Receber
-            NF). Sem composição = saldo flat, como antes.
+            Entrada ou saída manual. Na entrada, dá para declarar rolos (opcional).
           </p>
           {produtos.length === 0 ? (
             <p className="muted">
@@ -240,7 +311,7 @@ export function EstoquePage({ user }: Props = {}) {
                     <option value="">Selecione…</option>
                     {produtos.map((p) => (
                       <option key={p.id} value={p.id}>
-                        {p.codigo} — {p.descricao}
+                        {rotuloProduto(p)}
                       </option>
                     ))}
                   </select>
@@ -317,7 +388,7 @@ export function EstoquePage({ user }: Props = {}) {
                         if (on) setComposicao(sugerirComposicao(qtde, qcomSignifica))
                       }}
                     />
-                    Declarar rolos (opcional · ADR_015)
+                    Declarar rolos (opcional)
                   </label>
 
                   {declararRolos ? (
@@ -339,8 +410,8 @@ export function EstoquePage({ user }: Props = {}) {
                       </label>
                       <p className="muted" style={{ margin: 0 }}>
                         {qcomSignifica === 'ROLOS'
-                          ? `Σ rolos deve fechar ${qtde}. Saldo entra em etiquetas (Σ conteúdo). Custo = R$/rolo.`
-                          : `Σ etiquetas deve fechar ${qtde}. Cada rolo pode ter qtde diferente.`}
+                          ? `A soma dos rolos deve ser ${qtde}. O saldo entra em etiquetas. Custo = R$/rolo.`
+                          : `A soma das etiquetas deve ser ${qtde}. Cada rolo pode ter qtde diferente.`}
                       </p>
                       {composicao.map((linha, idx) => (
                         <div className="row" key={`c-${idx}`} style={{ gap: '0.5rem' }}>
@@ -436,41 +507,106 @@ export function EstoquePage({ user }: Props = {}) {
             manual acima.
           </p>
         ) : (
-          <table className="itens">
-            <thead>
-              <tr>
-                <th>SKU</th>
-                <th>Descrição</th>
-                <th>Qtde</th>
-                <th>Rolos</th>
-                <th>Custo médio</th>
-              </tr>
-            </thead>
-            <tbody>
-              {saldos.map((s) => (
-                <tr key={s.produto_id}>
-                  <td className="mono">{s.produto_codigo}</td>
-                  <td>{s.descricao}</td>
-                  <td>
-                    {s.qtde} {s.unidade}
-                  </td>
-                  <td>
-                    {(s.volumes_disponiveis ?? 0) > 0
-                      ? `${s.volumes_disponiveis} rolo(s)`
-                      : '—'}
-                  </td>
-                  <td>{s.custo_medio}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <>
+            <CadastroTabs
+              tabs={['Por SKU', 'Por modelo']}
+              active={saldoTab}
+              onChange={setSaldoTab}
+              counts={{
+                'Por SKU': saldos.length,
+                'Por modelo': nModelos,
+              }}
+            />
+            {saldoTab === 'Por SKU' ? (
+              <table className="itens">
+                <thead>
+                  <tr>
+                    <th>SKU</th>
+                    <th>Descrição</th>
+                    <th>Qtde</th>
+                    <th>Rolos</th>
+                    <th>Custo médio</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {saldos.map((s) => {
+                    const mods = modelosPorSku.get(s.produto_id) ?? []
+                    const modeloLabel =
+                      mods.length > 1
+                        ? `Vários modelos: ${mods.join(' · ')}`
+                        : mods[0] || s.modelo_nome || null
+                    return (
+                    <tr key={s.produto_id}>
+                      <td className="mono">{s.produto_codigo}</td>
+                      <td>
+                        {s.descricao}
+                        {modeloLabel ? <div className="sku-modelo">{modeloLabel}</div> : null}
+                      </td>
+                      <td>
+                        {s.qtde} {s.unidade}
+                      </td>
+                      <td>
+                        {(s.volumes_disponiveis ?? 0) > 0
+                          ? `${s.volumes_disponiveis} rolo(s)`
+                          : '—'}
+                      </td>
+                      <td>{s.custo_medio}</td>
+                    </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            ) : (
+              <table className="itens">
+                <thead>
+                  <tr>
+                    <th>Modelo</th>
+                    <th>SKU</th>
+                    <th>Descrição</th>
+                    <th>Qtde</th>
+                    <th>Rolos</th>
+                    <th>Custo médio</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {linhasPorModelo.map((s) => {
+                    const modelo = s.modelo_nome?.trim() || 'Sem modelo'
+                    const custo =
+                      ('custo_medio' in s && s.custo_medio != null && s.custo_medio !== ''
+                        ? s.custo_medio
+                        : null) ??
+                      custoMedioPorSku.get(s.produto_id) ??
+                      '—'
+                    return (
+                      <tr
+                        key={`${s.modelo_id ?? 'sem'}-${s.produto_id}-${s.produto_codigo ?? ''}`}
+                      >
+                        <td>{modelo}</td>
+                        <td className="mono">{s.produto_codigo}</td>
+                        <td>{s.descricao}</td>
+                        <td>
+                          {s.qtde} {s.unidade}
+                        </td>
+                        <td>
+                          {(s.volumes_disponiveis ?? 0) > 0
+                            ? `${s.volumes_disponiveis} rolo(s)`
+                            : '—'}
+                        </td>
+                        <td>{custo}</td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            )}
+          </>
         )}
       </section>
 
       {volumes.length > 0 ? (
         <section className="panel">
           <h2>Rolos disponíveis</h2>
-          <p className="muted">Cada linha = 1 rolo físico (qtde de etiquetas pode variar).</p>
+          <p className="muted">Cada linha é um rolo físico.</p>
           <table className="itens">
             <thead>
               <tr>
@@ -485,7 +621,10 @@ export function EstoquePage({ user }: Props = {}) {
               {volumes.map((v) => (
                 <tr key={v.id}>
                   <td className="mono">{v.codigo}</td>
-                  <td>{v.produto_codigo}</td>
+                  <td>
+                    {v.produto_codigo}
+                    {v.modelo_nome ? <div className="sku-modelo">{v.modelo_nome}</div> : null}
+                  </td>
                   <td>
                     {v.qtde} {v.unidade}
                   </td>
@@ -501,7 +640,7 @@ export function EstoquePage({ user }: Props = {}) {
       <section className="panel">
         <h2>Movimentos</h2>
         {movs.length === 0 ? (
-          <p className="muted">Nenhum MOV ainda.</p>
+          <p className="muted">Nenhum movimento ainda.</p>
         ) : (
           <table className="itens">
             <thead>
@@ -519,7 +658,10 @@ export function EstoquePage({ user }: Props = {}) {
                 <tr key={m.codigo}>
                   <td className="mono">{m.codigo}</td>
                   <td>{m.tipo}</td>
-                  <td>{m.produto_codigo}</td>
+                  <td>
+                    {m.produto_codigo}
+                    {m.modelo_nome ? <div className="sku-modelo">{m.modelo_nome}</div> : null}
+                  </td>
                   <td>{m.qtde}</td>
                   <td>{m.custo_unitario}</td>
                   <td className="muted">{m.observacao}</td>

@@ -27,12 +27,14 @@ class EntradaController extends Controller
         private readonly CertificadoA1Service $a1,
     ) {}
 
-    public function index(): JsonResponse
+    public function index(Request $request): JsonResponse
     {
-        $docs = $this->entradas->listar();
+        $pg = \App\Support\Paginacao::fromRequest($request, 50);
+        $out = $this->entradas->listar($pg['page'], $pg['per_page']);
 
         return response()->json([
-            'documentos' => $docs->map(fn ($d) => $this->resumo($d)),
+            'documentos' => $out['items']->map(fn ($d) => $this->resumo($d))->values(),
+            'meta' => $out['meta'],
         ]);
     }
 
@@ -113,6 +115,11 @@ class EntradaController extends Controller
             ]);
         }
 
+        $cooldown = app(\App\Services\Dfe\DfeCaixaService::class)->motivoCooldownConsumoIndevido();
+        if ($cooldown !== null) {
+            throw ValidationException::withMessages(['sync' => $cooldown]);
+        }
+
         $cnpj = preg_replace('/\D/', '', (string) $empresa->cnpj) ?: '';
         $cuf = NfeChaveAcesso::cuf((string) ($empresa->uf ?: 'MG'));
         $tpAmb = in_array($stage, ['production', 'prod', 'producao'], true) ? 1 : 2;
@@ -134,6 +141,13 @@ class EntradaController extends Controller
                 $material['senha'],
                 $tpAmb,
             );
+            if (method_exists($ret, 'consumoIndevido') && $ret->consumoIndevido()) {
+                app(\App\Services\Dfe\DfeCaixaService::class)
+                    ->marcarErro('SEFAZ consumo indevido (cStat 656) em buscar-xml.');
+                throw ValidationException::withMessages([
+                    'sync' => 'SEFAZ limitou consultas (656). Aguarde o cooldown antes de tentar de novo.',
+                ]);
+            }
             $xml = null;
             $schema = null;
             foreach ($ret->documentos as $zip) {
@@ -173,6 +187,8 @@ class EntradaController extends Controller
             'itens.*.n_item' => ['required_with:itens', 'integer'],
             'itens.*.estoqueavel' => ['sometimes', 'boolean'],
             'itens.*.produto_id' => ['sometimes', 'nullable', 'integer', 'min:1'],
+            'itens.*.modelo_id' => ['sometimes', 'nullable', 'integer', 'min:1'],
+            'itens.*.modelo_novo' => ['sometimes', 'nullable', 'string', 'max:255'],
             'itens.*.qcom_significa' => ['sometimes', 'nullable', 'string', 'in:ETIQUETAS,ROLOS'],
             'itens.*.composicao' => ['sometimes', 'nullable', 'array'],
             'itens.*.composicao.*.rolos' => ['required_with:itens.*.composicao', 'integer', 'min:1'],
@@ -302,6 +318,8 @@ class EntradaController extends Controller
             'itens.*.n_item' => ['required_with:itens', 'integer'],
             'itens.*.estoqueavel' => ['sometimes', 'boolean'],
             'itens.*.produto_id' => ['sometimes', 'nullable', 'integer', 'min:1'],
+            'itens.*.modelo_id' => ['sometimes', 'nullable', 'integer', 'min:1'],
+            'itens.*.modelo_novo' => ['sometimes', 'nullable', 'string', 'max:255'],
         ]);
 
         $doc = $this->entradas->detalhe($id);

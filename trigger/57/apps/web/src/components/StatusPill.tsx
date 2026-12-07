@@ -18,8 +18,10 @@ const MAP: Record<string, Props['tone']> = {
   CONFIRMADA: 'ok',
   ABERTO: 'warn',
   BAIXADO: 'ok',
+  QUITADO: 'ok',
   ESTORNADO: 'muted',
   CANCELADA: 'muted',
+  CANCELADO: 'muted',
   RASCUNHO: 'muted',
   FATURADA: 'ok',
 }

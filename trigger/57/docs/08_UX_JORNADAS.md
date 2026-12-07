@@ -14,7 +14,7 @@ Uma aplicação operacional **calma e direta**: poucas áreas de menu, empty sta
 | Área | Telas |
 |------|-------|
 | Painel | Próximos passos (empresa, A1, primeira NF, primeira venda) |
-| Empresa | Ficha fiscal · Certificado A1 · Parâmetros |
+| Empresa | Ficha fiscal · Certificado A1 · Integrações (frete/cobrança) · Parâmetros |
 | Entradas | Caixa de NF · Upload XML · Conferências |
 | Cadastros | Fornecedores · Clientes · Produtos |
 | Estoque | Saldos · Movimentos |

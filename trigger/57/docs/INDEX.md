@@ -38,6 +38,10 @@
 
 - [Princípios UX](ux/PRINCIPIOS_UX.md)
 - [Aceite implantação](ops/ACEITE_IMPLANTACAO.md)
+- [Lightsail / deploy AWS](ops/LIGHTSAIL_E_DEPLOY.md)
+- [Go/No-Go Lightsail](ops/GO_NO_GO_LIGHTSAIL.md)
+- [Status diagnóstico pré-prod](ops/DIAGNOSTICO_STATUS.md)
+- [CVE Lightsail PHP + kernel](ops/CVE_LIGHTSAIL_PHP_KERNEL.md)
 - [Runbook](ops/RUNBOOK_OPERACAO.md)
 - [Roteiro teste local](ops/ROTEIRO_TESTE_LOCAL.md)
 

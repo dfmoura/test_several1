@@ -102,8 +102,8 @@ const empty: FormState = {
 const LABELS: Record<string, string> = {
   documento: 'CNPJ/CPF válido',
   nome: 'Nome / razão',
-  ind_ie_dest: 'indIEDest',
-  ie_coerente: 'IE coerente com indIEDest',
+  ind_ie_dest: 'Indicador de IE',
+  ie_coerente: 'IE coerente com o indicador',
   endereco: 'Endereço + CEP + UF',
   municipio_ibge: 'IBGE município',
   email: 'E-mail',
@@ -221,7 +221,7 @@ export function ClientesPage() {
       if (d.cep) cepMarkRef.current?.(d.cep)
       setSocios(qsa)
       setMsg(
-        `Dados + CNAEs/QSA carregados (${sec.length} CNAE(s) secundário(s), ${qsa.length} sócio(s)). Informe IE e salve.`,
+        `Dados carregados (${sec.length} CNAE(s), ${qsa.length} sócio(s)). Informe IE e salve.`,
       )
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Falha na consulta')
@@ -287,14 +287,14 @@ export function ClientesPage() {
     <div className="page">
       <header className="page-head">
         <h1>Clientes</h1>
-        <p className="muted">Destinatário NF-e · indIEDest derivado da IE (ADR-007).</p>
+        <p className="muted">Destinatário da NF-e. Indicador de IE sai da inscrição estadual.</p>
       </header>
 
       <section className="panel">
         <h2>Cadastrados</h2>
         {lista.length === 0 ? (
           <p className="muted">
-            Nenhum destinatário ainda. Cadastre CPF/CNPJ completo (IE + IBGE) antes de faturar.
+            Nenhum cliente. Cadastre CPF/CNPJ completo antes de faturar.
           </p>
         ) : (
           <ul className="doc-list">
@@ -336,7 +336,7 @@ export function ClientesPage() {
                 />
               </label>
               <button type="button" className="btn secondary" onClick={buscarCnpj} disabled={busy}>
-                Buscar CNPJ (API free)
+                Buscar CNPJ
               </button>
             </div>
 
@@ -361,7 +361,7 @@ export function ClientesPage() {
               />
             </label>
             <label>
-              indIEDest (calculado)
+              Indicador de IE (calculado)
               <input value={indLabel(indDerivado)} readOnly title="Derivado automaticamente da IE" />
             </label>
 
@@ -484,7 +484,7 @@ export function ClientesPage() {
           <QsaSociosPanel
             socios={socios}
             loading={busy}
-            emptyHint="Consulte o CNPJ na aba Identificação para carregar o QSA (não é gravado)."
+            emptyHint="Consulte o CNPJ na aba Identificação para carregar os sócios."
           />
         )}
 

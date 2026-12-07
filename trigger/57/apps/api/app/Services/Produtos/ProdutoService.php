@@ -2,6 +2,7 @@
 
 namespace App\Services\Produtos;
 
+use App\Models\Modelo;
 use App\Models\Parceiro;
 use App\Models\Produto;
 use App\Models\ProdutoFornecedorCodigo;
@@ -32,7 +33,7 @@ final class ProdutoService
      */
     public function listar(bool $somenteAtivos = false)
     {
-        $q = Produto::query()->with('saldo')->orderBy('codigo');
+        $q = Produto::query()->with(['saldo', 'modelo'])->orderBy('codigo');
         if ($somenteAtivos) {
             $q->where('ativo', true);
         }
@@ -42,7 +43,7 @@ final class ProdutoService
 
     public function obter(int $id): Produto
     {
-        return Produto::query()->with('saldo')->findOrFail($id);
+        return Produto::query()->with(['saldo', 'modelo'])->findOrFail($id);
     }
 
     /**
@@ -74,6 +75,7 @@ final class ProdutoService
             'cst_cbs' => $this->digitsOrNull($input['cst_cbs'] ?? null, 3),
             'cclass_trib' => $this->digitsOrNull($input['cclass_trib'] ?? null, 6),
             'aliquota_cbs' => $this->aliquota($input['aliquota_cbs'] ?? null),
+            'modelo_id' => $this->modeloIdOrNull($input['modelo_id'] ?? null),
             'estoqueavel' => (bool) ($input['estoqueavel'] ?? true),
             'ativo' => (bool) ($input['ativo'] ?? true),
         ]);
@@ -121,6 +123,9 @@ final class ProdutoService
                 default => $this->nullIfEmpty($input[$key]),
             };
         }
+        if (array_key_exists('modelo_id', $input)) {
+            $produto->modelo_id = $this->modeloIdOrNull($input['modelo_id']);
+        }
         if (array_key_exists('estoqueavel', $input) && $input['estoqueavel'] !== null) {
             $produto->estoqueavel = (bool) $input['estoqueavel'];
         }
@@ -129,7 +134,7 @@ final class ProdutoService
         }
         $produto->save();
 
-        return $produto->fresh(['saldo']) ?? $produto;
+        return $produto->fresh(['saldo', 'modelo']) ?? $produto;
     }
 
     /**
@@ -202,7 +207,7 @@ final class ProdutoService
      * Sugestão de de-para / candidatos por NCM (conferência humana, sem gravar).
      *
      * @param  array<string, mixed>  $item
-     * @return array{c_prod: string, de_para: ?array{produto_id:int, produto_codigo:string, produto_descricao:string}, candidatos: list<array{id:int, codigo:string, descricao:string, ncm:?string}>}
+     * @return array{c_prod: string, de_para: ?array{produto_id:int, produto_codigo:string, produto_descricao:string, modelo_id:?int, modelo_codigo:?string, modelo_nome:?string}, candidatos: list<array{id:int, codigo:string, descricao:string, ncm:?string, modelo_id:?int}>}
      */
     public function sugerirParaItem(?Parceiro $fornecedor, array $item): array
     {
@@ -218,12 +223,15 @@ final class ProdutoService
                 ->where('c_prod', $cProd)
                 ->first();
             if ($map) {
-                $p = Produto::query()->find($map->produto_id);
+                $p = Produto::query()->with('modelo')->find($map->produto_id);
                 if ($p) {
                     $dePara = [
                         'produto_id' => $p->id,
                         'produto_codigo' => $p->codigo,
                         'produto_descricao' => $p->descricao,
+                        'modelo_id' => $p->modelo_id ? (int) $p->modelo_id : null,
+                        'modelo_codigo' => $p->modelo?->codigo,
+                        'modelo_nome' => $p->modelo?->nome,
                     ];
                 }
             }
@@ -236,12 +244,13 @@ final class ProdutoService
             if ($dePara) {
                 $q->where('id', '!=', $dePara['produto_id']);
             }
-            foreach ($q->get(['id', 'codigo', 'descricao', 'ncm']) as $p) {
+            foreach ($q->get(['id', 'codigo', 'descricao', 'ncm', 'modelo_id']) as $p) {
                 $candidatos[] = [
                     'id' => $p->id,
                     'codigo' => $p->codigo,
                     'descricao' => $p->descricao,
                     'ncm' => $p->ncm,
+                    'modelo_id' => $p->modelo_id ? (int) $p->modelo_id : null,
                 ];
             }
         }
@@ -318,9 +327,12 @@ final class ProdutoService
 
     private function nextCodigo(): string
     {
-        $n = (int) Produto::query()->withTrashed()->count() + 1;
-
-        return 'PRD-'.str_pad((string) $n, 5, '0', STR_PAD_LEFT);
+        return \App\Support\CodigoSequencia::next(
+            'produto',
+            'PRD-',
+            5,
+            fn () => \App\Support\CodigoSequencia::maxSufixo('produtos'),
+        );
     }
 
     private function ncm(string $ncm): ?string
@@ -378,5 +390,23 @@ final class ProdutoService
         $s = trim((string) $v);
 
         return $s === '' ? null : $s;
+    }
+
+    private function modeloIdOrNull(mixed $v): ?int
+    {
+        if ($v === null || $v === '') {
+            return null;
+        }
+        $id = (int) $v;
+        if ($id <= 0) {
+            return null;
+        }
+        if (! Modelo::query()->where('id', $id)->where('ativo', true)->exists()) {
+            throw ValidationException::withMessages([
+                'modelo_id' => 'Modelo #'.$id.' não encontrado ou inativo.',
+            ]);
+        }
+
+        return $id;
     }
 }

@@ -11,7 +11,9 @@
 empresas (1 linha)
   ├── certificado_a1 (0..1 ativo)
   ├── parceiros (FORNECEDOR | CLIENTE | AMBOS)
+  ├── modelos (catálogo comercial · ADR_016)
   ├── produtos
+  │     ├── modelo_id? → modelos
   │     └── produto_fornecedor_codigos (cProd ↔ SKU)
   ├── dfe_documentos / nfe_entradas (espelho XML)
   ├── estoque_saldos ← estoque_movimentos (MOV)
@@ -40,6 +42,10 @@ empresas (1 linha)
 
 Constraint: **no máximo 1 linha** ativa. Tentativa de segundo CNPJ → erro de domínio.
 
+### Usuário (USR) — MFA
+
+Colunas aditivas nullable (ADR-019): `mfa_secret_cipher`, `mfa_enabled_at`, `mfa_recovery_hashes`. Sem MFA ativo = login legado.
+
 ### Certificado A1
 
 Metadados + ciphertext PFX + ciphertext senha; status derivado da validade.
@@ -53,12 +59,24 @@ Metadados + ciphertext PFX + ciphertext senha; status derivado da validade.
 
 Mesmo CNPJ pode ser `AMBOS` (fornecedor e cliente).
 
+### Modelo comercial (ADR_016)
+
+Catálogo compartilhado entre SKUs. Na Receber NF: escolher existente ou cadastrar novo (`nome_normalizado` unique).
+
+| Campo | Nota |
+|-------|------|
+| codigo | `MOD-#####` |
+| nome | rótulo humano |
+| nome_normalizado | unique (match reutilizável) |
+| ativo | bool |
+
 ### Produto (SKU)
 
 | Campo | Nota |
 |-------|------|
 | codigo interno | gerado / informado |
 | descricao | padrão do sistema (editável) |
+| modelo_id | opcional → `modelos` (nullable; dados legados = null) |
 | ncm | do XML, conferível |
 | unidade comercial / interna | fator de conversão |
 | origem mercadoria | fiscal |
@@ -92,12 +110,13 @@ Mesmo CNPJ pode ser `AMBOS` (fornecedor e cliente).
 - `vendas`: rascunho → confirmada → faturada.
 - `faturamentos`: CONFIRMADO / ESTORNADO.
 - `documento_fiscal_saidas`: PLANEJADO → … → AUTORIZADO (ou REJEITADO/ERRO).
-- `titulos` / `cobrancas` / `titulo_baixas`.
+- `titulos` (`ABERTO`\|`BAIXADO`\|`CANCELADO`; `baixa_origem` `PRE_RECEBIMENTO`\|`MANUAL`) — COB/BX dedicados ficam para fatia futura; pré-recebimento Inter vive na VEN.
 
 ## 3. Índices mínimos
 
 - `parceiros(cnpj_cpf)` unique quando preenchido
 - `produtos(codigo)` unique
+- `modelos(nome_normalizado)` unique
 - `produto_fornecedor_codigos(fornecedor_id, c_prod)` unique
 - `dfe_documentos(chave)` unique
 - `estoque_movimentos(produto_id, created_at)`

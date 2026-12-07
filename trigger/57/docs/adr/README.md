@@ -19,5 +19,10 @@ Decisões arquiteturais. Status: Aceito | Proposto | Superseded.
 | [ADR_013](ADR_013_NFE_SEFAZ_SAIDA_LITE.md) | NF-e saída SEFAZ lite (BL-020) |
 | [ADR_014](ADR_014_NFE_CANCELAMENTO_CCE.md) | Cancelamento 110111 + CC-e 110110 (BL-019) |
 | [ADR_015](ADR_015_ESTOQUE_VOLUMES_ROLO.md) | Volumes (rolos) com qtde variável · saldo em UN (BL-022) |
+| [ADR_016](ADR_016_MODELO_PRODUTO_ENTRADA.md) | Modelo comercial do produto na entrada (BL-026) |
+| [ADR_017](ADR_017_ENTREGA_FRETE_SUPERFRETE.md) | Entrega na venda + frete terceiros SuperFrete (BL-028…031) + manual (BL-040) |
+| [ADR_018](ADR_018_CHECKOUT_PUBLICO_COBRANCA_INTER.md) | Checkout público (tunnel) + pré-recebimento Inter Bolepix (BL-032…034) |
+| [ADR_019](ADR_019_MFA_TOTP_AUTHENTICATOR.md) | MFA TOTP (Google Authenticator) opt-in no Sanctum (BL-039) |
+| [ADR_020](ADR_020_SESSAO_ACESSO_EXCLUSIVA.md) | Sessão exclusiva (1 por usuário + teto + idle) sobre cookie Sanctum |
 
 Alterar uma ADR aceita exige emenda datada ou nova ADR que a supersede — nunca editar história sem rastreio.

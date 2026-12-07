@@ -46,6 +46,10 @@ Para cada det da NF-e:
 2. Criar SKU duplicado silenciosamente quando de-para existe.
 3. Alterar NCM de SKU já vendido sem trilha de auditoria.
 
+## Emenda 2026-12-05 — Modelo comercial (ADR_016)
+
+SKU pode ter `modelo_id` opcional. Resolução de modelo na preparação/confirmação é **ortogonal** ao de-para cProd: não altera as regras deste ADR. Ver ADR_016 / BL-026.
+
 ## Aceite
 
 - [ ] Primeira NF cria SKUs e de-paras

@@ -19,14 +19,14 @@ export function QsaSociosPanel({ socios, loading = false, emptyHint }: Props) {
     <div className="form-section">
       <div className="panel-title">
         <h3>QSA — Sócios e administradores</h3>
-        <span className="form-hint">Somente consulta — não gravados no cadastro</span>
+        <span className="form-hint">Só consulta — não gravados no cadastro</span>
       </div>
       {loading ? (
         <div className="empty-panel">Carregando quadro societário…</div>
       ) : socios.length === 0 ? (
         <div className="empty-panel">
           {emptyHint ??
-            'Nenhum sócio retornado pela Receita. Use “Buscar API free” para atualizar o QSA.'}
+            'Nenhum sócio retornado. Consulte o CNPJ na aba Identificação.'}
         </div>
       ) : (
         <div className="table-wrap">

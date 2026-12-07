@@ -12,6 +12,7 @@ class EstoqueVolume extends Model
     protected $fillable = [
         'codigo',
         'produto_id',
+        'modelo_id',
         'qtde',
         'status',
         'documento_entrada_id',
@@ -32,6 +33,11 @@ class EstoqueVolume extends Model
     public function produto(): BelongsTo
     {
         return $this->belongsTo(Produto::class);
+    }
+
+    public function modelo(): BelongsTo
+    {
+        return $this->belongsTo(Modelo::class);
     }
 
     public function documentoEntrada(): BelongsTo

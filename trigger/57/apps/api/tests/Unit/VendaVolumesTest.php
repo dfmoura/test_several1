@@ -141,4 +141,81 @@ class VendaVolumesTest extends TestCase
         $this->assertSame(0, $venda->itens->first()->volumesVinculo->count());
         $this->assertNull($venda->n_caixas);
     }
+
+    /** Mesmo SKU · modelos distintos em linhas separadas (ADR_016 eco em Vendas). */
+    public function test_mesmo_sku_modelos_distintos_em_linhas_separadas(): void
+    {
+        $user = User::factory()->create();
+        $cliente = Parceiro::query()->create([
+            'codigo' => 'CLI-MOD',
+            'documento' => '11122233344',
+            'nome' => 'Cliente Modelos',
+            'papel' => 'CLIENTE',
+            'ativo' => true,
+        ]);
+        $produto = Produto::query()->create([
+            'codigo' => 'PRD-MULTI-MOD',
+            'descricao' => 'HYPE',
+            'ncm' => '39191090',
+            'unidade_comercial' => 'UN',
+            'unidade_interna' => 'UN',
+            'fator_conversao' => '1',
+            'origem' => 0,
+            'estoqueavel' => true,
+            'ativo' => true,
+        ]);
+        EstoqueSaldo::query()->create([
+            'produto_id' => $produto->id,
+            'qtde' => '2000',
+            'custo_medio' => '0.10',
+        ]);
+        $amora = \App\Models\Modelo::query()->create([
+            'codigo' => 'MOD-AMORA',
+            'nome' => 'AMORA',
+            'nome_normalizado' => 'AMORA',
+            'ativo' => true,
+        ]);
+        $abacaxi = \App\Models\Modelo::query()->create([
+            'codigo' => 'MOD-ABACAXI',
+            'nome' => 'ABACAXI',
+            'nome_normalizado' => 'ABACAXI',
+            'ativo' => true,
+        ]);
+        $v1 = EstoqueVolume::query()->create([
+            'codigo' => 'VOL-AMORA',
+            'produto_id' => $produto->id,
+            'modelo_id' => $amora->id,
+            'qtde' => '1000',
+            'status' => 'DISPONIVEL',
+        ]);
+        $v2 = EstoqueVolume::query()->create([
+            'codigo' => 'VOL-ABACAXI',
+            'produto_id' => $produto->id,
+            'modelo_id' => $abacaxi->id,
+            'qtde' => '1000',
+            'status' => 'DISPONIVEL',
+        ]);
+
+        $venda = $this->app->make(VendaService::class)->criar([
+            'parceiro_id' => $cliente->id,
+            'itens' => [
+                [
+                    'produto_id' => $produto->id,
+                    'preco_unitario' => '0.10',
+                    'volume_ids' => [$v1->id],
+                ],
+                [
+                    'produto_id' => $produto->id,
+                    'preco_unitario' => '0.12',
+                    'volume_ids' => [$v2->id],
+                ],
+            ],
+        ], $user);
+
+        $this->assertCount(2, $venda->itens);
+        $this->assertSame('1000.000000', (string) $venda->itens[0]->qtde);
+        $this->assertSame('1000.000000', (string) $venda->itens[1]->qtde);
+        $this->assertSame(1, $venda->itens[0]->volumesVinculo->count());
+        $this->assertSame(1, $venda->itens[1]->volumesVinculo->count());
+    }
 }

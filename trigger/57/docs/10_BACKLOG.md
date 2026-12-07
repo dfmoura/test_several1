@@ -15,11 +15,147 @@ Status: `Backlog` · `Pronto para executar` · `Em andamento` · `Feito`
 
 ## Próximo ID
 
-`BL-026`
+`BL-044`
 
 ---
 
 ## Itens
+
+### BL-043 · [sec/ux] Setup Integrações (SuperFrete + API Cobrança)
+- **Status:** Feito
+- **Prioridade:** P1
+- **Depende de:** ADR_017 emenda BL-043 · ADR_018 emenda BL-043 · BL-035 · BL-029
+- **Aceite:** área Integrações sob Empresa; cofre cifrado write-only; fallback `.env` intacto; SuperFrete default sandbox; Inter fake/sandbox sem regressão; flag `implantado` + pill na Venda; GET só metadados; auditoria sem secret
+- **Entrega:** migration aditiva · `IntegracaoCredencialService` · API · UI `/integracoes` · indicador Vendas · PHPUnit
+- **Não faz:** multi-loja OAuth · CNAB · webhook SuperFrete · forçar production
+
+### BL-042 · [fin] Liquidação TIT no pré-recebimento
+- **Status:** Feito
+- **Prioridade:** P0
+- **Depende de:** BL-013 · ADR_018 · ADR_009
+- **Aceite:** FAT com VEN `PAGA` → TIT `BAIXADO`/`PRE_RECEBIMENTO`; `DISPENSADA` → `ABERTO` + baixa manual; estorno cancela TIT liquidado; backfill aditivo dos ABERTO fantasma; Painel só alerta recebível real; UI Títulos mostra status + baixar
+- **Entrega:** migration `baixa_origem` + backfill · `FaturamentoService` · `TituloBaixaService` · Painel/Titulos UX · PHPUnit
+- **Não faz:** estorno bancário Inter · módulo COB/BX separado · parcelas mistas pré-pagas
+
+### BL-041 · [fat] Etiqueta SuperFrete assíncrona (anti-travamento)
+- **Status:** Feito
+- **Prioridade:** P0
+- **Depende de:** BL-031 · ADR_017 emenda BL-041
+- **Aceite:** 1ª geração → 202 + job Redis; poll libera PDF; reimpressão síncrona se pronta; sem `released` sem PDF; dados de etiqueta existentes intactos; `REDIS_QUEUE_RETRY_AFTER` > timeout worker
+- **Entrega:** migration aditiva · `EmitirEtiquetaFreteJob` · `FreteEtiquetaService::solicitar/executarJob` · UI Titulos poll · testes unitários
+- **Não faz:** webhook rastreio · cancelamento auto no cancel NF · WMS/ENT-
+
+### BL-039 · [sec] MFA TOTP (Google Authenticator) opt-in
+- **Status:** Feito
+- **Prioridade:** P1
+- **Depende de:** BL-003 · ADR_019
+- **Aceite:** login legado intacto sem MFA; com MFA exige challenge; setup QR+recovery; secret cifrado; throttle; audit sem secret
+- **Entrega:** migration aditiva · TotpService/MfaService · Auth endpoints · UI Login 2 passos + `/seguranca` · teste unitário TOTP
+- **Não faz:** OAuth Google · MFA obrigatório global · SMS
+
+### BL-038 · [ux] Venda direta (DISPENSADA) vs checkout Pix
+- **Status:** Feito
+- **Prioridade:** P0
+- **Depende de:** BL-037 · ADR_018 emenda BL-038
+- **Aceite:** save sem auto frete/Pix; CTA link frete; CTA Pix **ou** “Seguir sem cobrança”; Confirmar com PAGA|DISPENSADA; PENDENTE não dispensa; FAT/NF intactos
+- **Entrega:** `dispensarCobranca` · `POST …/checkout/dispensar` · `pode_dispensar_cobranca` · UX Vendas · testes
+- **Não faz:** cancelar boleto Inter remoto · modo enum novo no schema
+
+### BL-037 · [ux] Pagamento antes de Confirmar venda
+- **Status:** Feito
+- **Prioridade:** P0
+- **Depende de:** BL-036 · ADR_018 emenda BL-037
+- **Aceite:** gate Confirmar com PAGA|DISPENSADA; Terceiros frete antes; poll PAGA; FAT intacto
+- **Entrega:** gate em `VendaService::confirmar` · `pode_confirmar` · poll ERP
+- **Não faz:** mudar NF/etiqueta
+
+### BL-036 · [ux] Frete → Pix na sequência (público + ERP)
+- **Status:** Feito
+- **Prioridade:** P0
+- **Depende de:** BL-035 · ADR_018 emenda 2026-12-07
+- **Aceite:** após escolher frete (link ou ERP) já gera/mostra cobrança; RASCUNHO pode emitir; Retirar/Própria idem sem frete; FAT ainda exige PAGA; regressão fake/DISPENSADA
+- **Entrega:** `emitirCobrancaELink` em RASCUNHO · `POST /public/checkout/{token}/cobranca` · UI pública + Vendas
+- **Não faz:** emitir no open do link sem ação · mudar NF/etiqueta
+
+### BL-035 · [fin] Inter Bolepix HTTP + webhook (espelho 43)
+- **Status:** Feito
+- **Prioridade:** P0
+- **Depende de:** BL-033 · ADR_018 emenda
+- **Aceite:** fake intacto; Http mTLS/OAuth; webhook marca PAGA; sync público/ERP; min R$ 2,50; URLs sandbox 43; PHPUnit webhook
+- **Entrega:** `HttpInterCobrancaClient` · `WebhookInterController` · sync público · `GET /checkout/status`
+- **Não faz:** cofre cifrado de cert no DB · UI de cadastro de integração · CNAB
+
+### BL-034 · [ux] Checkout público `/p/:token` + links na Venda
+- **Status:** Feito
+- **Prioridade:** P0
+- **Depende de:** BL-033 · ADR_018
+- **Aceite:** página sem login; TERCEIROS escolhe frete; todas as entregas veem Bolepix; após PAGA libera Confirmar faturamento; RETIRAR/PROPRIA sem bloco de cotação
+- **Entrega:** `CheckoutPublicPage` · botões link frete/cobrança em Vendas · base URL tunnel
+- **Não faz:** app mobile · branding multi-loja
+
+### BL-033 · [fin] Port Inter Bolepix + gate faturar
+- **Status:** Feito
+- **Prioridade:** P0
+- **Depende de:** BL-032 · ADR_018 · ADR_009 emenda
+- **Aceite:** fake emite + simula pagamento; faturar exige PAGA|DISPENSADA; vendas antigas DISPENSADA intactas; TIT no FAT como hoje
+- **Entrega:** `InterCobrancaClient` fake|http · `CheckoutLinkService` · gate em `FaturamentoService` · PHPUnit
+- **Não faz:** CNAB · conciliação extrato · mTLS prod sem credencial
+
+### BL-032 · [venda] Tokens checkout + frete via link (ADR-018)
+- **Status:** Feito
+- **Prioridade:** P0
+- **Depende de:** ADR_018 · ADR_017 emenda
+- **Aceite:** migration aditiva; rascunho TERCEIROS sem frete ok; confirmar exige frete; link público grava snapshot; ERP radio permanece
+- **Entrega:** migration · `CheckoutLinkService` · rotas públicas + autenticadas · testes
+- **Não faz:** alterar XML/etiqueta
+
+### BL-031 · [fat] Etiqueta SuperFrete pós-NF autorizada
+- **Status:** Feito
+- **Prioridade:** P1
+- **Depende de:** BL-030 · ADR_017
+- **Aceite:** só DFS AUTORIZADO + TERCEIROS; cart→checkout→print; chave 44 em `options.invoice`; falha de etiqueta não reabre NF; Fake cobre lab
+- **Entrega:** `FreteEtiquetaService` · `POST /faturamentos/{id}/frete/etiqueta` · UI Titulos · Fake/Http clients
+- **Não faz:** webhook rastreio · Jadlog/Loggi · cancelamento automático de etiqueta no cancel NF
+
+### BL-030 · [fat] Eco frete na NF-e / DANFE
+- **Status:** Feito
+- **Prioridade:** P0
+- **Depende de:** BL-029 · ADR_017 · ADR_009
+- **Aceite:** TERCEIROS → `modFrete=0`, `vFrete`, `vNF=vProd+vFrete`, `transporta`; Retirar/Própria intactos (`9`/`0`); DANFE preenchido
+- **Entrega:** `NfeXmlBuilderLite` · `NfeSaidaService::montarDanfeDto` · `NfeFreteTransporteTest`
+- **Não faz:** rateio por item · mudar `NfePesoExpedicao`
+
+### BL-029 · [venda] Cotação SuperFrete + snapshot + total
+- **Status:** Feito
+- **Prioridade:** P0
+- **Depende de:** BL-028 · ADR_017
+- **Aceite:** cotar por rolos 15³/1kg; escolher serviço grava snapshot; `total=itens+frete` só em TERCEIROS; TIT herda; Fake driver; token só .env
+- **Entrega:** Port SuperFrete · `POST /frete/cotar` · campos frete em `vendas` · UI cotação · `VendaFreteTest`
+- **Não faz:** OAuth multi-loja
+
+### BL-028 · [venda] Tipo de entrega (Retirar / Própria / Terceiros)
+- **Status:** Feito
+- **Prioridade:** P0
+- **Depende de:** ADR_017 · ADR_008
+- **Aceite:** `tipo_entrega` default `RETIRAR`; UI select; vendas/NF existentes sem regressão
+- **Entrega:** migration aditiva · `VendaService`/`VendaController` · UI Vendas
+- **Não faz:** —
+
+### BL-027 · [ux] Modelo comercial em Estoque / Vendas / DANFE
+- **Status:** Feito
+- **Prioridade:** P1
+- **Depende de:** BL-026 · ADR_016
+- **Aceite:** saldos/volumes/movimentos e vendas expõem modelo; Estoque (ajuste + abas Por SKU/Por modelo + rolos); Vendas (SKU + picking compacto + rascunho); NF `infAdProd` + DANFE extra; sem alterar xProd/MOV/saldo
+- **Entrega:** `EstoqueController`/`VendaController` JSON · `ModeloRotulo` · UI Estoque/Vendas/DANFE · CSS `list-rolos-pick` · PHPUnit `ModeloRotuloTest`
+- **Não faz:** saldo por modelo · mudar xProd · obrigar modelo
+
+### BL-026 · [entrada] Modelo comercial do item — select-or-create
+- **Status:** Feito
+- **Prioridade:** P1
+- **Depende de:** BL-006b · ADR_016 · ADR_005
+- **Aceite:** catálogo `modelos`; `produtos.modelo_id` nullable; prep/confirm com `modelo_id`/`modelo_novo`; UI Receber NF escolher existente ou cadastrar; dados atuais intactos; sem MOV no prep
+- **Entrega:** migration · `Modelo`/`ModeloService` · integração prep/confirm · GET/POST `/modelos` · UI coluna Modelo · PHPUnit `ModeloEntradaTest`
+- **Não faz:** obrigar modelo · CRUD dedicado · volumes · alterar de-para/MOV
 
 ### BL-022 · [estoque] Volumes (rolos) na entrada — qtde variável
 - **Status:** Feito
@@ -181,9 +317,10 @@ Status: `Backlog` · `Pronto para executar` · `Em andamento` · `Feito`
 - **Não faz:** SEFAZ/AN, NFS-e, clone do `../43`
 
 ### BL-016 · [ops] Backup/restore documentado + ensaio homolog
-- **Status:** Backlog
+- **Status:** Feito (backup + restore fail-closed + dry-run; ensaio destrutivo = clone/homolog)
 - **Prioridade:** P2
 - **Depende de:** BL-002
+- **Entrega:** `scripts/backup-literp.sh` · `scripts/restore-literp.sh` · `make backup|restore-dry|restore` · `docs/ops/GO_NO_GO_LIGHTSAIL.md`
 
 ### BL-017 · [estoque] Ajuste inventário controlado
 - **Status:** Backlog

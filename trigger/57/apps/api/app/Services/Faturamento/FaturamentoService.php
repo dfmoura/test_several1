@@ -10,6 +10,7 @@ use App\Models\Titulo;
 use App\Models\User;
 use App\Models\Venda;
 use App\Models\VendaItem;
+use App\Services\Checkout\CheckoutLinkService;
 use App\Services\Parceiros\ClienteAptidao;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -21,7 +22,10 @@ use Illuminate\Validation\ValidationException;
  */
 final class FaturamentoService
 {
-    public function __construct(private readonly ClienteAptidao $aptidao) {}
+    public function __construct(
+        private readonly ClienteAptidao $aptidao,
+        private readonly CheckoutLinkService $checkout,
+    ) {}
 
     /**
      * @return array<string, mixed>
@@ -53,10 +57,7 @@ final class FaturamentoService
                 'nota' => 'Emissão oficial na BL-012. FAT não espera SEFAZ.',
             ],
             'natureza_gerencial' => '1.01.02',
-            'avisos' => [
-                'Estoque não baixa no FAT — só na autorização oficial da NF-e.',
-                'Títulos nascem abertos independentemente da emissão fiscal.',
-            ],
+            'avisos' => $this->avisosFinanceiros($venda),
         ];
     }
 
@@ -94,6 +95,7 @@ final class FaturamentoService
                 'confirmado_by' => $user->id,
             ]);
 
+            $liq = $this->liquidacaoNoFaturar($venda);
             foreach ($this->planejarTitulos((string) $venda->total, $parcelas, $diasPrimeira) as $t) {
                 Titulo::query()->create([
                     'codigo' => $this->nextCodigo('TIT-', Titulo::class),
@@ -104,7 +106,9 @@ final class FaturamentoService
                     'parcelas_total' => $t['parcelas_total'],
                     'valor' => $t['valor'],
                     'vencimento' => $t['vencimento'],
-                    'status' => 'ABERTO',
+                    'status' => $liq['status'],
+                    'baixado_em' => $liq['baixado_em'],
+                    'baixa_origem' => $liq['baixa_origem'],
                 ]);
             }
 
@@ -146,6 +150,11 @@ final class FaturamentoService
                     'faturamento' => 'NF oficial autorizada — cancele a NF-e na SEFAZ (ou lab) antes de estornar o faturamento.',
                 ]);
             }
+            if ($fat->dfs && $fat->dfs->status === 'PROCESSANDO') {
+                throw ValidationException::withMessages([
+                    'faturamento' => 'NF em processamento na SEFAZ — consulte a situação antes de estornar.',
+                ]);
+            }
 
             $fat->status = 'ESTORNADO';
             $fat->estornado_em = now();
@@ -153,9 +162,10 @@ final class FaturamentoService
             $fat->motivo_estorno = $motivo ?: 'Estorno comercial';
             $fat->save();
 
+            // Estorno comercial cancela o espelho financeiro (ABERTO ou já liquidado no pré-recebimento).
             Titulo::query()
                 ->where('faturamento_id', $fat->id)
-                ->where('status', 'ABERTO')
+                ->whereIn('status', ['ABERTO', 'BAIXADO'])
                 ->update(['status' => 'CANCELADO']);
 
             if ($fat->dfs && in_array($fat->dfs->status, ['PLANEJADO', 'STUB', 'REJEITADO'], true)) {
@@ -179,27 +189,44 @@ final class FaturamentoService
     }
 
     /**
-     * @return list<Faturamento>
+     * @return array{items: \Illuminate\Support\Collection<int, Faturamento>, meta: array{page: int, per_page: int, total: int, last_page: int}}
      */
-    public function listar(int $limit = 50)
+    public function listar(int $page = 1, int $perPage = 50): array
     {
-        return Faturamento::query()
-            ->with(['cliente:id,codigo,nome,documento', 'dfs', 'titulos'])
+        $page = max(1, $page);
+        $perPage = min(100, max(1, $perPage));
+        $p = Faturamento::query()
+            ->with([
+                'cliente:id,codigo,nome,documento',
+                'dfs',
+                'titulos',
+                'venda:id,codigo,status,tipo_entrega,frete_valor,frete_origem,frete_servico_id,frete_servico_nome,frete_etiqueta_id,frete_etiqueta_status,frete_tracking,frete_etiqueta_job,frete_etiqueta_erro,frete_etiqueta_job_em,frete_etiqueta_print_url',
+            ])
             ->orderByDesc('id')
-            ->limit($limit)
-            ->get();
+            ->paginate($perPage, ['*'], 'page', $page);
+
+        return [
+            'items' => collect($p->items()),
+            'meta' => \App\Support\Paginacao::meta($p),
+        ];
     }
 
     /**
-     * @return list<Titulo>
+     * @return array{items: \Illuminate\Support\Collection<int, Titulo>, meta: array{page: int, per_page: int, total: int, last_page: int}}
      */
-    public function listarTitulos(int $limit = 100)
+    public function listarTitulos(int $page = 1, int $perPage = 100): array
     {
-        return Titulo::query()
+        $page = max(1, $page);
+        $perPage = min(200, max(1, $perPage));
+        $p = Titulo::query()
             ->with(['cliente:id,codigo,nome,documento', 'faturamento:id,codigo,status'])
             ->orderByDesc('id')
-            ->limit($limit)
-            ->get();
+            ->paginate($perPage, ['*'], 'page', $page);
+
+        return [
+            'items' => collect($p->items()),
+            'meta' => \App\Support\Paginacao::meta($p),
+        ];
     }
 
     private function load(int $id): Faturamento
@@ -209,7 +236,7 @@ final class FaturamentoService
                 // Ficha completa do destinatário — DANFE/XML/show precisam de endereço/IE/fone.
                 'cliente',
                 // Embalagem (n_caixas/espécie) entra no transp/vol do DANFE/XML — não cortar.
-                'venda:id,codigo,status,total,n_caixas,rolos_por_caixa,especie_volume,parceiro_id',
+                'venda:id,codigo,status,total,n_caixas,rolos_por_caixa,especie_volume,parceiro_id,tipo_entrega,frete_valor,frete_origem,frete_servico_id,frete_servico_nome,frete_transportadora,frete_transportador_parceiro_id,frete_transportador_cnpj,frete_prazo_dias,frete_altura,frete_largura,frete_comprimento,frete_peso_kg,frete_etiqueta_id,frete_etiqueta_status,frete_tracking,frete_etiqueta_job,frete_etiqueta_erro,frete_etiqueta_job_em,frete_etiqueta_print_url',
                 'venda.itens.produto',
                 'venda.itens.volumesVinculo.volume',
                 'titulos',
@@ -223,6 +250,12 @@ final class FaturamentoService
         if ($venda->status !== 'CONFIRMADA') {
             throw ValidationException::withMessages([
                 'venda' => 'Só venda CONFIRMADA pode ser faturada.',
+            ]);
+        }
+
+        if (! $this->checkout->aptaParaFaturarPorCobranca($venda)) {
+            throw ValidationException::withMessages([
+                'cobranca' => $this->checkout->motivoBloqueioFaturamento($venda),
             ]);
         }
 
@@ -262,6 +295,48 @@ final class FaturamentoService
         }
 
         return $venda;
+    }
+
+    /**
+     * Pré-recebimento (ADR-018 / BL-042): PAGA liquida TIT no commit do FAT;
+     * DISPENSADA (ou gate off) deixa recebível ABERTO para baixa manual.
+     *
+     * @return array{status: string, baixado_em: \Carbon\Carbon|\Illuminate\Support\Carbon|null, baixa_origem: string|null}
+     */
+    private function liquidacaoNoFaturar(Venda $venda): array
+    {
+        if ($venda->cobranca_status === CheckoutLinkService::STATUS_PAGA) {
+            return [
+                'status' => 'BAIXADO',
+                'baixado_em' => $venda->cobranca_paga_em ?: now(),
+                'baixa_origem' => Titulo::BAIXA_PRE_RECEBIMENTO,
+            ];
+        }
+
+        return [
+            'status' => 'ABERTO',
+            'baixado_em' => null,
+            'baixa_origem' => null,
+        ];
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function avisosFinanceiros(Venda $venda): array
+    {
+        $avisos = [
+            'Estoque não baixa no FAT — só na autorização oficial da NF-e.',
+        ];
+        if ($venda->cobranca_status === CheckoutLinkService::STATUS_PAGA) {
+            $avisos[] = 'Cobrança já PAGA — títulos nascem liquidados (pré-recebimento).';
+        } elseif ($venda->cobranca_status === CheckoutLinkService::STATUS_DISPENSADA) {
+            $avisos[] = 'Cobrança DISPENSADA — títulos nascem abertos até baixa manual.';
+        } else {
+            $avisos[] = 'Títulos seguem o status da cobrança na venda.';
+        }
+
+        return $avisos;
     }
 
     /**
@@ -309,8 +384,19 @@ final class FaturamentoService
      */
     private function nextCodigo(string $prefix, string $model): string
     {
-        $n = (int) $model::query()->count() + 1;
+        $escopo = match ($prefix) {
+            'FAT-' => 'faturamento',
+            'TIT-' => 'titulo',
+            'DFS-' => 'dfs',
+            default => strtolower(rtrim($prefix, '-')),
+        };
+        $table = (new $model)->getTable();
 
-        return $prefix.str_pad((string) $n, 5, '0', STR_PAD_LEFT);
+        return \App\Support\CodigoSequencia::next(
+            $escopo,
+            $prefix,
+            5,
+            fn () => \App\Support\CodigoSequencia::maxSufixo($table),
+        );
     }
 }

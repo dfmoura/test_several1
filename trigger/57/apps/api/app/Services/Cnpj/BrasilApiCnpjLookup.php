@@ -4,6 +4,7 @@ namespace App\Services\Cnpj;
 
 use App\Support\CnaeLista;
 use App\Support\Cnpj;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
 
@@ -20,25 +21,29 @@ final class BrasilApiCnpjLookup implements CnpjLookupPort
             throw new RuntimeException('CNPJ inválido.');
         }
 
-        $base = rtrim((string) config('literp.brasilapi_base'), '/');
-        $response = Http::timeout(8)
-            ->acceptJson()
-            ->get("{$base}/cnpj/v1/{$cnpj}");
+        $ttl = max(300, (int) config('literp.cnpj_cache_ttl_sec', 86400));
 
-        if ($response->status() === 404) {
-            throw new RuntimeException('CNPJ não encontrado na API free.');
-        }
+        return Cache::remember('literp:cnpj:'.$cnpj, $ttl, function () use ($cnpj) {
+            $base = rtrim((string) config('literp.brasilapi_base'), '/');
+            $response = Http::timeout(8)
+                ->acceptJson()
+                ->get("{$base}/cnpj/v1/{$cnpj}");
 
-        if (! $response->successful()) {
-            throw new RuntimeException('Falha ao consultar CNPJ (API free indisponível).');
-        }
+            if ($response->status() === 404) {
+                throw new RuntimeException('CNPJ não encontrado na API free.');
+            }
 
-        $data = $response->json();
-        if (! is_array($data)) {
-            throw new RuntimeException('Resposta inválida da API CNPJ.');
-        }
+            if (! $response->successful()) {
+                throw new RuntimeException('Falha ao consultar CNPJ (API free indisponível).');
+            }
 
-        return $this->normalize($cnpj, $data);
+            $data = $response->json();
+            if (! is_array($data)) {
+                throw new RuntimeException('Resposta inválida da API CNPJ.');
+            }
+
+            return $this->normalize($cnpj, $data);
+        });
     }
 
     /**

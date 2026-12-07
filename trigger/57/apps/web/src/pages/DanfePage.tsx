@@ -66,11 +66,12 @@ type Danfe = {
     peso_bruto?: string | null
     peso_liquido?: string | null
   }>
-  totais?: { produtos?: string; nf?: string }
+  totais?: { produtos?: string; frete?: string; nf?: string }
   itens?: Array<{
     numero?: number
     codigo?: string | null
     descricao?: string | null
+    modelo_nome?: string | null
     ncm?: string | null
     cfop?: string | null
     origem?: number
@@ -86,6 +87,7 @@ type Danfe = {
     cst_pis?: string
     cst_cofins?: string
     composicao_texto?: string | null
+    inf_ad_prod?: string | null
   }>
   informacoes_adicionais?: string
 }
@@ -672,9 +674,18 @@ export function DanfePage() {
                 <tr className="danfe-item-extra">
                   <td colSpan={9}>
                     <span className="danfe-trib">Tributos: {tributosDoItem(it)}</span>
-                    {it.composicao_texto ? (
-                      <span className="danfe-trib"> · {it.composicao_texto}</span>
-                    ) : null}
+                    {it.inf_ad_prod ? (
+                      <span className="danfe-trib"> · {it.inf_ad_prod}</span>
+                    ) : (
+                      <>
+                        {it.modelo_nome ? (
+                          <span className="danfe-trib"> · MODELO {it.modelo_nome}</span>
+                        ) : null}
+                        {it.composicao_texto ? (
+                          <span className="danfe-trib"> · {it.composicao_texto}</span>
+                        ) : null}
+                      </>
+                    )}
                   </td>
                 </tr>
               </tbody>
@@ -695,8 +706,8 @@ export function DanfePage() {
                 {danfe.oficial
                   ? ' '
                   : danfe.simulada || danfe.homolog
-                    ? 'Autorização lab/homolog — sem valor fiscal. Não consultar como documento oficial no portal se for lab.'
-                    : 'Prévia operacional — ainda sem autorização SEFAZ.'}
+                    ? 'Autorização de teste — sem valor fiscal.'
+                    : 'Prévia — ainda sem autorização SEFAZ.'}
               </p>
             </div>
           </div>
@@ -709,7 +720,7 @@ export function DanfePage() {
                 ? new Date(danfe.autorizado_em).toLocaleString('pt-BR')
                 : ''}
             </span>
-            <span>LITERP</span>
+            <span>LITERP · Powered by TRIGGER</span>
           </footer>
         </div>
       </article>

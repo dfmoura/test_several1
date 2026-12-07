@@ -65,3 +65,16 @@ Receita de revenda: folha sugerida `1.01.02` (parametrizável). Compra estoque n
 - AUTORIZADO: além de `SAIDA_VENDA`, volumes da venda → `BAIXADO`.
 - XML: `infAdProd` com composição de rolos; `transp/vol` com `n_caixas` da venda (espécie CAIXA).
 - Estorno/cancelamento oficial: volumes voltam a `DISPONIVEL` com o ESTORNO_SAIDA_VENDA.
+
+### Emenda 2026-12-06 — pré-recebimento libera FAT (ADR-018)
+
+- Gate opcional de produto: com `CHECKOUT_REQUIRE_PAGAMENTO=true`, **Confirmar faturamento** exige `venda.cobranca_status` ∈ {`PAGA`,`DISPENSADA`}.
+- `DISPENSADA` = legado / opt-out — não exige bolepix.
+- Cobrança Inter fica na VEN (pré-FAT); FAT continua sem esperar SEFAZ.
+- Detalhe: ADR_018.
+
+### Emenda 2026-12-07 — TIT liquida com pré-recebimento (BL-042)
+
+- No commit do FAT: se VEN `PAGA` → TIT nasce `BAIXADO` (`baixa_origem=PRE_RECEBIMENTO`); se `DISPENSADA` → TIT `ABERTO` (baixa manual BL-013).
+- Eixo fiscal intacto (DFS/SEFAZ/estoque). Estorno comercial cancela o espelho TIT.
+- Detalhe: ADR_018 emenda BL-042.

@@ -313,6 +313,39 @@ class EmpresaOnboardingTest extends TestCase
             ]);
     }
 
+    public function test_cnpj_udi_oficial_nao_usa_rotulo_demo(): void
+    {
+        Empresa::query()->create([
+            'codigo' => 'EMP-00002',
+            'cnpj' => '58820046000137',
+            'razao_social' => 'ADESIVOS, ETIQUETAS E ROTULOS UDI LTDA',
+            'municipio' => 'Uberlandia',
+            'uf' => 'MG',
+            'situacao' => 'ATIVA',
+        ]);
+
+        $conta = $this->postJson('/api/v1/auth/registrar-conta', [
+            'admin_name' => 'Nova',
+            'admin_email' => 'nova-udi@teste.com.br',
+            'admin_password' => 'SenhaForte1',
+        ])->assertCreated();
+
+        $this->withToken((string) $conta->json('token'))
+            ->postJson('/api/v1/auth/abrir-empresa', [
+                'cnpj' => '58820046000137',
+                'razao_social' => 'Tentativa',
+                'municipio' => 'Uberlandia',
+                'uf' => 'MG',
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['cnpj'])
+            ->assertJsonFragment([
+                'cnpj' => [
+                    'Este CNPJ já possui empresa nesta plataforma (EMP-00002 — ADESIVOS, ETIQUETAS E ROTULOS UDI LTDA).',
+                ],
+            ]);
+    }
+
     public function test_alta_geocodifica_planta_pela_rua_nao_pelo_cep(): void
     {
         $this->fakeConsultaExterna([

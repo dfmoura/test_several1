@@ -176,8 +176,8 @@ export function EmpresaPage() {
       })
       setMsg(
         cnpjFixo
-          ? `Dados + CNAEs/QSA atualizados (CNPJ mantido). ${sec.length} CNAE(s) secundário(s), ${qsa.length} sócio(s). Revise CRT/IE e salve.`
-          : `Dados + CNAEs/QSA carregados. ${sec.length} CNAE(s) secundário(s), ${qsa.length} sócio(s). Revise CRT sugerido e salve.`,
+          ? `Dados atualizados (${sec.length} CNAE(s), ${qsa.length} sócio(s)). Revise CRT/IE e salve.`
+          : `Dados carregados (${sec.length} CNAE(s), ${qsa.length} sócio(s)). Revise CRT e salve.`,
       )
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Falha na consulta')
@@ -194,9 +194,7 @@ export function EmpresaPage() {
     try {
       const cnpjEnvio = cnpjFixo ?? onlyDigits(form.cnpj)
       if (cnpjFixo && onlyDigits(form.cnpj) !== cnpjFixo) {
-        setError(
-          'CNPJ desta instalação é fixo (ADR-001). Edite IE, CRT, endereço etc. — não o CNPJ.',
-        )
+        setError('CNPJ desta instalação é fixo. Edite IE, CRT ou endereço — não o CNPJ.')
         setBusy(false)
         return
       }
@@ -233,13 +231,13 @@ export function EmpresaPage() {
     <div className="page">
       <header className="page-head">
         <h1>Empresa</h1>
-        <p className="muted">Uma empresa por instalação · CNPJ único (ADR-001).</p>
+        <p className="muted">Uma empresa por instalação · CNPJ único.</p>
       </header>
 
       {cnpjFixo && (
         <p className="ok" style={{ marginBottom: '0.75rem' }}>
-          Empresa já cadastrada. CNPJ <strong className="mono">{cnpjFixo}</strong> é fixo nesta
-          instalação — você pode atualizar IE, CRT, endereço, CNAEs e demais campos.
+          Empresa cadastrada. CNPJ <strong className="mono">{cnpjFixo}</strong> é fixo — atualize IE,
+          CRT, endereço e demais campos.
         </p>
       )}
 
@@ -277,7 +275,7 @@ export function EmpresaPage() {
                 />
               </label>
               <button type="button" className="btn secondary" onClick={consultarCnpj} disabled={busy}>
-                {cnpjFixo ? 'Atualizar via API free' : 'Buscar API free'}
+                {cnpjFixo ? 'Atualizar dados do CNPJ' : 'Buscar CNPJ'}
               </button>
             </div>
 
@@ -426,7 +424,7 @@ export function EmpresaPage() {
           <QsaSociosPanel
             socios={socios}
             loading={busy}
-            emptyHint="Consulte o CNPJ na aba Identificação para carregar o QSA (não é gravado)."
+            emptyHint="Consulte o CNPJ na aba Identificação para carregar os sócios."
           />
         )}
 

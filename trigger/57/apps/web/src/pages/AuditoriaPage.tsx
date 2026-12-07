@@ -26,7 +26,7 @@ export function AuditoriaPage() {
     <div className="page">
       <header className="page-head">
         <h1>Auditoria</h1>
-        <p className="muted">Trilha de atos sensíveis — sem senhas/PFX (ADR-012).</p>
+        <p className="muted">Trilha de atos sensíveis (sem senhas ou certificado).</p>
       </header>
       {error && <p className="err">{error}</p>}
       <section className="panel">

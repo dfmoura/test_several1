@@ -49,7 +49,13 @@ final class AuditoriaService
             return null;
         }
 
-        $blocked = ['password', 'senha', 'senha_pfx', 'pfx', 'arquivo', 'remember_token', 'token'];
+        $blocked = [
+            'password', 'senha', 'senha_pfx', 'pfx', 'arquivo', 'remember_token', 'token',
+            'mfa_secret', 'mfa_secret_cipher', 'secret', 'otpauth_uri', 'recovery_codes',
+            'recovery_code', 'totp', 'code',
+            'token_sandbox', 'token_production', 'client_id', 'client_secret',
+            'cert_pem', 'key_pem', 'payload_cipher', 'cert_file', 'key_file',
+        ];
         foreach ($blocked as $key) {
             unset($data[$key]);
         }

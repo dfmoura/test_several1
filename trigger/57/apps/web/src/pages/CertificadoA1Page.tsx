@@ -94,14 +94,12 @@ export function CertificadoA1Page() {
     <div className="page">
       <header className="page-head">
         <h1>Certificado A1</h1>
-        <p className="muted">
-          Cofre cifrado · sem download do PFX · OpenSSL legacy para ICP-Brasil.
-        </p>
+        <p className="muted">Sem download do certificado · validade visível.</p>
       </header>
 
       {cert && (
         <section className="panel">
-          <h2>Metadados (nunca o arquivo)</h2>
+          <h2>Situação do certificado</h2>
           <dl className="meta">
             <div>
               <dt>Status</dt>

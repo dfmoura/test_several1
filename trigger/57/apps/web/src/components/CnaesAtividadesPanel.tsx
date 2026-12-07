@@ -22,7 +22,7 @@ export function CnaesAtividadesPanel({
     <div className="form-section">
       <div className="panel-title">
         <h3>Atividades — CNAE</h3>
-        <span className="form-hint">Principal gravado · secundários persistidos · origem API free</span>
+        <span className="form-hint">Principal e secundários vêm da consulta CNPJ</span>
       </div>
 
       <div className="form-grid cnae-principal">
@@ -49,7 +49,7 @@ export function CnaesAtividadesPanel({
       <h4 className="subhead">CNAEs secundários</h4>
       {cnaesSecundarios.length === 0 ? (
         <div className="empty-panel">
-          Nenhum CNAE secundário. Consulte o CNPJ na API free para preencher.
+          Nenhum CNAE secundário. Consulte o CNPJ para preencher.
         </div>
       ) : (
         <div className="table-wrap">

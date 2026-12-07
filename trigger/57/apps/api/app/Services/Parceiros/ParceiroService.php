@@ -350,9 +350,12 @@ final class ParceiroService
 
     private function nextCodigo(): string
     {
-        $n = (int) Parceiro::query()->withTrashed()->count() + 1;
-
-        return 'PAR-'.str_pad((string) $n, 5, '0', STR_PAD_LEFT);
+        return \App\Support\CodigoSequencia::next(
+            'parceiro',
+            'PAR-',
+            5,
+            fn () => \App\Support\CodigoSequencia::maxSufixo('parceiros'),
+        );
     }
 
     private function nullIfEmpty(mixed $v): ?string

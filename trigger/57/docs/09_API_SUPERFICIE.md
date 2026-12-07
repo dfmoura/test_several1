@@ -16,9 +16,14 @@
 
 | Método | Path | Nota |
 |--------|------|------|
-| POST | `/auth/login` | rate limit |
+| POST | `/auth/login` | rate limit · se MFA ativo → `{ mfa_required: true }` (sem sessão completa) |
+| POST | `/auth/mfa/challenge` | `{ code }` ou `{ recovery_code }` · completa login |
 | POST | `/auth/logout` | |
-| GET | `/auth/me` | |
+| GET | `/auth/me` | inclui `mfa_enabled` |
+| GET | `/auth/mfa` | status + recovery restantes |
+| POST | `/auth/mfa/setup` | inicia enrollment · devolve secret + otpauth_uri |
+| POST | `/auth/mfa/confirm` | `{ code }` · ativa + recovery_codes (uma vez) |
+| POST | `/auth/mfa/disable` | `{ password, code }` |
 
 ## Empresa
 
@@ -38,6 +43,16 @@
 | DELETE | `/empresa/certificado-a1` | auditado |
 
 **Proibido:** qualquer GET que devolva binário/senha.
+
+## Integrações (SuperFrete · API Cobrança)
+
+| Método | Path | Nota |
+|--------|------|------|
+| GET | `/empresa/integracoes` | metadados SuperFrete + Cobrança (sem secrets) |
+| PUT | `/empresa/integracoes/superfrete` | driver · tokens write-only · `implantado` |
+| PUT | `/empresa/integracoes/cobranca` | driver · client_id/secret · conta · PEM · `implantado` |
+
+**Proibido:** GET com token/secret/PEM. Empty string no PUT = manter valor do cofre.
 
 ## Parceiros
 
@@ -108,6 +123,18 @@ Sem `PUT` de saldo. Volumes não escrevem saldo.
 | GET/PUT | `/vendas/{id}` | PUT só RASCUNHO |
 | POST | `/vendas/{id}/confirmar` | revalida saldo; **sem MOV** |
 | POST | `/vendas/{id}/cancelar` | RASCUNHO/CONFIRMADA sem FAT |
+| POST | `/frete/cotar` | SuperFrete cotação (ADR_017); body parceiro + rolos |
+| POST | `/vendas/{id}/checkout/link-frete` | ADR_018 · link tunnel para escolher frete |
+| POST | `/vendas/{id}/checkout/cobranca` | ADR_018 · emite Bolepix + link pagamento |
+| POST | `/vendas/{id}/checkout/dispensar` | BL-038 · `DISPENSADA` (venda direta / NF) |
+| POST | `/vendas/{id}/checkout/sincronizar-pagamento` | consulta Inter → PAGA |
+| GET | `/public/checkout/{token}` | sem auth · estado do link |
+| POST | `/public/checkout/{token}/frete` | cliente escolhe frete |
+| POST | `/public/checkout/{token}/cobranca` | após frete · emite Bolepix na sequência |
+| POST | `/public/checkout/{token}/simular-pagamento` | só `INTER_COBRANCA_DRIVER=fake` |
+| POST | `/public/checkout/{token}/sincronizar-pagamento` | pull Inter → PAGA |
+| POST | `/webhooks/bancarios/inter` | webhook Inter (sem auth; secret opcional) |
+| GET | `/checkout/status` | driver + configurado + URL webhook |
 
 ## Faturamento / fiscal saída (BL-011+)
 
@@ -124,6 +151,7 @@ Sem `PUT` de saldo. Volumes não escrevem saldo.
 | POST | `/faturamentos/{id}/consultar-sefaz` | consulta protocolo |
 | GET | `/faturamentos/{id}/danfe` | DANFE HTML data (também CANCELADA) |
 | GET | `/faturamentos/{id}/xml` | download nfeProc |
+| POST | `/faturamentos/{id}/frete/etiqueta` | etiqueta SuperFrete pós-AUTORIZADO (TERCEIROS) |
 | GET | `/fiscal/status` | capacidades emissão/eventos |
 
 ## Financeiro
@@ -131,7 +159,7 @@ Sem `PUT` de saldo. Volumes não escrevem saldo.
 | Método | Path | Nota |
 |--------|------|------|
 | GET | `/titulos` | |
-| POST | `/titulos/{id}/baixar` | ABERTO→BAIXADO; idempotente |
+| POST | `/titulos/{id}/baixar` | ABERTO→BAIXADO (`baixa_origem=MANUAL`); idempotente · pré-pago já nasce BAIXADO no FAT |
 
 ## Admin / segurança (BL-014)
 

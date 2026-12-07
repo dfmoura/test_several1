@@ -20,7 +20,13 @@ Documento executivo. Detalhe nas ADRs.
 | Rolo × etiqueta | Fator RL no SKU × volume | **Volume com qtde variável; saldo UN** | NF prova 1000/500/550; ADR_015 |
 | Laravel major | 11 × latest seguro | **Laravel 13** | Packagist bloqueou 11.x por advisories |
 | Portas locais | Reusar 8043 × isolar | **8057 / 8050 / 33057** | Não colide com instalação 43 |
+| Frete na venda | WMS/ENT- × tipo na VEN | **tipo_entrega + SuperFrete só em TERCEIROS** | ADR_017; default RETIRAR preserva NF |
+| Pagamento × FAT | TIT só pós-FAT × pré-recebimento | **Bolepix Inter na VEN libera FAT** | ADR_018; legado DISPENSADA |
+| TIT × pré-pago | Sempre ABERTO × liquidar no FAT | **PAGA → TIT BAIXADO no FAT** | BL-042; DISPENSADA = ABERTO |
+| Checkout cliente | Só ERP × link tunnel | **token público `/p/:token`** | frete (TERCEIROS) + cobrança |
+| Credenciais SuperFrete/Inter | Só `.env` × UI | **cofre cifrado + fallback `.env`** (BL-043) | write-only · flag implantado |
+| 2º fator no login | OAuth Google × SMS × TOTP | **TOTP Authenticator opt-in** | grátis; Sanctum intacto; ADR-019 |
 
 ## Próximo passo recomendado
 
-Operar cancelamento/CC-e já entregue (BL-019). Seguinte útil: **BL-018** (endurecer estorno comercial) ou ensaio homolog real de `cancelar-nf`. Manter `../43` intocado.
+Ativar MFA em **Segurança** para o admin (lab). Migration aditiva — `make migrate` se a stack já estiver no ar.

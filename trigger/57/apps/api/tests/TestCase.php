@@ -13,6 +13,17 @@ abstract class TestCase extends BaseTestCase
     public function createApplication()
     {
         $this->forceSqliteInMemory();
+        // Lab: não exigir Bolepix nos testes legados (ADR-018). Testes de checkout ligam o gate.
+        putenv('CHECKOUT_REQUIRE_PAGAMENTO=false');
+        $_ENV['CHECKOUT_REQUIRE_PAGAMENTO'] = 'false';
+        $_SERVER['CHECKOUT_REQUIRE_PAGAMENTO'] = 'false';
+        putenv('INTER_COBRANCA_DRIVER=fake');
+        $_ENV['INTER_COBRANCA_DRIVER'] = 'fake';
+        $_SERVER['INTER_COBRANCA_DRIVER'] = 'fake';
+        // Docker lab costuma ter ERP_STAGE=homolog no ambiente — não pode vazar para PHPUnit.
+        putenv('ERP_STAGE=local');
+        $_ENV['ERP_STAGE'] = 'local';
+        $_SERVER['ERP_STAGE'] = 'local';
 
         return parent::createApplication();
     }

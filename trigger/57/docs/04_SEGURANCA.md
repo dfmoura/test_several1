@@ -29,13 +29,17 @@
 
 - `.env` fora do Git; exemplos em `.env.example`.
 - `APP_KEY`, DB, Redis, tokens de API CNPJ — só env/secrets Docker.
+- Integrações (SuperFrete / Inter): cofre cifrado opcional (BL-043) com fallback `.env`; API só metadados; write-only.
 - Volumes nomeados para MySQL e storage privado; backup criptografado em produção.
 
 ## 4. Autenticação e sessão
 
 - Login com senha forte (hash Argon2id/bcrypt).
+- **MFA TOTP opt-in** (Google Authenticator e compatíveis) — ADR-019; sem MFA o login legado permanece idêntico.
+- Com MFA ativo: senha válida só abre challenge de sessão curta; sessão completa após código TOTP ou recovery (one-shot).
+- Segredo TOTP cifrado (`Crypt` / APP_KEY); recovery codes só em hash; nunca em log.
 - Sessão com timeout ocioso configurável; regeneração de session id.
-- Rate limit em `/login` e endpoints de A1/DF-e.
+- Rate limit em `/auth/login`, `/auth/mfa/*` e endpoints de A1/DF-e.
 - CSRF na SPA (cookie Sanctum / double-submit conforme implementação).
 
 ## 5. RBAC e SoD (resumo)

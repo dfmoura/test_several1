@@ -1,8 +1,21 @@
-import { Fragment, useEffect, useMemo, useState, type FormEvent } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
+import { ModeloCombobox, type ModeloOpt } from '../components/ModeloCombobox'
 import { PageHeader } from '../components/PageHeader'
 import { StatusPill } from '../components/StatusPill'
 import { api } from '../lib/api'
+import { listTruncated, withListQuery, type ListMeta } from '../lib/pagination'
+
+function IconHelp() {
+  return (
+    <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden>
+      <path
+        fill="currentColor"
+        d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 15.2a1.1 1.1 0 1 1 0-2.2 1.1 1.1 0 0 1 0 2.2zm1.3-4.35c-.55.32-.8.55-.8 1.05v.3h-1.5v-.4c0-1.05.55-1.6 1.2-1.98.58-.34.9-.55.9-1.07 0-.58-.47-1-1.1-1-.72 0-1.18.4-1.35 1.02l-1.45-.4C9.5 8.6 10.55 7.5 12 7.5c1.55 0 2.7 1 2.7 2.4 0 .95-.55 1.55-1.4 2.05z"
+      />
+    </svg>
+  )
+}
 
 type DocResumo = {
   id: number
@@ -14,6 +27,7 @@ type DocResumo = {
   nsu?: number | null
   numero?: string | null
   serie?: string | null
+  emitido_em?: string | null
   emitente_nome?: string | null
   emitente_cnpj?: string | null
   valor_total?: string | null
@@ -24,7 +38,13 @@ type DocResumo = {
   itens_qtde?: number
 }
 
-type ProdutoOpt = { id: number; codigo: string; descricao: string; ncm?: string | null }
+type ProdutoOpt = {
+  id: number
+  codigo: string
+  descricao: string
+  ncm?: string | null
+  modelo_id?: number | null
+}
 
 type ConferenciaItem = {
   n_item: number
@@ -32,10 +52,27 @@ type ConferenciaItem = {
   x_prod?: string | null
   ncm?: string | null
   estoqueavel_sugerido?: boolean
-  de_para?: { produto_id: number; produto_codigo: string; produto_descricao: string } | null
+  de_para?: {
+    produto_id: number
+    produto_codigo: string
+    produto_descricao: string
+    modelo_id?: number | null
+    modelo_codigo?: string | null
+    modelo_nome?: string | null
+  } | null
   candidatos?: ProdutoOpt[]
-  preparado?: { produto_id?: number; produto_codigo?: string } | null
+  preparado?: {
+    produto_id?: number
+    produto_codigo?: string
+    modelo_id?: number | null
+    modelo_codigo?: string | null
+    modelo_nome?: string | null
+  } | null
   produto_sugerido_id?: number | null
+  modelo_sugerido_id?: number | null
+  modelo_sugerido?: { id: number; codigo?: string | null; nome?: string | null } | null
+  /** true = prep já definiu modelo desta linha (mesmo null) — não herdar default do SKU */
+  modelo_da_preparacao?: boolean
 }
 
 type Conferencia = {
@@ -52,6 +89,9 @@ type ItemConfLocal = {
   estoqueavel: boolean
   /** '' = automático (de-para existente ou criar novo) */
   produto_id: number | ''
+  /** '' = sem modelo · number = existente · '__novo__' = cadastrar */
+  modelo_id: number | '' | '__novo__'
+  modelo_novo: string
   /** Declarar rolos com qtde variável (ADR_015) — opcional */
   declarar_rolos: boolean
   /** qCom da NF = etiquetas (6863) ou = rolos (6881) */
@@ -79,6 +119,45 @@ type CaixaStatus = {
   avisos: string[]
 }
 
+function formatEmitidoEm(iso?: string | null): string {
+  if (!iso) return '—'
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso)
+    return m ? `${m[3]}/${m[2]}/${m[1]}` : iso
+  }
+  return d.toLocaleDateString('pt-BR')
+}
+
+function formatEmitidoEmTitle(iso?: string | null): string | undefined {
+  if (!iso) return undefined
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return undefined
+  return `Emitida em ${d.toLocaleString('pt-BR')}`
+}
+
+type EntradaListaSortKey = 'nf' | 'emissao' | 'fornecedor' | 'total' | 'origem' | 'status'
+
+function sortValueEntrada(d: DocResumo, key: EntradaListaSortKey): string | number {
+  switch (key) {
+    case 'nf':
+      return `${d.numero ?? ''}/${d.serie ?? ''}`
+    case 'emissao': {
+      if (!d.emitido_em) return 0
+      const t = new Date(d.emitido_em).getTime()
+      return Number.isNaN(t) ? 0 : t
+    }
+    case 'fornecedor':
+      return d.emitente_nome || d.emitente_cnpj || ''
+    case 'total':
+      return Number(d.valor_total) || 0
+    case 'origem':
+      return `${d.origem || 'UPLOAD'}${d.resumo_an ? '|resumo' : ''}`
+    case 'status':
+      return d.status
+  }
+}
+
 function apiErrorMessage(err: unknown, fallback: string): string {
   if (!(err instanceof Error)) return fallback
   const data = (err as Error & { data?: { message?: string; errors?: Record<string, string[]> } }).data
@@ -99,9 +178,9 @@ function rotuloProximoPasso(passo?: string): string | null {
     case 'aguardar_cooldown':
       return 'Aguarde o cooldown do fisco (cStat 656) antes de clicar de novo.'
     case 'sync_ou_upload_xml':
-      return 'Homolog: sync valida integração; NF comercial real → upload XML ou virada para production.'
+      return 'Em homologação, use sync para testar; NF real: upload XML ou ambiente de produção.'
     case 'atualizar_do_fisco':
-      return 'Pronto: um clique em Atualizar do fisco (não martelar).'
+      return 'Pronto para atualizar do fisco.'
     default:
       return null
   }
@@ -124,6 +203,15 @@ type Preview = {
   }>
   valor_total?: string
   estoque?: { auto: boolean; mensagem: string }
+  confirmacao?: {
+    itens?: Array<{
+      n_item: number
+      produto_codigo?: string
+      modelo_id?: number | null
+      modelo_nome?: string | null
+      modelo_codigo?: string | null
+    }>
+  }
 }
 
 function sugerirComposicao(qCom: string, modo: QcomSignifica = 'ETIQUETAS'): ComposicaoRolo[] {
@@ -162,16 +250,61 @@ function contarRolos(rows: ComposicaoRolo[]): number {
   return rows.reduce((acc, r) => acc + (Number(r.rolos) || 0), 0)
 }
 
+/** Modelo por n_item: prep explícita (incl. null) vence o default do SKU/de-para. */
+function resolveModeloSugestao(conf?: ConferenciaItem): number | '' {
+  if (conf?.modelo_da_preparacao || (conf?.preparado && 'modelo_id' in conf.preparado)) {
+    const fromPrep = conf.preparado?.modelo_id ?? conf.modelo_sugerido_id ?? null
+    return fromPrep ?? ''
+  }
+  return conf?.modelo_sugerido_id ?? conf?.de_para?.modelo_id ?? ''
+}
+
+/**
+ * Modelos a priorizar no combobox: default do SKU escolhido + modelos
+ * já ligados ao mesmo produto nesta conferência (sem mudar o catálogo).
+ */
+function resolveModeloPriorityIds(
+  conf: ItemConfLocal | undefined,
+  sug: ConferenciaItem | undefined,
+  produtos: ProdutoOpt[],
+  conferenciaItens: ConferenciaItem[] | undefined,
+): number[] {
+  const ids = new Set<number>()
+  const produtoId =
+    conf?.produto_id !== undefined && conf.produto_id !== ''
+      ? conf.produto_id
+      : (sug?.produto_sugerido_id ?? sug?.de_para?.produto_id ?? null)
+
+  if (produtoId) {
+    const prod = produtos.find((p) => p.id === produtoId)
+    if (prod?.modelo_id) ids.add(prod.modelo_id)
+    if (sug?.de_para?.modelo_id) ids.add(sug.de_para.modelo_id)
+    for (const c of conferenciaItens ?? []) {
+      const sameSku =
+        c.de_para?.produto_id === produtoId || c.produto_sugerido_id === produtoId
+      if (!sameSku) continue
+      if (c.modelo_sugerido_id) ids.add(c.modelo_sugerido_id)
+      if (c.de_para?.modelo_id) ids.add(c.de_para.modelo_id)
+      if (c.preparado?.modelo_id) ids.add(c.preparado.modelo_id)
+    }
+  }
+
+  return Array.from(ids)
+}
+
 function buildItemConf(preview?: Preview, conferencia?: Conferencia | null): ItemConfLocal[] {
   const itens = preview?.itens ?? []
   return itens.map((it) => {
     const conf = conferencia?.itens?.find((c) => c.n_item === it.n_item)
     const sugerido = conf?.produto_sugerido_id ?? conf?.de_para?.produto_id ?? null
+    const modeloSug = resolveModeloSugestao(conf)
     const modo = sugerirModo(it.q_com, it.v_un_com)
     return {
       n_item: it.n_item,
       estoqueavel: conf?.estoqueavel_sugerido ?? it.estoqueavel_sugerido ?? true,
       produto_id: sugerido ?? '',
+      modelo_id: modeloSug,
+      modelo_novo: '',
       declarar_rolos: false,
       qcom_significa: modo,
       composicao: sugerirComposicao(it.q_com, modo),
@@ -181,7 +314,9 @@ function buildItemConf(preview?: Preview, conferencia?: Conferencia | null): Ite
 
 export function EntradasPage() {
   const [docs, setDocs] = useState<DocResumo[]>([])
+  const [docsMeta, setDocsMeta] = useState<ListMeta | null>(null)
   const [produtos, setProdutos] = useState<ProdutoOpt[]>([])
+  const [modelos, setModelos] = useState<ModeloOpt[]>([])
   const [selected, setSelected] = useState<{
     documento: DocResumo & { preview?: Preview; destinatario_cnpj?: string }
     preview?: Preview
@@ -194,6 +329,12 @@ export function EntradasPage() {
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [ajudaFiscoAberta, setAjudaFiscoAberta] = useState(false)
+  const ajudaFiscoRef = useRef<HTMLDivElement>(null)
+  const [listaSort, setListaSort] = useState<{ key: EntradaListaSortKey; dir: 'asc' | 'desc' }>({
+    key: 'emissao',
+    dir: 'desc',
+  })
   const [confirmResult, setConfirmResult] = useState<{
     fornecedor?: { codigo: string; nome: string; documento: string }
     itens?: Array<{
@@ -202,24 +343,48 @@ export function EntradasPage() {
       produto_criado: boolean
       vinculado?: boolean
       estoqueavel: boolean
+      modelo_id?: number | null
+      modelo_nome?: string | null
+      modelo_codigo?: string | null
       movimento?: { codigo: string; qtde: string } | null
     }>
   } | null>(null)
 
   async function loadList() {
-    const [res, st, prods] = await Promise.all([
-      api<{ documentos: DocResumo[] }>('/api/v1/entradas'),
+    const [res, st, prods, mods] = await Promise.all([
+      api<{ documentos: DocResumo[]; meta?: ListMeta }>(withListQuery('/api/v1/entradas')),
       api<CaixaStatus>('/api/v1/entradas/caixa/status'),
       api<{ produtos: ProdutoOpt[] }>('/api/v1/produtos?ativos=1').catch(() => ({ produtos: [] as ProdutoOpt[] })),
+      api<{ modelos: ModeloOpt[] }>('/api/v1/modelos?ativos=1').catch(() => ({ modelos: [] as ModeloOpt[] })),
     ])
     setDocs(res.documentos)
+    setDocsMeta(res.meta ?? null)
     setCaixa(st)
     setProdutos(prods.produtos)
+    setModelos(mods.modelos)
   }
 
   useEffect(() => {
     loadList().catch((err) => setError(err instanceof Error ? err.message : 'Erro'))
   }, [])
+
+  useEffect(() => {
+    if (!ajudaFiscoAberta) return
+    function onDoc(e: MouseEvent) {
+      if (ajudaFiscoRef.current && !ajudaFiscoRef.current.contains(e.target as Node)) {
+        setAjudaFiscoAberta(false)
+      }
+    }
+    function onKey(e: KeyboardEvent) {
+      if (e.key === 'Escape') setAjudaFiscoAberta(false)
+    }
+    document.addEventListener('mousedown', onDoc)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('mousedown', onDoc)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [ajudaFiscoAberta])
 
   function applySelection(
     documento: DocResumo & { preview?: Preview; destinatario_cnpj?: string },
@@ -237,6 +402,12 @@ export function EntradasPage() {
         n_item: row.n_item,
         estoqueavel: row.estoqueavel,
         ...(row.produto_id === '' ? {} : { produto_id: row.produto_id }),
+      }
+      if (row.modelo_id === '__novo__') {
+        const nome = row.modelo_novo.trim()
+        if (nome) base.modelo_novo = nome
+      } else if (row.modelo_id !== '') {
+        base.modelo_id = row.modelo_id
       }
       if (
         incluirVolumes &&
@@ -429,10 +600,16 @@ export function EntradasPage() {
       applySelection(res.documento, res.conferencia ?? null, res.documento.warnings ?? [])
       setMsg(res.mensagem)
       await loadList()
-      const prods = await api<{ produtos: ProdutoOpt[] }>('/api/v1/produtos?ativos=1').catch(() => ({
-        produtos: [] as ProdutoOpt[],
-      }))
+      const [prods, mods] = await Promise.all([
+        api<{ produtos: ProdutoOpt[] }>('/api/v1/produtos?ativos=1').catch(() => ({
+          produtos: [] as ProdutoOpt[],
+        })),
+        api<{ modelos: ModeloOpt[] }>('/api/v1/modelos?ativos=1').catch(() => ({
+          modelos: [] as ModeloOpt[],
+        })),
+      ])
       setProdutos(prods.produtos)
+      setModelos(mods.modelos)
     } catch (err) {
       setError(apiErrorMessage(err, 'Falha ao preparar produtos'))
     } finally {
@@ -474,8 +651,8 @@ export function EntradasPage() {
       )
       setMsg(
         nVol > 0
-          ? `Entrada confirmada — estoque + ${nVol} rolo(s). Próximo: ver saldos ou vender.`
-          : 'Entrada confirmada — estoque atualizado. Próximo: ver saldos ou vender.',
+          ? `Entrada confirmada · +${nVol} rolo(s). Próximo: estoque ou venda.`
+          : 'Entrada confirmada. Próximo: estoque ou venda.',
       )
       await loadList()
     } catch (err) {
@@ -486,13 +663,55 @@ export function EntradasPage() {
   }
 
   const preview = selected?.preview
-  const naCaixa = docs.filter((d) => d.status === 'NA_CAIXA' || d.status === 'EM_CONFERENCIA')
   const ignorados = docs.filter((d) => d.status === 'IGNORADO')
   const lancados = docs.filter((d) => d.status === 'LANCADO')
   const local = caixa?.stage === 'local'
+
+  const naCaixaOrdenada = useMemo(() => {
+    const rows = docs.filter((d) => d.status === 'NA_CAIXA' || d.status === 'EM_CONFERENCIA')
+    const { key, dir } = listaSort
+    const mul = dir === 'asc' ? 1 : -1
+    rows.sort((a, b) => {
+      const va = sortValueEntrada(a, key)
+      const vb = sortValueEntrada(b, key)
+      if (typeof va === 'number' && typeof vb === 'number') return (va - vb) * mul
+      return String(va).localeCompare(String(vb), 'pt-BR', { numeric: true }) * mul
+    })
+    return rows
+  }, [docs, listaSort])
+
+  function toggleListaSort(key: EntradaListaSortKey) {
+    setListaSort((prev) =>
+      prev.key === key
+        ? { key, dir: prev.dir === 'asc' ? 'desc' : 'asc' }
+        : {
+            key,
+            dir: key === 'emissao' || key === 'total' ? 'desc' : 'asc',
+          },
+    )
+  }
+
+  function sortMark(key: EntradaListaSortKey): string {
+    if (listaSort.key !== key) return ''
+    return listaSort.dir === 'asc' ? ' ↑' : ' ↓'
+  }
+
+  function origemLabel(d: DocResumo): string {
+    return `${d.origem || 'UPLOAD'}${d.resumo_an ? ' · resumo' : ''}`
+  }
   const pendente =
     selected &&
     (selected.documento.status === 'NA_CAIXA' || selected.documento.status === 'EM_CONFERENCIA')
+
+  const cProdDuplicados = useMemo(() => {
+    const counts = new Map<string, number>()
+    for (const it of preview?.itens ?? []) {
+      const c = String(it.c_prod ?? '').trim()
+      if (!c) continue
+      counts.set(c, (counts.get(c) ?? 0) + 1)
+    }
+    return new Set([...counts.entries()].filter(([, n]) => n > 1).map(([c]) => c))
+  }, [preview?.itens])
 
   const produtoOptions = useMemo(() => {
     const map = new Map<number, ProdutoOpt>()
@@ -510,84 +729,280 @@ export function EntradasPage() {
     return Array.from(map.values()).sort((a, b) => a.codigo.localeCompare(b.codigo))
   }, [produtos, selected?.conferencia])
 
+  const modeloOptions = useMemo(() => {
+    const map = new Map<number, ModeloOpt>()
+    for (const m of modelos) map.set(m.id, m)
+    for (const c of selected?.conferencia?.itens ?? []) {
+      const sug = c.modelo_sugerido
+      if (sug?.id) {
+        map.set(sug.id, {
+          id: sug.id,
+          codigo: sug.codigo || `MOD-${sug.id}`,
+          nome: sug.nome || sug.codigo || `Modelo #${sug.id}`,
+        })
+      }
+      if (c.de_para?.modelo_id) {
+        map.set(c.de_para.modelo_id, {
+          id: c.de_para.modelo_id,
+          codigo: c.de_para.modelo_codigo || `MOD-${c.de_para.modelo_id}`,
+          nome: c.de_para.modelo_nome || c.de_para.modelo_codigo || `Modelo #${c.de_para.modelo_id}`,
+        })
+      }
+    }
+    return Array.from(map.values()).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'))
+  }, [modelos, selected?.conferencia])
+
   return (
     <div className="page">
       <PageHeader
         title="Receber NF"
-        description="Upload ou fisco → conferir de-para → confirmar estoque. Dá para ignorar NF e cadastrar fornecedor/produtos antes do lançamento."
+        description="Carregar XML, conferir e gerar estoque."
       />
 
-      <form className="panel form-grid single" onSubmit={upload}>
-        <h2>1 · Carregar XML</h2>
-        <p className="muted" style={{ margin: 0, gridColumn: '1 / -1' }}>
-          Arquivo da NF-e emitida contra o CNPJ da empresa. Lab:{' '}
-          <code>docs/fixtures/lab-nfe-ciclo.xml</code>
-        </p>
-        <label>
-          Arquivo .xml
-          <input
-            type="file"
-            accept=".xml,text/xml,application/xml"
-            onChange={(e) => setArquivo(e.target.files?.[0] ?? null)}
-            required
-          />
-        </label>
+      <section className="panel entrada-upload-panel">
+        <div className="nf-lista-head">
+          <h2>1 · Carregar XML</h2>
+          <p className="muted nf-lista-meta">XML da NF-e emitida para o CNPJ da empresa.</p>
+        </div>
+        <form className="entrada-upload-row" onSubmit={upload}>
+          <label className="entrada-upload-file">
+            Arquivo .xml
+            <input
+              type="file"
+              accept=".xml,text/xml,application/xml"
+              onChange={(e) => setArquivo(e.target.files?.[0] ?? null)}
+              required
+            />
+          </label>
+          <button type="submit" className="btn" disabled={busy}>
+            {busy ? 'Enviando…' : 'Carregar XML'}
+          </button>
+        </form>
         {msg && <p className="ok">{msg}</p>}
         {error && <p className="err">{error}</p>}
-        <button type="submit" className="btn" disabled={busy}>
-          {busy ? 'Enviando…' : 'Carregar XML (ainda sem estoque)'}
-        </button>
-      </form>
+      </section>
 
-      <section className="panel">
-        <h2>2 · Aguardando conferência ({naCaixa.length})</h2>
-        {naCaixa.length === 0 ? (
+      <section className="panel nf-lista-panel">
+        <div className="nf-lista-head">
+          <h2>2 · Aguardando conferência</h2>
+          <p className="muted nf-lista-meta">
+            {naCaixaOrdenada.length} pendente(s)
+            {docsMeta ? ` · ${docsMeta.total} doc(s) no servidor` : ''}
+            {listTruncated(docsMeta, docs.length) ? ' · lista truncada (per_page)' : ''}
+          </p>
+        </div>
+        {naCaixaOrdenada.length === 0 ? (
           <p className="muted">Nenhuma nota pendente. Carregue um XML acima.</p>
         ) : (
-          <ul className="doc-list">
-            {naCaixa.map((d) => (
-              <li key={d.id}>
-                <button type="button" className="linkish" onClick={() => openDoc(d.id)}>
-                  NF {d.numero}/{d.serie} · {d.emitente_nome || d.emitente_cnpj || '—'} · R${' '}
-                  {d.valor_total ?? '—'} · {d.origem || 'UPLOAD'}
-                  {d.resumo_an ? ' · resumo' : ''} <StatusPill status={d.status} />
-                </button>
-              </li>
-            ))}
-          </ul>
+          <div className="nf-lista-scroll entrada-lista-scroll">
+            <table className="itens nf-lista-table">
+              <thead>
+                <tr>
+                  <th>
+                    <button type="button" className="nf-th-btn" onClick={() => toggleListaSort('nf')}>
+                      NF{sortMark('nf')}
+                    </button>
+                  </th>
+                  <th>
+                    <button
+                      type="button"
+                      className="nf-th-btn"
+                      onClick={() => toggleListaSort('emissao')}
+                    >
+                      Emissão{sortMark('emissao')}
+                    </button>
+                  </th>
+                  <th>
+                    <button
+                      type="button"
+                      className="nf-th-btn"
+                      onClick={() => toggleListaSort('fornecedor')}
+                    >
+                      Fornecedor{sortMark('fornecedor')}
+                    </button>
+                  </th>
+                  <th className="num">
+                    <button
+                      type="button"
+                      className="nf-th-btn"
+                      onClick={() => toggleListaSort('total')}
+                    >
+                      Total{sortMark('total')}
+                    </button>
+                  </th>
+                  <th>
+                    <button
+                      type="button"
+                      className="nf-th-btn"
+                      onClick={() => toggleListaSort('origem')}
+                    >
+                      Origem{sortMark('origem')}
+                    </button>
+                  </th>
+                  <th>
+                    <button
+                      type="button"
+                      className="nf-th-btn"
+                      onClick={() => toggleListaSort('status')}
+                    >
+                      Status{sortMark('status')}
+                    </button>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {naCaixaOrdenada.map((d) => (
+                  <tr
+                    key={d.id}
+                    className={selected?.documento.id === d.id ? 'is-selected' : undefined}
+                    onClick={() => openDoc(d.id)}
+                  >
+                    <td className="mono">
+                      <button
+                        type="button"
+                        className="linkish"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          openDoc(d.id)
+                        }}
+                      >
+                        {d.numero}/{d.serie}
+                      </button>
+                    </td>
+                    <td className="mono nf-cell-data" title={formatEmitidoEmTitle(d.emitido_em)}>
+                      {formatEmitidoEm(d.emitido_em)}
+                    </td>
+                    <td
+                      className="nf-cell-clip"
+                      title={d.emitente_nome || d.emitente_cnpj || undefined}
+                    >
+                      {d.emitente_nome || d.emitente_cnpj || '—'}
+                    </td>
+                    <td className="num mono">R$ {d.valor_total ?? '—'}</td>
+                    <td>{origemLabel(d)}</td>
+                    <td>
+                      <StatusPill status={d.status} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
 
         {ignorados.length > 0 && (
           <>
             <h3 className="subhead">Sem interesse ({ignorados.length})</h3>
-            <ul className="doc-list">
-              {ignorados.map((d) => (
-                <li key={d.id}>
-                  <button type="button" className="linkish" onClick={() => openDoc(d.id)}>
-                    NF {d.numero}/{d.serie} · {d.emitente_nome || '—'} <StatusPill status={d.status} />
-                  </button>{' '}
-                  <button type="button" className="btn secondary" disabled={busy} onClick={() => reabrir(d.id)}>
-                    Reabrir
-                  </button>
-                </li>
-              ))}
-            </ul>
+            <div className="nf-lista-scroll entrada-lista-scroll entrada-lista-scroll--sec">
+              <table className="itens nf-lista-table">
+                <thead>
+                  <tr>
+                    <th>NF</th>
+                    <th>Emissão</th>
+                    <th>Fornecedor</th>
+                    <th className="num">Total</th>
+                    <th>Status</th>
+                    <th className="nf-col-acoes">Ações</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {ignorados.map((d) => (
+                    <tr
+                      key={d.id}
+                      className={selected?.documento.id === d.id ? 'is-selected' : undefined}
+                      onClick={() => openDoc(d.id)}
+                    >
+                      <td className="mono">
+                        <button
+                          type="button"
+                          className="linkish"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            openDoc(d.id)
+                          }}
+                        >
+                          {d.numero}/{d.serie}
+                        </button>
+                      </td>
+                      <td className="mono nf-cell-data" title={formatEmitidoEmTitle(d.emitido_em)}>
+                        {formatEmitidoEm(d.emitido_em)}
+                      </td>
+                      <td className="nf-cell-clip" title={d.emitente_nome || undefined}>
+                        {d.emitente_nome || '—'}
+                      </td>
+                      <td className="num mono">R$ {d.valor_total ?? '—'}</td>
+                      <td>
+                        <StatusPill status={d.status} />
+                      </td>
+                      <td className="nf-col-acoes">
+                        <button
+                          type="button"
+                          className="btn secondary entrada-doc-action"
+                          disabled={busy}
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            reabrir(d.id)
+                          }}
+                        >
+                          Reabrir
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </>
         )}
 
         {lancados.length > 0 && (
           <>
             <h3 className="subhead">Já no estoque ({lancados.length})</h3>
-            <ul className="doc-list">
-              {lancados.map((d) => (
-                <li key={d.id}>
-                  <button type="button" className="linkish" onClick={() => openDoc(d.id)}>
-                    NF {d.numero}/{d.serie} · {d.emitente_nome || '—'} · R$ {d.valor_total ?? '—'}{' '}
-                    <StatusPill status={d.status} />
-                  </button>
-                </li>
-              ))}
-            </ul>
+            <div className="nf-lista-scroll entrada-lista-scroll entrada-lista-scroll--sec">
+              <table className="itens nf-lista-table">
+                <thead>
+                  <tr>
+                    <th>NF</th>
+                    <th>Emissão</th>
+                    <th>Fornecedor</th>
+                    <th className="num">Total</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {lancados.map((d) => (
+                    <tr
+                      key={d.id}
+                      className={selected?.documento.id === d.id ? 'is-selected' : undefined}
+                      onClick={() => openDoc(d.id)}
+                    >
+                      <td className="mono">
+                        <button
+                          type="button"
+                          className="linkish"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            openDoc(d.id)
+                          }}
+                        >
+                          {d.numero}/{d.serie}
+                        </button>
+                      </td>
+                      <td className="mono nf-cell-data" title={formatEmitidoEmTitle(d.emitido_em)}>
+                        {formatEmitidoEm(d.emitido_em)}
+                      </td>
+                      <td className="nf-cell-clip" title={d.emitente_nome || undefined}>
+                        {d.emitente_nome || '—'}
+                      </td>
+                      <td className="num mono">R$ {d.valor_total ?? '—'}</td>
+                      <td>
+                        <StatusPill status={d.status} />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </>
         )}
       </section>
@@ -605,6 +1020,10 @@ export function EntradasPage() {
               <dd>
                 {selected.documento.numero}/{selected.documento.serie}
               </dd>
+            </div>
+            <div>
+              <dt>Emissão</dt>
+              <dd>{formatEmitidoEm(selected.documento.emitido_em)}</dd>
             </div>
             <div>
               <dt>Fornecedor</dt>
@@ -654,7 +1073,7 @@ export function EntradasPage() {
                   Cadastrar fornecedor (sem estoque)
                 </button>
                 <button type="button" className="btn secondary" disabled={busy} onClick={prepararItens}>
-                  Preparar produtos / de-para
+                  Preparar produtos / vínculos
                 </button>
                 <button type="button" className="btn secondary" disabled={busy} onClick={ignorar}>
                   Sem interesse
@@ -673,6 +1092,13 @@ export function EntradasPage() {
             ) : null}
           </div>
 
+          {(preview.itens?.length ?? 0) > 0 && cProdDuplicados.size > 0 ? (
+            <p className="muted">
+              Mesmo cProd em várias linhas → mesmo SKU; o <strong>modelo é por item</strong> (cada
+              linha pode ter o seu).
+            </p>
+          ) : null}
+
           {(preview.itens?.length ?? 0) > 0 && (
             <table className="itens">
               <thead>
@@ -683,7 +1109,8 @@ export function EntradasPage() {
                   <th>NCM</th>
                   <th>Qtde</th>
                   <th>Estoqueável</th>
-                  <th>SKU / de-para</th>
+                  <th>SKU / vínculo</th>
+                  <th>Modelo</th>
                   <th>Rolos</th>
                 </tr>
               </thead>
@@ -691,6 +1118,7 @@ export function EntradasPage() {
                 {(preview.itens ?? []).map((it) => {
                   const conf = itemConf.find((c) => c.n_item === it.n_item)
                   const sug = selected.conferencia?.itens?.find((c) => c.n_item === it.n_item)
+                  const confModelo = preview.confirmacao?.itens?.find((c) => c.n_item === it.n_item)
                   const somaEtq = conf ? somaComposicao(conf.composicao) : 0
                   const nRolos = conf ? contarRolos(conf.composicao) : 0
                   const qNf = Number(String(it.q_com).replace(',', '.')) || 0
@@ -758,7 +1186,7 @@ export function EntradasPage() {
                                 )
                               }}
                             >
-                              <option value="">Automático (de-para ou criar)</option>
+                              <option value="">Automático (vínculo ou criar)</option>
                               {produtoOptions.map((p) => (
                                 <option key={p.id} value={p.id}>
                                   {p.codigo} — {p.descricao}
@@ -766,6 +1194,47 @@ export function EntradasPage() {
                               ))}
                             </select>
                           ) : (
+                            '—'
+                          )}
+                        </td>
+                        <td>
+                          {pendente ? (
+                            <ModeloCombobox
+                              modelos={modeloOptions}
+                              value={conf?.modelo_id ?? ''}
+                              modeloNovo={conf?.modelo_novo ?? ''}
+                              suggestedId={
+                                sug?.modelo_da_preparacao
+                                  ? (sug.modelo_sugerido_id ?? null)
+                                  : (sug?.modelo_sugerido_id ??
+                                    sug?.de_para?.modelo_id ??
+                                    null)
+                              }
+                              priorityIds={resolveModeloPriorityIds(
+                                conf,
+                                sug,
+                                produtos,
+                                selected.conferencia?.itens,
+                              )}
+                              disabled={busy}
+                              onChange={(next) =>
+                                setItemConf((prev) =>
+                                  prev.map((row) =>
+                                    row.n_item === it.n_item
+                                      ? {
+                                          ...row,
+                                          modelo_id: next.modelo_id,
+                                          modelo_novo: next.modelo_novo,
+                                        }
+                                      : row,
+                                  ),
+                                )
+                              }
+                            />
+                          ) : (
+                            confModelo?.modelo_nome ||
+                            sug?.modelo_sugerido?.nome ||
+                            sug?.preparado?.modelo_nome ||
                             '—'
                           )}
                         </td>
@@ -800,7 +1269,7 @@ export function EntradasPage() {
                       </tr>
                       {pendente && conf?.estoqueavel && conf.declarar_rolos ? (
                         <tr>
-                          <td colSpan={8}>
+                          <td colSpan={9}>
                             <div style={{ display: 'grid', gap: '0.5rem' }}>
                               <label>
                                 A quantidade da NF ({it.q_com} {it.u_com}) significa
@@ -827,8 +1296,8 @@ export function EntradasPage() {
                               </label>
                               <p className="muted" style={{ margin: 0 }}>
                                 {modo === 'ROLOS'
-                                  ? `Σ rolos deve fechar ${it.q_com}. Saldo entra em etiquetas (Σ conteúdo).`
-                                  : `Σ etiquetas deve fechar ${it.q_com} ${it.u_com}. Cada rolo pode ter qtde diferente.`}
+                                  ? `A soma dos rolos deve ser ${it.q_com}. O saldo entra em etiquetas.`
+                                  : `A soma das etiquetas deve ser ${it.q_com} ${it.u_com}. Cada rolo pode ter qtde diferente.`}
                               </p>
                               {conf.composicao.map((linha, idx) => (
                                 <div className="row" key={`${it.n_item}-c-${idx}`} style={{ gap: '0.5rem' }}>
@@ -942,10 +1411,10 @@ export function EntradasPage() {
           {pendente ? (
             <div className="fat-actions" style={{ marginTop: '1rem' }}>
               <button type="button" className="btn" onClick={confirmar} disabled={busy}>
-                {busy ? 'Confirmando…' : 'Confirmar entrada → gerar estoque'}
+                {busy ? 'Confirmando…' : 'Confirmar entrada'}
               </button>
               <p className="muted" style={{ margin: 0 }}>
-                Opcional: prepare fornecedor/produtos antes. Confirmar é o único passo que move estoque.
+                Só este passo gera estoque. Cadastros podem ser preparados antes.
               </p>
             </div>
           ) : selected.documento.status === 'LANCADO' ? (
@@ -967,6 +1436,7 @@ export function EntradasPage() {
                   <li key={it.n_item}>
                     Item {it.n_item} → {it.produto_codigo}
                     {it.produto_criado ? ' (novo)' : it.vinculado ? ' (vinculado)' : ' (reutilizado)'}
+                    {it.modelo_nome ? ` · modelo ${it.modelo_nome}` : ''}
                     {it.estoqueavel && it.movimento
                       ? ` · ${it.movimento.codigo} qtde ${it.movimento.qtde}`
                       : ' · sem estoque'}
@@ -983,28 +1453,118 @@ export function EntradasPage() {
         </section>
       )}
 
-      <section className="panel">
-        <h2>Atualizar do fisco</h2>
+      <section className="panel nf-lista-panel">
+        <div className="nf-lista-head">
+          <div className="nf-lista-title-row">
+            <h2>Atualizar do fisco</h2>
+            {caixa ? (
+              <div className="nf-ajuda-wrap" ref={ajudaFiscoRef}>
+                <button
+                  type="button"
+                  className="nf-icon-btn"
+                  title="Sobre atualizar do fisco"
+                  aria-label="Sobre atualizar do fisco"
+                  aria-expanded={ajudaFiscoAberta}
+                  aria-controls="entrada-ajuda-fisco"
+                  onClick={() => setAjudaFiscoAberta((v) => !v)}
+                >
+                  <IconHelp />
+                </button>
+                {ajudaFiscoAberta ? (
+                  <div
+                    id="entrada-ajuda-fisco"
+                    className="nf-ajuda-popover is-up"
+                    role="dialog"
+                    aria-label="Sobre atualizar do fisco"
+                  >
+                    <p className="nf-ajuda-title">
+                      <strong>Atualizar do fisco</strong>
+                    </p>
+                    <p className="muted">
+                      {local
+                        ? 'Ambiente local: importa XMLs de lab destinados ao CNPJ.'
+                        : 'Busca notas destinadas ao CNPJ no Ambiente Nacional.'}
+                    </p>
+                    <p className="muted">
+                      Status {caixa.estado.sync_status} · NSU {caixa.estado.ult_nsu}
+                      {caixa.empresa_ok === false
+                        ? ' · Empresa pendente'
+                        : caixa.empresa_cnpj
+                          ? ` · CNPJ ${caixa.empresa_cnpj}`
+                          : ''}
+                      {caixa.a1_apto ? ' · A1 ok' : ' · A1 pendente'}
+                      {caixa.pode_sincronizar ? ' · apto' : ' · bloqueado'}
+                      {caixa.estado.last_error ? ` · erro: ${caixa.estado.last_error}` : ''}
+                    </p>
+                    {rotuloProximoPasso(caixa.proximo_passo) ? (
+                      <p className={caixa.pode_sincronizar ? 'ok' : 'err'}>
+                        Próximo passo: {rotuloProximoPasso(caixa.proximo_passo)}
+                      </p>
+                    ) : null}
+                    {caixa.avisos.map((a) => (
+                      <p key={a} className="muted">
+                        {a}
+                      </p>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+          {caixa ? (
+            <button
+              type="button"
+              className="btn"
+              disabled={busy || caixa.pode_sincronizar === false}
+              onClick={atualizarDfe}
+              title={
+                caixa.pode_sincronizar === false
+                  ? caixa.sync_bloqueio || 'Conclua o próximo passo'
+                  : 'Consulta o fisco uma vez'
+              }
+            >
+              Atualizar do fisco
+            </button>
+          ) : null}
+        </div>
+
         {caixa ? (
           <>
-            <p>
-              {local
-                ? 'Ambiente local: importa XMLs da pasta lab destinados ao CNPJ (sem AN).'
-                : `Busca notas destinadas ao CNPJ no Ambiente Nacional (driver ${caixa.driver || 'sefaz'}).`}
-            </p>
-            <p className="muted">
-              Status {caixa.estado.sync_status} · NSU {caixa.estado.ult_nsu}
-              {caixa.empresa_ok === false
-                ? ' · Empresa pendente'
-                : caixa.empresa_cnpj
-                  ? ` · CNPJ ${caixa.empresa_cnpj}`
-                  : ''}
-              {caixa.a1_apto ? ' · A1 ok' : ' · A1 pendente'}
-              {caixa.pode_sincronizar ? ' · apto' : ' · bloqueado'}
-              {caixa.estado.last_error ? ` · erro: ${caixa.estado.last_error}` : ''}
-            </p>
-            {rotuloProximoPasso(caixa.proximo_passo) && (
-              <p className={caixa.pode_sincronizar ? 'ok' : 'err'}>
+            <div className="nf-cap-strip" aria-label="Prontidão para atualizar do fisco">
+              <span className="nf-cap-item nf-cap-rotulo">
+                <strong>{local ? 'Lab local' : 'Ambiente Nacional'}</strong>
+                <StatusPill
+                  status={caixa.pode_sincronizar ? 'APTO' : 'BLOQUEADO'}
+                  tone={caixa.pode_sincronizar ? 'ok' : 'warn'}
+                />
+              </span>
+              <span className="nf-cap-item">
+                <span className="nf-cap-label">Empresa</span>
+                {caixa.empresa_ok === false ? (
+                  <StatusPill status="PENDENTE" tone="warn" />
+                ) : (
+                  <span className="mono" title={caixa.empresa_cnpj || undefined}>
+                    {caixa.empresa_cnpj || '—'}
+                  </span>
+                )}
+              </span>
+              <span className="nf-cap-item">
+                <span className="nf-cap-label">A1</span>
+                <StatusPill
+                  status={caixa.a1_apto ? 'OK' : 'PENDENTE'}
+                  tone={caixa.a1_apto ? 'ok' : 'warn'}
+                />
+              </span>
+              <span className="nf-cap-item">
+                <span className="nf-cap-label">Sync</span>
+                <span>
+                  {caixa.estado.sync_status} · NSU {caixa.estado.ult_nsu}
+                </span>
+              </span>
+            </div>
+
+            {caixa.pode_sincronizar === false && rotuloProximoPasso(caixa.proximo_passo) ? (
+              <p className="err" style={{ margin: 0 }}>
                 Próximo passo: {rotuloProximoPasso(caixa.proximo_passo)}
                 {caixa.proximo_passo === 'cadastrar_empresa' ? (
                   <>
@@ -1019,25 +1579,7 @@ export function EntradasPage() {
                   </>
                 ) : null}
               </p>
-            )}
-            {caixa.avisos.map((a) => (
-              <p key={a} className="muted">
-                {a}
-              </p>
-            ))}
-            <button
-              type="button"
-              className="btn"
-              disabled={busy || caixa.pode_sincronizar === false}
-              onClick={atualizarDfe}
-              title={
-                caixa.pode_sincronizar === false
-                  ? caixa.sync_bloqueio || 'Conclua o próximo passo'
-                  : 'Consulta o fisco uma vez'
-              }
-            >
-              Atualizar do fisco
-            </button>
+            ) : null}
           </>
         ) : (
           <p className="muted">Carregando…</p>

@@ -150,14 +150,20 @@ final class EntradaXmlService
     }
 
     /**
-     * @return list<DocumentoEntrada>
+     * @return array{items: \Illuminate\Support\Collection<int, DocumentoEntrada>, meta: array{page: int, per_page: int, total: int, last_page: int}}
      */
-    public function listar(int $limit = 50)
+    public function listar(int $page = 1, int $perPage = 50): array
     {
-        return DocumentoEntrada::query()
+        $page = max(1, $page);
+        $perPage = min(100, max(1, $perPage));
+        $p = DocumentoEntrada::query()
             ->orderByDesc('id')
-            ->limit($limit)
-            ->get();
+            ->paginate($perPage, ['*'], 'page', $page);
+
+        return [
+            'items' => collect($p->items()),
+            'meta' => \App\Support\Paginacao::meta($p),
+        ];
     }
 
     public function detalhe(int $id): DocumentoEntrada
@@ -240,9 +246,12 @@ final class EntradaXmlService
 
     private function nextCodigo(): string
     {
-        $n = (int) DocumentoEntrada::query()->count() + 1;
-
-        return 'NFE-IN-'.str_pad((string) $n, 5, '0', STR_PAD_LEFT);
+        return \App\Support\CodigoSequencia::next(
+            'entrada',
+            'NFE-IN-',
+            5,
+            fn () => \App\Support\CodigoSequencia::maxSufixo('documentos_entrada'),
+        );
     }
 
     private function parseDate(?string $value): ?\Carbon\Carbon

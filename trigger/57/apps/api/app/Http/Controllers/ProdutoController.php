@@ -96,6 +96,7 @@ class ProdutoController extends Controller
             'cst_cbs' => ['nullable', 'string', 'max:8'],
             'cclass_trib' => ['nullable', 'string', 'max:16'],
             'aliquota_cbs' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'modelo_id' => ['nullable', 'integer', 'min:1'],
             'estoqueavel' => ['nullable', 'boolean'],
             'ativo' => ['nullable', 'boolean'],
         ];
@@ -111,6 +112,14 @@ class ProdutoController extends Controller
             'id' => $p->id,
             'codigo' => $p->codigo,
             'descricao' => $p->descricao,
+            'modelo_id' => $p->modelo_id ? (int) $p->modelo_id : null,
+            'modelo' => $p->relationLoaded('modelo') && $p->modelo
+                ? [
+                    'id' => $p->modelo->id,
+                    'codigo' => $p->modelo->codigo,
+                    'nome' => $p->modelo->nome,
+                ]
+                : null,
             'ncm' => $p->ncm,
             'cest' => $p->cest,
             'unidade_comercial' => $p->unidade_comercial,

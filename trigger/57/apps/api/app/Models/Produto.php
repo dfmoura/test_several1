@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
@@ -13,6 +14,7 @@ class Produto extends Model
     protected $fillable = [
         'codigo',
         'descricao',
+        'modelo_id',
         'ncm',
         'cest',
         'unidade_comercial',
@@ -47,6 +49,11 @@ class Produto extends Model
             'estoqueavel' => 'boolean',
             'ativo' => 'boolean',
         ];
+    }
+
+    public function modelo(): BelongsTo
+    {
+        return $this->belongsTo(Modelo::class);
     }
 
     public function saldo(): HasOne

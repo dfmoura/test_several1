@@ -408,9 +408,12 @@ final class EstoqueMovimentoService
 
     private function nextCodigo(): string
     {
-        $n = (int) EstoqueMovimento::query()->count() + 1;
-
-        return 'MOV-'.str_pad((string) $n, 5, '0', STR_PAD_LEFT);
+        return \App\Support\CodigoSequencia::next(
+            'movimento',
+            'MOV-',
+            5,
+            fn () => \App\Support\CodigoSequencia::maxSufixo('estoque_movimentos'),
+        );
     }
 
     private function add(string $a, string $b): string

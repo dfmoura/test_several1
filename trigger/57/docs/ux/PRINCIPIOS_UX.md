@@ -28,6 +28,7 @@ Tabelas densas para operação; formulários folgados para fiscal. Desktop-first
 
 Foco, labels, contraste AA, erros associados aos campos.
 
-## 8. Identidade visual (quando houver UI)
+## 8. Identidade visual
 
-Evitar clichês “AI purple” / cream+terracotta genéricos. Direção visual própria do produto LITERP (definir em BL de branding — fora do MVP funcional).
+Evitar clichês “AI purple” / cream+terracotta genéricos. Direção visual própria do produto LITERP.  
+Atribuição TRIGGER: permanente e discreta — ver [`IDENTIDADE_TRIGGER.md`](IDENTIDADE_TRIGGER.md).

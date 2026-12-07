@@ -7,6 +7,7 @@ use App\Models\Faturamento;
 use App\Models\Parceiro;
 use App\Models\Produto;
 use App\Models\VendaItem;
+use App\Support\ModeloRotulo;
 use App\Services\Estoque\EstoqueVolumeService;
 use App\Services\Fiscal\NfeChaveAcesso;
 use App\Services\Fiscal\NfeImpostoSaida;
@@ -34,12 +35,10 @@ final class NfeXmlBuilderLite
      */
     public function montar(Empresa $empresa, Parceiro $dest, Faturamento $fat, array $num, int $tpAmb): array
     {
-        if (! $fat->relationLoaded('venda') || $fat->venda === null || ! array_key_exists('n_caixas', $fat->venda->getAttributes())) {
-            $fat->unsetRelation('venda');
-            $fat->load(['venda.itens.produto', 'venda.itens.volumesVinculo.volume', 'titulos']);
-        } else {
-            $fat->loadMissing(['venda.itens.produto', 'venda.itens.volumesVinculo.volume', 'titulos']);
-        }
+        // Sempre recarrega a venda completa — frete (ADR-017) não pode ficar de fora
+        // de um eager load parcial (ex.: select tipado no FAT).
+        $fat->unsetRelation('venda');
+        $fat->load(['venda.itens.produto', 'venda.itens.volumesVinculo.volume', 'titulos']);
         $itens = $fat->venda?->itens;
         if (! $itens || $itens->isEmpty()) {
             throw new RuntimeException('FAT sem itens de venda para NF-e.');
@@ -82,6 +81,9 @@ final class NfeXmlBuilderLite
         // sem IBSCBS ainda pode aparecer “inexistente” no hportalsped com cStat 100 no WS.
         $incluirIbscbs = $crt === 3;
 
+        $vFrete = $this->vFreteDaVenda($fat->venda);
+        $freteItens = $this->ratearFrete($itens->values()->all(), $vFrete);
+
         $dets = '';
         $vProdTot = 0.0;
         $totIcms = ['vbc' => '0.00', 'vicms' => '0.00', 'vpis' => '0.00', 'vcofins' => '0.00'];
@@ -104,6 +106,7 @@ final class NfeXmlBuilderLite
 
             $qCom = number_format((float) $item->qtde, 4, '.', '');
             $vProd = number_format((float) $item->total, 2, '.', '');
+            $vFreteItem = $freteItens[$n - 1] ?? '0.00';
             $vUn = NfeImpostoSaida::valorUnitario(
                 (string) $item->qtde,
                 (string) $item->total,
@@ -115,6 +118,7 @@ final class NfeXmlBuilderLite
             $xProd = $this->esc(substr((string) $produto->descricao, 0, 120));
             $cestXml = $fiscal['cest'] ? '<CEST>'.$fiscal['cest'].'</CEST>' : '';
             $cEAN = $fiscal['gtin'];
+            $vFreteXml = bccomp($vFreteItem, '0', 2) > 0 ? '<vFrete>'.$vFreteItem.'</vFrete>' : '';
 
             $imposto = NfeImpostoSaida::montar($fiscal, $produto, $vProd, $incluirIbscbs);
             $totIcms['vbc'] = $this->soma2($totIcms['vbc'], $imposto['v_bc_icms']);
@@ -130,7 +134,11 @@ final class NfeXmlBuilderLite
                 $ibsTot['vmun'] = $this->soma2($ibsTot['vmun'], $ibs['vmun']);
                 $ibsTot['vibs'] = $this->soma2($ibsTot['vibs'], $ibs['vibs']);
                 $ibsTot['vcbs'] = $this->soma2($ibsTot['vcbs'], $ibs['vcbs']);
+                // VB01: vItem inclui vFrete do item quando informado.
                 $vItem = $this->soma2($vProd, $this->soma2($ibs['vibs'], $ibs['vcbs']));
+                if (bccomp($vFreteItem, '0', 2) > 0) {
+                    $vItem = $this->soma2($vItem, $vFreteItem);
+                }
                 $vNfTot = $this->soma2($vNfTot, $vItem);
                 $vItemXml = '<vItem>'.$vItem.'</vItem>';
             }
@@ -140,13 +148,13 @@ final class NfeXmlBuilderLite
                 ->map(fn ($l) => $l->volume)
                 ->filter()
                 ->all();
-            if ($vols !== []) {
-                $txt = $this->volumesSvc->textoComposicao($vols);
-                if ($txt !== '') {
-                    $infAd = '<infAdProd>'.$this->esc(substr($txt, 0, 500)).'</infAdProd>';
-                }
+            $compTxt = $vols !== [] ? $this->volumesSvc->textoComposicao($vols) : null;
+            $infTxt = ModeloRotulo::infAdProd(ModeloRotulo::nomeDaLinha($produto, $vols), $compTxt);
+            if ($infTxt !== '') {
+                $infAd = '<infAdProd>'.$this->esc($infTxt).'</infAdProd>';
             }
 
+            // Ordem MOC prod: … vProd → cEANTrib/uTrib/qTrib/vUnTrib → vFrete → … → indTot
             $dets .= '<det nItem="'.$n.'"><prod>'
                 .'<cProd>'.$cProd.'</cProd><cEAN>'.$cEAN.'</cEAN>'
                 .'<xProd>'.$xProd.'</xProd><NCM>'.$fiscal['ncm'].'</NCM>'
@@ -155,6 +163,7 @@ final class NfeXmlBuilderLite
                 .'<qCom>'.$qCom.'</qCom><vUnCom>'.$vUn.'</vUnCom><vProd>'.$vProd.'</vProd>'
                 .'<cEANTrib>'.$cEAN.'</cEANTrib><uTrib>'.$uCom.'</uTrib>'
                 .'<qTrib>'.$qCom.'</qTrib><vUnTrib>'.$vUn.'</vUnTrib>'
+                .$vFreteXml
                 .'<indTot>1</indTot></prod>'
                 .$imposto['xml']
                 .$infAd
@@ -162,7 +171,8 @@ final class NfeXmlBuilderLite
                 .'</det>';
         }
 
-        $vNF = number_format($vProdTot, 2, '.', '');
+        $vProdStr = number_format($vProdTot, 2, '.', '');
+        $vNF = number_format($vProdTot + (float) $vFrete, 2, '.', '');
         $emitNome = $this->esc((string) $empresa->razao_social);
         $destNome = $tpAmb === 2
             ? 'NF-E EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL'
@@ -225,7 +235,7 @@ final class NfeXmlBuilderLite
             .'<total><ICMSTot>'
             .'<vBC>'.$totIcms['vbc'].'</vBC><vICMS>'.$totIcms['vicms'].'</vICMS><vICMSDeson>0.00</vICMSDeson>'
             .'<vFCP>0.00</vFCP><vBCST>0.00</vBCST><vST>0.00</vST><vFCPST>0.00</vFCPST><vFCPSTRet>0.00</vFCPSTRet>'
-            .'<vProd>'.$vNF.'</vProd><vFrete>0.00</vFrete><vSeg>0.00</vSeg><vDesc>0.00</vDesc>'
+            .'<vProd>'.$vProdStr.'</vProd><vFrete>'.$vFrete.'</vFrete><vSeg>0.00</vSeg><vDesc>0.00</vDesc>'
             .'<vII>0.00</vII><vIPI>0.00</vIPI><vIPIDevol>0.00</vIPIDevol>'
             .'<vPIS>'.$totIcms['vpis'].'</vPIS><vCOFINS>'.$totIcms['vcofins'].'</vCOFINS>'
             .'<vOutro>0.00</vOutro><vNF>'.$vNF.'</vNF>'
@@ -240,11 +250,78 @@ final class NfeXmlBuilderLite
         return ['xml' => $xml, 'chave' => $chave, 'cnf' => $cNF];
     }
 
+    private function vFreteDaVenda(?\App\Models\Venda $venda): string
+    {
+        if (! $venda || ! $venda->temFreteTerceiros()) {
+            return '0.00';
+        }
+
+        return number_format((float) $venda->frete_valor, 2, '.', '');
+    }
+
+    /**
+     * Rateia vFrete nos itens (W08-10: total = Σ itens). Último item leva o residual.
+     *
+     * @param  list<VendaItem>  $itens
+     * @return list<string>
+     */
+    private function ratearFrete(array $itens, string $vFrete): array
+    {
+        $n = count($itens);
+        if ($n === 0) {
+            return [];
+        }
+        if (bccomp($vFrete, '0', 2) <= 0) {
+            return array_fill(0, $n, '0.00');
+        }
+
+        $totProd = '0.00';
+        foreach ($itens as $item) {
+            $totProd = bcadd($totProd, (string) $item->total, 2);
+        }
+
+        $out = [];
+        $acc = '0.00';
+        foreach ($itens as $i => $item) {
+            if ($i === $n - 1) {
+                $share = bcsub($vFrete, $acc, 2);
+            } elseif (bccomp($totProd, '0', 2) <= 0) {
+                $share = '0.00';
+            } else {
+                $share = number_format(
+                    (float) bcmul($vFrete, bcdiv((string) $item->total, $totProd, 8), 8),
+                    2,
+                    '.',
+                    ''
+                );
+                $acc = bcadd($acc, $share, 2);
+            }
+            $out[] = $share;
+        }
+
+        return $out;
+    }
+
     private function blocoTransp(Empresa $empresa, ?\App\Models\Venda $venda): string
     {
+        $modFrete = '9';
+        $transporta = '';
+        if ($venda && $venda->temFreteTerceiros()) {
+            $modFrete = '0'; // CIF — frete por conta do remetente, cobrado na NF (MOC X02)
+            $transp = \App\Services\Frete\FreteTransportadoras::resolveParaNfe($venda);
+            $xNome = $transp['xnome'];
+            if ($xNome !== '') {
+                $cnpj = $transp['cnpj'];
+                $transporta = '<transporta>'
+                    .($cnpj ? '<CNPJ>'.$cnpj.'</CNPJ>' : '')
+                    .'<xNome>'.$this->esc(mb_substr($xNome, 0, 60)).'</xNome>'
+                    .'</transporta>';
+            }
+        }
+
         $vol = $this->volumesTransporte->paraVenda($empresa, $venda);
         if ($vol === null) {
-            return '<transp><modFrete>9</modFrete></transp>';
+            return '<transp><modFrete>'.$modFrete.'</modFrete>'.$transporta.'</transp>';
         }
         $miolo = '<qVol>'.$vol['quantidade'].'</qVol>'
             .'<esp>'.$this->esc(substr($vol['especie'], 0, 60)).'</esp>';
@@ -262,7 +339,7 @@ final class NfeXmlBuilderLite
             $miolo .= '<pesoB>'.$vol['peso_bruto'].'</pesoB>';
         }
 
-        return '<transp><modFrete>9</modFrete><vol>'.$miolo.'</vol></transp>';
+        return '<transp><modFrete>'.$modFrete.'</modFrete>'.$transporta.'<vol>'.$miolo.'</vol></transp>';
     }
 
     private function blocoInfAdic(?\App\Models\Venda $venda): string

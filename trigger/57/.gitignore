@@ -1,6 +1,10 @@
 .env
 .env.local
 .env.*.local
+.env.aws
+.env.aws.*
+!.env.aws.homolog.example
+!.env.aws.production.example
 apps/api/.env
 apps/api/vendor/
 apps/api/storage/logs/*
@@ -18,7 +22,9 @@ apps/web/dist/assets/
 !docs/fixtures/*.pfx
 !docs/fixtures/*.p12
 .docker-data/
+.backups/
 .tmp/
 .idea/
 .vscode/
 *.log
+apps/api/storage/app/inter-mtls/

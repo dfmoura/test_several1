@@ -18,40 +18,54 @@ class DatabaseSeeder extends Seeder
         $this->call(FiscalCatalogSeeder::class);
 
         $adminRole = Role::query()->where('codigo', 'ADMIN')->firstOrFail();
-        $leituraRole = Role::query()->where('codigo', 'LEITURA')->firstOrFail();
-        $sodRole = Role::query()->where('codigo', 'SOD_TEST')->firstOrFail();
+        $stage = strtolower((string) env('ERP_STAGE', 'local'));
 
         $email = env('ADMIN_EMAIL', 'admin@literp.local');
         $password = env('ADMIN_PASSWORD', 'Admin@Literp57');
 
-        User::query()->updateOrCreate(
-            ['email' => $email],
-            [
+        // Preserva senha se o admin já existe (não resetar em re-seed / reboot).
+        $admin = User::query()->where('email', $email)->first();
+        if ($admin) {
+            $admin->fill([
+                'name' => $admin->name ?: 'Admin LITERP',
+                'email_verified_at' => $admin->email_verified_at ?? now(),
+                'role_id' => $adminRole->id,
+            ]);
+            $admin->save();
+        } else {
+            User::query()->create([
+                'email' => $email,
                 'name' => 'Admin LITERP',
                 'password' => Hash::make($password),
                 'email_verified_at' => now(),
                 'role_id' => $adminRole->id,
-            ],
-        );
+            ]);
+        }
 
-        User::query()->updateOrCreate(
-            ['email' => 'leitura@literp.local'],
-            [
-                'name' => 'Leitura LITERP',
-                'password' => Hash::make('Leitura@Literp57'),
-                'email_verified_at' => now(),
-                'role_id' => $leituraRole->id,
-            ],
-        );
+        // Usuários lab só em local — nunca em homolog/production.
+        if ($stage !== 'local') {
+            return;
+        }
 
-        User::query()->updateOrCreate(
-            ['email' => 'sod@literp.local'],
-            [
-                'name' => 'SoD Conflito Lab',
-                'password' => Hash::make('Sod@Literp57'),
-                'email_verified_at' => now(),
-                'role_id' => $sodRole->id,
-            ],
-        );
+        $leituraRole = Role::query()->where('codigo', 'LEITURA')->firstOrFail();
+        $sodRole = Role::query()->where('codigo', 'SOD_TEST')->firstOrFail();
+
+        $this->ensureLabUser('leitura@literp.local', 'Leitura LITERP', 'Leitura@Literp57', $leituraRole->id);
+        $this->ensureLabUser('sod@literp.local', 'SoD Conflito Lab', 'Sod@Literp57', $sodRole->id);
+    }
+
+    private function ensureLabUser(string $email, string $name, string $password, int $roleId): void
+    {
+        if (User::query()->where('email', $email)->exists()) {
+            return;
+        }
+
+        User::query()->create([
+            'email' => $email,
+            'name' => $name,
+            'password' => Hash::make($password),
+            'email_verified_at' => now(),
+            'role_id' => $roleId,
+        ]);
     }
 }

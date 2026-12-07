@@ -5,21 +5,23 @@
 
 ## Ideia central
 
-Faturar = `VEN` apta → `FAT` + `TIT/COB` + plano `DFS` NF-e.  
-NF autorizada ≠ dinheiro no caixa. FAT confirmado ≠ NF do fisco. BX ≠ entrega.
+Faturar = `VEN` apta → `FAT` + `TIT` (+ liquidação) + plano `DFS` NF-e.  
+NF autorizada ≠ dinheiro no caixa. FAT confirmado ≠ NF do fisco. Pré-pago ≠ recebível aberto.
 
 ```
-VEN CONFIRMADA
+VEN CONFIRMADA (cobrança PAGA | DISPENSADA)
   → preview humano
   → FAT CONFIRMADO
-       ├─ TIT (condição) → COB? → BX
+       ├─ TIT
+       │    ├─ PAGA → BAIXADO (PRE_RECEBIMENTO)
+       │    └─ DISPENSADA → ABERTO → baixa manual (BX)
        └─ DFS NFE
             ├─ local: stub/prévia · lab → AUTORIZADO + SAIDA_VENDA
             └─ homolog/prod: SEFAZ+A1
                  → AUTORIZADO oficial → MOV SAIDA_VENDA
                  → cancel 110111 (≤24h) → CANCELADO + ESTORNO_SAIDA_VENDA
                  → CC-e 110110 (sem estoque/FAT)
-                 → (opcional) estorno comercial FAT
+                 → (opcional) estorno comercial FAT (TIT → CANCELADO)
 ```
 
 ## Catálogo rápido
@@ -36,4 +38,6 @@ VEN CONFIRMADA
 
 ## Não misturar com o 43
 
-Sem ORC, PED de produção, OP, comissão, expedição ENT- no MVP. Se precisar de entrega, ADR futura — não bloquear faturamento.
+Sem ORC, PED de produção, OP, comissão, expedição ENT- no MVP.  
+Entrega lite (ADR_017): tipo na VEN; frete terceiros via SuperFrete **ou** manual (valor+transportador); etiqueta SuperFrete **depois** da NF (só cotação).  
+Pré-recebimento (ADR_018 / BL-042): Bolepix Inter na VEN libera FAT (`PAGA`/`DISPENSADA`); `PAGA` liquida TIT no commit; `DISPENSADA` deixa recebível aberto.

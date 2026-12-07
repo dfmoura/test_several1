@@ -7,6 +7,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Titulo extends Model
 {
+    public const BAIXA_PRE_RECEBIMENTO = 'PRE_RECEBIMENTO';
+
+    public const BAIXA_MANUAL = 'MANUAL';
+
     protected $fillable = [
         'codigo',
         'faturamento_id',
@@ -18,6 +22,7 @@ class Titulo extends Model
         'vencimento',
         'status',
         'baixado_em',
+        'baixa_origem',
     ];
 
     protected function casts(): array

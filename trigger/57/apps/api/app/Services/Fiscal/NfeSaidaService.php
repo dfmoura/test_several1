@@ -19,6 +19,7 @@ use App\Services\Fiscal\Sefaz\NfeSefazResultado;
 use App\Services\Fiscal\Sefaz\NfeXmlBuilderLite;
 use App\Services\Parceiros\ClienteAptidao;
 use App\Services\Vendas\VendaService;
+use App\Support\ModeloRotulo;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
@@ -47,9 +48,11 @@ final class NfeSaidaService
     {
         $modo = $this->resolverModo($modo);
 
-        $out = DB::transaction(function () use ($fat, $user, $modo) {
+        // Fase 1: validar + caminhos locais (stub/lab) em transação curta.
+        // SEFAZ NÃO roda dentro de TX — evita NF autorizada com rollback local (P0-06).
+        $prep = DB::transaction(function () use ($fat, $user, $modo) {
             $fat = Faturamento::query()->where('id', $fat->id)->lockForUpdate()->firstOrFail();
-            $fat->load(['dfs', 'venda.itens.produto', 'cliente']);
+            $fat->load(['dfs', 'venda.itens.produto.modelo', 'cliente']);
 
             if ($fat->status !== 'CONFIRMADO') {
                 throw ValidationException::withMessages(['faturamento' => 'FAT precisa estar CONFIRMADO.']);
@@ -73,11 +76,14 @@ final class NfeSaidaService
 
             if ($dfs->status === 'AUTORIZADO') {
                 return [
-                    'dfs' => $dfs->fresh(),
-                    'movimentos' => [],
-                    'idempotente' => true,
-                    'avisos' => ['NF já autorizada — nada a fazer.'],
-                    'modo' => $modo,
+                    'done' => true,
+                    'out' => [
+                        'dfs' => $dfs->fresh(),
+                        'movimentos' => [],
+                        'idempotente' => true,
+                        'avisos' => ['NF já autorizada — nada a fazer.'],
+                        'modo' => $modo,
+                    ],
                 ];
             }
             if (! in_array($dfs->status, ['PLANEJADO', 'STUB', 'REJEITADO', 'ERRO', 'PROCESSANDO'], true)) {
@@ -87,21 +93,115 @@ final class NfeSaidaService
             }
 
             if ($modo === 'stub') {
-                return $this->emitirStub($dfs, $modo);
+                return ['done' => true, 'out' => $this->emitirStub($dfs, $modo)];
             }
             if ($modo === 'lab_oficial') {
-                return $this->emitirLab($fat, $dfs, $user, $modo);
+                return ['done' => true, 'out' => $this->emitirLab($fat, $dfs, $user, $modo)];
             }
 
-            return $this->emitirSefaz($fat, $dfs, $user, $modo);
+            return [
+                'done' => false,
+                'fat_id' => (int) $fat->id,
+                'dfs_id' => (int) $dfs->id,
+                'dfs_status' => (string) $dfs->status,
+                'chave' => (string) ($dfs->chave_acesso ?: ''),
+                'modo' => $modo,
+            ];
         });
 
-        // Rejeição/erro SEFAZ já gravados — 422 após commit (padrão 43: status persiste).
+        if (! empty($prep['done'])) {
+            return $prep['out'];
+        }
+
+        $fat = Faturamento::query()->with(['dfs', 'venda.itens.produto.modelo', 'cliente'])->findOrFail($prep['fat_id']);
+        $dfs = DocumentoFiscalSaida::query()->findOrFail($prep['dfs_id']);
+        $modo = $prep['modo'];
+
+        // Fase 1b: ERRO/PROCESSANDO com chave — consultar SEFAZ antes de nova numeração (P0-07).
+        if (
+            in_array($prep['dfs_status'], ['ERRO', 'PROCESSANDO'], true)
+            && strlen(preg_replace('/\D/', '', $prep['chave']) ?: '') === 44
+        ) {
+            $recuperado = $this->tentarRecuperarAutorizacao($fat, $dfs, $user, $modo);
+            if ($recuperado !== null) {
+                return $recuperado;
+            }
+            $dfs = $dfs->fresh() ?? $dfs;
+        }
+
+        $out = $this->emitirSefaz($fat, $dfs, $user, $modo);
+
         if (! empty($out['_falha_sefaz'])) {
             throw ValidationException::withMessages(['sefaz' => (string) $out['_falha_sefaz']]);
         }
 
         return $out;
+    }
+
+    /**
+     * Se a SEFAZ já autorizou (timeout local), aplica AUTORIZADO sem nova chave/nNF.
+     *
+     * @return array{dfs: DocumentoFiscalSaida, movimentos: list<array<string, mixed>>, idempotente: bool, avisos: list<string>, modo: string}|null
+     */
+    private function tentarRecuperarAutorizacao(Faturamento $fat, DocumentoFiscalSaida $dfs, User $user, string $modo): ?array
+    {
+        $empresa = Empresa::query()->first();
+        if (! $empresa || ! $dfs->chave_acesso) {
+            return null;
+        }
+
+        try {
+            $res = $this->sefaz->consultarChave($empresa, (string) $dfs->chave_acesso);
+        } catch (\Throwable) {
+            return null;
+        }
+
+        if ($res->status !== NfeSefazResultado::STATUS_AUTORIZADO) {
+            return null;
+        }
+
+        return DB::transaction(function () use ($fat, $dfs, $user, $modo, $res) {
+            $dfs = DocumentoFiscalSaida::query()->where('id', $dfs->id)->lockForUpdate()->firstOrFail();
+            if ($dfs->status === 'AUTORIZADO') {
+                return [
+                    'dfs' => $dfs->fresh(),
+                    'movimentos' => [],
+                    'idempotente' => true,
+                    'avisos' => ['NF já autorizada — nada a fazer.'],
+                    'modo' => $modo,
+                ];
+            }
+
+            $fat = Faturamento::query()->where('id', $fat->id)->lockForUpdate()->firstOrFail();
+            $fat->load(['venda.itens.produto.modelo', 'cliente']);
+
+            $dfs->status = 'AUTORIZADO';
+            $dfs->autorizado_em = now();
+            $dfs->payload_preview = array_merge($dfs->payload_preview ?? [], [
+                'origem' => 'SEFAZ',
+                'cStat' => $res->cStat,
+                'protocolo' => $res->protocolo,
+                'mensagem' => $res->mensagem,
+                'recuperado_consulta' => true,
+                'autorizado_em' => now()->toIso8601String(),
+            ]);
+            $dfs->save();
+
+            $xml = is_string($res->xmlRetorno) ? $res->xmlRetorno : '';
+            if ($xml !== '') {
+                $this->persistirXmlSaida($dfs, $xml);
+            }
+
+            return [
+                'dfs' => $dfs->fresh(),
+                'movimentos' => $this->baixarEstoque($fat, $dfs, $user),
+                'idempotente' => true,
+                'avisos' => [
+                    'NF-e já estava autorizada na SEFAZ (recuperada por consulta) · protocolo '.($res->protocolo ?? '—'),
+                ],
+                'modo' => $modo,
+            ];
+        });
     }
 
     /**
@@ -158,7 +258,7 @@ final class NfeSaidaService
      */
     public function cancelar(Faturamento $fat, User $user, string $justificativa): array
     {
-        $fat->loadMissing(['dfs', 'venda.itens.produto', 'cliente']);
+        $fat->loadMissing(['dfs', 'venda.itens.produto.modelo', 'cliente']);
         $dfs = $fat->dfs;
         if (! $dfs || $dfs->status !== 'AUTORIZADO') {
             throw ValidationException::withMessages([
@@ -655,8 +755,8 @@ final class NfeSaidaService
             'dfs',
             'cliente',
             'titulos',
-            'venda.itens.produto',
-            'venda.itens.volumesVinculo.volume',
+            'venda.itens.produto.modelo',
+            'venda.itens.volumesVinculo.volume.modelo',
         ]);
         $dfs = $fat->dfs;
         if (! $dfs || ! in_array($dfs->status, ['AUTORIZADO', 'CANCELADO'], true)) {
@@ -697,12 +797,13 @@ final class NfeSaidaService
         ?string $protocolo,
         string $origem,
     ): array {
-        if (! $fat->relationLoaded('venda') || $fat->venda === null || ! array_key_exists('n_caixas', $fat->venda->getAttributes())) {
-            $fat->unsetRelation('venda');
-            $fat->load(['venda.itens.produto', 'venda.itens.volumesVinculo.volume', 'titulos']);
-        } else {
-            $fat->loadMissing(['venda.itens.produto', 'venda.itens.volumesVinculo.volume', 'titulos']);
-        }
+        // Reload completo: frete/tipo_entrega (ADR-017) e volumes para DANFE.
+        $fat->unsetRelation('venda');
+        $fat->load([
+            'venda.itens.produto.modelo',
+            'venda.itens.volumesVinculo.volume.modelo',
+            'titulos',
+        ]);
         $ufEmp = strtoupper(trim((string) $empresa->uf));
         $ufDest = strtoupper(trim((string) ($dest->uf ?? '')));
         $crt = (int) ($empresa->crt ?: 1);
@@ -739,6 +840,8 @@ final class NfeSaidaService
                 ->filter()
                 ->all();
             $composicao = $vols !== [] ? $this->volumes->textoComposicao($vols) : null;
+            $modeloNome = ModeloRotulo::nomeDaLinha($prod, $vols);
+            $infAd = ModeloRotulo::infAdProd($modeloNome, $composicao);
             if ($composicao) {
                 $composicoes[] = count($fat->venda?->itens ?? []) > 1
                     ? 'Item '.$n.': '.$composicao
@@ -748,6 +851,7 @@ final class NfeSaidaService
                 'numero' => $n,
                 'codigo' => $prod?->codigo,
                 'descricao' => $prod?->descricao,
+                'modelo_nome' => $modeloNome,
                 'ncm' => $fiscal['ncm'] !== '' ? $fiscal['ncm'] : $prod?->ncm,
                 'cest' => $fiscal['cest'],
                 'cfop' => $fiscal['cfop'],
@@ -764,6 +868,7 @@ final class NfeSaidaService
                 'cst_pis' => $fiscal['cst_pis'],
                 'cst_cofins' => $fiscal['cst_cofins'],
                 'composicao_texto' => $composicao,
+                'inf_ad_prod' => $infAd !== '' ? $infAd : null,
             ];
         }
 
@@ -808,8 +913,24 @@ final class NfeSaidaService
             $destEndereco = $destLog;
         }
 
-        $total = $totProd !== '0.00' ? $totProd : (string) $fat->total;
         $venda = $fat->venda;
+        $vFrete = ($venda && $venda->temFreteTerceiros())
+            ? number_format((float) $venda->frete_valor, 2, '.', '')
+            : '0.00';
+        $totalProdutos = $totProd !== '0.00' ? $totProd : bcsub((string) $fat->total, $vFrete, 2);
+        if (bccomp($totalProdutos, '0', 2) < 0) {
+            $totalProdutos = (string) $fat->total;
+        }
+        $total = number_format((float) bcadd($totalProdutos, $vFrete, 2), 2, '.', '');
+        $modFrete = bccomp($vFrete, '0', 2) > 0 ? '0' : '9';
+        $modFreteLabel = $modFrete === '0'
+            ? 'CIF (remetente)'
+            : 'Sem frete';
+        $transpResolved = $modFrete === '0'
+            ? \App\Services\Frete\FreteTransportadoras::resolveParaNfe($venda)
+            : ['cnpj' => null, 'xnome' => ''];
+        $transpNome = $transpResolved['xnome'] !== '' ? $transpResolved['xnome'] : null;
+        $transpDoc = $transpNome ? $transpResolved['cnpj'] : null;
         $volTransp = $this->volumesTransporte->paraVenda($empresa, $venda);
         $volumesDanfe = $volTransp ? [$volTransp] : [];
         $nCaixas = $volTransp ? (int) $volTransp['quantidade'] : 0;
@@ -877,18 +998,18 @@ final class NfeSaidaService
                 'v_icms' => $totIcms,
                 'v_bc_st' => '0.00',
                 'v_st' => '0.00',
-                'v_frete' => '0.00',
+                'v_frete' => $vFrete,
                 'v_seguro' => '0.00',
                 'v_desc' => '0.00',
                 'v_outro' => '0.00',
-                'v_prod' => $total,
+                'v_prod' => $totalProdutos,
                 'v_nf' => $total,
             ],
             'transporte' => [
-                'nome' => null,
-                'documento' => null,
-                'mod_frete' => '9',
-                'mod_frete_label' => 'Sem frete',
+                'nome' => $transpNome ?: null,
+                'documento' => $transpDoc,
+                'mod_frete' => $modFrete,
+                'mod_frete_label' => $modFreteLabel,
                 'endereco' => null,
                 'municipio' => null,
                 'uf' => null,
@@ -896,7 +1017,8 @@ final class NfeSaidaService
             ],
             'volumes' => $volumesDanfe,
             'totais' => [
-                'produtos' => $total,
+                'produtos' => $totalProdutos,
+                'frete' => $vFrete,
                 'nf' => $total,
             ],
             'itens' => $itens,

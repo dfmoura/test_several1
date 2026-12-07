@@ -6,9 +6,15 @@ Checklist para declarar a instalação **apta a operar** (homolog → produção
 
 - [ ] `make up` / Compose healthy
 - [ ] TLS ok (prod)
-- [ ] Backup configurado e restore ensaiado
-- [ ] `.env` sem secrets no Git
+- [ ] Backup configurado (`make backup`) e restore validado (`make restore-dry`; destrutivo só em clone)
+- [ ] `.env` / `.env.aws` sem secrets no Git
 - [ ] Usuário admin criado; SoD enforced em prod
+- [ ] `make aws-check` OK (antes de `up-aws`)
+- [ ] OPcache prod (`php.prod.ini`) ativo no overlay AWS
+- [ ] Correlation-id + 403 JSON verificados
+- [ ] Painel usa `/api/v1/painel/resumo` (sem fan-out)
+- [ ] Go/No-Go: [`GO_NO_GO_LIGHTSAIL.md`](GO_NO_GO_LIGHTSAIL.md) sem FAIL
+- [ ] `make preflight` verde no ambiente de origem
 
 ## F1 — Empresa
 

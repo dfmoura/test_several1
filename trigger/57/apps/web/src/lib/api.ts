@@ -1,6 +1,59 @@
+import { markSessaoServerTouch } from './sessaoTouch'
+
 function readCookie(name: string): string | null {
   const match = document.cookie.match(new RegExp('(?:^|; )' + name.replace(/([.$?*|{}()[\]\\/+^])/g, '\\$1') + '=([^;]*)'))
   return match ? decodeURIComponent(match[1]) : null
+}
+
+export const AUTH_EXPIRED_EVENT = 'literp-auth-expired'
+export const AUTH_EXPIRED_MSG_KEY = 'literp_auth_msg'
+
+/** Cookie Sanctum: marca se o SPA considera o usuário logado (App controla via listener). */
+let sessionLive = false
+
+export function setAuthenticatedSession(live: boolean): void {
+  sessionLive = live
+}
+
+export function isAuthenticatedSession(): boolean {
+  return sessionLive
+}
+
+export class ApiError extends Error {
+  status: number
+  details?: Record<string, string[]>
+  payload?: Record<string, unknown>
+
+  constructor(
+    message: string,
+    status: number,
+    details?: Record<string, string[]>,
+    payload?: Record<string, unknown>,
+  ) {
+    super(message)
+    this.name = 'ApiError'
+    this.status = status
+    this.details = details
+    this.payload = payload
+  }
+
+  get code(): string | undefined {
+    const code = this.payload?.code
+    return typeof code === 'string' ? code : undefined
+  }
+}
+
+function notifyAuthExpired(message: string, code?: string): void {
+  if (!sessionLive) return
+  try {
+    sessionStorage.setItem(AUTH_EXPIRED_MSG_KEY, message)
+  } catch {
+    /* ignore */
+  }
+  sessionLive = false
+  window.dispatchEvent(
+    new CustomEvent(AUTH_EXPIRED_EVENT, { detail: { message, code } }),
+  )
 }
 
 async function ensureCsrf(): Promise<void> {
@@ -37,16 +90,54 @@ export async function api<T>(
   })
 
   const text = await res.text()
-  const data = text ? JSON.parse(text) : null
+  let data: unknown = null
+  if (text) {
+    try {
+      data = JSON.parse(text)
+    } catch {
+      // Nginx 504 / HTML de proxy — não quebrar com "Unexpected token <".
+      if (!res.ok) {
+        const err = new ApiError(
+          res.status === 504
+            ? 'Tempo esgotado no servidor (504). Se for etiqueta, aguarde e use Reimprimir.'
+            : `Erro HTTP ${res.status} (resposta não-JSON).`,
+          res.status,
+        )
+        throw err
+      }
+      throw new ApiError('Resposta inválida do servidor (não-JSON).', res.status || 500)
+    }
+  }
 
   if (!res.ok) {
-    const message =
-      (data && (data.message || data.errors)) ||
-      `Erro HTTP ${res.status}`
-    const err = new Error(typeof message === 'string' ? message : JSON.stringify(message))
-    ;(err as Error & { status?: number; data?: unknown }).status = res.status
-    ;(err as Error & { status?: number; data?: unknown }).data = data
-    throw err
+    let message: string = `Erro HTTP ${res.status}`
+    let details: Record<string, string[]> | undefined
+    let payload: Record<string, unknown> | undefined
+    if (data && typeof data === 'object' && data !== null) {
+      const obj = data as Record<string, unknown>
+      payload = obj
+      if (typeof obj.message === 'string' && obj.message) {
+        message = obj.message
+      } else if (obj.errors && typeof obj.errors === 'object') {
+        details = obj.errors as Record<string, string[]>
+        const first = Object.values(details)[0]
+        message = Array.isArray(first) ? String(first[0]) : JSON.stringify(obj.errors)
+      }
+    }
+
+    const authPath =
+      path.includes('/auth/login') ||
+      path.includes('/auth/mfa/challenge') ||
+      path.includes('/auth/me')
+    if (res.status === 401 && sessionLive && !authPath) {
+      notifyAuthExpired(message, payload && typeof payload.code === 'string' ? payload.code : undefined)
+    }
+
+    throw new ApiError(message, res.status, details, payload)
+  }
+
+  if (sessionLive || path.includes('/auth/ping') || path.includes('/auth/me') || path.includes('/auth/login')) {
+    markSessaoServerTouch()
   }
 
   return data as T
@@ -60,6 +151,7 @@ export type User = {
   role_nome?: string | null
   is_admin?: boolean
   permissions?: string[]
+  mfa_enabled?: boolean
 }
 
 export function can(user: User | null | undefined, ...perms: string[]): boolean {
