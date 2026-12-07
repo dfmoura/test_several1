@@ -24,6 +24,13 @@ abstract class TestCase extends BaseTestCase
         putenv('ERP_STAGE=local');
         $_ENV['ERP_STAGE'] = 'local';
         $_SERVER['ERP_STAGE'] = 'local';
+        // Flags de login do lab/prod não devem vazar para a suíte (exceto testes que ligam).
+        putenv('AUTH_MFA_REQUIRED=false');
+        $_ENV['AUTH_MFA_REQUIRED'] = 'false';
+        $_SERVER['AUTH_MFA_REQUIRED'] = 'false';
+        putenv('AUTH_LICENCA_ENFORCE=false');
+        $_ENV['AUTH_LICENCA_ENFORCE'] = 'false';
+        $_SERVER['AUTH_LICENCA_ENFORCE'] = 'false';
 
         return parent::createApplication();
     }

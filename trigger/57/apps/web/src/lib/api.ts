@@ -128,6 +128,7 @@ export async function api<T>(
     const authPath =
       path.includes('/auth/login') ||
       path.includes('/auth/mfa/challenge') ||
+      path.includes('/auth/mfa/enroll/') ||
       path.includes('/auth/me')
     if (res.status === 401 && sessionLive && !authPath) {
       notifyAuthExpired(message, payload && typeof payload.code === 'string' ? payload.code : undefined)
@@ -150,14 +151,19 @@ export type User = {
   role?: string | null
   role_nome?: string | null
   is_admin?: boolean
+  is_plataforma?: boolean
   permissions?: string[]
   mfa_enabled?: boolean
 }
 
 export function can(user: User | null | undefined, ...perms: string[]): boolean {
   if (!user) return false
-  if (user.is_admin) return true
   const set = new Set(user.permissions ?? [])
+  const plataforma = perms.some((p) => p.startsWith('plataforma.'))
+  if (plataforma) {
+    return perms.some((p) => set.has(p))
+  }
+  if (user.is_admin) return true
   return perms.some((p) => set.has(p))
 }
 export type CnaeSecundario = {

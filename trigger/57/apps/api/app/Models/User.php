@@ -38,8 +38,23 @@ class User extends Authenticatable
         return (bool) $this->role?->is_admin;
     }
 
+    /** Operador TRIGGER (ADR-021) — não é ADMIN do ERP. */
+    public function isPlataforma(): bool
+    {
+        return strtoupper((string) $this->role?->codigo) === 'PLATAFORMA';
+    }
+
     public function canPermission(string $codigo): bool
     {
+        if (str_starts_with($codigo, 'plataforma.')) {
+            if (! $this->isPlataforma()) {
+                return false;
+            }
+            $this->loadMissing('role.permissions');
+
+            return (bool) $this->role?->permissions?->contains('codigo', $codigo);
+        }
+
         if ($this->isAdmin()) {
             return true;
         }
@@ -54,8 +69,17 @@ class User extends Authenticatable
      */
     public function permissionCodigos(): array
     {
+        if ($this->isPlataforma()) {
+            $this->loadMissing('role.permissions');
+
+            return $this->role?->permissions?->pluck('codigo')->values()->all() ?? [];
+        }
+
         if ($this->isAdmin()) {
-            return array_column(\App\Support\RbacCatalog::permissions(), 'codigo');
+            return array_values(array_filter(
+                array_column(\App\Support\RbacCatalog::permissions(), 'codigo'),
+                fn (string $c) => ! str_starts_with($c, 'plataforma.'),
+            ));
         }
 
         $this->loadMissing('role.permissions');

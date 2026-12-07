@@ -42,6 +42,15 @@ class DatabaseSeeder extends Seeder
             ]);
         }
 
+        // Dono / plataforma (ADR-021) — via PLATAFORMA_EMAIL; em local demo padrão.
+        $platEmail = env('PLATAFORMA_EMAIL')
+            ?: ($stage === 'local' || $stage === 'homolog' ? 'plataforma@literp.local' : null);
+        $platPass = env('PLATAFORMA_PASSWORD', 'Plataforma@Literp57');
+        $platRole = Role::query()->where('codigo', 'PLATAFORMA')->first();
+        if ($platEmail && $platRole) {
+            $this->ensureLabUser((string) $platEmail, 'Dono LITERP', (string) $platPass, $platRole->id);
+        }
+
         // Usuários lab só em local — nunca em homolog/production.
         if ($stage !== 'local') {
             return;

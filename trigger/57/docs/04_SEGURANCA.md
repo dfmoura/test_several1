@@ -35,12 +35,15 @@
 ## 4. Autenticação e sessão
 
 - Login com senha forte (hash Argon2id/bcrypt).
-- **MFA TOTP opt-in** (Google Authenticator e compatíveis) — ADR-019; sem MFA o login legado permanece idêntico.
-- Com MFA ativo: senha válida só abre challenge de sessão curta; sessão completa após código TOTP ou recovery (one-shot).
+- **MFA TOTP** (Google Authenticator e compatíveis) — ADR-019: opt-in no lab; **obrigatório** quando `AUTH_MFA_REQUIRED=true` (default em `ERP_STAGE=production`).
+- Sem MFA + flag off: login legado idêntico.
+- Sem MFA + flag on: senha válida só abre pending de **enrollment** (QR + confirm); sessão completa só após ativar.
+- Com MFA ativo: senha válida só abre challenge; sessão completa após TOTP ou recovery (one-shot).
 - Segredo TOTP cifrado (`Crypt` / APP_KEY); recovery codes só em hash; nunca em log.
 - Sessão com timeout ocioso configurável; regeneração de session id.
 - Rate limit em `/auth/login`, `/auth/mfa/*` e endpoints de A1/DF-e.
 - CSRF na SPA (cookie Sanctum / double-submit conforme implementação).
+- **Licença da instalação** (ADR-021): com `AUTH_LICENCA_ENFORCE` — aviso antes do vencimento; bloqueio (402 + tela Pix) se vencida. Papel `PLATAFORMA` (dono) não herda no `ADMIN`.
 
 ## 5. RBAC e SoD (resumo)
 

@@ -23,6 +23,7 @@ type SessaoViva = {
 
 export function SegurancaPage({ user, onUserPatch }: Props) {
   const [enabled, setEnabled] = useState(!!user.mfa_enabled)
+  const [mfaRequired, setMfaRequired] = useState(false)
   const [recoveryRemaining, setRecoveryRemaining] = useState(0)
   const [setup, setSetup] = useState<Setup | null>(null)
   const [confirmCode, setConfirmCode] = useState('')
@@ -60,9 +61,12 @@ export function SegurancaPage({ user, onUserPatch }: Props) {
   }, [podeGerirSessoes])
 
   useEffect(() => {
-    api<{ mfa_enabled: boolean; recovery_remaining: number }>('/api/v1/auth/mfa')
+    api<{ mfa_enabled: boolean; mfa_required?: boolean; recovery_remaining: number }>(
+      '/api/v1/auth/mfa',
+    )
       .then((res) => {
         setEnabled(res.mfa_enabled)
+        setMfaRequired(!!res.mfa_required)
         setRecoveryRemaining(res.recovery_remaining)
         onUserPatch({ mfa_enabled: res.mfa_enabled })
       })
@@ -177,6 +181,7 @@ export function SegurancaPage({ user, onUserPatch }: Props) {
             {enabled ? 'Ativo' : 'Desligado'}
           </strong>
           {enabled ? ` · ${recoveryRemaining} código(s) de recuperação restantes` : null}
+          {mfaRequired ? ' · obrigatório neste ambiente' : null}
         </p>
 
         {okMsg && <p className="ok">{okMsg}</p>}
@@ -185,12 +190,15 @@ export function SegurancaPage({ user, onUserPatch }: Props) {
         {!enabled && !setup && (
           <div className="mfa-stack">
             <p>
-              Recomendado para quem acessa certificado A1, faturamento e administração.
-              Enquanto estiver desligado, o login permanece exatamente como hoje.
+              {mfaRequired
+                ? 'Neste ambiente o Authenticator é obrigatório no login. Se você chegou aqui sem ativá-lo, use a tela de entrada para concluir o cadastro.'
+                : 'Recomendado para quem acessa certificado A1, faturamento e administração. Enquanto estiver desligado, o login permanece exatamente como hoje.'}
             </p>
-            <button type="button" disabled={busy} onClick={startSetup}>
-              {busy ? 'Preparando…' : 'Ativar Authenticator'}
-            </button>
+            {!mfaRequired ? (
+              <button type="button" disabled={busy} onClick={startSetup}>
+                {busy ? 'Preparando…' : 'Ativar Authenticator'}
+              </button>
+            ) : null}
           </div>
         )}
 
@@ -285,7 +293,18 @@ export function SegurancaPage({ user, onUserPatch }: Props) {
           </div>
         )}
 
-        {enabled && (
+        {enabled && mfaRequired ? (
+          <div className="mfa-stack mfa-disable">
+            <h3>Política do ambiente</h3>
+            <p className="muted">
+              O Authenticator é obrigatório neste ambiente. A desativação self-service
+              está bloqueada. Em emergência, use um código de recuperação no login e
+              acione o administrador.
+            </p>
+          </div>
+        ) : null}
+
+        {enabled && !mfaRequired ? (
           <form className="mfa-stack mfa-disable" onSubmit={disableMfa}>
             <h3>Desativar</h3>
             <p className="muted">Exige senha da conta e um código atual do app.</p>
@@ -314,7 +333,7 @@ export function SegurancaPage({ user, onUserPatch }: Props) {
               {busy ? 'Desativando…' : 'Desativar Authenticator'}
             </button>
           </form>
-        )}
+        ) : null}
       </section>
 
       {podeGerirSessoes ? (

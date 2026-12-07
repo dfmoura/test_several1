@@ -4,9 +4,16 @@ import { BRAND } from '../lib/brand'
 import { BrandBar } from './BrandBar'
 import { TriggerByline } from './TriggerAttribution'
 
+type LicencaSnap = {
+  status?: string
+  dias_restantes?: number | null
+  mensagem?: string | null
+}
+
 type Props = {
   user: User
   onLogout: () => void
+  licenca?: LicencaSnap | null
 }
 
 type NavItem = { to: string; label: string; hint?: string; end?: boolean; perms?: string[] }
@@ -74,11 +81,22 @@ const NAV: NavGroup[] = [
     items: [
       { to: '/seguranca', label: 'Segurança', hint: 'Authenticator (MFA)' },
       { to: '/auditoria', label: 'Auditoria', perms: ['auditoria.ler'] },
+      {
+        to: '/plataforma/licenca',
+        label: 'Licença (dono)',
+        hint: 'Mensalidade · Inter TRIGGER',
+        perms: ['plataforma.operar'],
+      },
     ],
   },
 ]
 
-export function Shell({ user, onLogout }: Props) {
+export function Shell({ user, onLogout, licenca }: Props) {
+  const aviso =
+    licenca?.status === 'aviso' && licenca.mensagem
+      ? licenca.mensagem
+      : null
+
   return (
     <div className="app-shell">
       <aside className="side no-print">
@@ -125,6 +143,11 @@ export function Shell({ user, onLogout }: Props) {
         </div>
       </aside>
       <main className="main">
+        {aviso ? (
+          <div className="licenca-aviso no-print" role="status">
+            {aviso}
+          </div>
+        ) : null}
         <Outlet />
       </main>
     </div>

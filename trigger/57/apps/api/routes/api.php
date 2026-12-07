@@ -16,8 +16,10 @@ use App\Http\Controllers\FreteController;
 use App\Http\Controllers\FornecedorController;
 use App\Http\Controllers\HealthController;
 use App\Http\Controllers\IntegracaoController;
+use App\Http\Controllers\LicencaController;
 use App\Http\Controllers\ModeloController;
 use App\Http\Controllers\PainelController;
+use App\Http\Controllers\PlataformaLicencaController;
 use App\Http\Controllers\ProdutoController;
 use App\Http\Controllers\UsuarioSessaoController;
 use App\Http\Controllers\VendaController;
@@ -54,16 +56,41 @@ Route::prefix('v1')->group(function (): void {
         ->middleware('throttle:webhook-inter');
     Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:10,1');
     Route::post('/auth/mfa/challenge', [AuthController::class, 'mfaChallenge'])->middleware('throttle:10,1');
+    // Enrollment obrigatório (AUTH_MFA_REQUIRED) — pending de sessão, sem Sanctum pleno (ADR-019 fase 2)
+    Route::post('/auth/mfa/enroll/setup', [AuthController::class, 'mfaEnrollSetup'])->middleware('throttle:5,1');
+    Route::post('/auth/mfa/enroll/confirm', [AuthController::class, 'mfaEnrollConfirm'])->middleware('throttle:10,1');
     Route::get('/auth/me', [AuthController::class, 'me'])->middleware('sessao');
     Route::post('/auth/logout', [AuthController::class, 'logout'])->middleware(['auth:sanctum', 'sessao']);
     Route::post('/auth/ping', [AuthController::class, 'ping'])
         ->middleware(['auth:sanctum', 'sessao', 'throttle:30,1']);
 
-    Route::middleware(['auth:sanctum', 'sessao'])->group(function (): void {
+    Route::middleware(['auth:sanctum', 'sessao', 'licenca'])->group(function (): void {
         Route::get('/auth/mfa', [AuthController::class, 'mfaStatus']);
         Route::post('/auth/mfa/setup', [AuthController::class, 'mfaSetup'])->middleware('throttle:5,1');
         Route::post('/auth/mfa/confirm', [AuthController::class, 'mfaConfirm'])->middleware('throttle:10,1');
         Route::post('/auth/mfa/disable', [AuthController::class, 'mfaDisable'])->middleware('throttle:5,1');
+
+        // Licença (quitação) — liberada no middleware mesmo com bloqueio
+        Route::get('/licenca/status', [LicencaController::class, 'status']);
+        Route::get('/licenca/fatura', [LicencaController::class, 'faturaAberta']);
+        Route::post('/licenca/sincronizar', [LicencaController::class, 'sincronizar'])->middleware('throttle:20,1');
+        Route::post('/licenca/simular-pagamento', [LicencaController::class, 'simularPagamento'])->middleware('throttle:10,1');
+
+        // Console do dono (TRIGGER) — ADR-021
+        Route::prefix('plataforma')->middleware('perm:plataforma.operar')->group(function (): void {
+            Route::get('/licenca', [PlataformaLicencaController::class, 'resumo'])
+                ->middleware('perm:plataforma.billing.gerir');
+            Route::put('/licenca/catalogo', [PlataformaLicencaController::class, 'atualizarCatalogo'])
+                ->middleware('perm:plataforma.billing.gerir');
+            Route::post('/licenca/verbas', [PlataformaLicencaController::class, 'adicionarVerba'])
+                ->middleware('perm:plataforma.billing.gerir');
+            Route::post('/licenca/faturas', [PlataformaLicencaController::class, 'emitirFatura'])
+                ->middleware(['perm:plataforma.billing.gerir', 'throttle:10,1']);
+            Route::get('/licenca/inter', [PlataformaLicencaController::class, 'interStatus'])
+                ->middleware('perm:plataforma.integracoes.gerir');
+            Route::put('/licenca/inter', [PlataformaLicencaController::class, 'salvarInter'])
+                ->middleware('perm:plataforma.integracoes.gerir');
+        });
 
         Route::get('/usuarios/sessoes', [UsuarioSessaoController::class, 'index'])
             ->middleware('perm:usuarios.gerir');

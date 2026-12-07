@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { SessaoIdleBanner } from './components/SessaoIdleBanner'
 import { Shell } from './components/Shell'
@@ -26,6 +26,11 @@ import { ProdutosPage } from './pages/ProdutosPage'
 import { CheckoutPublicPage } from './pages/CheckoutPublicPage'
 import { TitulosPage } from './pages/TitulosPage'
 import { VendasPage } from './pages/VendasPage'
+import {
+  LicencaQuitacaoPage,
+  type LicencaSnap,
+} from './pages/LicencaQuitacaoPage'
+import { PlataformaLicencaPage } from './pages/PlataformaLicencaPage'
 import './App.css'
 
 type SessaoInfo = {
@@ -36,6 +41,7 @@ type SessaoInfo = {
 export default function App() {
   const [user, setUser] = useState<User | null>(null)
   const [sessao, setSessao] = useState<SessaoInfo | null>(null)
+  const [licenca, setLicenca] = useState<LicencaSnap | null>(null)
   const [booting, setBooting] = useState(true)
 
   useEffect(() => {
@@ -43,14 +49,16 @@ export default function App() {
   }, [])
 
   useEffect(() => {
-    api<{ user: User | null; sessao?: SessaoInfo }>('/api/v1/auth/me')
+    api<{ user: User | null; sessao?: SessaoInfo; licenca?: LicencaSnap }>('/api/v1/auth/me')
       .then((res) => {
         setUser(res.user)
         setSessao(res.sessao ?? null)
+        setLicenca(res.licenca ?? null)
         setAuthenticatedSession(!!res.user)
       })
       .catch(() => {
         setUser(null)
+        setLicenca(null)
         setAuthenticatedSession(false)
       })
       .finally(() => setBooting(false))
@@ -59,6 +67,7 @@ export default function App() {
   useEffect(() => {
     function onExpired() {
       setUser(null)
+      setLicenca(null)
       setAuthenticatedSession(false)
     }
     window.addEventListener(AUTH_EXPIRED_EVENT, onExpired)
@@ -73,13 +82,18 @@ export default function App() {
     }
     setAuthenticatedSession(false)
     setUser(null)
+    setLicenca(null)
   }
 
-  function handleLoggedIn(next: User) {
+  function handleLoggedIn(next: User, snap?: LicencaSnap | null) {
     setAuthenticatedSession(true)
     setUser(next)
-    api<{ user: User | null; sessao?: SessaoInfo }>('/api/v1/auth/me')
-      .then((res) => setSessao(res.sessao ?? null))
+    if (snap) setLicenca(snap)
+    api<{ user: User | null; sessao?: SessaoInfo; licenca?: LicencaSnap }>('/api/v1/auth/me')
+      .then((res) => {
+        setSessao(res.sessao ?? null)
+        setLicenca(res.licenca ?? null)
+      })
       .catch(() => setSessao(null))
   }
 
@@ -87,7 +101,12 @@ export default function App() {
     setUser((prev) => (prev ? { ...prev, ...patch } : prev))
   }
 
+  const onLicenca = useCallback((snap: LicencaSnap) => {
+    setLicenca(snap)
+  }, [])
+
   const politica = resolveSessaoPolitica(sessao)
+  const bloqueado = !!user && licenca?.status === 'bloqueado' && !user.is_plataforma
 
   if (booting) {
     return (
@@ -99,15 +118,38 @@ export default function App() {
 
   return (
     <BrowserRouter>
-      {user && (
+      {user && !bloqueado && (
         <SessaoIdleBanner enabled idleMinutes={politica.idleMinutes} />
       )}
       <Routes>
         <Route path="p/:token" element={<CheckoutPublicPage />} />
         {!user ? (
-          <Route path="*" element={<LoginPage onLoggedIn={handleLoggedIn} />} />
+          <Route
+            path="*"
+            element={
+              <LoginPage
+                onLoggedIn={(u, snap) => handleLoggedIn(u, snap ?? null)}
+              />
+            }
+          />
+        ) : bloqueado ? (
+          <Route
+            path="*"
+            element={
+              <LicencaQuitacaoPage
+                user={user}
+                licenca={licenca ?? { status: 'bloqueado' }}
+                onLicenca={onLicenca}
+                onLogout={logout}
+              />
+            }
+          />
         ) : (
-          <Route element={<Shell user={user} onLogout={logout} />}>
+          <Route
+            element={
+              <Shell user={user} onLogout={logout} licenca={licenca} />
+            }
+          >
             <Route index element={<PainelPage user={user} />} />
             <Route path="empresa" element={<EmpresaPage />} />
             <Route path="certificado-a1" element={<CertificadoA1Page />} />
@@ -124,6 +166,10 @@ export default function App() {
             <Route
               path="seguranca"
               element={<SegurancaPage user={user} onUserPatch={patchUser} />}
+            />
+            <Route
+              path="plataforma/licenca"
+              element={<PlataformaLicencaPage user={user} />}
             />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>

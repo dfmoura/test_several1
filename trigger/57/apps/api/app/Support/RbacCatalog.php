@@ -28,7 +28,20 @@ final class RbacCatalog
             ['codigo' => 'financeiro.escrever', 'descricao' => 'Baixar títulos'],
             ['codigo' => 'usuarios.gerir', 'descricao' => 'Administrar usuários'],
             ['codigo' => 'auditoria.ler', 'descricao' => 'Ler trilha de auditoria'],
+            // ADR-021 — só papel PLATAFORMA (dono); ADMIN não herda
+            ['codigo' => 'plataforma.operar', 'descricao' => 'Console do dono (licença)'],
+            ['codigo' => 'plataforma.billing.gerir', 'descricao' => 'Catálogo, verbas e faturas da licença'],
+            ['codigo' => 'plataforma.integracoes.gerir', 'descricao' => 'Setup Inter da mensalidade (TRIGGER)'],
         ];
+    }
+
+    /** @return list<string> */
+    public static function plataformaPermissions(): array
+    {
+        return array_values(array_filter(
+            array_column(self::permissions(), 'codigo'),
+            fn (string $c) => str_starts_with($c, 'plataforma.'),
+        ));
     }
 
     /**
@@ -36,13 +49,22 @@ final class RbacCatalog
      */
     public static function roles(): array
     {
-        $all = array_column(self::permissions(), 'codigo');
+        $erp = array_values(array_filter(
+            array_column(self::permissions(), 'codigo'),
+            fn (string $c) => ! str_starts_with($c, 'plataforma.'),
+        ));
+        $plat = self::plataformaPermissions();
 
         return [
             'ADMIN' => [
                 'nome' => 'Administrador',
                 'is_admin' => true,
-                'perms' => $all,
+                'perms' => $erp,
+            ],
+            'PLATAFORMA' => [
+                'nome' => 'Dono / plataforma TRIGGER',
+                'is_admin' => false,
+                'perms' => $plat,
             ],
             'COMPRAS' => [
                 'nome' => 'Compras',

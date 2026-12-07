@@ -45,3 +45,29 @@ Login atual: e-mail + senha + sessão Sanctum SPA (CSRF). Atos fiscais/A1 elevam
 - [x] Setup em `/conta/seguranca` com QR + recovery
 - [x] Migration aditiva (nullable) — sem wipe de users
 - [x] Auditoria: `auth.mfa_*` sem secrets
+
+---
+
+## Emenda 2026-12-07 — Fase 2: MFA obrigatório por ambiente (BL-044)
+
+**Status:** Aceito  
+**Motivo:** Em produção, senha sozinha não basta; o primeiro login sem Authenticator deve forçar enrollment **antes** da sessão Sanctum plena. Lab/seed permanecem opt-in.
+
+### Decisão
+
+1. Flag `AUTH_MFA_REQUIRED` / `literp.auth.mfa_required`.
+2. Default: `false` em local/homolog; **`true` em `ERP_STAGE=production`** (fail-closed; sobrescrevível).
+3. Login (senha ok):
+   - MFA ativo → pending **challenge** (já existia) → TOTP/recovery → `completeLogin`
+   - MFA off + flag on → pending **enroll** (TTL 15 min) → `POST /auth/mfa/enroll/setup|confirm` → ativa MFA + `completeLogin` + recovery one-shot
+   - MFA off + flag off → login legado (fase 1 intacta)
+4. **Proibido** abrir `Auth::login` / claim ADR-020 antes do challenge ou do confirm de enrollment.
+5. Com flag on: `POST /auth/mfa/disable` recusado; UI Segurança omite desativar.
+6. Sem migration nova — colunas MFA existentes bastam; dados atuais preservados.
+
+### Aceite (fase 2)
+
+- [x] Lab com `AUTH_MFA_REQUIRED=false`: comportamento BL-039 inalterado
+- [x] Flag on + usuário sem MFA: enrollment no login; sem Sanctum pleno até confirmar
+- [x] Flag on + usuário com MFA: fluxo challenge normal
+- [x] Produção example com `AUTH_MFA_REQUIRED=true`

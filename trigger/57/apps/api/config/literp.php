@@ -211,9 +211,39 @@ return [
     /*
     | Sessão de acesso (ADR-020) — cookie Sanctum SPA + claim em users.
     | Idle autoritativo no claim (sessao_visto_em); SESSION_LIFETIME deve ser ≥ idle.
+    |
+    | MFA obrigatório (ADR-019 fase 2 / BL-044):
+    | - local/homolog: default false (lab/seed intactos)
+    | - production: default true (fail-closed; sobrescreva com AUTH_MFA_REQUIRED=false se break-glass)
+    | Sem sessão Sanctum plena até challenge TOTP ou enrollment confirmado.
     */
     'auth' => [
         'idle_minutes' => max(1, (int) env('AUTH_IDLE_MINUTES', 30)),
         'max_usuarios_simultaneos' => max(1, (int) env('AUTH_MAX_USUARIOS_SIMULTANEOS', 1)),
+        'mfa_required' => filter_var(
+            env(
+                'AUTH_MFA_REQUIRED',
+                env('ERP_STAGE', 'local') === 'production' ? true : false
+            ),
+            FILTER_VALIDATE_BOOLEAN
+        ),
+    ],
+
+    /*
+    | Licença / mensalidade da instalação (ADR-021 / BL-045) — TRIGGER ← LITERP.
+    | Isolado do checkout de vendas (ADR-018). Lab: enforce false.
+    */
+    'licenca' => [
+        'enforce' => filter_var(
+            env(
+                'AUTH_LICENCA_ENFORCE',
+                env('ERP_STAGE', 'local') === 'production' ? true : false
+            ),
+            FILTER_VALIDATE_BOOLEAN
+        ),
+        'alerta_dias' => max(1, (int) env('LICENCA_ALERTA_DIAS', 7)),
+        'cobranca_driver' => env('LICENCA_COBRANCA_DRIVER', 'fake'), // fake|sandbox|production
+        'mensalidade_default' => env('LICENCA_MENSALIDADE', '200.00'),
+        'implantacao_default' => env('LICENCA_IMPLANTACAO', '500.00'),
     ],
 ];

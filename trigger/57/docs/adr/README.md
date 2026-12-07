@@ -22,7 +22,8 @@ Decisões arquiteturais. Status: Aceito | Proposto | Superseded.
 | [ADR_016](ADR_016_MODELO_PRODUTO_ENTRADA.md) | Modelo comercial do produto na entrada (BL-026) |
 | [ADR_017](ADR_017_ENTREGA_FRETE_SUPERFRETE.md) | Entrega na venda + frete terceiros SuperFrete (BL-028…031) + manual (BL-040) |
 | [ADR_018](ADR_018_CHECKOUT_PUBLICO_COBRANCA_INTER.md) | Checkout público (tunnel) + pré-recebimento Inter Bolepix (BL-032…034) |
-| [ADR_019](ADR_019_MFA_TOTP_AUTHENTICATOR.md) | MFA TOTP (Google Authenticator) opt-in no Sanctum (BL-039) |
+| [ADR_019](ADR_019_MFA_TOTP_AUTHENTICATOR.md) | MFA TOTP (Google Authenticator) opt-in + obrigatório por env (BL-039 · BL-044) |
 | [ADR_020](ADR_020_SESSAO_ACESSO_EXCLUSIVA.md) | Sessão exclusiva (1 por usuário + teto + idle) sobre cookie Sanctum |
+| [ADR_021](ADR_021_LICENCA_MENSALIDADE_INSTALACAO.md) | Licença/mensalidade da instalação (TRIGGER) + gate pós-MFA (BL-045) |
 
 Alterar uma ADR aceita exige emenda datada ou nova ADR que a supersede — nunca editar história sem rastreio.

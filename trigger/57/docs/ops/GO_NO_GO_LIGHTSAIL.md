@@ -31,7 +31,7 @@ Decisão canônica para a thread de deploy. **Não sobe** enquanto houver FAIL.
 - [ ] Host: kernel patched **ou** mitigação interim CVE-2026-98432 + reboot planejado
 - [ ] Firewall só 80/443 (MySQL/Redis/API **não** publicados)
 - [ ] Health `stage` = `homolog` (ou `production` se for o caso)
-- [ ] Login admin + MFA
+- [ ] Login admin + MFA (`AUTH_MFA_REQUIRED=true` em production; enrollment no 1º login se ainda não ativo)
 - [ ] A1 apto (CNPJ idêntico à empresa)
 - [ ] Ensaio: upload/DF-e · venda · FAT · NF-e homolog · webhook Inter (secret)
 

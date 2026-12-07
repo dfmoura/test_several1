@@ -15,11 +15,19 @@ Status: `Backlog` · `Pronto para executar` · `Em andamento` · `Feito`
 
 ## Próximo ID
 
-`BL-044`
+`BL-046`
 
 ---
 
 ## Itens
+
+### BL-045 · [fin/sec] Licença mensal da instalação (dono + Inter + gate)
+- **Status:** Feito
+- **Prioridade:** P1
+- **Depende de:** ADR_021 · ADR_018 · ADR_012 · ADR_019
+- **Aceite:** papel PLATAFORMA; catálogo 200/500 ajustável; verbas; fatura discriminada; Inter dono cifrado; gate pós-MFA (aviso/bloqueio); lab enforce off; checkout/MFA intactos
+- **Entrega:** migrations `licenca_*` · services · middleware 402 · webhook fan-out · UI `/plataforma/licenca` + quitação · Feature test
+- **Não faz:** ASAAS · multi-conta SaaS · Pix Automático Inter · misturar com VEN
 
 ### BL-043 · [sec/ux] Setup Integrações (SuperFrete + API Cobrança)
 - **Status:** Feito
@@ -45,13 +53,21 @@ Status: `Backlog` · `Pronto para executar` · `Em andamento` · `Feito`
 - **Entrega:** migration aditiva · `EmitirEtiquetaFreteJob` · `FreteEtiquetaService::solicitar/executarJob` · UI Titulos poll · testes unitários
 - **Não faz:** webhook rastreio · cancelamento auto no cancel NF · WMS/ENT-
 
+### BL-044 · [sec] MFA obrigatório no login (enrollment gated)
+- **Status:** Feito
+- **Prioridade:** P1
+- **Depende de:** BL-039 · ADR_019 emenda fase 2
+- **Aceite:** flag `AUTH_MFA_REQUIRED` (lab false; production default true); sem MFA + flag → enrollment no login sem Sanctum pleno; com MFA → challenge; disable bloqueado com flag; dados MFA existentes intactos
+- **Entrega:** `literp.auth.mfa_required` · pending enroll · `/auth/mfa/enroll/*` · UI Login enrollment + recovery · Segurança endurecida · Feature test · env examples
+- **Não faz:** OAuth Google · SMS · wipe de users · redesign Sanctum
+
 ### BL-039 · [sec] MFA TOTP (Google Authenticator) opt-in
 - **Status:** Feito
 - **Prioridade:** P1
 - **Depende de:** BL-003 · ADR_019
 - **Aceite:** login legado intacto sem MFA; com MFA exige challenge; setup QR+recovery; secret cifrado; throttle; audit sem secret
 - **Entrega:** migration aditiva · TotpService/MfaService · Auth endpoints · UI Login 2 passos + `/seguranca` · teste unitário TOTP
-- **Não faz:** OAuth Google · MFA obrigatório global · SMS
+- **Não faz:** OAuth Google · MFA obrigatório global · SMS → **BL-044**
 
 ### BL-038 · [ux] Venda direta (DISPENSADA) vs checkout Pix
 - **Status:** Feito

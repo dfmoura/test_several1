@@ -43,6 +43,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'perm' => \App\Http\Middleware\EnsurePermission::class,
             'sessao' => \App\Http\Middleware\EnsureSessaoAcesso::class,
+            'licenca' => \App\Http\Middleware\EnsureLicencaAcesso::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

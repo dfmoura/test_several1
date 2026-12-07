@@ -75,7 +75,7 @@ Local continua com `php.ini` (revalidate imediato para DX).
 - [ ] Swap ativo  
 - [ ] Firewall só 80/443  
 - [ ] Health `stage` correto  
-- [ ] Login + MFA  
+- [ ] Login + MFA (`AUTH_MFA_REQUIRED=true` em production; 1º login força Authenticator)  
 - [ ] A1 apto (CNPJ idêntico)  
 - [ ] DF-e / upload / venda / FAT / NF-e homolog  
 - [ ] Webhook Inter com secret  

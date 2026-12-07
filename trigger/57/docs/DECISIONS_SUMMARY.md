@@ -25,8 +25,9 @@ Documento executivo. Detalhe nas ADRs.
 | TIT × pré-pago | Sempre ABERTO × liquidar no FAT | **PAGA → TIT BAIXADO no FAT** | BL-042; DISPENSADA = ABERTO |
 | Checkout cliente | Só ERP × link tunnel | **token público `/p/:token`** | frete (TERCEIROS) + cobrança |
 | Credenciais SuperFrete/Inter | Só `.env` × UI | **cofre cifrado + fallback `.env`** (BL-043) | write-only · flag implantado |
-| 2º fator no login | OAuth Google × SMS × TOTP | **TOTP Authenticator opt-in** | grátis; Sanctum intacto; ADR-019 |
+| 2º fator no login | OAuth Google × SMS × TOTP | **TOTP Authenticator** | opt-in lab; obrigatório em prod (`AUTH_MFA_REQUIRED`); ADR-019 |
+| Mensalidade instalação | Misturar com checkout × trilho próprio | **Licença isolada + Inter dono** | ADR-021; R$200/mês + implantação R$500 1ª + verbas |
 
 ## Próximo passo recomendado
 
-Ativar MFA em **Segurança** para o admin (lab). Migration aditiva — `make migrate` se a stack já estiver no ar.
+Lab: `AUTH_LICENCA_ENFORCE=false`. Produção: enforce + MFA on; login dono `PLATAFORMA` configura Inter TRIGGER e catálogo em `/plataforma/licenca`.

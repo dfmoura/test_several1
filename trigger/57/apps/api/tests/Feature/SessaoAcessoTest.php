@@ -30,6 +30,8 @@ class SessaoAcessoTest extends TestCase
         config([
             'literp.auth.idle_minutes' => 30,
             'literp.auth.max_usuarios_simultaneos' => 2,
+            'literp.auth.mfa_required' => false,
+            'literp.licenca.enforce' => false,
             'literp.sod_enforce' => false,
             'sanctum.stateful' => ['localhost', '127.0.0.1', 'localhost:8057'],
         ]);

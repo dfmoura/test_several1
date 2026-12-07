@@ -16,14 +16,21 @@
 
 | Método | Path | Nota |
 |--------|------|------|
-| POST | `/auth/login` | rate limit · se MFA ativo → `{ mfa_required: true }` (sem sessão completa) |
+| POST | `/auth/login` | rate limit · MFA ativo → `{ mfa_required }` · sem MFA + `AUTH_MFA_REQUIRED` → `{ mfa_enrollment_required }` (sem sessão completa) |
 | POST | `/auth/mfa/challenge` | `{ code }` ou `{ recovery_code }` · completa login |
+| POST | `/auth/mfa/enroll/setup` | pending enroll · QR/secret (sem Sanctum) |
+| POST | `/auth/mfa/enroll/confirm` | `{ code }` · ativa MFA + completa login + recovery_codes |
 | POST | `/auth/logout` | |
 | GET | `/auth/me` | inclui `mfa_enabled` |
-| GET | `/auth/mfa` | status + recovery restantes |
-| POST | `/auth/mfa/setup` | inicia enrollment · devolve secret + otpauth_uri |
+| GET | `/auth/mfa` | status + `mfa_required` (política) + recovery restantes |
+| POST | `/auth/mfa/setup` | inicia enrollment autenticado · secret + otpauth_uri |
 | POST | `/auth/mfa/confirm` | `{ code }` · ativa + recovery_codes (uma vez) |
-| POST | `/auth/mfa/disable` | `{ password, code }` |
+| POST | `/auth/mfa/disable` | `{ password, code }` · bloqueado se `AUTH_MFA_REQUIRED` |
+| GET | `/licenca/status` | snapshot gate (ok/aviso/bloqueado) |
+| GET | `/licenca/fatura` | fatura aberta + discriminação + Pix |
+| POST | `/licenca/sincronizar` | pull Inter |
+| POST | `/licenca/simular-pagamento` | lab fake |
+| GET/PUT | `/plataforma/licenca*` | console dono (catálogo · verbas · emitir · Inter) |
 
 ## Empresa
 

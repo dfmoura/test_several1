@@ -44,7 +44,7 @@ Constraint: **no máximo 1 linha** ativa. Tentativa de segundo CNPJ → erro de 
 
 ### Usuário (USR) — MFA
 
-Colunas aditivas nullable (ADR-019): `mfa_secret_cipher`, `mfa_enabled_at`, `mfa_recovery_hashes`. Sem MFA ativo = login legado.
+Colunas aditivas nullable (ADR-019): `mfa_secret_cipher`, `mfa_enabled_at`, `mfa_recovery_hashes`. Sem MFA ativo = login legado (lab). Com `AUTH_MFA_REQUIRED` (BL-044): enrollment obrigatório no login — mesmas colunas, sem migration nova.
 
 ### Certificado A1
 
