@@ -2,9 +2,39 @@
 
 const MAX = 60;
 
+export type ModoCodigoVolume = 'auto' | 'manual';
+
 export function codigoVolumeCanonico(prefixo: string, sku: string, n: number): string {
   const seq = Math.max(1, Math.trunc(n));
   return limitarCodigoVolume(`${prefixo}-${sku}-`, String(seq));
+}
+
+/**
+ * Resolve Código / nLote por linha — mesma ordem do backend:
+ * manuais ocupam primeiro; auto = AJU|VIR-{SKU}-n com reserva sem colisão.
+ */
+export function atribuirCodigosVolumeLinhas(
+  linhas: ReadonlyArray<{ codigo_modo: ModoCodigoVolume; codigo: string }>,
+  ocupadosBase: readonly string[],
+  prefixo: string,
+  sku: string,
+): string[] {
+  const ocupados = [...ocupadosBase];
+  for (const linha of linhas) {
+    if (linha.codigo_modo !== 'manual') continue;
+    const manual = linha.codigo.trim();
+    if (manual !== '') ocupados.push(manual);
+  }
+
+  return linhas.map((linha, idx) => {
+    if (linha.codigo_modo === 'manual') {
+      return linha.codigo.trim();
+    }
+    const desejado = codigoVolumeCanonico(prefixo, sku, idx + 1);
+    const livre = reservarCodigoVolume(desejado, ocupados);
+    ocupados.push(livre);
+    return livre;
+  });
 }
 
 /** Devolve o código se estiver livre; senão o próximo da mesma sequência. */

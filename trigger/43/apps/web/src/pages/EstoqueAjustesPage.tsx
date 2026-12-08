@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { PageHeader } from '../components/PageHeader';
 import { EstoqueModuleNav } from '../components/EstoqueModuleNav';
@@ -40,9 +40,9 @@ import { leituraUnidadeComercial } from '../lib/leituraUnidadeComercial';
 import { areaM2Volume } from '../lib/nfeExactDimensoes';
 import { formatApiFieldErrors } from '../lib/usuarios';
 import {
-  codigoVolumeCanonico,
+  atribuirCodigosVolumeLinhas,
   proximoCodigoVolume,
-  reservarCodigoVolume,
+  type ModoCodigoVolume,
 } from '../lib/volumeCodigoSequencia';
 import { useTableSort } from '../lib/useTableSort';
 
@@ -77,6 +77,8 @@ function nomeUnidadeEstoque(norm: string): string {
 }
 
 type VolumeLinha = {
+  /** Auto = padrão AJU|VIR-SKU-n; Manual = nLote/etiqueta informada. */
+  codigo_modo: ModoCodigoVolume;
   codigo: string;
   qtde: string;
   largura_mm: string;
@@ -104,8 +106,9 @@ type VolumeBaixaLinha = {
 };
 
 function volumeEmBranco(v: VolumeLinha): boolean {
+  const semCodigoManual = v.codigo_modo === 'auto' || !v.codigo.trim();
   return (
-    !v.codigo.trim() &&
+    semCodigoManual &&
     !v.qtde.trim() &&
     !v.largura_mm.trim() &&
     !v.comprimento_m.trim() &&
@@ -123,6 +126,7 @@ function emptyVolume(
   fornecedor: Parceiro | null = null,
 ): VolumeLinha {
   return {
+    codigo_modo: 'auto',
     codigo: '',
     qtde: '',
     largura_mm: '',
@@ -504,6 +508,27 @@ export function EstoqueAjustesPage() {
   const usaVolumesBaixa = usaVolumesManual && !isSaldoInicial && modoVolume === 'baixa';
   const podeQr = !isSaldoInicial && (!produto || produtoControlaLote);
   const usaQr = podeQr && modoContagem === 'qr';
+  const prefixoCodigoVolume = isSaldoInicial ? 'VIR' : 'AJU';
+  const skuCodigoVolume = selectedProduto?.codigo?.trim() || 'SKU';
+  const codigosVolumeResolvidos = useMemo(() => {
+    if (!usaVolumesEntrada) return volumes.map((v) => v.codigo.trim());
+    try {
+      return atribuirCodigosVolumeLinhas(
+        volumes,
+        codigosOcupados,
+        prefixoCodigoVolume,
+        skuCodigoVolume,
+      );
+    } catch {
+      return volumes.map((v) => v.codigo.trim());
+    }
+  }, [
+    usaVolumesEntrada,
+    volumes,
+    codigosOcupados,
+    prefixoCodigoVolume,
+    skuCodigoVolume,
+  ]);
 
   const carregarContextoProduto = useCallback(async (p: Produto | null) => {
     if (!p) {
@@ -680,27 +705,51 @@ export function EstoqueAjustesPage() {
     );
   };
 
+  const setCodigoModoVolume = (idx: number, modo: ModoCodigoVolume) => {
+    setVolumes((prev) =>
+      prev.map((v, i) => {
+        if (i !== idx) return v;
+        if (modo === 'auto') {
+          return { ...v, codigo_modo: 'auto', codigo: '' };
+        }
+        const preview = codigosVolumeResolvidos[idx] ?? v.codigo;
+        return { ...v, codigo_modo: 'manual', codigo: preview };
+      }),
+    );
+  };
+
   const duplicarVolume = (idx: number) => {
-    const sku = selectedProduto?.codigo?.trim() || 'SKU';
-    const prefixo = isSaldoInicial ? 'VIR' : 'AJU';
     setError(null);
     setVolumes((prev) => {
       const src = prev[idx];
       if (!src) return prev;
       try {
         const next = [...prev];
-        let ocupados = [
-          ...codigosOcupados,
-          ...prev.map((v) => v.codigo.trim()).filter(Boolean),
-        ];
-        let base = src.codigo.trim();
-        if (base === '') {
-          base = reservarCodigoVolume(codigoVolumeCanonico(prefixo, sku, 1), ocupados);
-          next[idx] = { ...src, codigo: base };
-          ocupados = [...ocupados, base];
+        const resolvidos = atribuirCodigosVolumeLinhas(
+          prev,
+          codigosOcupados,
+          prefixoCodigoVolume,
+          skuCodigoVolume,
+        );
+        const base = resolvidos[idx] || '';
+        if (src.codigo_modo === 'auto') {
+          next.splice(idx + 1, 0, {
+            ...src,
+            codigo_modo: 'auto',
+            codigo: '',
+          });
+          return next;
         }
+        const ocupados = [
+          ...codigosOcupados,
+          ...resolvidos.filter(Boolean),
+        ];
         const codigo = proximoCodigoVolume(base, ocupados);
-        next.splice(idx + 1, 0, { ...next[idx], codigo });
+        next.splice(idx + 1, 0, {
+          ...src,
+          codigo_modo: 'manual',
+          codigo,
+        });
         return next;
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Não foi possível duplicar o volume.');
@@ -713,11 +762,15 @@ export function EstoqueAjustesPage() {
     setError(null);
     setVolumes((prev) => {
       try {
-        const ocupados = [
-          ...codigosOcupados,
-          ...prev.map((v) => v.codigo.trim()).filter(Boolean),
-        ];
+        const resolvidos = atribuirCodigosVolumeLinhas(
+          prev,
+          codigosOcupados,
+          prefixoCodigoVolume,
+          skuCodigoVolume,
+        );
+        const ocupados = [...codigosOcupados, ...resolvidos.filter(Boolean)];
         const linha: VolumeLinha = {
+          codigo_modo: 'manual',
           codigo: proximoCodigoVolume(origem.codigo, ocupados),
           qtde: origem.qtde_disponivel,
           largura_mm: origem.largura_mm ?? '',
@@ -798,15 +851,19 @@ export function EstoqueAjustesPage() {
     }
 
     if (usaVolumesEntrada) {
-      const linhas = volumes.filter((v) => parseQty(v.qtde) > 0);
+      const linhas = volumes
+        .map((v, idx) => ({ v, idx }))
+        .filter(({ v }) => parseQty(v.qtde) > 0);
       if (linhas.length === 0) {
         setError('Inclua ao menos 1 volume com quantidade (padrão do recebimento).');
         return;
       }
-      for (const v of linhas) {
+      for (const { v, idx } of linhas) {
         if (!v.endereco_id && !enderecoId) {
+          const rotulo =
+            (codigosVolumeResolvidos[idx] ?? v.codigo).trim() || 'novo';
           setError(
-            `Volume ${v.codigo.trim() || 'novo'} sem local — informe o local padrão ou o da linha.`,
+            `Volume ${rotulo} sem local — informe o local padrão ou o da linha.`,
           );
           return;
         }
@@ -857,10 +914,19 @@ export function EstoqueAjustesPage() {
       };
 
       if (usaVolumesEntrada) {
-        payload.lote_payload = volumes
-          .filter((v) => parseQty(v.qtde) > 0)
-          .map((v) => ({
-            codigo: v.codigo.trim() || undefined,
+        const linhasEnvio = volumes.filter((v) => parseQty(v.qtde) > 0);
+        const codigosEnvio = atribuirCodigosVolumeLinhas(
+          linhasEnvio,
+          codigosOcupados,
+          prefixoCodigoVolume,
+          skuCodigoVolume,
+        );
+        payload.lote_payload = linhasEnvio.map((v, idx) => {
+          const resolvido = (codigosEnvio[idx] ?? v.codigo).trim();
+          return {
+            // Auto: envia o preview do padrão; API reconfirma com lock.
+            // Manual vazio: API gera canônico (fallback seguro).
+            codigo: resolvido || undefined,
             qtde: clampDecimalScale(v.qtde.replace(',', '.'), DECIMAL_SCALE.qty),
             largura_mm: v.largura_mm.trim() || undefined,
             comprimento_m: v.comprimento_m.trim() || undefined,
@@ -868,7 +934,8 @@ export function EstoqueAjustesPage() {
             data_validade: v.data_validade || undefined,
             endereco_id: v.endereco_id || localId,
             fornecedor_id: v.fornecedor_id || fornId || undefined,
-          }));
+          };
+        });
       } else if (usaVolumesBaixa) {
         payload.lote_payload = baixas
           .filter((v) => parseQty(v.qtde) > 0)
@@ -1286,7 +1353,9 @@ export function EstoqueAjustesPage() {
                             : saldoLinear
                               ? 'Uma bobina por linha. O saldo é metro linear: a quantidade é o comprimento do rolo. A largura não entra na conta.'
                               : 'Uma bobina por linha. A quantidade é na unidade de estoque do produto.'}{' '}
-                          Duplicar copia a bobina e gera o próximo Código / nLote.
+                          Código / nLote: Automático no padrão {prefixoCodigoVolume}-{skuCodigoVolume}-n
+                          (seguro do sistema); Manual só se já houver etiqueta ou nLote. Duplicar copia a
+                          bobina e avança a sequência.
                         </span>
                       </div>
                       {baixas.length > 0 && (
@@ -1370,13 +1439,51 @@ export function EstoqueAjustesPage() {
                               <tr key={idx}>
                                 <td className="col-idx">{idx + 1}</td>
                                 <td className="col-lote">
-                                  <input
-                                    value={v.codigo}
-                                    onChange={(e) =>
-                                      patchVolume(idx, { codigo: e.target.value })
-                                    }
-                                    placeholder={`${isSaldoInicial ? 'VIR' : 'AJU'}-${selectedProduto?.codigo ?? 'SKU'}-${idx + 1}`}
-                                  />
+                                  <div className="aju-vol-codigo">
+                                    <div
+                                      className="aju-vol-codigo__modo"
+                                      role="group"
+                                      aria-label={`Modo do Código / nLote do volume ${idx + 1}`}
+                                    >
+                                      <button
+                                        type="button"
+                                        className={
+                                          v.codigo_modo === 'auto' ? 'active' : undefined
+                                        }
+                                        aria-pressed={v.codigo_modo === 'auto'}
+                                        onClick={() => setCodigoModoVolume(idx, 'auto')}
+                                      >
+                                        Automático
+                                      </button>
+                                      <button
+                                        type="button"
+                                        className={
+                                          v.codigo_modo === 'manual' ? 'active' : undefined
+                                        }
+                                        aria-pressed={v.codigo_modo === 'manual'}
+                                        onClick={() => setCodigoModoVolume(idx, 'manual')}
+                                      >
+                                        Manual
+                                      </button>
+                                    </div>
+                                    {v.codigo_modo === 'auto' ? (
+                                      <input
+                                        readOnly
+                                        value={codigosVolumeResolvidos[idx] ?? ''}
+                                        title="Padrão seguro do sistema — a API confirma na gravação"
+                                        aria-label={`Código automático do volume ${idx + 1}`}
+                                      />
+                                    ) : (
+                                      <input
+                                        value={v.codigo}
+                                        onChange={(e) =>
+                                          patchVolume(idx, { codigo: e.target.value })
+                                        }
+                                        placeholder="nLote ou etiqueta"
+                                        aria-label={`Código manual do volume ${idx + 1}`}
+                                      />
+                                    )}
+                                  </div>
                                 </td>
                                 {mostraLxC && (
                                   <td className="col-dim">
