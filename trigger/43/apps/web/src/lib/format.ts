@@ -318,6 +318,17 @@ export function parceiroPosicaoStatus(
   return 'faltando';
 }
 
+/**
+ * Data civil de hoje no fuso local (YYYY-MM-DD).
+ * Não usar toISOString().slice — vira dia anterior à noite em fusos a oeste de UTC.
+ */
+export function hojeLocalYmd(now: Date = new Date()): string {
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
 export function formatDate(value: string | null | undefined): string {
   if (!value) return '—';
   // Datas ISO só com dia evitam shift de fuso (new Date('YYYY-MM-DD') = UTC).

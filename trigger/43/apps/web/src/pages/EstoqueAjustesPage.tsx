@@ -35,6 +35,7 @@ import {
   formatDate,
   formatDateTime,
   formatQty,
+  hojeLocalYmd,
 } from '../lib/format';
 import { leituraUnidadeComercial } from '../lib/leituraUnidadeComercial';
 import { areaM2Volume } from '../lib/nfeExactDimensoes';
@@ -83,6 +84,8 @@ type VolumeLinha = {
   qtde: string;
   largura_mm: string;
   comprimento_m: string;
+  /** Auto = hoje (local); Manual = data informada. */
+  entrada_modo: ModoCodigoVolume;
   data_entrada: string;
   data_validade: string;
   /** Local da linha — herda o padrão do AJU até override. */
@@ -92,6 +95,11 @@ type VolumeLinha = {
   /** Objeto para ParceiroCombobox (espelha fornecedor_id). */
   fornecedor: Parceiro | null;
 };
+
+function dataEntradaVolumeResolvida(v: VolumeLinha, hoje: string): string {
+  if (v.entrada_modo === 'manual') return v.data_entrada.trim();
+  return hoje;
+}
 
 type VolumeBaixaLinha = {
   lote_id: number;
@@ -107,12 +115,13 @@ type VolumeBaixaLinha = {
 
 function volumeEmBranco(v: VolumeLinha): boolean {
   const semCodigoManual = v.codigo_modo === 'auto' || !v.codigo.trim();
+  const semEntradaManual = v.entrada_modo === 'auto' || !v.data_entrada.trim();
   return (
     semCodigoManual &&
+    semEntradaManual &&
     !v.qtde.trim() &&
     !v.largura_mm.trim() &&
     !v.comprimento_m.trim() &&
-    !v.data_entrada &&
     !v.data_validade
   );
 }
@@ -131,6 +140,7 @@ function emptyVolume(
     qtde: '',
     largura_mm: '',
     comprimento_m: '',
+    entrada_modo: 'auto',
     data_entrada: '',
     data_validade: '',
     endereco_id: enderecoId,
@@ -705,6 +715,8 @@ export function EstoqueAjustesPage() {
     );
   };
 
+  const hojeEntrada = hojeLocalYmd();
+
   const setCodigoModoVolume = (idx: number, modo: ModoCodigoVolume) => {
     setVolumes((prev) =>
       prev.map((v, i) => {
@@ -714,6 +726,19 @@ export function EstoqueAjustesPage() {
         }
         const preview = codigosVolumeResolvidos[idx] ?? v.codigo;
         return { ...v, codigo_modo: 'manual', codigo: preview };
+      }),
+    );
+  };
+
+  const setEntradaModoVolume = (idx: number, modo: ModoCodigoVolume) => {
+    setVolumes((prev) =>
+      prev.map((v, i) => {
+        if (i !== idx) return v;
+        if (modo === 'auto') {
+          return { ...v, entrada_modo: 'auto', data_entrada: '' };
+        }
+        const preview = dataEntradaVolumeResolvida(v, hojeEntrada);
+        return { ...v, entrada_modo: 'manual', data_entrada: preview };
       }),
     );
   };
@@ -775,7 +800,9 @@ export function EstoqueAjustesPage() {
           qtde: origem.qtde_disponivel,
           largura_mm: origem.largura_mm ?? '',
           comprimento_m: origem.comprimento_m ?? '',
-          data_entrada: origem.data_entrada,
+          // Volume novo: entrada = hoje (auto). Copia L×C/qtde da origem, não a data histórica.
+          entrada_modo: 'auto',
+          data_entrada: '',
           data_validade: origem.data_validade,
           endereco_id: origem.endereco_id ?? enderecoId,
           fornecedor_id: fornecedorId,
@@ -921,8 +948,10 @@ export function EstoqueAjustesPage() {
           prefixoCodigoVolume,
           skuCodigoVolume,
         );
+        const hojeEnvio = hojeLocalYmd();
         payload.lote_payload = linhasEnvio.map((v, idx) => {
           const resolvido = (codigosEnvio[idx] ?? v.codigo).trim();
+          const entrada = dataEntradaVolumeResolvida(v, hojeEnvio);
           return {
             // Auto: envia o preview do padrão; API reconfirma com lock.
             // Manual vazio: API gera canônico (fallback seguro).
@@ -930,7 +959,8 @@ export function EstoqueAjustesPage() {
             qtde: clampDecimalScale(v.qtde.replace(',', '.'), DECIMAL_SCALE.qty),
             largura_mm: v.largura_mm.trim() || undefined,
             comprimento_m: v.comprimento_m.trim() || undefined,
-            data_entrada: v.data_entrada || undefined,
+            // Auto: hoje local; vazio → API também usa hoje.
+            data_entrada: entrada || undefined,
             data_validade: v.data_validade || undefined,
             endereco_id: v.endereco_id || localId,
             fornecedor_id: v.fornecedor_id || fornId || undefined,
@@ -1354,8 +1384,9 @@ export function EstoqueAjustesPage() {
                               ? 'Uma bobina por linha. O saldo é metro linear: a quantidade é o comprimento do rolo. A largura não entra na conta.'
                               : 'Uma bobina por linha. A quantidade é na unidade de estoque do produto.'}{' '}
                           Código / nLote: Automático no padrão {prefixoCodigoVolume}-{skuCodigoVolume}-n
-                          (seguro do sistema); Manual só se já houver etiqueta ou nLote. Duplicar copia a
-                          bobina e avança a sequência.
+                          (seguro do sistema); Manual só se já houver etiqueta ou nLote. Entrada:
+                          Automático = hoje; Manual se a data real for outra. Duplicar copia a bobina e
+                          avança a sequência.
                         </span>
                       </div>
                       {baixas.length > 0 && (
@@ -1530,13 +1561,52 @@ export function EstoqueAjustesPage() {
                                   <EcoComercial block qtde={v.qtde} {...ecoProduto} />
                                 </td>
                                 <td className="col-date">
-                                  <input
-                                    type="date"
-                                    value={v.data_entrada}
-                                    onChange={(e) =>
-                                      patchVolume(idx, { data_entrada: e.target.value })
-                                    }
-                                  />
+                                  <div className="aju-vol-campo">
+                                    <div
+                                      className="aju-vol-campo__modo"
+                                      role="group"
+                                      aria-label={`Modo da data de entrada do volume ${idx + 1}`}
+                                    >
+                                      <button
+                                        type="button"
+                                        className={
+                                          v.entrada_modo === 'auto' ? 'active' : undefined
+                                        }
+                                        aria-pressed={v.entrada_modo === 'auto'}
+                                        onClick={() => setEntradaModoVolume(idx, 'auto')}
+                                      >
+                                        Automático
+                                      </button>
+                                      <button
+                                        type="button"
+                                        className={
+                                          v.entrada_modo === 'manual' ? 'active' : undefined
+                                        }
+                                        aria-pressed={v.entrada_modo === 'manual'}
+                                        onClick={() => setEntradaModoVolume(idx, 'manual')}
+                                      >
+                                        Manual
+                                      </button>
+                                    </div>
+                                    {v.entrada_modo === 'auto' ? (
+                                      <input
+                                        type="date"
+                                        readOnly
+                                        value={hojeEntrada}
+                                        title="Data de hoje — a API confirma na gravação se vier vazia"
+                                        aria-label={`Entrada automática do volume ${idx + 1}`}
+                                      />
+                                    ) : (
+                                      <input
+                                        type="date"
+                                        value={v.data_entrada}
+                                        onChange={(e) =>
+                                          patchVolume(idx, { data_entrada: e.target.value })
+                                        }
+                                        aria-label={`Entrada manual do volume ${idx + 1}`}
+                                      />
+                                    )}
+                                  </div>
                                 </td>
                                 {selectedProduto?.controla_validade && (
                                   <td className="col-date">

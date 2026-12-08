@@ -54,7 +54,7 @@ A) Entrada de volumes (qualquer motivo +Δ, ex. A08 / A03)
   3. SKU com controla_lote (Exact / MP-PAP)
   4. Motivo A03 (saldo 0) ou A08 (sobra) · Movimento = Entrada
   5. N linhas: Código / nLote em Automático (padrão AJU|VIR-SKU-n) ou Manual;
-     L mm, Comp. m (M² preenche qtde) · checklist → Solicitar
+     Entrada Automático (= hoje) ou Manual; L mm, Comp. m (M² preenche qtde) · checklist → Solicitar
   6. Na lista: confira «N volume(s) · entrada» sob o Δ
   7. Logout → aprovador → Conferir tabela de volumes (Qtde do volume) → Aprovar
   8. CTA etiquetas Elgin 50×40 · filtro Aprovados → Ver → mesmos volumes · opcional Guardar

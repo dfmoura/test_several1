@@ -2659,15 +2659,21 @@ table.data-table.ordens-producao-table td.op-lista-maquina {
   min-width: 11rem;
 }
 
-/* Código / nLote no AJU — Automático (padrão AJU|VIR) ou Manual */
-.aju-vol-codigo {
+/* AJU volumes — Automático|Manual (Código / nLote e Entrada) */
+.aju-vol-codigo,
+.aju-vol-campo {
   display: flex;
   flex-direction: column;
   gap: 0.3rem;
   min-width: 10.5rem;
 }
 
-.aju-vol-codigo__modo {
+.aju-vol-campo {
+  min-width: 9.5rem;
+}
+
+.aju-vol-codigo__modo,
+.aju-vol-campo__modo {
   display: inline-flex;
   align-items: stretch;
   border: 1px solid var(--border);
@@ -2677,7 +2683,8 @@ table.data-table.ordens-producao-table td.op-lista-maquina {
   max-width: 100%;
 }
 
-.aju-vol-codigo__modo button {
+.aju-vol-codigo__modo button,
+.aju-vol-campo__modo button {
   margin: 0;
   padding: 0.15rem 0.45rem;
   border: none;
@@ -2689,26 +2696,31 @@ table.data-table.ordens-producao-table td.op-lista-maquina {
   cursor: pointer;
 }
 
-.aju-vol-codigo__modo button + button {
+.aju-vol-codigo__modo button + button,
+.aju-vol-campo__modo button + button {
   border-left: 1px solid var(--border);
 }
 
-.aju-vol-codigo__modo button:hover {
+.aju-vol-codigo__modo button:hover,
+.aju-vol-campo__modo button:hover {
   color: var(--navy);
 }
 
-.aju-vol-codigo__modo button.active {
+.aju-vol-codigo__modo button.active,
+.aju-vol-campo__modo button.active {
   background: color-mix(in srgb, var(--green) 14%, #fff);
   color: var(--navy);
 }
 
-.aju-vol-codigo input[readonly] {
+.aju-vol-codigo input[readonly],
+.aju-vol-campo input[readonly] {
   background: color-mix(in srgb, var(--border) 28%, #fff);
   color: var(--text);
   cursor: default;
 }
 
-.oc-volumes-panel--compact .aju-vol-codigo__modo button {
+.oc-volumes-panel--compact .aju-vol-codigo__modo button,
+.oc-volumes-panel--compact .aju-vol-campo__modo button {
   padding: 0.12rem 0.4rem;
   font-size: 0.7rem;
 }
