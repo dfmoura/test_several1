@@ -81,11 +81,11 @@ class EstoqueInventarioContagemFisicaTest extends TestCase
         app(EstoqueEnderecoService::class)->seedGabarito($this->empresa);
         $this->end1 = EstoqueEndereco::query()
             ->where('empresa_id', $this->empresa->id)
-            ->where('codigo', 'L00000001')
+            ->where('codigo', 'L0001')
             ->firstOrFail();
         $this->end2 = EstoqueEndereco::query()
             ->where('empresa_id', $this->empresa->id)
-            ->where('codigo', 'L00000002')
+            ->where('codigo', 'L0002')
             ->firstOrFail();
 
         $this->produtoMp = Produto::query()->create([

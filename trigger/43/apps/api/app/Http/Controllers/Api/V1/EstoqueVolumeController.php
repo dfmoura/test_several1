@@ -27,7 +27,7 @@ class EstoqueVolumeController extends Controller
     }
 
     /**
-     * Mapa de ocupação — leitura dos locais L######## (ADR emenda 2026-10-16).
+     * Mapa de ocupação — leitura dos locais L#### (ADR emenda 2026-12-08).
      */
     public function mapa(Request $request): JsonResponse
     {

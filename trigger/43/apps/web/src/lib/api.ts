@@ -1796,7 +1796,7 @@ export type ReceberXmlPreview = {
 
 export type EstoqueEndereco = {
   id: number;
-  /** Rótulo impresso sequencial (L00000001). */
+  /** Rótulo impresso sequencial (L0001). */
   codigo: string;
   /** Nome livre (Garagem), quando o local não é só o número. */
   nome?: string | null;

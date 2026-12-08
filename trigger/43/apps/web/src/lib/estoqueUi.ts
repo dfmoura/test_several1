@@ -647,3 +647,28 @@ export function estoqueGrupoLabel(produto: {
   if (nome && codigo !== '—') return `${codigo} — ${nome}`;
   return codigo;
 }
+
+/**
+ * Busca de local: L0001 casa com L00000001 / 10 / L0010 (mesmo número).
+ * Substring continua válida para nome parcial.
+ */
+export function localCodigoCombina(
+  codigo: string | null | undefined,
+  termo: string,
+): boolean {
+  const c = (codigo ?? '').trim().toLowerCase();
+  const t = termo.trim().toLowerCase();
+  if (!t) return true;
+  if (c.includes(t)) return true;
+
+  const num = (s: string): number | null => {
+    const m = /^[lp]0*(\d+)$/i.exec(s) ?? /^0*(\d+)$/.exec(s);
+    if (!m) return null;
+    const n = Number(m[1]);
+    return Number.isFinite(n) && n >= 1 ? n : null;
+  };
+
+  const nc = num(c);
+  const nt = num(t);
+  return nc !== null && nt !== null && nc === nt;
+}

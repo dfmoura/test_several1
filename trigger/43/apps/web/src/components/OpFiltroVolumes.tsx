@@ -1,4 +1,5 @@
 import type { OpRetiradaVolume } from '../lib/api';
+import { localCodigoCombina } from '../lib/estoqueUi';
 import { volumePassaFiltro, volumeSugerido } from '../lib/producaoPick';
 
 export type VolumeFiltroEstado = {
@@ -33,8 +34,7 @@ export function filtrarVolumesEscolha(
   return vols.filter((v) => {
     if (!volumePassaFiltro(v, f.q)) return false;
     if (localQ) {
-      const end = (v.endereco?.codigo ?? '').toLowerCase();
-      if (!end.includes(localQ)) return false;
+      if (!localCodigoCombina(v.endereco?.codigo, localQ)) return false;
     }
     if (nfQ) {
       const nf = (v.nf_numero ?? '').toLowerCase();
@@ -92,7 +92,7 @@ export function OpFiltroVolumes({
             id={`${idPrefix}-local`}
             value={value.local}
             onChange={(e) => set({ local: e.target.value })}
-            placeholder="L00000001…"
+            placeholder="L0001…"
             autoComplete="off"
           />
         </div>

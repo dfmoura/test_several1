@@ -12,16 +12,16 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Locais do almoxarifado — ADR_CADASTRO_INSUMO_VOLUME (emenda 2026-10-16).
- * Cada local é um número L00000001, sequencial por EMP. Sem prateleira.
- * O semente cria L00000001–L00000072 se faltarem e não apaga local criado depois.
+ * Locais do almoxarifado — ADR_CADASTRO_INSUMO_VOLUME (emenda 2026-10-16; rótulo 2026-12-08).
+ * Cada local é um número L0001, sequencial por EMP. Sem prateleira.
+ * O semente cria L0001–L0072 se faltarem e não apaga local criado depois.
  * Número inativado permanece inativo.
- * QR impresso com o prefixo antigo P######## (mesmo número) ainda resolve.
+ * QR / texto antigo L######## ou P######## (mesmo número) ainda resolve.
  */
 class EstoqueEnderecoService
 {
     /**
-     * Garante o conjunto inicial e alinha rótulo antigo (P ou malha) para L########.
+     * Garante o conjunto inicial e alinha rótulo antigo (P, L######## ou malha) para L####.
      * Não reativa número que o operador inativou. Local além dos 72 permanece como está.
      *
      * @return array{criados: int, existentes: int, renomeados: int, desativados: int, total: int}
@@ -198,16 +198,20 @@ class EstoqueEnderecoService
 
         $numero = EstoqueEndereco::numeroSequencial($texto, true);
         if ($numero !== null) {
-            $texto = EstoqueEndereco::codigoSequencialDe($numero);
-        }
+            if ($numero > EstoqueEndereco::NUMERO_MAX) {
+                throw ValidationException::withMessages([
+                    'nome' => ['Número de local acima do limite '.EstoqueEndereco::NUMERO_MAX.'.'],
+                ]);
+            }
 
-        $porCodigo = EstoqueEndereco::query()
-            ->where('empresa_id', $empresa->id)
-            ->where('ativo', true)
-            ->where('codigo', $texto)
-            ->first();
-        if ($porCodigo !== null) {
-            return $porCodigo;
+            $porNumero = $this->encontrarPorNumero($empresa, $numero, true);
+            if ($porNumero !== null) {
+                return $porNumero;
+            }
+
+            throw ValidationException::withMessages([
+                'nome' => ['Local '.EstoqueEndereco::codigoSequencialDe($numero).' não cadastrado nesta empresa.'],
+            ]);
         }
 
         return $this->garantirNome($empresa, $texto);
@@ -246,7 +250,8 @@ class EstoqueEnderecoService
     }
 
     /**
-     * P00000001 no mesmo número vira L00000001. Se o L já existe, o volume muda de id e o P sai.
+     * P######## / L######## do mesmo número vira L####.
+     * Se o L canônico já existe noutro id, o volume muda de id e o duplicado sai.
      *
      * @return array{renomeados: int, desativados: int}
      */
@@ -263,14 +268,8 @@ class EstoqueEnderecoService
 
         foreach ($rows as $row) {
             $codigo = (string) $row->codigo;
-            if (! str_starts_with($codigo, EstoqueEndereco::PREFIXO_ROTULO_LEGADO)) {
-                $this->limparMalha($row);
-                $row->save();
-
-                continue;
-            }
-
             $numero = EstoqueEndereco::numeroSequencial($codigo, true);
+
             if ($numero === null) {
                 $this->limparMalha($row);
                 $row->save();
@@ -278,7 +277,22 @@ class EstoqueEnderecoService
                 continue;
             }
 
+            if ($numero > EstoqueEndereco::NUMERO_MAX) {
+                throw ValidationException::withMessages([
+                    'codigo' => [
+                        "Local {$codigo} excede o limite ".EstoqueEndereco::NUMERO_MAX.' — não encurta automaticamente.',
+                    ],
+                ]);
+            }
+
             $alvo = EstoqueEndereco::codigoSequencialDe($numero);
+            if ($codigo === $alvo) {
+                $this->limparMalha($row);
+                $row->save();
+
+                continue;
+            }
+
             $outro = EstoqueEndereco::query()
                 ->where('empresa_id', $empresa->id)
                 ->where('codigo', $alvo)
@@ -314,11 +328,7 @@ class EstoqueEnderecoService
     private function garantirNumero(Empresa $empresa, int $numero): array
     {
         $codigo = EstoqueEndereco::codigoSequencialDe($numero);
-        $row = EstoqueEndereco::query()
-            ->where('empresa_id', $empresa->id)
-            ->where('codigo', $codigo)
-            ->lockForUpdate()
-            ->first();
+        $row = $this->encontrarPorNumero($empresa, $numero, false, true);
 
         if ($row === null) {
             EstoqueEndereco::query()->create([
@@ -336,6 +346,9 @@ class EstoqueEnderecoService
             return ['criados' => 1, 'existentes' => 0];
         }
 
+        if ((string) $row->codigo !== $codigo) {
+            $row->codigo = $codigo;
+        }
         $this->limparMalha($row);
         $row->save();
 
@@ -343,7 +356,7 @@ class EstoqueEnderecoService
     }
 
     /**
-     * Código que não é L######## (malha antiga, nome solto no código) recebe o próximo número.
+     * Código que não é L#### / L######## (malha antiga, nome solto no código) recebe o próximo número.
      * Local já inativo com código de fusão (LEG-) fica quieto.
      *
      * @return array{renomeados: int}
@@ -360,6 +373,21 @@ class EstoqueEnderecoService
         foreach ($rows as $row) {
             $codigo = (string) $row->codigo;
             if (EstoqueEndereco::isCodigoSequencial($codigo) || str_starts_with($codigo, 'LEG-')) {
+                $numero = EstoqueEndereco::numeroSequencial($codigo, false);
+                if ($numero !== null && $numero <= EstoqueEndereco::NUMERO_MAX) {
+                    $alvo = EstoqueEndereco::codigoSequencialDe($numero);
+                    if ($codigo !== $alvo) {
+                        $ocupado = EstoqueEndereco::query()
+                            ->where('empresa_id', $empresa->id)
+                            ->where('codigo', $alvo)
+                            ->where('id', '!=', $row->id)
+                            ->exists();
+                        if (! $ocupado) {
+                            $row->codigo = $alvo;
+                            $renomeados++;
+                        }
+                    }
+                }
                 $this->limparMalha($row);
                 $row->save();
 
@@ -373,6 +401,41 @@ class EstoqueEnderecoService
         }
 
         return ['renomeados' => $renomeados];
+    }
+
+    private function encontrarPorNumero(
+        Empresa $empresa,
+        int $numero,
+        bool $somenteAtivos,
+        bool $lock = false,
+    ): ?EstoqueEndereco {
+        $q = EstoqueEndereco::query()->where('empresa_id', $empresa->id);
+        if ($somenteAtivos) {
+            $q->where('ativo', true);
+        }
+        if ($lock) {
+            $q->lockForUpdate();
+        }
+
+        $candidatos = [
+            EstoqueEndereco::codigoSequencialDe($numero),
+            EstoqueEndereco::codigoSequencialCompatDe($numero),
+            EstoqueEndereco::codigoSequencialLegadoDe($numero),
+        ];
+
+        $row = (clone $q)->whereIn('codigo', $candidatos)->orderBy('id')->first();
+        if ($row !== null) {
+            return $row;
+        }
+
+        foreach ((clone $q)->orderBy('id')->get() as $candidato) {
+            $n = EstoqueEndereco::numeroSequencial((string) $candidato->codigo, true);
+            if ($n === $numero) {
+                return $candidato;
+            }
+        }
+
+        return null;
     }
 
     private function limparMalha(EstoqueEndereco $row): void
@@ -432,6 +495,13 @@ class EstoqueEnderecoService
 
             if ($row === null) {
                 $current = max(1, $floor);
+                if ($current > EstoqueEndereco::NUMERO_MAX) {
+                    throw ValidationException::withMessages([
+                        'codigo' => [
+                            'Limite de '.EstoqueEndereco::NUMERO_MAX.' locais sequenciais por empresa atingido.',
+                        ],
+                    ]);
+                }
                 CodigoSequence::query()->create([
                     'empresa_id' => $empresa->id,
                     'prefixo' => EstoqueEndereco::SEQ_PREFIXO,
@@ -442,6 +512,13 @@ class EstoqueEnderecoService
             }
 
             $current = max((int) $row->proximo, $floor);
+            if ($current > EstoqueEndereco::NUMERO_MAX) {
+                throw ValidationException::withMessages([
+                    'codigo' => [
+                        'Limite de '.EstoqueEndereco::NUMERO_MAX.' locais sequenciais por empresa atingido.',
+                    ],
+                ]);
+            }
             $row->update(['proximo' => $current + 1]);
 
             return $current;
@@ -690,7 +767,7 @@ class EstoqueEnderecoService
 
     /**
      * Resolve payload END:{empresa_id}:{id}:{codigo} — valida EMP e código.
-     * Aceita o rótulo L######## e o prefixo antigo P######## do mesmo número.
+     * Aceita L####, L######## e P######## do mesmo número.
      */
     public function resolverPorQr(Empresa $empresa, string $payload): EstoqueEndereco
     {

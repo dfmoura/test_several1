@@ -52,7 +52,7 @@ Conferência cria N VOLUMES (1 rastro ≈ 1 bobina quando nLote é unitário)
 | **De-para** | `produto_fornecedor_codigos` | `cProd` + descrição do fornecedor **obrigatórios** — sem isso não há entrada assistida. |
 | **Dimensão nominal** | `produtos.atributos` | `largura_mm` / `comprimento_m` / `gramatura_g_m2` / `programa_compra` = **referência** de OC/conversão — **não** chave do SKU. |
 | **Volume / bobina** | `estoque_lotes` (+ payload futuro) | Unidade física manuseável; para Avery, 1 `nLote` = 1 volume. Dimensão **real** na entrada. |
-| **Localização** | `estoque_enderecos` | Identidade: **`L00000001`** sequencial por EMP (`codigo_sequences` prefixo `LOC`). Conjunto inicial L00000001–L00000072. Sem prateleira, coluna ou vão. QR antigo `P########` do mesmo número ainda resolve. Nome livre (Garagem) é opcional no mesmo local. Fora do cadastro de produto. |
+| **Localização** | `estoque_enderecos` | Identidade: **`L0001`** sequencial por EMP (`codigo_sequences` prefixo `LOC`). Conjunto inicial L0001–L0072. Sem prateleira, coluna ou vão. QR/texto antigo `L########` / `P########` do mesmo número ainda resolve. Nome livre (Garagem) é opcional no mesmo local. Fora do cadastro de produto. |
 
 ### Unidades (inalteradas — ADR-039-UNID-001)
 
@@ -182,15 +182,15 @@ Evidência Avery NF 889513: `infAdProd` traz padrões `4x205x1000` e misturas `1
 ### F4 — Localização (WMS leve)
 
 - **Vocabulário de produto (UX):** **Local / Locais**. O código é o número.  
-- **Rótulo (`codigo`):** canônico **`L00000001`** (L + 8 dígitos), sequencial **por EMP** via `codigo_sequences` prefixo `LOC`. Cadastro e semente geram; operador **não** digita.  
+- **Rótulo (`codigo`):** canônico **`L0001`** (L + 4 dígitos, máx. 9999 por EMP), sequencial **por EMP** via `codigo_sequences` prefixo `LOC`. Cadastro e semente geram; operador **não** digita.  
 - **Sem prateleira, coluna ou vão** na identidade, no mapa, na etiqueta e na API. Colunas SQL permanecem nulas.  
-- **QR antigo** `END:…:P########` do **mesmo número** ainda resolve (`codigoCompativel`). Código de malha `Pxx-Cxx-Lxx` não resolve — reimprimir essa etiqueta.  
-- **Conjunto inicial:** L00000001–L00000072. `POST /estoque/enderecos` sem posição cria o próximo número.  
+- **Compatibilidade:** `END:…:L########` e `END:…:P########` do **mesmo número** ainda resolvem (`codigoCompativel`). Código de malha `Pxx-Cxx-Lxx` não resolve — reimprimir essa etiqueta.  
+- **Conjunto inicial:** L0001–L0072. `POST /estoque/enderecos` sem posição cria o próximo número.  
 - Inativar tira do mapa e do Guardar; não se apaga a linha (o volume continua no `endereco_id`). O número inativo **não** é reaproveitado.  
-- QR do local: payload `END:{empresa_id}:{id}:{codigo}` (espelho do `VOL:…`). Resolução por `id` + EMP; segmento `codigo` = checksum (L atual ou P do mesmo número).  
+- QR do local: payload `END:{empresa_id}:{id}:{codigo}` (espelho do `VOL:…`). Resolução por `id` + EMP; segmento `codigo` = checksum (L atual, L######## ou P######## do mesmo número).  
 - Vínculo volume ↔ endereço por `endereco_id` (não pelo texto do rótulo).  
-- Comando `erp:seed-estoque-enderecos` (cria os 72 que faltarem; alinha `P########` e código de malha → `L########` no mesmo id; **não** reativa número inativado; **não** desativa local criado além do conjunto).  
-- **Etiquetas dos locais:** `/estoque/enderecos/etiquetas` — face mostra `L########` (e o nome, se houver).  
+- Comando `erp:seed-estoque-enderecos` (cria os 72 que faltarem; alinha `P########` / `L########` e código de malha → `L####` no mesmo id; **não** reativa número inativado; **não** desativa local criado além do conjunto).  
+- **Etiquetas dos locais:** `/estoque/enderecos/etiquetas` — face mostra `L####` (e o nome, se houver).  
   Canônico: **Elgin L42 Pro Full · 50 × 40 mm** (mesmo canal/driver do volume F3; uma face = uma etiqueta).  
 - **Reimprimir volumes:** `/estoque/lotes/etiquetas` (filtro “sem local”).  
 - **Guardar:** `/estoque/guardar` — duas ordens de leitura no chão (mesma API 1:1):  
@@ -205,9 +205,9 @@ Evidência Avery NF 889513: `infAdProd` traz padrões `4x205x1000` e misturas `1
 - [x] PHPUnit gabarito + vínculo  
 - [x] Impressão QR dos locais + resolve `END:`  
 - [x] Tela Guardar (volume ↔ local, duas ordens) + reimpressão de volumes
-- [x] UX Local/Locais — código `L00000001`, sem prateleira (emenda 2026-10-16)
+- [x] UX Local/Locais — código `L0001`, sem prateleira (emenda 2026-10-16; rótulo 4 dígitos 2026-12-08)
 - [x] Mapa de ocupação (`GET /estoque/mapa` + `/estoque/mapa`) — célula = local sequencial; drill-down volumes; só leitura
-- [x] Cadastro do próximo local (`POST`/`PATCH /estoque/enderecos`); seed preserva o que passou de L00000072
+- [x] Cadastro do próximo local (`POST`/`PATCH /estoque/enderecos`); seed preserva o que passou de L0072
 
 ### F5 — Reposição → OC → ciclo fechado
 
@@ -304,12 +304,25 @@ Bobina continua com local no volume (Guardar). Tubete, caixa e demais SKUs sem l
 
 A prateleira deixa de organizar o almoxarifado. O local é um número sequencial por EMP.
 
-- Código canônico **`L` + 8 dígitos** (`L00000001`). O prefixo interno da sequência continua `LOC`.
+- Código canônico à época: **`L` + 8 dígitos** (`L00000001`). O prefixo interno da sequência continua `LOC`.
 - `P########` impresso no mesmo número ainda abre o QR. Malha `Pxx-Cxx-Lxx` não abre: reimprimir.
 - Migração reescreve `P########` → `L########` no mesmo id, anula prateleira/coluna/vão e solta o unique da posição. Volume e saldo seguem em `endereco_id`.
 - Conjunto inicial: 72 números. Local novo é o próximo número. Inativo não é reutilizado.
 - Mapa, etiqueta e Guardar mostram o código. Nome livre continua opcional no mesmo registro.
 - No mapa, caixa e tubete com saldo e sem número aparecem para marcar o local ali. A célula passa a listar o item. Marcar não gera MOV nem muda a quantidade.
+
+Não altera: entrada, saldo, MOV, Guardar por QR, isolamento `empresa_id`.
+
+## Emenda 2026-12-08 — rótulo L#### (menos zeros)
+
+Legibilidade do código impresso sem mudar a identidade (`endereco_id`).
+
+- Código canônico **`L` + 4 dígitos** (`L0001` … `L9999`). Prefixo interno `LOC` inalterado.
+- Migração **nova** reescreve `L########` / `P########` → `L####` **no mesmo id**; FKs de lote/saldo/ajuste/leitura permanecem.
+- Leitura dual: checksum do QR aceita `L####`, `L########` e `P########` do mesmo número. Malha `Pxx-Cxx-Lxx` continua rejeitada.
+- Texto no formato de código sequencial **não** vira nome livre (Garagem): ou resolve o local ou 422.
+- Capacidade explícita: 9.999 números por EMP; alocação além disso falha com validação (não trunca).
+- Conjunto inicial e seed: L0001–L0072. Etiquetas novas imprimem `L####`; as coladas com 8 dígitos seguem válidas até reimpressão opcional.
 
 Não altera: entrada, saldo, MOV, Guardar por QR, isolamento `empresa_id`.
 

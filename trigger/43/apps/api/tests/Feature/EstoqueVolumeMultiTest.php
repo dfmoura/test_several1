@@ -335,8 +335,14 @@ class EstoqueVolumeMultiTest extends TestCase
         $this->assertSame(72, $out['total']);
         $this->assertSame(72, EstoqueEndereco::query()->where('empresa_id', $this->empresa->id)->where('ativo', true)->count());
         $this->assertSame(0, $out['desativados']);
-        $this->assertSame('L00000001', $this->codigoDoNumero(1));
-        $this->assertSame('L00000021', $this->codigoDoNumero(21));
+        $this->assertSame('L0001', $this->codigoDoNumero(1));
+        $this->assertSame('L0021', $this->codigoDoNumero(21));
+        $this->assertSame('L0010', EstoqueEndereco::codigoSequencialDe(10));
+        $this->assertSame('L00000010', EstoqueEndereco::codigoSequencialCompatDe(10));
+        $this->assertSame(10, EstoqueEndereco::numeroSequencial('L0010'));
+        $this->assertSame(10, EstoqueEndereco::numeroSequencial('L00000010'));
+        $this->assertSame(10, EstoqueEndereco::numeroSequencial('P00000010', true));
+        $this->assertNull(EstoqueEndereco::numeroSequencial('P00000010', false));
 
         $lote = EstoqueLote::query()->create([
             'empresa_id' => $this->empresa->id,
@@ -356,7 +362,7 @@ class EstoqueVolumeMultiTest extends TestCase
                 'endereco_id' => $end->id,
             ])
             ->assertOk()
-            ->assertJsonPath('data.endereco.codigo', 'L00000001');
+            ->assertJsonPath('data.endereco.codigo', 'L0001');
 
         $this->withHeaders($this->h)
             ->getJson("/api/v1/estoque/lotes/{$lote->id}/etiqueta")
@@ -375,14 +381,23 @@ class EstoqueVolumeMultiTest extends TestCase
         $this->withHeaders($this->h)
             ->getJson('/api/v1/estoque/enderecos/por-qr?payload='.urlencode($endPayload))
             ->assertOk()
-            ->assertJsonPath('data.codigo', 'L00000001')
+            ->assertJsonPath('data.codigo', 'L0001')
             ->assertJsonMissingPath('data.prateleira');
 
         $legadoPayload = 'END:'.$this->empresa->id.':'.$end->id.':'.EstoqueEndereco::codigoSequencialLegadoDe(1);
+        $this->assertSame('P00000001', EstoqueEndereco::codigoSequencialLegadoDe(1));
         $this->withHeaders($this->h)
             ->getJson('/api/v1/estoque/enderecos/por-qr?payload='.urlencode($legadoPayload))
             ->assertOk()
-            ->assertJsonPath('data.codigo', 'L00000001');
+            ->assertJsonPath('data.codigo', 'L0001');
+
+        // Etiqueta antiga com L de 8 dígitos — literal, não via formatter novo.
+        $compatPayload = 'END:'.$this->empresa->id.':'.$end->id.':L00000001';
+        $this->withHeaders($this->h)
+            ->getJson('/api/v1/estoque/enderecos/por-qr?payload='.urlencode($compatPayload))
+            ->assertOk()
+            ->assertJsonPath('data.id', $end->id)
+            ->assertJsonPath('data.codigo', 'L0001');
 
         $malhaPayload = 'END:'.$this->empresa->id.':'.$end->id.':P01-C01-L01';
         $this->withHeaders($this->h)
@@ -408,7 +423,7 @@ class EstoqueVolumeMultiTest extends TestCase
                 'endereco_qr' => $end2->qrPayload(),
             ])
             ->assertOk()
-            ->assertJsonPath('data.endereco.codigo', 'L00000021');
+            ->assertJsonPath('data.endereco.codigo', 'L0021');
 
         $this->withHeaders($this->h)
             ->getJson('/api/v1/estoque/lotes/etiquetas?sem_endereco=1')
@@ -432,7 +447,7 @@ class EstoqueVolumeMultiTest extends TestCase
         $this->assertSame(1, $realinhado['renomeados']);
         $ext->refresh();
         $this->assertTrue($ext->ativo);
-        $this->assertSame('L00000073', $ext->codigo);
+        $this->assertSame('L0073', $ext->codigo);
         $this->assertNull($ext->prateleira);
         $this->assertSame(
             73,
@@ -444,7 +459,7 @@ class EstoqueVolumeMultiTest extends TestCase
             ->getJson('/api/v1/estoque/enderecos/por-qr?payload='.urlencode($legadoExt))
             ->assertOk()
             ->assertJsonPath('data.id', $ext->id)
-            ->assertJsonPath('data.codigo', 'L00000073');
+            ->assertJsonPath('data.codigo', 'L0073');
     }
 
     public function test_mapa_ocupacao_agrega_volumes_por_local(): void
@@ -509,7 +524,7 @@ class EstoqueVolumeMultiTest extends TestCase
         $this->assertSame(1, $mapa['resumo']['volumes_sem_local']);
         $this->assertSame(1, $mapa['resumo']['skus_distintos']);
 
-        $cell = collect($mapa['locais'])->firstWhere('codigo', 'L00000001');
+        $cell = collect($mapa['locais'])->firstWhere('codigo', 'L0001');
         $this->assertNotNull($cell);
         $this->assertArrayNotHasKey('prateleira', $cell);
         $this->assertSame(2, $cell['volumes_count']);
@@ -528,7 +543,7 @@ class EstoqueVolumeMultiTest extends TestCase
         $primeiro = $this->withHeaders($this->h)
             ->postJson('/api/v1/estoque/enderecos', [])
             ->assertCreated()
-            ->assertJsonPath('data.codigo', 'L00000073')
+            ->assertJsonPath('data.codigo', 'L0073')
             ->assertJsonMissingPath('data.prateleira')
             ->json('data');
 
@@ -537,7 +552,7 @@ class EstoqueVolumeMultiTest extends TestCase
                 'largura_m' => '1.200',
             ])
             ->assertCreated()
-            ->assertJsonPath('data.codigo', 'L00000074')
+            ->assertJsonPath('data.codigo', 'L0074')
             ->assertJsonPath('data.largura_m', '1.20')
             ->json('data');
 
@@ -546,18 +561,18 @@ class EstoqueVolumeMultiTest extends TestCase
             ->assertOk()
             ->json('data');
         $this->assertSame(74, $mapa['resumo']['total_locais']);
-        $this->assertNotNull(collect($mapa['locais'])->firstWhere('codigo', 'L00000073'));
-        $this->assertNotNull(collect($mapa['locais'])->firstWhere('codigo', 'L00000074'));
+        $this->assertNotNull(collect($mapa['locais'])->firstWhere('codigo', 'L0073'));
+        $this->assertNotNull(collect($mapa['locais'])->firstWhere('codigo', 'L0074'));
 
         $this->withHeaders($this->h)
             ->patchJson('/api/v1/estoque/enderecos/'.$primeiro['id'], ['ativo' => false])
             ->assertOk()
             ->assertJsonPath('data.ativo', false)
-            ->assertJsonPath('data.codigo', 'L00000073');
+            ->assertJsonPath('data.codigo', 'L0073');
 
         $this->assertSame(
             $primeiro['id'],
-            EstoqueEndereco::query()->where('codigo', 'L00000073')->where('empresa_id', $this->empresa->id)->value('id')
+            EstoqueEndereco::query()->where('codigo', 'L0073')->where('empresa_id', $this->empresa->id)->value('id')
         );
 
         $doConjunto = $this->enderecoDoNumero(10);
@@ -574,7 +589,7 @@ class EstoqueVolumeMultiTest extends TestCase
         $this->assertTrue(
             (bool) EstoqueEndereco::query()->whereKey($segundo['id'])->value('ativo')
         );
-        $this->assertSame('L00000074', EstoqueEndereco::query()->whereKey($segundo['id'])->value('codigo'));
+        $this->assertSame('L0074', EstoqueEndereco::query()->whereKey($segundo['id'])->value('codigo'));
         $this->assertSame(
             72,
             EstoqueEndereco::query()->where('empresa_id', $this->empresa->id)->where('ativo', true)->count()
@@ -585,7 +600,7 @@ class EstoqueVolumeMultiTest extends TestCase
             ->assertCreated()
             ->json('data');
         $this->assertNotSame($primeiro['id'], $seguinte['id']);
-        $this->assertSame('L00000075', $seguinte['codigo']);
+        $this->assertSame('L0075', $seguinte['codigo']);
         $this->assertFalse(
             (bool) EstoqueEndereco::query()->whereKey($primeiro['id'])->value('ativo')
         );
@@ -610,7 +625,7 @@ class EstoqueVolumeMultiTest extends TestCase
 
         EstoqueEndereco::query()->create([
             'empresa_id' => $outra->id,
-            'codigo' => 'L00000001',
+            'codigo' => 'L0001',
             'prateleira' => null,
             'coluna' => null,
             'vao' => null,

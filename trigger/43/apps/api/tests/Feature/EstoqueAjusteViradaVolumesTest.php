@@ -93,7 +93,7 @@ class EstoqueAjusteViradaVolumesTest extends TestCase
         app(EstoqueEnderecoService::class)->seedGabarito($this->empresa);
         $this->endereco = EstoqueEndereco::query()
             ->where('empresa_id', $this->empresa->id)
-            ->where('codigo', 'L00000001')
+            ->where('codigo', 'L0001')
             ->firstOrFail();
     }
 
@@ -551,7 +551,7 @@ class EstoqueAjusteViradaVolumesTest extends TestCase
     {
         $end2 = EstoqueEndereco::query()
             ->where('empresa_id', $this->empresa->id)
-            ->where('codigo', 'L00000002')
+            ->where('codigo', 'L0002')
             ->firstOrFail();
 
         $fornA = Parceiro::query()->create([

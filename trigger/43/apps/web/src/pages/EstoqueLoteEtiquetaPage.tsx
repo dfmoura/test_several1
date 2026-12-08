@@ -156,7 +156,7 @@ export function EstoqueLoteEtiquetaPage() {
           </label>
           {enderecos.length === 0 && (
             <p className="form-hint" style={{ margin: 0 }}>
-              Nenhum local cadastrado. No mapa, gere os locais L00000001–L00000072.
+              Nenhum local cadastrado. No mapa, gere os locais L0001–L0072.
             </p>
           )}
           <button

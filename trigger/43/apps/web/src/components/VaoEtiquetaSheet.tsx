@@ -7,7 +7,7 @@ type Props = {
 
 /**
  * Face física 50×40 mm do local — Elgin L42 Pro Full (mesmo canal do volume).
- * Código L00000001 + QR END:… para Guardar.
+ * Código L0001 + QR END:… para Guardar.
  */
 export function VaoEtiquetaSheet({ endereco, qrDataUrl }: Props) {
   const nome = endereco.nome?.trim() ?? '';

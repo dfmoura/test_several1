@@ -15,6 +15,7 @@ import {
   type EstoqueMapaResumo,
 } from '../lib/api';
 import { useAuth } from '../lib/auth';
+import { localCodigoCombina } from '../lib/estoqueUi';
 import { formatQty } from '../lib/format';
 import { useTableSort } from '../lib/useTableSort';
 import { formatVolumeDimensao } from '../lib/volumeEtiquetaPrint';
@@ -98,7 +99,7 @@ function linhasDoLocal(
 }
 
 /**
- * Mapa de ocupação dos locais — código L00000001, sem prateleira.
+ * Mapa de ocupação dos locais — código L0001, sem prateleira.
  * Leitura agregada; saldo oficial continua em Saldos.
  */
 export function EstoqueMapaPage() {
@@ -182,7 +183,7 @@ export function EstoqueMapaPage() {
       if (soOcupados && e.volumes_count <= 0 && (e.itens?.length ?? 0) === 0) return false;
       if (!termo) return true;
       const nome = (e.nome ?? '').toLowerCase();
-      return e.codigo.toLowerCase().includes(termo) || nome.includes(termo);
+      return localCodigoCombina(e.codigo, termo) || nome.includes(termo);
     });
   }, [locais, busca, soOcupados]);
 
@@ -261,7 +262,7 @@ export function EstoqueMapaPage() {
       const desativados =
         d.desativados > 0 ? `, ${d.desativados} duplicado(s) inativado(s)` : '';
       setMsg(
-        `Locais L00000001–L${String(d.total).padStart(8, '0')}: ${d.criados} criados, ${d.existentes} já existiam${renomeados}${desativados}.`,
+        `Locais L0001–L${String(d.total).padStart(4, '0')}: ${d.criados} criados, ${d.existentes} já existiam${renomeados}${desativados}.`,
       );
       await load();
     } catch (err) {
@@ -319,7 +320,7 @@ export function EstoqueMapaPage() {
     <div className="page estoque-mapa-page">
       <PageHeader
         title="Mapa dos locais"
-        description="Ocupação por local. O código é só o número L00000001, em sequência."
+        description="Ocupação por local. O código é só o número L0001, em sequência."
         actions={
           <>
             <Link className="btn btn-secondary" to="/estoque">
@@ -497,7 +498,7 @@ export function EstoqueMapaPage() {
               id="mapa-busca"
               value={busca}
               onChange={(e) => setBusca(e.target.value)}
-              placeholder="L00000001"
+              placeholder="L0001"
               style={{ width: '9rem' }}
             />
           </div>
@@ -515,7 +516,7 @@ export function EstoqueMapaPage() {
           </button>
           {(locais.length === 0 || (resumo && resumo.total_locais < LOCAIS_INICIAIS)) && (
             <button type="button" className="btn btn-secondary btn-sm" disabled={seeding} onClick={() => void seed()}>
-              {seeding ? 'Alinhando…' : 'Gerar L00000001–L00000072'}
+              {seeding ? 'Alinhando…' : 'Gerar L0001–L0072'}
             </button>
           )}
         </div>
@@ -540,10 +541,10 @@ export function EstoqueMapaPage() {
         <div className="card">
           <div className="card-body">
             <p style={{ margin: '0 0 0.75rem' }}>
-              Nenhum local cadastrado nesta empresa. Gere L00000001–L00000072 para ver o mapa.
+              Nenhum local cadastrado nesta empresa. Gere L0001–L0072 para ver o mapa.
             </p>
             <button type="button" className="btn btn-primary" disabled={seeding} onClick={() => void seed()}>
-              {seeding ? 'Gerando…' : 'Gerar L00000001–L00000072'}
+              {seeding ? 'Gerando…' : 'Gerar L0001–L0072'}
             </button>
           </div>
         </div>

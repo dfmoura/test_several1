@@ -95,7 +95,7 @@ class EstoqueAjusteContagemQrTest extends TestCase
         app(EstoqueEnderecoService::class)->seedGabarito($this->empresa);
         $this->endereco = EstoqueEndereco::query()
             ->where('empresa_id', $this->empresa->id)
-            ->where('codigo', 'L00000001')
+            ->where('codigo', 'L0001')
             ->firstOrFail();
 
         foreach ([['VOL-A', '40.0000'], ['VOL-B', '35.0000'], ['VOL-C', '25.0000']] as [$codigo, $qtde]) {
@@ -140,7 +140,7 @@ class EstoqueAjusteContagemQrTest extends TestCase
                     'qtde' => '40.0000',
                     'unidade' => 'M2',
                     'status' => 'ENCONTRADO',
-                    'endereco_atual' => 'L00000001',
+                    'endereco_atual' => 'L0001',
                 ],
                 [
                     'lote_id' => $this->lotes[1]->id,
@@ -148,7 +148,7 @@ class EstoqueAjusteContagemQrTest extends TestCase
                     'qtde' => '35.0000',
                     'unidade' => 'M2',
                     'status' => 'ENCONTRADO',
-                    'endereco_atual' => 'L00000001',
+                    'endereco_atual' => 'L0001',
                 ],
             ],
         ];
@@ -167,7 +167,7 @@ class EstoqueAjusteContagemQrTest extends TestCase
             ->assertJsonPath('data.qtde_diferenca', '-25.0000')
             ->assertJsonPath('data.endereco_id', $this->endereco->id)
             ->assertJsonPath('data.contagem_evidencia.modo', 'QR_VOLUME_LOCAL')
-            ->assertJsonPath('data.contagem_evidencia.endereco.codigo', 'L00000001')
+            ->assertJsonPath('data.contagem_evidencia.endereco.codigo', 'L0001')
             ->assertJsonPath('data.contagem_evidencia.volumes.0.codigo', 'VOL-A');
 
         $ajuId = $aju->json('data.id');

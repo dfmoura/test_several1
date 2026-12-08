@@ -140,7 +140,7 @@ class EstoqueInventarioAjusteTest extends TestCase
         app(EstoqueEnderecoService::class)->seedGabarito($this->empresa);
         $this->endereco = EstoqueEndereco::query()
             ->where('empresa_id', $this->empresa->id)
-            ->where('codigo', 'L00000001')
+            ->where('codigo', 'L0001')
             ->firstOrFail();
     }
 

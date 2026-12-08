@@ -5,6 +5,7 @@ import { PageHeader } from '../components/PageHeader';
 import { EstoqueModuleNav } from '../components/EstoqueModuleNav';
 import { VaoEtiquetaSheet } from '../components/VaoEtiquetaSheet';
 import { api, ApiError, type EstoqueEndereco } from '../lib/api';
+import { localCodigoCombina } from '../lib/estoqueUi';
 import {
   VOLUME_ETIQUETA_PRINTER,
   VOLUME_ETIQUETA_PRINT_HINT,
@@ -12,7 +13,7 @@ import {
 } from '../lib/volumeEtiquetaPrint';
 
 /**
- * Etiquetas QR dos locais L00000001.
+ * Etiquetas QR dos locais L0001.
  * Payload END:{empresa_id}:{id}:{codigo}. Impressão: Elgin L42 Pro Full · 50×40 mm.
  */
 export function EstoqueEnderecosEtiquetasPage() {
@@ -60,7 +61,7 @@ export function EstoqueEnderecosEtiquetasPage() {
     if (!termo) return enderecos;
     return enderecos.filter((e) => {
       const nome = (e.nome ?? '').toLowerCase();
-      return e.codigo.toLowerCase().includes(termo) || nome.includes(termo);
+      return localCodigoCombina(e.codigo, termo) || nome.includes(termo);
     });
   }, [enderecos, busca]);
 
@@ -83,7 +84,7 @@ export function EstoqueEnderecosEtiquetasPage() {
       const desativados =
         d.desativados > 0 ? `, ${d.desativados} duplicado(s) inativado(s)` : '';
       setMsg(
-        `Locais L00000001–L${String(d.total).padStart(8, '0')}: ${d.criados} criados, ${d.existentes} já existiam${renomeados}${desativados}.`,
+        `Locais L0001–L${String(d.total).padStart(4, '0')}: ${d.criados} criados, ${d.existentes} já existiam${renomeados}${desativados}.`,
       );
       await load();
     } catch (err) {
@@ -97,7 +98,7 @@ export function EstoqueEnderecosEtiquetasPage() {
     <div className="page">
       <PageHeader
         title="Etiquetas dos locais"
-        description="QR do local. O código impresso é L00000001. Cole no endereço físico."
+        description="QR do local. O código impresso é L0001. Cole no endereço físico."
         actions={
           <>
             <Link className="btn btn-secondary" to="/estoque">
@@ -144,8 +145,8 @@ export function EstoqueEnderecosEtiquetasPage() {
               {seeding
                 ? 'Alinhando…'
                 : enderecos.length === 0
-                  ? 'Gerar L00000001–L00000072'
-                  : 'Alinhar L00000001–L00000072'}
+                  ? 'Gerar L0001–L0072'
+                  : 'Alinhar L0001–L0072'}
             </button>
             <p className="muted" style={{ margin: 0, flex: 1 }}>
               {filtrados.length} etiqueta(s). Cole no local. Depois, em{' '}
@@ -162,7 +163,7 @@ export function EstoqueEnderecosEtiquetasPage() {
         <p>Carregando…</p>
       ) : filtrados.length === 0 ? (
         <div className="card">
-          <div className="card-body">Nenhum local. Gere L00000001–L00000072.</div>
+          <div className="card-body">Nenhum local. Gere L0001–L0072.</div>
         </div>
       ) : (
         <div className="vao-etiquetas-print-grid">
