@@ -1470,9 +1470,9 @@ export function EstoqueAjustesPage() {
                               <tr key={idx}>
                                 <td className="col-idx">{idx + 1}</td>
                                 <td className="col-lote">
-                                  <div className="aju-vol-codigo">
+                                  <div className="aju-vol-campo aju-vol-campo--row">
                                     <div
-                                      className="aju-vol-codigo__modo"
+                                      className="aju-vol-campo__modo"
                                       role="group"
                                       aria-label={`Modo do Código / nLote do volume ${idx + 1}`}
                                     >
@@ -1482,9 +1482,10 @@ export function EstoqueAjustesPage() {
                                           v.codigo_modo === 'auto' ? 'active' : undefined
                                         }
                                         aria-pressed={v.codigo_modo === 'auto'}
+                                        title="Automático — padrão AJU|VIR-SKU-n"
                                         onClick={() => setCodigoModoVolume(idx, 'auto')}
                                       >
-                                        Automático
+                                        Auto
                                       </button>
                                       <button
                                         type="button"
@@ -1492,9 +1493,10 @@ export function EstoqueAjustesPage() {
                                           v.codigo_modo === 'manual' ? 'active' : undefined
                                         }
                                         aria-pressed={v.codigo_modo === 'manual'}
+                                        title="Manual — nLote ou etiqueta"
                                         onClick={() => setCodigoModoVolume(idx, 'manual')}
                                       >
-                                        Manual
+                                        Man
                                       </button>
                                     </div>
                                     {v.codigo_modo === 'auto' ? (
@@ -1561,7 +1563,7 @@ export function EstoqueAjustesPage() {
                                   <EcoComercial block qtde={v.qtde} {...ecoProduto} />
                                 </td>
                                 <td className="col-date">
-                                  <div className="aju-vol-campo">
+                                  <div className="aju-vol-campo aju-vol-campo--row">
                                     <div
                                       className="aju-vol-campo__modo"
                                       role="group"
@@ -1573,9 +1575,10 @@ export function EstoqueAjustesPage() {
                                           v.entrada_modo === 'auto' ? 'active' : undefined
                                         }
                                         aria-pressed={v.entrada_modo === 'auto'}
+                                        title="Automático — data de hoje"
                                         onClick={() => setEntradaModoVolume(idx, 'auto')}
                                       >
-                                        Automático
+                                        Auto
                                       </button>
                                       <button
                                         type="button"
@@ -1583,9 +1586,10 @@ export function EstoqueAjustesPage() {
                                           v.entrada_modo === 'manual' ? 'active' : undefined
                                         }
                                         aria-pressed={v.entrada_modo === 'manual'}
+                                        title="Manual — informar outra data"
                                         onClick={() => setEntradaModoVolume(idx, 'manual')}
                                       >
-                                        Manual
+                                        Man
                                       </button>
                                     </div>
                                     {v.entrada_modo === 'auto' ? (
