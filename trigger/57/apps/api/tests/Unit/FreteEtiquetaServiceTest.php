@@ -24,6 +24,75 @@ class FreteEtiquetaServiceTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_jadlog_envia_declaracao_conteudo_sem_invoice(): void
+    {
+        $fat = $this->seedFatAutorizadoComEtiquetaPending(null);
+        $venda = $fat->venda;
+        $venda->frete_servico_id = 3;
+        $venda->frete_servico_nome = '.Package';
+        $venda->frete_transportadora = 'Jadlog';
+        $venda->frete_etiqueta_id = null;
+        $venda->frete_etiqueta_status = null;
+        $venda->save();
+
+        $client = new class implements SuperFreteClient
+        {
+            /** @var array<string, mixed>|null */
+            public ?array $lastPayload = null;
+
+            public function cotar(array $input): array
+            {
+                return [];
+            }
+
+            public function criarEtiqueta(array $payload): array
+            {
+                $this->lastPayload = $payload;
+
+                return ['id' => 'jadlog-1', 'price' => 22.4, 'status' => 'pending'];
+            }
+
+            public function pagarEtiquetas(array $ids): array
+            {
+                return [
+                    'ok' => true,
+                    'status' => 'released',
+                    'tracking' => 'JD123',
+                    'print_url' => 'https://example.test/j.pdf',
+                    'price' => 22.4,
+                ];
+            }
+
+            public function imprimirEtiquetas(array $ids): array
+            {
+                return ['url' => 'https://example.test/j.pdf'];
+            }
+
+            public function consultarPedido(string $id): array
+            {
+                return ['id' => $id, 'status' => 'released', 'tracking' => 'JD123', 'price' => 22.4];
+            }
+
+            public function consultarConta(): array
+            {
+                return [
+                    'id' => 'stub',
+                    'balance' => 100.0,
+                    'shipments' => 0,
+                    'shipments_available' => 50,
+                ];
+            }
+        };
+
+        (new FreteEtiquetaService($client))->emitirParaFaturamento($fat->fresh(['venda.cliente', 'venda.itens.produto', 'dfs']));
+
+        $this->assertNotNull($client->lastPayload);
+        $this->assertArrayHasKey('products', $client->lastPayload);
+        $this->assertArrayNotHasKey('invoice', $client->lastPayload['options'] ?? []);
+        $this->assertSame(3, (int) ($client->lastPayload['service'] ?? 0));
+        $this->assertNotEmpty($client->lastPayload['to']['document'] ?? null);
+    }
+
     public function test_pending_local_com_released_remoto_reimprime_sem_checkout(): void
     {
         $fat = $this->seedFatAutorizadoComEtiquetaPending('ord-ja-paga');
@@ -62,6 +131,17 @@ class FreteEtiquetaServiceTest extends TestCase
                     'price' => 24.74,
                 ];
             }
+
+            public function consultarConta(): array
+            {
+                return [
+                    'id' => 'stub',
+                    'balance' => 100.0,
+                    'shipments' => 0,
+                    'shipments_available' => 50,
+                ];
+            }
+
         };
 
         $out = (new FreteEtiquetaService($client))->emitirParaFaturamento($fat);
@@ -171,10 +251,150 @@ class FreteEtiquetaServiceTest extends TestCase
             {
                 return ['id' => $id, 'status' => 'pending', 'tracking' => null, 'price' => null];
             }
+
+            public function consultarConta(): array
+            {
+                return [
+                    'id' => 'stub',
+                    'balance' => 100.0,
+                    'shipments' => 0,
+                    'shipments_available' => 50,
+                ];
+            }
+
         };
 
         $this->expectException(ValidationException::class);
         (new FreteEtiquetaService($client))->emitirParaFaturamento($fat->fresh(['venda', 'dfs']));
+    }
+
+    public function test_limite_zero_bloqueia_antes_do_cart(): void
+    {
+        $fat = $this->seedFatAutorizadoSemEtiqueta();
+
+        $client = new class implements SuperFreteClient
+        {
+            public int $criarCalls = 0;
+
+            public int $pagarCalls = 0;
+
+            public function cotar(array $input): array
+            {
+                return [];
+            }
+
+            public function criarEtiqueta(array $payload): array
+            {
+                $this->criarCalls++;
+
+                return ['id' => 'nao-deve', 'price' => 1, 'status' => 'pending'];
+            }
+
+            public function pagarEtiquetas(array $ids): array
+            {
+                $this->pagarCalls++;
+
+                return [];
+            }
+
+            public function imprimirEtiquetas(array $ids): array
+            {
+                return ['url' => ''];
+            }
+
+            public function consultarPedido(string $id): array
+            {
+                return ['id' => $id, 'status' => 'pending', 'tracking' => null, 'price' => null];
+            }
+
+            public function consultarConta(): array
+            {
+                return [
+                    'id' => 'stub',
+                    'balance' => 50.0,
+                    'shipments' => 5,
+                    'shipments_available' => 0,
+                ];
+            }
+        };
+
+        try {
+            (new FreteEtiquetaService($client))->emitirParaFaturamento($fat);
+            $this->fail('Esperava ValidationException de limite');
+        } catch (ValidationException $e) {
+            $txt = implode(' ', $e->errors()['frete'] ?? []);
+            $this->assertStringContainsString('Limite SuperFrete', $txt);
+            $this->assertStringContainsString('5 em aberto', $txt);
+        }
+
+        $this->assertSame(0, $client->criarCalls);
+        $this->assertSame(0, $client->pagarCalls);
+        $venda = Venda::query()->findOrFail($fat->venda_id);
+        $this->assertNull($venda->frete_etiqueta_id);
+    }
+
+    public function test_limite_zero_bloqueia_checkout_de_pending_local(): void
+    {
+        $fat = $this->seedFatAutorizadoComEtiquetaPending('ord-limite');
+
+        $client = new class implements SuperFreteClient
+        {
+            public int $pagarCalls = 0;
+
+            public function cotar(array $input): array
+            {
+                return [];
+            }
+
+            public function criarEtiqueta(array $payload): array
+            {
+                return ['id' => 'x', 'price' => 1, 'status' => 'pending'];
+            }
+
+            public function pagarEtiquetas(array $ids): array
+            {
+                $this->pagarCalls++;
+
+                return [];
+            }
+
+            public function imprimirEtiquetas(array $ids): array
+            {
+                return ['url' => ''];
+            }
+
+            public function consultarPedido(string $id): array
+            {
+                return [
+                    'id' => $id,
+                    'status' => 'pending',
+                    'tracking' => null,
+                    'price' => 18.61,
+                ];
+            }
+
+            public function consultarConta(): array
+            {
+                return [
+                    'id' => 'stub',
+                    'balance' => 50.0,
+                    'shipments' => 5,
+                    'shipments_available' => 0,
+                ];
+            }
+        };
+
+        try {
+            (new FreteEtiquetaService($client))->emitirParaFaturamento($fat);
+            $this->fail('Esperava ValidationException de limite');
+        } catch (ValidationException $e) {
+            $this->assertStringContainsString('Limite SuperFrete', implode(' ', $e->errors()['frete'] ?? []));
+        }
+
+        $this->assertSame(0, $client->pagarCalls);
+        $venda = Venda::query()->findOrFail($fat->venda_id);
+        $this->assertSame('ord-limite', $venda->frete_etiqueta_id);
+        $this->assertSame('pending', $venda->frete_etiqueta_status);
     }
 
     public function test_checkout_ok_nao_persiste_pending_se_info_atrasar(): void
@@ -219,6 +439,17 @@ class FreteEtiquetaServiceTest extends TestCase
                     'price' => 18.61,
                 ];
             }
+
+            public function consultarConta(): array
+            {
+                return [
+                    'id' => 'stub',
+                    'balance' => 100.0,
+                    'shipments' => 0,
+                    'shipments_available' => 50,
+                ];
+            }
+
         };
 
         $out = (new FreteEtiquetaService($client))->emitirParaFaturamento($fat);
@@ -228,7 +459,12 @@ class FreteEtiquetaServiceTest extends TestCase
         $this->assertSame('released', $venda->frete_etiqueta_status);
     }
 
-    private function seedFatAutorizadoComEtiquetaPending(string $etiquetaId): Faturamento
+    private function seedFatAutorizadoSemEtiqueta(): Faturamento
+    {
+        return $this->seedFatAutorizadoComEtiquetaPending(null);
+    }
+
+    private function seedFatAutorizadoComEtiquetaPending(?string $etiquetaId): Faturamento
     {
         $user = User::factory()->create();
         Empresa::query()->create([
@@ -306,9 +542,11 @@ class FreteEtiquetaServiceTest extends TestCase
             ]],
         ], $user);
 
-        $venda->frete_etiqueta_id = $etiquetaId;
-        $venda->frete_etiqueta_status = 'pending';
-        $venda->save();
+        if ($etiquetaId !== null) {
+            $venda->frete_etiqueta_id = $etiquetaId;
+            $venda->frete_etiqueta_status = 'pending';
+            $venda->save();
+        }
 
         $fat = Faturamento::query()->create([
             'codigo' => 'FAT-ETQ',

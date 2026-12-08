@@ -31,6 +31,7 @@
 | POST | `/licenca/sincronizar` | pull Inter |
 | POST | `/licenca/simular-pagamento` | lab fake |
 | GET/PUT | `/plataforma/licenca*` | console dono (catálogo · verbas · emitir · Inter) |
+| POST | `/plataforma/licenca/inter/testar` | OAuth+mTLS cofre dono (sem emitir fatura) |
 
 ## Empresa
 

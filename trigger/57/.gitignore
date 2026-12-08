@@ -28,3 +28,6 @@ apps/web/dist/assets/
 .vscode/
 *.log
 apps/api/storage/app/inter-mtls/
+
+# Ops local (tunnel creds, deploy staging)
+.ops/

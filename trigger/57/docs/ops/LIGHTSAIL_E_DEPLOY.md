@@ -2,7 +2,10 @@
 
 Espelho operacional do padrão `trigger/43`, adaptado ao **single-tenant** (1 CNPJ / instalação).
 
-**Instância alvo:** Ubuntu · 2 GB RAM · 2 vCPUs · 60 GB SSD · 3 TB transfer
+**Instância alvo:** Ubuntu · 2 GB RAM · 2 vCPUs · 60 GB SSD · 3 TB transfer  
+
+**Host oficial:** `https://prodliterp001.triggerti.com` — tunnel Cloudflare na Lightsail (`docs/ops/ADR_HOST_INSTALACAO_PRODLITERP001.md`).  
+**Lab:** `https://sandliterp.triggerti.com` (notebook) — não usar em `.env.aws`.
 
 ## Layout
 

@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { PageHeader } from '../components/PageHeader'
+import { StatusPill } from '../components/StatusPill'
 import { api, can, type User } from '../lib/api'
 import type { LicencaFatura } from './LicencaQuitacaoPage'
 
@@ -12,16 +13,166 @@ type Catalogo = {
   ciclo: string
 }
 
-type Verba = { id: number; descricao: string; valor: string }
+type Verba = {
+  id: number
+  descricao: string
+  valor: string
+  categoria?: string
+  descricao_livre?: string
+  created_at?: string | null
+}
+
+type CategoriaOpt = { id: string; label: string }
+
+type PreviaItem = { tipo: string; descricao: string; valor: string }
+
+type Previa = {
+  competencia: string
+  vencimento: string | null
+  total: string
+  itens: PreviaItem[]
+  inclui_implantacao: boolean
+  verbas_qtde: number
+  fatura_aberta: {
+    id: number
+    codigo: string
+    total: string
+    vencimento: string | null
+  } | null
+}
+
+type Cutoff = {
+  dias: number
+  prazo_ate: string | null
+  dentro_prazo: boolean
+  aviso: boolean
+  ciclo_inicio: string | null
+  ciclo_fim: string | null
+}
+
+type Beneficiario = {
+  cnpj_formatado?: string | null
+  razao_social?: string | null
+  nome_fantasia?: string | null
+  logradouro?: string | null
+  numero?: string | null
+  complemento?: string | null
+  bairro?: string | null
+  cidade?: string | null
+  uf?: string | null
+  cep?: string | null
+}
+
 type InterStatus = {
   configurado: boolean
   ambiente: string
   conta_corrente?: string | null
   ativo: boolean
   tem_cert: boolean
+  tem_webhook_secret?: boolean
+}
+
+type Estado = {
+  primeiro_login_em?: string | null
+  ciclo_inicio?: string | null
+  ciclo_fim?: string | null
 }
 
 type Props = { user: User }
+
+function money(v: string | number): string {
+  return Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2 })
+}
+
+function formatDate(iso: string | null | undefined): string {
+  if (!iso) return '—'
+  const d = iso.length <= 10 ? `${iso}T12:00:00` : iso
+  const dt = new Date(d)
+  if (Number.isNaN(dt.getTime())) return iso
+  return dt.toLocaleDateString('pt-BR')
+}
+
+function IconCycle() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden>
+      <path
+        d="M4 12a8 8 0 0 1 13.5-5.8M20 12a8 8 0 0 1-13.5 5.8"
+        stroke="currentColor"
+        strokeWidth="1.75"
+        strokeLinecap="round"
+      />
+      <path d="M17 4v4h4M7 20v-4H3" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
+    </svg>
+  )
+}
+
+function IconBill() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden>
+      <path
+        d="M7 3h8l4 4v14H7V3z"
+        stroke="currentColor"
+        strokeWidth="1.75"
+        strokeLinejoin="round"
+      />
+      <path d="M15 3v4h4M9 12h6M9 16h6" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
+    </svg>
+  )
+}
+
+function IconCloud() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden>
+      <path
+        d="M7.5 18h9a4 4 0 0 0 .4-8 5.5 5.5 0 0 0-10.6 1.5A3.5 3.5 0 0 0 7.5 18z"
+        stroke="currentColor"
+        strokeWidth="1.75"
+        strokeLinejoin="round"
+      />
+    </svg>
+  )
+}
+
+function IconBuilding() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden>
+      <path
+        d="M4 20V6l8-3 8 3v14H4z"
+        stroke="currentColor"
+        strokeWidth="1.75"
+        strokeLinejoin="round"
+      />
+      <path d="M9 20v-6h6v6M10 9h.01M14 9h.01M10 12h.01M14 12h.01" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
+    </svg>
+  )
+}
+
+function SectionHead({
+  icon,
+  title,
+  hint,
+  action,
+}: {
+  icon: ReactNode
+  title: string
+  hint?: string
+  action?: ReactNode
+}) {
+  return (
+    <header className="plat-lic-head">
+      <div className="plat-lic-head-main">
+        <span className="plat-lic-icon" aria-hidden>
+          {icon}
+        </span>
+        <div>
+          <h2>{title}</h2>
+          {hint ? <p className="muted tiny plat-lic-hint">{hint}</p> : null}
+        </div>
+      </div>
+      {action ? <div className="plat-lic-head-action">{action}</div> : null}
+    </header>
+  )
+}
 
 export function PlataformaLicencaPage({ user }: Props) {
   const podeBilling = can(user, 'plataforma.billing.gerir')
@@ -30,19 +181,43 @@ export function PlataformaLicencaPage({ user }: Props) {
   const [verbas, setVerbas] = useState<Verba[]>([])
   const [faturas, setFaturas] = useState<LicencaFatura[]>([])
   const [inter, setInter] = useState<InterStatus | null>(null)
+  const [estado, setEstado] = useState<Estado | null>(null)
+  const [previa, setPrevia] = useState<Previa | null>(null)
+  const [cutoff, setCutoff] = useState<Cutoff | null>(null)
+  const [beneficiario, setBeneficiario] = useState<Beneficiario | null>(null)
+  const [categorias, setCategorias] = useState<CategoriaOpt[]>([])
+  const [cobrancaDriver, setCobrancaDriver] = useState('fake')
   const [mensalidade, setMensalidade] = useState('200.00')
   const [implantacao, setImplantacao] = useState('500.00')
+  const [verbaCat, setVerbaCat] = useState('NUVEM')
   const [verbaDesc, setVerbaDesc] = useState('')
   const [verbaValor, setVerbaValor] = useState('')
   const [clientId, setClientId] = useState('')
   const [clientSecret, setClientSecret] = useState('')
   const [certPem, setCertPem] = useState('')
   const [keyPem, setKeyPem] = useState('')
+  const [certNome, setCertNome] = useState('')
+  const [keyNome, setKeyNome] = useState('')
   const [conta, setConta] = useState('')
   const [ambiente, setAmbiente] = useState('SANDBOX')
+  const [webhookSecret, setWebhookSecret] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [okMsg, setOkMsg] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+
+  function readPemFile(
+    file: File | null,
+    setter: (v: string) => void,
+    nameSetter: (v: string) => void,
+  ) {
+    if (!file) return
+    nameSetter(file.name)
+    const reader = new FileReader()
+    reader.onload = () => {
+      if (typeof reader.result === 'string') setter(reader.result)
+    }
+    reader.readAsText(file)
+  }
 
   const carregar = useCallback(async () => {
     try {
@@ -51,6 +226,12 @@ export function PlataformaLicencaPage({ user }: Props) {
         verbas_pendentes: Verba[]
         faturas: LicencaFatura[]
         inter: InterStatus
+        cobranca_driver?: string
+        estado?: Estado
+        previa?: Previa
+        cutoff?: Cutoff
+        beneficiario?: Beneficiario
+        categorias_verba?: CategoriaOpt[]
       }>('/api/v1/plataforma/licenca')
       setCatalogo(res.catalogo)
       setMensalidade(res.catalogo.valor_mensalidade)
@@ -58,8 +239,19 @@ export function PlataformaLicencaPage({ user }: Props) {
       setVerbas(res.verbas_pendentes)
       setFaturas(res.faturas)
       setInter(res.inter)
+      setCobrancaDriver(res.cobranca_driver ?? 'fake')
       setConta(res.inter.conta_corrente ?? '')
       setAmbiente(res.inter.ambiente || 'SANDBOX')
+      setEstado(res.estado ?? null)
+      setPrevia(res.previa ?? null)
+      setCutoff(res.cutoff ?? null)
+      setBeneficiario(res.beneficiario ?? null)
+      if (res.categorias_verba?.length) {
+        setCategorias(res.categorias_verba)
+        setVerbaCat((cur) =>
+          res.categorias_verba!.some((c) => c.id === cur) ? cur : res.categorias_verba![0].id,
+        )
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Falha ao carregar')
     }
@@ -84,6 +276,7 @@ export function PlataformaLicencaPage({ user }: Props) {
       })
       setCatalogo(res.catalogo)
       setOkMsg('Catálogo atualizado.')
+      await carregar()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Falha ao salvar catálogo')
     } finally {
@@ -99,11 +292,15 @@ export function PlataformaLicencaPage({ user }: Props) {
     try {
       await api('/api/v1/plataforma/licenca/verbas', {
         method: 'POST',
-        body: JSON.stringify({ descricao: verbaDesc, valor: verbaValor }),
+        body: JSON.stringify({
+          descricao: verbaDesc,
+          valor: verbaValor,
+          categoria: verbaCat,
+        }),
       })
       setVerbaDesc('')
       setVerbaValor('')
-      setOkMsg('Verba adicionada à próxima cobrança.')
+      setOkMsg('Lançamento incluído na prévia da próxima cobrança.')
       await carregar()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Falha ao adicionar verba')
@@ -112,9 +309,39 @@ export function PlataformaLicencaPage({ user }: Props) {
     }
   }
 
+  async function removerVerba(id: number, label: string) {
+    if (!podeBilling) return
+    if (!window.confirm(`Remover lançamento pendente “${label}”?`)) return
+    setBusy(true)
+    setError(null)
+    try {
+      await api(`/api/v1/plataforma/licenca/verbas/${id}`, { method: 'DELETE' })
+      setOkMsg('Lançamento removido da prévia.')
+      await carregar()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Falha ao remover')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   async function emitir() {
     if (!podeBilling) return
-    if (!window.confirm('Emitir nova fatura (mensalidade + implantação se pendente + verbas)?')) {
+    if (previa?.fatura_aberta) {
+      setError(
+        `Já existe fatura aberta (${previa.fatura_aberta.codigo}). Quite o pagamento ou reemita o Pix — não empilhar.`,
+      )
+      return
+    }
+    const totalLabel = previa ? `R$ ${money(previa.total)}` : 'total calculado'
+    if (
+      !window.confirm(
+        `Emitir cobrança oficial (${totalLabel}) — mensalidade` +
+          (previa?.inclui_implantacao ? ' + implantação' : '') +
+          (previa && previa.verbas_qtde > 0 ? ` + ${previa.verbas_qtde} lançamento(ns)` : '') +
+          '?',
+      )
+    ) {
       return
     }
     setBusy(true)
@@ -124,10 +351,35 @@ export function PlataformaLicencaPage({ user }: Props) {
         method: 'POST',
         body: JSON.stringify({ incluir_verbas: true }),
       })
-      setOkMsg('Fatura emitida com Pix.')
+      setOkMsg('Fatura emitida com Bolepix Inter.')
       await carregar()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Falha ao emitir')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function reemitirPix(faturaId: number, codigo: string) {
+    if (!podeBilling) return
+    if (
+      !window.confirm(
+        `Reemitir Pix oficial no Inter para ${codigo}? Substitui o código anterior (ex.: ensaio fake).`,
+      )
+    ) {
+      return
+    }
+    setBusy(true)
+    setError(null)
+    setOkMsg(null)
+    try {
+      await api(`/api/v1/plataforma/licenca/faturas/${faturaId}/reemitir-pix`, {
+        method: 'POST',
+      })
+      setOkMsg(`Pix oficial reemitido para ${codigo}.`)
+      await carregar()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Falha ao reemitir Pix')
     } finally {
       setBusy(false)
     }
@@ -138,6 +390,7 @@ export function PlataformaLicencaPage({ user }: Props) {
     if (!podeInter) return
     setBusy(true)
     setError(null)
+    setOkMsg(null)
     try {
       const body: Record<string, unknown> = {
         conta_corrente: conta || null,
@@ -148,6 +401,7 @@ export function PlataformaLicencaPage({ user }: Props) {
       if (clientSecret.trim()) body.client_secret = clientSecret.trim()
       if (certPem.trim()) body.cert_pem = certPem
       if (keyPem.trim()) body.key_pem = keyPem
+      if (webhookSecret.trim()) body.webhook_secret = webhookSecret.trim()
       const res = await api<{ inter: InterStatus }>('/api/v1/plataforma/licenca/inter', {
         method: 'PUT',
         body: JSON.stringify(body),
@@ -155,8 +409,11 @@ export function PlataformaLicencaPage({ user }: Props) {
       setInter(res.inter)
       setClientId('')
       setClientSecret('')
+      setWebhookSecret('')
       setCertPem('')
       setKeyPem('')
+      setCertNome('')
+      setKeyNome('')
       setOkMsg('Credenciais Inter (dono) salvas cifradas.')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Falha ao salvar Inter')
@@ -165,48 +422,232 @@ export function PlataformaLicencaPage({ user }: Props) {
     }
   }
 
+  async function testarInter() {
+    if (!podeInter) return
+    setBusy(true)
+    setError(null)
+    setOkMsg(null)
+    try {
+      const res = await api<{
+        ok: boolean
+        teste: { ambiente: string; conta_corrente?: string | null }
+      }>('/api/v1/plataforma/licenca/inter/testar', { method: 'POST' })
+      setOkMsg(
+        `OAuth Inter OK (${res.teste.ambiente}` +
+          (res.teste.conta_corrente ? ` · conta ${res.teste.conta_corrente}` : '') +
+          '). Pronto para emitir Bolepix.',
+      )
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Falha no teste OAuth Inter')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const temAberta = Boolean(previa?.fatura_aberta)
+  const endBenef = beneficiario
+    ? [
+        [beneficiario.logradouro, beneficiario.numero].filter(Boolean).join(', '),
+        beneficiario.complemento,
+        [beneficiario.bairro, beneficiario.cidade, beneficiario.uf].filter(Boolean).join(' · '),
+        beneficiario.cep
+          ? `CEP ${String(beneficiario.cep).replace(/(\d{5})(\d{3})/, '$1-$2')}`
+          : null,
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    : ''
+
   return (
-    <div className="page">
+    <div className="page plat-lic">
       <PageHeader
         title="Licença da instalação"
-        description="Mensalidade, implantação, verbas e Inter TRIGGER — exclusivo do dono (ADR-021)."
+        description="Mensalidade TRIGGER ← LITERP · implantação, nuvem e extras na próxima cobrança (ADR-021)."
       />
 
       {okMsg ? <p className="ok">{okMsg}</p> : null}
       {error ? <p className="err">{error}</p> : null}
 
-      {podeBilling && catalogo ? (
-        <section className="panel">
-          <h2>Catálogo</h2>
-          <p className="muted">
-            Implantação {catalogo.implantacao_cobrada ? 'já cobrada' : 'entra só na 1ª fatura'}.
-          </p>
-          <form className="mfa-stack" onSubmit={salvarCatalogo}>
-            <label>
-              Mensalidade (R$)
-              <input value={mensalidade} onChange={(e) => setMensalidade(e.target.value)} required />
-            </label>
-            <label>
-              Implantação (R$)
-              <input value={implantacao} onChange={(e) => setImplantacao(e.target.value)} required />
-            </label>
-            <button type="submit" disabled={busy}>
-              Salvar valores
-            </button>
-          </form>
+      {podeBilling ? (
+        <section className="panel plat-lic-strip" aria-label="Ciclo e prazo">
+          <div className="plat-lic-strip-grid">
+            <div className="plat-lic-metric">
+              <span className="plat-lic-metric-label">
+                <IconCycle /> Ciclo
+              </span>
+              <strong>
+                {formatDate(estado?.ciclo_inicio ?? cutoff?.ciclo_inicio)} →{' '}
+                {formatDate(estado?.ciclo_fim ?? cutoff?.ciclo_fim)}
+              </strong>
+            </div>
+            <div className="plat-lic-metric">
+              <span className="plat-lic-metric-label">Prazo de lançamentos</span>
+              <strong>{formatDate(cutoff?.prazo_ate)}</strong>
+              <span className="muted tiny">
+                {cutoff
+                  ? cutoff.dentro_prazo
+                    ? `até D-${cutoff.dias} do vencimento do ciclo`
+                    : 'prazo passou — ainda entra se emitir agora'
+                  : 'definido após 1º login / pagamento'}
+              </span>
+            </div>
+            <div className="plat-lic-metric">
+              <span className="plat-lic-metric-label">Próxima competência</span>
+              <strong>{previa?.competencia ?? '—'}</strong>
+              <span className="muted tiny">vence {formatDate(previa?.vencimento)}</span>
+            </div>
+            <div className="plat-lic-metric plat-lic-metric--total">
+              <span className="plat-lic-metric-label">Prévia</span>
+              <strong>R$ {previa ? money(previa.total) : '—'}</strong>
+              {temAberta ? (
+                <StatusPill status="ABERTA" tone="warn" />
+              ) : (
+                <span className="muted tiny">pronta para emitir</span>
+              )}
+            </div>
+          </div>
+          {cutoff?.aviso ? (
+            <p className="licenca-aviso licenca-aviso--compact" role="status">
+              Janela de lançamentos (nuvem / extras) próxima do fechamento. Inclua até emitir a
+              próxima fatura.
+            </p>
+          ) : null}
         </section>
       ) : null}
 
+      {podeBilling && previa ? (
+        <section className="panel">
+          <SectionHead
+            icon={<IconBill />}
+            title="Próxima cobrança"
+            hint={
+              temAberta
+                ? `Fatura ${previa.fatura_aberta!.codigo} em aberto — quite antes de emitir outra.`
+                : 'Mensalidade + implantação (se 1ª) + lançamentos pendentes.'
+            }
+            action={
+              <button
+                type="button"
+                disabled={busy || temAberta}
+                onClick={() => void emitir()}
+              >
+                {busy ? 'Emitindo…' : 'Emitir cobrança'}
+              </button>
+            }
+          />
+          <table className="itens licenca-itens">
+            <thead>
+              <tr>
+                <th>Discriminação</th>
+                <th>Tipo</th>
+                <th>Valor</th>
+              </tr>
+            </thead>
+            <tbody>
+              {previa.itens.map((i, idx) => (
+                <tr key={`${i.tipo}-${idx}`}>
+                  <td>{i.descricao}</td>
+                  <td className="muted tiny">{i.tipo}</td>
+                  <td>R$ {money(i.valor)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="plat-lic-total">
+            Total previsto <strong>R$ {money(previa.total)}</strong>
+          </p>
+        </section>
+      ) : null}
+
+      <div className="plat-lic-two">
+        {podeBilling && catalogo ? (
+          <section className="panel">
+            <SectionHead
+              icon={<IconBill />}
+              title="Catálogo"
+              hint={
+                catalogo.implantacao_cobrada
+                  ? 'Implantação já cobrada — só mensalidade recorrente.'
+                  : 'Implantação entra só na 1ª fatura.'
+              }
+            />
+            <form className="plat-lic-form-inline" onSubmit={salvarCatalogo}>
+              <label>
+                Mensalidade (R$)
+                <input value={mensalidade} onChange={(e) => setMensalidade(e.target.value)} required />
+              </label>
+              <label>
+                Implantação (R$)
+                <input
+                  value={implantacao}
+                  onChange={(e) => setImplantacao(e.target.value)}
+                  required
+                  disabled={catalogo.implantacao_cobrada}
+                />
+              </label>
+              <button type="submit" disabled={busy}>
+                Salvar
+              </button>
+            </form>
+          </section>
+        ) : null}
+
+        {podeBilling ? (
+          <section className="panel">
+            <SectionHead
+              icon={<IconBuilding />}
+              title="Recebedor TRIGGER"
+              hint="Beneficiário fixo do Bolepix (config) — não misturar com Inter de vendas."
+            />
+            {beneficiario ? (
+              <div className="plat-lic-benef">
+                <p className="plat-lic-benef-name">
+                  <strong>{beneficiario.nome_fantasia || beneficiario.razao_social}</strong>
+                </p>
+                <p className="muted tiny">{beneficiario.razao_social}</p>
+                <p className="muted tiny">CNPJ {beneficiario.cnpj_formatado ?? '—'}</p>
+                {endBenef ? <p className="muted tiny">{endBenef}</p> : null}
+              </div>
+            ) : (
+              <p className="muted">Beneficiário não configurado.</p>
+            )}
+          </section>
+        ) : null}
+      </div>
+
       {podeBilling ? (
         <section className="panel">
-          <h2>Verbas (próxima cobrança)</h2>
-          <form className="mfa-stack" onSubmit={addVerba}>
+          <SectionHead
+            icon={<IconCloud />}
+            title="Lançamentos (próxima cobrança)"
+            hint="Nuvem (uso), customização, sustentação e implementações — entram na próxima fatura."
+          />
+          <form className="plat-lic-form-verba" onSubmit={addVerba}>
             <label>
+              Tipo
+              <select value={verbaCat} onChange={(e) => setVerbaCat(e.target.value)}>
+                {(categorias.length
+                  ? categorias
+                  : [
+                      { id: 'NUVEM', label: 'Nuvem / uso' },
+                      { id: 'CUSTOMIZACAO', label: 'Customização' },
+                      { id: 'SUSTENTACAO', label: 'Sustentação' },
+                      { id: 'IMPLEMENTACAO', label: 'Implementação' },
+                      { id: 'OUTROS', label: 'Outros' },
+                    ]
+                ).map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="plat-lic-grow">
               Descrição
               <input
                 value={verbaDesc}
                 onChange={(e) => setVerbaDesc(e.target.value)}
-                placeholder="Ex.: 50 funcionalidades"
+                placeholder="Ex.: uso AWS dez/2026 · horas extras"
                 required
               />
             </label>
@@ -220,91 +661,200 @@ export function PlataformaLicencaPage({ user }: Props) {
               />
             </label>
             <button type="submit" disabled={busy}>
-              Incluir verba
+              Incluir
             </button>
           </form>
+
           {verbas.length === 0 ? (
-            <p className="muted">Nenhuma verba pendente.</p>
+            <p className="muted plat-lic-empty">Nenhum lançamento pendente.</p>
           ) : (
-            <ul className="mfa-recovery-list">
-              {verbas.map((v) => (
-                <li key={v.id}>
-                  {v.descricao} — R${' '}
-                  {Number(v.valor).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                </li>
-              ))}
-            </ul>
+            <table className="itens">
+              <thead>
+                <tr>
+                  <th>Tipo</th>
+                  <th>Descrição</th>
+                  <th>Valor</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                {verbas.map((v) => (
+                  <tr key={v.id}>
+                    <td className="muted tiny">{v.categoria ?? 'OUTROS'}</td>
+                    <td>{v.descricao_livre || v.descricao}</td>
+                    <td>R$ {money(v.valor)}</td>
+                    <td>
+                      <button
+                        type="button"
+                        className="linkish"
+                        disabled={busy}
+                        onClick={() => void removerVerba(v.id, v.descricao)}
+                      >
+                        Remover
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           )}
-          <div className="mfa-actions" style={{ marginTop: '1rem' }}>
-            <button type="button" disabled={busy} onClick={() => void emitir()}>
-              Emitir cobrança agora
-            </button>
-          </div>
         </section>
       ) : null}
 
       {podeInter ? (
         <section className="panel">
-          <h2>Inter (mensalidade TRIGGER)</h2>
-          <p className="muted">
-            Separado do Inter de vendas. Status:{' '}
-            {inter?.configurado ? 'credenciais ok' : 'pendente'} · {inter?.ambiente} · cert{' '}
-            {inter?.tem_cert ? 'ok' : 'ausente'}
-          </p>
+          <SectionHead
+            icon={<IconBuilding />}
+            title="Inter (mensalidade TRIGGER)"
+            hint={`Cofre dono · ${inter?.configurado ? 'credenciais ok' : 'pendente'} · ${inter?.ambiente ?? '—'} · cert ${inter?.tem_cert ? 'ok' : 'ausente'}`}
+          />
           <p className="muted tiny">
-            Refs:{' '}
-            <a href="https://developers.inter.co/references/cobranca-bolepix" target="_blank" rel="noreferrer">
-              Cobrança Bolepix
-            </a>{' '}
-            ·{' '}
-            <a href="https://developers.inter.co/references/banking" target="_blank" rel="noreferrer">
-              Banking
-            </a>
+            Separado do Inter de vendas. Arquivos <code>Inter API_Certificado.crt</code> /{' '}
+            <code>Inter API_Chave.key</code>. Segredos em branco mantêm o cofre.
           </p>
           <form className="mfa-stack" onSubmit={salvarInter}>
+            <div className="plat-lic-form-inline">
+              <label>
+                Conta corrente
+                <input value={conta} onChange={(e) => setConta(e.target.value)} />
+              </label>
+              <label>
+                Ambiente
+                <select value={ambiente} onChange={(e) => setAmbiente(e.target.value)}>
+                  <option value="SANDBOX">SANDBOX</option>
+                  <option value="PROD">PROD</option>
+                </select>
+              </label>
+            </div>
             <label>
-              Conta corrente
-              <input value={conta} onChange={(e) => setConta(e.target.value)} />
+              Client ID {inter?.configurado ? '(deixe em branco para manter)' : ''}
+              <input
+                value={clientId}
+                onChange={(e) => setClientId(e.target.value)}
+                placeholder={inter?.configurado ? '••••••••' : 'Client ID do Internet Banking'}
+                autoComplete="off"
+              />
             </label>
             <label>
-              Ambiente
-              <select value={ambiente} onChange={(e) => setAmbiente(e.target.value)}>
-                <option value="SANDBOX">SANDBOX</option>
-                <option value="PROD">PROD</option>
-              </select>
-            </label>
-            <label>
-              Client ID (write-only)
-              <input value={clientId} onChange={(e) => setClientId(e.target.value)} autoComplete="off" />
-            </label>
-            <label>
-              Client Secret (write-only)
+              Client Secret {inter?.configurado ? '(deixe em branco para manter)' : ''}
               <input
                 type="password"
                 value={clientSecret}
                 onChange={(e) => setClientSecret(e.target.value)}
+                placeholder={inter?.configurado ? '••••••••' : 'Client Secret'}
                 autoComplete="new-password"
               />
             </label>
+            <div className="plat-lic-form-inline">
+              <label>
+                Certificado (.crt / .pem)
+                {inter?.tem_cert ? ' — já salvo' : ''}
+                <input
+                  type="file"
+                  accept=".crt,.pem,.cer,text/plain"
+                  onChange={(e) =>
+                    readPemFile(e.target.files?.[0] ?? null, setCertPem, setCertNome)
+                  }
+                />
+                {certNome ? <span className="muted tiny">Selecionado: {certNome}</span> : null}
+              </label>
+              <label>
+                Chave privada (.key)
+                {inter?.tem_cert ? ' — já salva' : ''}
+                <input
+                  type="file"
+                  accept=".key,.pem,text/plain"
+                  onChange={(e) =>
+                    readPemFile(e.target.files?.[0] ?? null, setKeyPem, setKeyNome)
+                  }
+                />
+                {keyNome ? <span className="muted tiny">Selecionado: {keyNome}</span> : null}
+              </label>
+            </div>
             <label>
-              Certificado PEM
-              <textarea rows={4} value={certPem} onChange={(e) => setCertPem(e.target.value)} />
+              Webhook secret{' '}
+              {inter?.tem_webhook_secret
+                ? '(já no cofre — deixe em branco para manter)'
+                : '(mesmo valor cadastrado no Internet Banking)'}
+              <input
+                type="password"
+                value={webhookSecret}
+                onChange={(e) => setWebhookSecret(e.target.value)}
+                placeholder={inter?.tem_webhook_secret ? '••••••••' : 'Secret do webhook Inter'}
+                autoComplete="new-password"
+              />
             </label>
-            <label>
-              Chave PEM
-              <textarea rows={4} value={keyPem} onChange={(e) => setKeyPem(e.target.value)} />
-            </label>
-            <button type="submit" disabled={busy}>
-              Salvar Inter dono
-            </button>
+            <details>
+              <summary className="muted tiny">Colar PEM manualmente (opcional)</summary>
+              <label>
+                Certificado PEM
+                <textarea
+                  rows={3}
+                  value={certPem}
+                  placeholder={
+                    inter?.tem_cert
+                      ? 'Já no cofre — cole só para substituir'
+                      : '-----BEGIN CERTIFICATE-----'
+                  }
+                  onChange={(e) => {
+                    setCertPem(e.target.value)
+                    setCertNome('')
+                  }}
+                />
+              </label>
+              <label>
+                Chave PEM
+                <textarea
+                  rows={3}
+                  value={keyPem}
+                  placeholder={
+                    inter?.tem_cert
+                      ? 'Já no cofre — cole só para substituir'
+                      : '-----BEGIN PRIVATE KEY-----'
+                  }
+                  onChange={(e) => {
+                    setKeyPem(e.target.value)
+                    setKeyNome('')
+                  }}
+                />
+              </label>
+            </details>
+            <div className="fat-actions">
+              <button type="submit" disabled={busy}>
+                Salvar Inter dono
+              </button>
+              <button
+                type="button"
+                className="secondary"
+                disabled={busy || !inter?.configurado || !inter?.tem_cert}
+                onClick={() => void testarInter()}
+              >
+                Testar OAuth
+              </button>
+            </div>
+            <p className="muted tiny">
+              Status: {inter?.configurado ? 'clientId/secret OK' : 'credenciais pendentes'}
+              {' · '}
+              {inter?.tem_cert ? 'cert/chave OK' : 'cert/chave pendentes'}
+              {' · '}
+              {inter?.tem_webhook_secret ? 'webhook secret OK' : 'webhook secret pendente'}
+            </p>
           </form>
         </section>
       ) : null}
 
       <section className="panel">
-        <h2>Faturas</h2>
+        <SectionHead
+          icon={<IconBill />}
+          title="Faturas"
+          hint={`Driver: ${cobrancaDriver}${
+            cobrancaDriver === 'production' || cobrancaDriver === 'sandbox'
+              ? ' · Bolepix oficial Inter (cofre dono)'
+              : ' · ensaio local (fake)'
+          }`}
+        />
         {faturas.length === 0 ? (
-          <p className="muted">Nenhuma fatura ainda.</p>
+          <p className="muted plat-lic-empty">Nenhuma fatura ainda.</p>
         ) : (
           <table className="itens">
             <thead>
@@ -314,6 +864,7 @@ export function PlataformaLicencaPage({ user }: Props) {
                 <th>Status</th>
                 <th>Total</th>
                 <th>Itens</th>
+                <th></th>
               </tr>
             </thead>
             <tbody>
@@ -321,10 +872,29 @@ export function PlataformaLicencaPage({ user }: Props) {
                 <tr key={f.id}>
                   <td>{f.codigo}</td>
                   <td>{f.vencimento ?? '—'}</td>
-                  <td>{f.status}</td>
-                  <td>R$ {Number(f.total).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td>
+                  <td>
+                    <StatusPill
+                      status={f.status}
+                      tone={
+                        f.status === 'PAGA' ? 'ok' : f.status === 'ABERTA' ? 'warn' : 'muted'
+                      }
+                    />
+                  </td>
+                  <td>R$ {money(f.total)}</td>
                   <td className="muted tiny">
                     {(f.itens ?? []).map((i) => i.descricao).join(' · ') || '—'}
+                  </td>
+                  <td>
+                    {podeBilling && f.status === 'ABERTA' ? (
+                      <button
+                        type="button"
+                        className="linkish"
+                        disabled={busy}
+                        onClick={() => void reemitirPix(f.id, f.codigo)}
+                      >
+                        Reemitir Pix
+                      </button>
+                    ) : null}
                   </td>
                 </tr>
               ))}

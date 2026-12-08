@@ -101,6 +101,29 @@ class IntegracaoCredencialTest extends TestCase
         $this->assertFalse($meta['implantado']);
     }
 
+    public function test_cobranca_rejeita_client_id_igual_ao_inter_plataforma(): void
+    {
+        $user = User::factory()->create();
+        $donoId = 'plataforma-inter-client-id-xyz';
+        app(\App\Services\Licenca\LicencaInterIntegracaoService::class)->salvar([
+            'client_id' => $donoId,
+            'client_secret' => 'sec-plataforma',
+            'ambiente' => 'PROD',
+            'ativo' => true,
+        ]);
+
+        $svc = app(IntegracaoCredencialService::class);
+        $this->expectException(ValidationException::class);
+        $svc->salvarCobranca([
+            'driver' => 'production',
+            'client_id' => $donoId,
+            'client_secret' => 'sec-empresa',
+            'cert_pem' => "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----",
+            'key_pem' => "-----BEGIN PRIVATE KEY-----\nMIIB\n-----END PRIVATE KEY-----",
+            'implantado' => true,
+        ], $user);
+    }
+
     public function test_checkout_status_inclui_superfrete(): void
     {
         $st = app(\App\Services\Checkout\CheckoutLinkService::class)->statusIntegracao();

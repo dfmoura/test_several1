@@ -4,6 +4,8 @@ import { CadastroTabs } from '../components/CadastroTabs'
 import { PageHeader } from '../components/PageHeader'
 import { api, can, type User } from '../lib/api'
 
+const LISTA_PAGE_SIZE = 15
+
 type Saldo = {
   produto_id: number
   produto_codigo?: string
@@ -71,6 +73,12 @@ type ProdutoOpt = {
 type ComposicaoRolo = { rolos: string; etiquetas_por_rolo: string }
 type QcomSignifica = 'ETIQUETAS' | 'ROLOS'
 
+type SortDir = 'asc' | 'desc'
+type SaldoSkuSortKey = 'sku' | 'descricao' | 'qtde' | 'rolos' | 'custo'
+type SaldoModSortKey = 'modelo' | 'sku' | 'descricao' | 'qtde' | 'rolos' | 'custo'
+type VolumeSortKey = 'codigo' | 'sku' | 'qtde' | 'status' | 'obs'
+type MovSortKey = 'codigo' | 'tipo' | 'sku' | 'qtde' | 'custo' | 'data' | 'obs'
+
 type Props = { user?: User | null }
 
 function apiErrorMessage(err: unknown, fallback: string): string {
@@ -112,9 +120,76 @@ function contarRolos(rows: ComposicaoRolo[]): number {
   return rows.reduce((acc, r) => acc + (Number(r.rolos) || 0), 0)
 }
 
-function rotuloProduto(p: { codigo: string; descricao: string; modelo?: { nome: string } | null; modelo_nome?: string | null }) {
+function rotuloProduto(p: {
+  codigo: string
+  descricao: string
+  modelo?: { nome: string } | null
+  modelo_nome?: string | null
+}) {
   const modelo = p.modelo?.nome || p.modelo_nome
   return modelo ? `${p.codigo} — ${p.descricao} · ${modelo}` : `${p.codigo} — ${p.descricao}`
+}
+
+function numVal(v: string | number | null | undefined): number {
+  const n = Number(String(v ?? '').replace(',', '.'))
+  return Number.isFinite(n) ? n : 0
+}
+
+function cmpSort(a: string | number, b: string | number, mul: number): number {
+  if (typeof a === 'number' && typeof b === 'number') return (a - b) * mul
+  return String(a).localeCompare(String(b), 'pt-BR', { numeric: true }) * mul
+}
+
+function formatDataCurta(iso?: string | null): string {
+  if (!iso) return '—'
+  const m = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/.exec(iso)
+  if (m) return `${m[3]}/${m[2]} ${m[4]}:${m[5]}`
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return iso
+  return d.toLocaleString('pt-BR', {
+    day: '2-digit',
+    month: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+}
+
+function ListaPager({
+  page,
+  totalPages,
+  total,
+  onPage,
+}: {
+  page: number
+  totalPages: number
+  total: number
+  onPage: (p: number) => void
+}) {
+  if (total <= LISTA_PAGE_SIZE) return null
+  const safe = Math.min(Math.max(1, page), totalPages)
+  return (
+    <div className="nf-lista-pager">
+      <button
+        type="button"
+        className="btn secondary"
+        disabled={safe <= 1}
+        onClick={() => onPage(Math.max(1, safe - 1))}
+      >
+        Anterior
+      </button>
+      <span className="muted">
+        {(safe - 1) * LISTA_PAGE_SIZE + 1}–{Math.min(safe * LISTA_PAGE_SIZE, total)} de {total}
+      </span>
+      <button
+        type="button"
+        className="btn secondary"
+        disabled={safe >= totalPages}
+        onClick={() => onPage(Math.min(totalPages, safe + 1))}
+      >
+        Próxima
+      </button>
+    </div>
+  )
 }
 
 export function EstoquePage({ user }: Props = {}) {
@@ -138,6 +213,27 @@ export function EstoquePage({ user }: Props = {}) {
   const [busy, setBusy] = useState(false)
   const canAjuste = can(user, 'estoque.escrever')
 
+  const [skuSort, setSkuSort] = useState<{ key: SaldoSkuSortKey; dir: SortDir }>({
+    key: 'sku',
+    dir: 'asc',
+  })
+  const [modSort, setModSort] = useState<{ key: SaldoModSortKey; dir: SortDir }>({
+    key: 'modelo',
+    dir: 'asc',
+  })
+  const [volSort, setVolSort] = useState<{ key: VolumeSortKey; dir: SortDir }>({
+    key: 'codigo',
+    dir: 'asc',
+  })
+  const [movSort, setMovSort] = useState<{ key: MovSortKey; dir: SortDir }>({
+    key: 'data',
+    dir: 'desc',
+  })
+  const [skuPage, setSkuPage] = useState(1)
+  const [modPage, setModPage] = useState(1)
+  const [volPage, setVolPage] = useState(1)
+  const [movPage, setMovPage] = useState(1)
+
   const modelosPorSku = useMemo(() => {
     const map = new Map<number, string[]>()
     for (const s of saldosModeloApi) {
@@ -157,28 +253,258 @@ export function EstoquePage({ user }: Props = {}) {
     return map
   }, [saldos])
 
-  /** Linhas planas (sem título de grupo): ordenadas por modelo · SKU. */
-  const linhasPorModelo = useMemo(() => {
-    const fonte: Array<Saldo | SaldoModelo> =
-      saldosModeloApi.length > 0 ? saldosModeloApi : saldos
-    return [...fonte].sort((a, b) => {
-      const na = a.modelo_nome?.trim() || 'Sem modelo'
-      const nb = b.modelo_nome?.trim() || 'Sem modelo'
-      if (na === 'Sem modelo' && nb !== 'Sem modelo') return 1
-      if (nb === 'Sem modelo' && na !== 'Sem modelo') return -1
-      const byModelo = na.localeCompare(nb, 'pt-BR')
-      if (byModelo !== 0) return byModelo
-      return String(a.produto_codigo ?? '').localeCompare(String(b.produto_codigo ?? ''), 'pt-BR')
-    })
+  const linhasPorModeloBase = useMemo(() => {
+    return saldosModeloApi.length > 0 ? saldosModeloApi : saldos
   }, [saldos, saldosModeloApi])
 
   const nModelos = useMemo(() => {
     const keys = new Set<string>()
-    for (const s of linhasPorModelo) {
+    for (const s of linhasPorModeloBase) {
       keys.add(s.modelo_id ? `m-${s.modelo_id}` : `sem-${s.produto_id}`)
     }
     return keys.size
-  }, [linhasPorModelo])
+  }, [linhasPorModeloBase])
+
+  const saldosSkuOrdenados = useMemo(() => {
+    const rows = [...saldos]
+    const mul = skuSort.dir === 'asc' ? 1 : -1
+    rows.sort((a, b) => {
+      const va =
+        skuSort.key === 'sku'
+          ? a.produto_codigo ?? ''
+          : skuSort.key === 'descricao'
+            ? a.descricao ?? ''
+            : skuSort.key === 'qtde'
+              ? numVal(a.qtde)
+              : skuSort.key === 'rolos'
+                ? a.volumes_disponiveis ?? 0
+                : numVal(a.custo_medio)
+      const vb =
+        skuSort.key === 'sku'
+          ? b.produto_codigo ?? ''
+          : skuSort.key === 'descricao'
+            ? b.descricao ?? ''
+            : skuSort.key === 'qtde'
+              ? numVal(b.qtde)
+              : skuSort.key === 'rolos'
+                ? b.volumes_disponiveis ?? 0
+                : numVal(b.custo_medio)
+      return cmpSort(va, vb, mul)
+    })
+    return rows
+  }, [saldos, skuSort])
+
+  const saldosModOrdenados = useMemo(() => {
+    const rows = [...linhasPorModeloBase]
+    const mul = modSort.dir === 'asc' ? 1 : -1
+    rows.sort((a, b) => {
+      const modeloA = a.modelo_nome?.trim() || 'Sem modelo'
+      const modeloB = b.modelo_nome?.trim() || 'Sem modelo'
+      const custoA = numVal(
+        ('custo_medio' in a && a.custo_medio != null && a.custo_medio !== ''
+          ? a.custo_medio
+          : null) ??
+          custoMedioPorSku.get(a.produto_id) ??
+          0,
+      )
+      const custoB = numVal(
+        ('custo_medio' in b && b.custo_medio != null && b.custo_medio !== ''
+          ? b.custo_medio
+          : null) ??
+          custoMedioPorSku.get(b.produto_id) ??
+          0,
+      )
+      const va =
+        modSort.key === 'modelo'
+          ? modeloA
+          : modSort.key === 'sku'
+            ? a.produto_codigo ?? ''
+            : modSort.key === 'descricao'
+              ? a.descricao ?? ''
+              : modSort.key === 'qtde'
+                ? numVal(a.qtde)
+                : modSort.key === 'rolos'
+                  ? a.volumes_disponiveis ?? 0
+                  : custoA
+      const vb =
+        modSort.key === 'modelo'
+          ? modeloB
+          : modSort.key === 'sku'
+            ? b.produto_codigo ?? ''
+            : modSort.key === 'descricao'
+              ? b.descricao ?? ''
+              : modSort.key === 'qtde'
+                ? numVal(b.qtde)
+                : modSort.key === 'rolos'
+                  ? b.volumes_disponiveis ?? 0
+                  : custoB
+      // "Sem modelo" no fim quando ordenando por modelo asc
+      if (modSort.key === 'modelo') {
+        if (modeloA === 'Sem modelo' && modeloB !== 'Sem modelo') return 1 * mul
+        if (modeloB === 'Sem modelo' && modeloA !== 'Sem modelo') return -1 * mul
+      }
+      return cmpSort(va, vb, mul)
+    })
+    return rows
+  }, [linhasPorModeloBase, modSort, custoMedioPorSku])
+
+  const volumesOrdenados = useMemo(() => {
+    const rows = [...volumes]
+    const mul = volSort.dir === 'asc' ? 1 : -1
+    rows.sort((a, b) => {
+      const va =
+        volSort.key === 'codigo'
+          ? a.codigo
+          : volSort.key === 'sku'
+            ? a.produto_codigo ?? ''
+            : volSort.key === 'qtde'
+              ? numVal(a.qtde)
+              : volSort.key === 'status'
+                ? a.status
+                : a.observacao ?? ''
+      const vb =
+        volSort.key === 'codigo'
+          ? b.codigo
+          : volSort.key === 'sku'
+            ? b.produto_codigo ?? ''
+            : volSort.key === 'qtde'
+              ? numVal(b.qtde)
+              : volSort.key === 'status'
+                ? b.status
+                : b.observacao ?? ''
+      return cmpSort(va, vb, mul)
+    })
+    return rows
+  }, [volumes, volSort])
+
+  const movsOrdenados = useMemo(() => {
+    const rows = [...movs]
+    const mul = movSort.dir === 'asc' ? 1 : -1
+    rows.sort((a, b) => {
+      const va =
+        movSort.key === 'codigo'
+          ? a.codigo
+          : movSort.key === 'tipo'
+            ? a.tipo
+            : movSort.key === 'sku'
+              ? a.produto_codigo ?? ''
+              : movSort.key === 'qtde'
+                ? numVal(a.qtde)
+                : movSort.key === 'custo'
+                  ? numVal(a.custo_unitario)
+                  : movSort.key === 'data'
+                    ? a.created_at ?? ''
+                    : a.observacao ?? ''
+      const vb =
+        movSort.key === 'codigo'
+          ? b.codigo
+          : movSort.key === 'tipo'
+            ? b.tipo
+            : movSort.key === 'sku'
+              ? b.produto_codigo ?? ''
+              : movSort.key === 'qtde'
+                ? numVal(b.qtde)
+                : movSort.key === 'custo'
+                  ? numVal(b.custo_unitario)
+                  : movSort.key === 'data'
+                    ? b.created_at ?? ''
+                    : b.observacao ?? ''
+      return cmpSort(va, vb, mul)
+    })
+    return rows
+  }, [movs, movSort])
+
+  const skuTotalPages = Math.max(1, Math.ceil(saldosSkuOrdenados.length / LISTA_PAGE_SIZE) || 1)
+  const modTotalPages = Math.max(1, Math.ceil(saldosModOrdenados.length / LISTA_PAGE_SIZE) || 1)
+  const volTotalPages = Math.max(1, Math.ceil(volumesOrdenados.length / LISTA_PAGE_SIZE) || 1)
+  const movTotalPages = Math.max(1, Math.ceil(movsOrdenados.length / LISTA_PAGE_SIZE) || 1)
+
+  const saldosSkuPagina = useMemo(() => {
+    const page = Math.min(Math.max(1, skuPage), skuTotalPages)
+    const start = (page - 1) * LISTA_PAGE_SIZE
+    return saldosSkuOrdenados.slice(start, start + LISTA_PAGE_SIZE)
+  }, [saldosSkuOrdenados, skuPage, skuTotalPages])
+
+  const saldosModPagina = useMemo(() => {
+    const page = Math.min(Math.max(1, modPage), modTotalPages)
+    const start = (page - 1) * LISTA_PAGE_SIZE
+    return saldosModOrdenados.slice(start, start + LISTA_PAGE_SIZE)
+  }, [saldosModOrdenados, modPage, modTotalPages])
+
+  const volumesPagina = useMemo(() => {
+    const page = Math.min(Math.max(1, volPage), volTotalPages)
+    const start = (page - 1) * LISTA_PAGE_SIZE
+    return volumesOrdenados.slice(start, start + LISTA_PAGE_SIZE)
+  }, [volumesOrdenados, volPage, volTotalPages])
+
+  const movsPagina = useMemo(() => {
+    const page = Math.min(Math.max(1, movPage), movTotalPages)
+    const start = (page - 1) * LISTA_PAGE_SIZE
+    return movsOrdenados.slice(start, start + LISTA_PAGE_SIZE)
+  }, [movsOrdenados, movPage, movTotalPages])
+
+  useEffect(() => {
+    setSkuPage((p) => Math.min(p, skuTotalPages))
+  }, [skuTotalPages])
+  useEffect(() => {
+    setModPage((p) => Math.min(p, modTotalPages))
+  }, [modTotalPages])
+  useEffect(() => {
+    setVolPage((p) => Math.min(p, volTotalPages))
+  }, [volTotalPages])
+  useEffect(() => {
+    setMovPage((p) => Math.min(p, movTotalPages))
+  }, [movTotalPages])
+
+  function toggleSkuSort(key: SaldoSkuSortKey) {
+    setSkuSort((prev) =>
+      prev.key === key
+        ? { key, dir: prev.dir === 'asc' ? 'desc' : 'asc' }
+        : { key, dir: key === 'qtde' || key === 'rolos' || key === 'custo' ? 'desc' : 'asc' },
+    )
+    setSkuPage(1)
+  }
+  function toggleModSort(key: SaldoModSortKey) {
+    setModSort((prev) =>
+      prev.key === key
+        ? { key, dir: prev.dir === 'asc' ? 'desc' : 'asc' }
+        : { key, dir: key === 'qtde' || key === 'rolos' || key === 'custo' ? 'desc' : 'asc' },
+    )
+    setModPage(1)
+  }
+  function toggleVolSort(key: VolumeSortKey) {
+    setVolSort((prev) =>
+      prev.key === key
+        ? { key, dir: prev.dir === 'asc' ? 'desc' : 'asc' }
+        : { key, dir: key === 'qtde' ? 'desc' : 'asc' },
+    )
+    setVolPage(1)
+  }
+  function toggleMovSort(key: MovSortKey) {
+    setMovSort((prev) =>
+      prev.key === key
+        ? { key, dir: prev.dir === 'asc' ? 'desc' : 'asc' }
+        : { key, dir: key === 'qtde' || key === 'custo' || key === 'data' ? 'desc' : 'asc' },
+    )
+    setMovPage(1)
+  }
+
+  function markSku(key: SaldoSkuSortKey): string {
+    if (skuSort.key !== key) return ''
+    return skuSort.dir === 'asc' ? ' ↑' : ' ↓'
+  }
+  function markMod(key: SaldoModSortKey): string {
+    if (modSort.key !== key) return ''
+    return modSort.dir === 'asc' ? ' ↑' : ' ↓'
+  }
+  function markVol(key: VolumeSortKey): string {
+    if (volSort.key !== key) return ''
+    return volSort.dir === 'asc' ? ' ↑' : ' ↓'
+  }
+  function markMov(key: MovSortKey): string {
+    if (movSort.key !== key) return ''
+    return movSort.dir === 'asc' ? ' ↑' : ' ↓'
+  }
 
   const somaEtq = useMemo(() => somaComposicao(composicao), [composicao])
   const nRolos = useMemo(() => contarRolos(composicao), [composicao])
@@ -272,7 +598,7 @@ export function EstoquePage({ user }: Props = {}) {
     <div className="page">
       <PageHeader
         title="Estoque"
-        description="Saldos e ajustes. Rolos são opcionais."
+        description="Saldos, rolos e movimentos — ajuste manual opcional."
         actions={
           <>
             <Link className="btn secondary" to="/produtos">
@@ -287,11 +613,366 @@ export function EstoquePage({ user }: Props = {}) {
       {error && <p className="err">{error}</p>}
       {msg && <p className="ok">{msg}</p>}
 
+      <section className="panel nf-lista-panel">
+        <div className="nf-lista-head">
+          <div className="nf-lista-title-row">
+            <h2>Saldos</h2>
+          </div>
+          {saldos.length > 0 ? (
+            <p className="muted nf-lista-meta">
+              {saldos.length} SKU(s) · {nModelos} modelo(s)
+              {saldoTab === 'Por SKU'
+                ? ` · página ${Math.min(skuPage, skuTotalPages)}/${skuTotalPages}`
+                : ` · página ${Math.min(modPage, modTotalPages)}/${modTotalPages}`}
+            </p>
+          ) : null}
+        </div>
+
+        {saldos.length === 0 ? (
+          <p className="muted">
+            Sem saldo. Confirme uma NF em <Link to="/entradas">Receber NF</Link> ou use entrada
+            manual abaixo.
+          </p>
+        ) : (
+          <>
+            <CadastroTabs
+              tabs={['Por SKU', 'Por modelo']}
+              active={saldoTab}
+              onChange={(t) => {
+                setSaldoTab(t)
+                setSkuPage(1)
+                setModPage(1)
+              }}
+              counts={{
+                'Por SKU': saldos.length,
+                'Por modelo': nModelos,
+              }}
+            />
+            {saldoTab === 'Por SKU' ? (
+              <>
+                <div className="nf-lista-scroll">
+                  <table className="itens nf-lista-table">
+                    <thead>
+                      <tr>
+                        <th>
+                          <button type="button" className="nf-th-btn" onClick={() => toggleSkuSort('sku')}>
+                            SKU{markSku('sku')}
+                          </button>
+                        </th>
+                        <th>
+                          <button
+                            type="button"
+                            className="nf-th-btn"
+                            onClick={() => toggleSkuSort('descricao')}
+                          >
+                            Descrição{markSku('descricao')}
+                          </button>
+                        </th>
+                        <th className="num">
+                          <button type="button" className="nf-th-btn" onClick={() => toggleSkuSort('qtde')}>
+                            Qtde{markSku('qtde')}
+                          </button>
+                        </th>
+                        <th className="num">
+                          <button type="button" className="nf-th-btn" onClick={() => toggleSkuSort('rolos')}>
+                            Rolos{markSku('rolos')}
+                          </button>
+                        </th>
+                        <th className="num">
+                          <button type="button" className="nf-th-btn" onClick={() => toggleSkuSort('custo')}>
+                            Custo méd.{markSku('custo')}
+                          </button>
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {saldosSkuPagina.map((s) => {
+                        const mods = modelosPorSku.get(s.produto_id) ?? []
+                        const modeloLabel =
+                          mods.length > 1
+                            ? `Vários modelos: ${mods.join(' · ')}`
+                            : mods[0] || s.modelo_nome || null
+                        return (
+                          <tr key={s.produto_id}>
+                            <td className="mono">{s.produto_codigo}</td>
+                            <td>
+                              {s.descricao}
+                              {modeloLabel ? <div className="sku-modelo">{modeloLabel}</div> : null}
+                            </td>
+                            <td className="num">
+                              {s.qtde} {s.unidade}
+                            </td>
+                            <td className="num">
+                              {(s.volumes_disponiveis ?? 0) > 0
+                                ? `${s.volumes_disponiveis}`
+                                : '—'}
+                            </td>
+                            <td className="num">{s.custo_medio}</td>
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+                <ListaPager
+                  page={skuPage}
+                  totalPages={skuTotalPages}
+                  total={saldosSkuOrdenados.length}
+                  onPage={setSkuPage}
+                />
+              </>
+            ) : (
+              <>
+                <div className="nf-lista-scroll">
+                  <table className="itens nf-lista-table">
+                    <thead>
+                      <tr>
+                        <th>
+                          <button
+                            type="button"
+                            className="nf-th-btn"
+                            onClick={() => toggleModSort('modelo')}
+                          >
+                            Modelo{markMod('modelo')}
+                          </button>
+                        </th>
+                        <th>
+                          <button type="button" className="nf-th-btn" onClick={() => toggleModSort('sku')}>
+                            SKU{markMod('sku')}
+                          </button>
+                        </th>
+                        <th>
+                          <button
+                            type="button"
+                            className="nf-th-btn"
+                            onClick={() => toggleModSort('descricao')}
+                          >
+                            Descrição{markMod('descricao')}
+                          </button>
+                        </th>
+                        <th className="num">
+                          <button type="button" className="nf-th-btn" onClick={() => toggleModSort('qtde')}>
+                            Qtde{markMod('qtde')}
+                          </button>
+                        </th>
+                        <th className="num">
+                          <button type="button" className="nf-th-btn" onClick={() => toggleModSort('rolos')}>
+                            Rolos{markMod('rolos')}
+                          </button>
+                        </th>
+                        <th className="num">
+                          <button type="button" className="nf-th-btn" onClick={() => toggleModSort('custo')}>
+                            Custo méd.{markMod('custo')}
+                          </button>
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {saldosModPagina.map((s) => {
+                        const modelo = s.modelo_nome?.trim() || 'Sem modelo'
+                        const custo =
+                          ('custo_medio' in s && s.custo_medio != null && s.custo_medio !== ''
+                            ? s.custo_medio
+                            : null) ??
+                          custoMedioPorSku.get(s.produto_id) ??
+                          '—'
+                        return (
+                          <tr
+                            key={`${s.modelo_id ?? 'sem'}-${s.produto_id}-${s.produto_codigo ?? ''}`}
+                          >
+                            <td>{modelo}</td>
+                            <td className="mono">{s.produto_codigo}</td>
+                            <td>{s.descricao}</td>
+                            <td className="num">
+                              {s.qtde} {s.unidade}
+                            </td>
+                            <td className="num">
+                              {(s.volumes_disponiveis ?? 0) > 0
+                                ? `${s.volumes_disponiveis}`
+                                : '—'}
+                            </td>
+                            <td className="num">{custo}</td>
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+                <ListaPager
+                  page={modPage}
+                  totalPages={modTotalPages}
+                  total={saldosModOrdenados.length}
+                  onPage={setModPage}
+                />
+              </>
+            )}
+          </>
+        )}
+      </section>
+
+      <section className="panel nf-lista-panel">
+        <div className="nf-lista-head">
+          <div className="nf-lista-title-row">
+            <h2>Rolos disponíveis</h2>
+          </div>
+          {volumes.length > 0 ? (
+            <p className="muted nf-lista-meta">
+              {volumes.length} rolo(s) · página {Math.min(volPage, volTotalPages)}/{volTotalPages}
+            </p>
+          ) : null}
+        </div>
+        {volumes.length === 0 ? (
+          <p className="muted">Nenhum rolo disponível. Declare na entrada ou receba NF com volumes.</p>
+        ) : (
+          <>
+            <div className="nf-lista-scroll">
+              <table className="itens nf-lista-table">
+                <thead>
+                  <tr>
+                    <th>
+                      <button type="button" className="nf-th-btn" onClick={() => toggleVolSort('codigo')}>
+                        Código{markVol('codigo')}
+                      </button>
+                    </th>
+                    <th>
+                      <button type="button" className="nf-th-btn" onClick={() => toggleVolSort('sku')}>
+                        SKU{markVol('sku')}
+                      </button>
+                    </th>
+                    <th className="num">
+                      <button type="button" className="nf-th-btn" onClick={() => toggleVolSort('qtde')}>
+                        Qtde{markVol('qtde')}
+                      </button>
+                    </th>
+                    <th>
+                      <button type="button" className="nf-th-btn" onClick={() => toggleVolSort('status')}>
+                        Status{markVol('status')}
+                      </button>
+                    </th>
+                    <th>
+                      <button type="button" className="nf-th-btn" onClick={() => toggleVolSort('obs')}>
+                        Obs.{markVol('obs')}
+                      </button>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {volumesPagina.map((v) => (
+                    <tr key={v.id}>
+                      <td className="mono">{v.codigo}</td>
+                      <td>
+                        {v.produto_codigo}
+                        {v.modelo_nome ? <div className="sku-modelo">{v.modelo_nome}</div> : null}
+                      </td>
+                      <td className="num">
+                        {v.qtde} {v.unidade}
+                      </td>
+                      <td>{v.status}</td>
+                      <td className="muted">{v.observacao || '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <ListaPager
+              page={volPage}
+              totalPages={volTotalPages}
+              total={volumesOrdenados.length}
+              onPage={setVolPage}
+            />
+          </>
+        )}
+      </section>
+
+      <section className="panel nf-lista-panel">
+        <div className="nf-lista-head">
+          <div className="nf-lista-title-row">
+            <h2>Movimentos</h2>
+          </div>
+          {movs.length > 0 ? (
+            <p className="muted nf-lista-meta">
+              {movs.length} movimento(s) · página {Math.min(movPage, movTotalPages)}/{movTotalPages}
+            </p>
+          ) : null}
+        </div>
+        {movs.length === 0 ? (
+          <p className="muted">Nenhum movimento ainda.</p>
+        ) : (
+          <>
+            <div className="nf-lista-scroll">
+              <table className="itens nf-lista-table">
+                <thead>
+                  <tr>
+                    <th>
+                      <button type="button" className="nf-th-btn" onClick={() => toggleMovSort('codigo')}>
+                        Código{markMov('codigo')}
+                      </button>
+                    </th>
+                    <th>
+                      <button type="button" className="nf-th-btn" onClick={() => toggleMovSort('tipo')}>
+                        Tipo{markMov('tipo')}
+                      </button>
+                    </th>
+                    <th>
+                      <button type="button" className="nf-th-btn" onClick={() => toggleMovSort('sku')}>
+                        SKU{markMov('sku')}
+                      </button>
+                    </th>
+                    <th className="num">
+                      <button type="button" className="nf-th-btn" onClick={() => toggleMovSort('qtde')}>
+                        Qtde{markMov('qtde')}
+                      </button>
+                    </th>
+                    <th className="num">
+                      <button type="button" className="nf-th-btn" onClick={() => toggleMovSort('custo')}>
+                        Custo{markMov('custo')}
+                      </button>
+                    </th>
+                    <th>
+                      <button type="button" className="nf-th-btn" onClick={() => toggleMovSort('data')}>
+                        Data{markMov('data')}
+                      </button>
+                    </th>
+                    <th>
+                      <button type="button" className="nf-th-btn" onClick={() => toggleMovSort('obs')}>
+                        Obs.{markMov('obs')}
+                      </button>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {movsPagina.map((m) => (
+                    <tr key={m.codigo}>
+                      <td className="mono">{m.codigo}</td>
+                      <td>{m.tipo}</td>
+                      <td>
+                        {m.produto_codigo}
+                        {m.modelo_nome ? <div className="sku-modelo">{m.modelo_nome}</div> : null}
+                      </td>
+                      <td className="num">{m.qtde}</td>
+                      <td className="num">{m.custo_unitario}</td>
+                      <td className="muted">{formatDataCurta(m.created_at)}</td>
+                      <td className="muted">{m.observacao || '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <ListaPager
+              page={movPage}
+              totalPages={movTotalPages}
+              total={movsOrdenados.length}
+              onPage={setMovPage}
+            />
+          </>
+        )}
+      </section>
+
       {canAjuste && (
         <section className="panel">
           <h2>Entrada / saída manual</h2>
-          <p className="muted">
-            Entrada ou saída manual. Na entrada, dá para declarar rolos (opcional).
+          <p className="muted tiny" style={{ marginTop: 0 }}>
+            Ajuste pontual. Na entrada, dá para declarar rolos (opcional).
           </p>
           {produtos.length === 0 ? (
             <p className="muted">
@@ -408,7 +1089,7 @@ export function EstoquePage({ user }: Props = {}) {
                           <option value="ROLOS">Rolos (ex.: 53 UN = 53 rolos)</option>
                         </select>
                       </label>
-                      <p className="muted" style={{ margin: 0 }}>
+                      <p className="muted tiny" style={{ margin: 0 }}>
                         {qcomSignifica === 'ROLOS'
                           ? `A soma dos rolos deve ser ${qtde}. O saldo entra em etiquetas. Custo = R$/rolo.`
                           : `A soma das etiquetas deve ser ${qtde}. Cada rolo pode ter qtde diferente.`}
@@ -498,179 +1179,6 @@ export function EstoquePage({ user }: Props = {}) {
           )}
         </section>
       )}
-
-      <section className="panel">
-        <h2>Saldos</h2>
-        {saldos.length === 0 ? (
-          <p className="muted">
-            Sem saldo. Confirme uma NF em <Link to="/entradas">Receber NF</Link> ou use entrada
-            manual acima.
-          </p>
-        ) : (
-          <>
-            <CadastroTabs
-              tabs={['Por SKU', 'Por modelo']}
-              active={saldoTab}
-              onChange={setSaldoTab}
-              counts={{
-                'Por SKU': saldos.length,
-                'Por modelo': nModelos,
-              }}
-            />
-            {saldoTab === 'Por SKU' ? (
-              <table className="itens">
-                <thead>
-                  <tr>
-                    <th>SKU</th>
-                    <th>Descrição</th>
-                    <th>Qtde</th>
-                    <th>Rolos</th>
-                    <th>Custo médio</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {saldos.map((s) => {
-                    const mods = modelosPorSku.get(s.produto_id) ?? []
-                    const modeloLabel =
-                      mods.length > 1
-                        ? `Vários modelos: ${mods.join(' · ')}`
-                        : mods[0] || s.modelo_nome || null
-                    return (
-                    <tr key={s.produto_id}>
-                      <td className="mono">{s.produto_codigo}</td>
-                      <td>
-                        {s.descricao}
-                        {modeloLabel ? <div className="sku-modelo">{modeloLabel}</div> : null}
-                      </td>
-                      <td>
-                        {s.qtde} {s.unidade}
-                      </td>
-                      <td>
-                        {(s.volumes_disponiveis ?? 0) > 0
-                          ? `${s.volumes_disponiveis} rolo(s)`
-                          : '—'}
-                      </td>
-                      <td>{s.custo_medio}</td>
-                    </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
-            ) : (
-              <table className="itens">
-                <thead>
-                  <tr>
-                    <th>Modelo</th>
-                    <th>SKU</th>
-                    <th>Descrição</th>
-                    <th>Qtde</th>
-                    <th>Rolos</th>
-                    <th>Custo médio</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {linhasPorModelo.map((s) => {
-                    const modelo = s.modelo_nome?.trim() || 'Sem modelo'
-                    const custo =
-                      ('custo_medio' in s && s.custo_medio != null && s.custo_medio !== ''
-                        ? s.custo_medio
-                        : null) ??
-                      custoMedioPorSku.get(s.produto_id) ??
-                      '—'
-                    return (
-                      <tr
-                        key={`${s.modelo_id ?? 'sem'}-${s.produto_id}-${s.produto_codigo ?? ''}`}
-                      >
-                        <td>{modelo}</td>
-                        <td className="mono">{s.produto_codigo}</td>
-                        <td>{s.descricao}</td>
-                        <td>
-                          {s.qtde} {s.unidade}
-                        </td>
-                        <td>
-                          {(s.volumes_disponiveis ?? 0) > 0
-                            ? `${s.volumes_disponiveis} rolo(s)`
-                            : '—'}
-                        </td>
-                        <td>{custo}</td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
-            )}
-          </>
-        )}
-      </section>
-
-      {volumes.length > 0 ? (
-        <section className="panel">
-          <h2>Rolos disponíveis</h2>
-          <p className="muted">Cada linha é um rolo físico.</p>
-          <table className="itens">
-            <thead>
-              <tr>
-                <th>Código</th>
-                <th>SKU</th>
-                <th>Qtde</th>
-                <th>Status</th>
-                <th>Obs.</th>
-              </tr>
-            </thead>
-            <tbody>
-              {volumes.map((v) => (
-                <tr key={v.id}>
-                  <td className="mono">{v.codigo}</td>
-                  <td>
-                    {v.produto_codigo}
-                    {v.modelo_nome ? <div className="sku-modelo">{v.modelo_nome}</div> : null}
-                  </td>
-                  <td>
-                    {v.qtde} {v.unidade}
-                  </td>
-                  <td>{v.status}</td>
-                  <td className="muted">{v.observacao}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </section>
-      ) : null}
-
-      <section className="panel">
-        <h2>Movimentos</h2>
-        {movs.length === 0 ? (
-          <p className="muted">Nenhum movimento ainda.</p>
-        ) : (
-          <table className="itens">
-            <thead>
-              <tr>
-                <th>Código</th>
-                <th>Tipo</th>
-                <th>SKU</th>
-                <th>Qtde</th>
-                <th>Custo</th>
-                <th>Obs.</th>
-              </tr>
-            </thead>
-            <tbody>
-              {movs.map((m) => (
-                <tr key={m.codigo}>
-                  <td className="mono">{m.codigo}</td>
-                  <td>{m.tipo}</td>
-                  <td>
-                    {m.produto_codigo}
-                    {m.modelo_nome ? <div className="sku-modelo">{m.modelo_nome}</div> : null}
-                  </td>
-                  <td>{m.qtde}</td>
-                  <td>{m.custo_unitario}</td>
-                  <td className="muted">{m.observacao}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </section>
     </div>
   )
 }

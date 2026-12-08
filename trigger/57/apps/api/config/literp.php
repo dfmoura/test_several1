@@ -198,7 +198,18 @@ return [
         'pdf_poll_sec' => (int) env('SUPERFRETE_PDF_POLL_SEC', 8),
         // SuperFrete Correios: valor segurado mínimo (erro "abaixo do limite mínimo de R$ 27,00").
         'insurance_min' => (float) env('SUPERFRETE_INSURANCE_MIN', 27),
-        'services' => env('SUPERFRETE_SERVICES', '1,2,17'),
+        // Lab/fake: slots livres no teto de etiquetas aguardando postagem (GET /user).
+        'fake_shipments_available' => (int) env('SUPERFRETE_FAKE_SHIPMENTS_AVAILABLE', 50),
+        // Catálogo API: 1 PAC · 2 SEDEX · 17 Mini · 3 Jadlog · 31 Loggi · 33 J&T (ADR-017).
+        'services' => env('SUPERFRETE_SERVICES', '1,2,17,3,31,33'),
+        /**
+         * Preço comercial na cotação (default OFF).
+         * Ativo: ceil(API) + acréscimo → snapshot/total/NF. Etiqueta SuperFrete = preço API.
+         */
+        'preco_comercial' => [
+            'ativo' => filter_var(env('SUPERFRETE_PRECO_COMERCIAL_ATIVO', false), FILTER_VALIDATE_BOOLEAN),
+            'acrescimo' => (float) env('SUPERFRETE_PRECO_COMERCIAL_ACRESCIMO', 10),
+        ],
         /** Cubagem estimada do rolo (cotação). */
         'rolo' => [
             'height' => (float) env('FRETE_ROLO_ALTURA_CM', 15),
@@ -245,5 +256,26 @@ return [
         'cobranca_driver' => env('LICENCA_COBRANCA_DRIVER', 'fake'), // fake|sandbox|production
         'mensalidade_default' => env('LICENCA_MENSALIDADE', '200.00'),
         'implantacao_default' => env('LICENCA_IMPLANTACAO', '500.00'),
+        /*
+         | Prazo para lançar verbas (nuvem / customização / sustentação) antes do
+         | fechamento do ciclo. Soft: aviso na UI; itens ainda entram até emitir.
+         */
+        'verba_cutoff_dias' => max(0, (int) env('LICENCA_VERBA_CUTOFF_DIAS', 3)),
+        /*
+         | Beneficiário final TRIGGER no Bolepix (Inter). Público — melhora EMV/PDF.
+         | Nome fantasia ≤25 chars encaixa no campo 59 do Pix.
+         */
+        'beneficiario' => [
+            'cnpj' => env('LICENCA_BENEFICIARIO_CNPJ', '53369941000163'),
+            'razao_social' => env('LICENCA_BENEFICIARIO_RAZAO', 'TRIGGER DESENVOLVIMENTO PROFISSIONAL LTDA'),
+            'nome_fantasia' => env('LICENCA_BENEFICIARIO_FANTASIA', 'TRIGGER DATA INTELLIGENCE'),
+            'logradouro' => env('LICENCA_BENEFICIARIO_LOGRADOURO', 'ARAGUARI'),
+            'numero' => env('LICENCA_BENEFICIARIO_NUMERO', '2815'),
+            'complemento' => env('LICENCA_BENEFICIARIO_COMPLEMENTO', 'APT 304'),
+            'bairro' => env('LICENCA_BENEFICIARIO_BAIRRO', 'DANIEL FONSECA'),
+            'cidade' => env('LICENCA_BENEFICIARIO_CIDADE', 'Uberlandia'),
+            'uf' => env('LICENCA_BENEFICIARIO_UF', 'MG'),
+            'cep' => env('LICENCA_BENEFICIARIO_CEP', '38400313'),
+        ],
     ],
 ];

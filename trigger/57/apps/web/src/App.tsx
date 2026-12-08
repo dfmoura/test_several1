@@ -168,6 +168,18 @@ export default function App() {
               element={<SegurancaPage user={user} onUserPatch={patchUser} />}
             />
             <Route
+              path="licenca"
+              element={
+                <LicencaQuitacaoPage
+                  user={user}
+                  licenca={licenca ?? { status: 'aviso' }}
+                  onLicenca={onLicenca}
+                  onLogout={logout}
+                  variant="aviso"
+                />
+              }
+            />
+            <Route
               path="plataforma/licenca"
               element={<PlataformaLicencaPage user={user} />}
             />

@@ -22,32 +22,74 @@ final class FakeSuperFreteClient implements SuperFreteClient
             'weight' => $peso,
         ];
 
-        return [
-            [
-                'id' => 1,
+        $catalogo = [
+            FreteServicos::PAC => [
+                'id' => FreteServicos::PAC,
                 'name' => 'PAC',
                 'price' => 18.61,
                 'delivery_time' => 5,
                 'company_name' => 'Correios',
                 'packages' => [$caixa],
             ],
-            [
-                'id' => 2,
+            FreteServicos::SEDEX => [
+                'id' => FreteServicos::SEDEX,
                 'name' => 'SEDEX',
                 'price' => 28.90,
                 'delivery_time' => 1,
                 'company_name' => 'Correios',
                 'packages' => [$caixa],
             ],
-            [
-                'id' => 17,
+            FreteServicos::MINI_ENVIOS => [
+                'id' => FreteServicos::MINI_ENVIOS,
                 'name' => 'Mini Envios',
                 'price' => 13.00,
                 'delivery_time' => 8,
                 'company_name' => 'Correios',
                 'packages' => [$caixa],
             ],
+            FreteServicos::JADLOG => [
+                'id' => FreteServicos::JADLOG,
+                'name' => '.Package',
+                'price' => 22.40,
+                'delivery_time' => 3,
+                'company_name' => 'Jadlog',
+                'packages' => [$caixa],
+            ],
+            FreteServicos::LOGGI => [
+                'id' => FreteServicos::LOGGI,
+                'name' => 'Loggi Pontos',
+                'price' => 19.90,
+                'delivery_time' => 2,
+                'company_name' => 'Loggi',
+                'packages' => [$caixa],
+            ],
+            FreteServicos::JT => [
+                'id' => FreteServicos::JT,
+                'name' => 'J&T Express',
+                'price' => 21.50,
+                'delivery_time' => 4,
+                'company_name' => 'J&T',
+                'packages' => [$caixa],
+            ],
         ];
+
+        $wanted = array_values(array_filter(array_map(
+            static fn ($v) => (int) trim((string) $v),
+            explode(',', (string) ($input['services'] ?? FreteServicos::listaCotacao())),
+        ), static fn (int $id) => $id > 0));
+
+        if ($wanted === []) {
+            $wanted = array_keys($catalogo);
+        }
+
+        $out = [];
+        foreach ($wanted as $id) {
+            if (isset($catalogo[$id])) {
+                $out[] = $catalogo[$id];
+            }
+        }
+
+        return $out !== [] ? $out : array_values($catalogo);
     }
 
     public function criarEtiqueta(array $payload): array
@@ -89,14 +131,25 @@ final class FakeSuperFreteClient implements SuperFreteClient
         ];
     }
 
+    public function consultarConta(): array
+    {
+        $available = (int) config('literp.frete.fake_shipments_available', 50);
+
+        return [
+            'id' => 'fake-user',
+            'balance' => 9999.0,
+            'shipments' => max(0, 50 - max(0, $available)),
+            'shipments_available' => max(0, $available),
+        ];
+    }
+
     /**
      * PDF servido pelo próprio ERP (rota pública lab) — evita abrir o calculador do SuperFrete.
      */
     private function printUrl(string $id): string
     {
-        $safe = preg_replace('/[^A-Za-z0-9._-]/', '', $id) ?: 'fake';
-        $base = rtrim((string) config('app.url', 'http://localhost:8057'), '/');
+        $base = rtrim((string) config('app.url', 'http://localhost'), '/');
 
-        return $base.'/api/v1/public/frete/etiqueta-fake/'.$safe.'.pdf';
+        return $base.'/api/v1/public/frete/etiqueta-fake/'.$id.'.pdf';
     }
 }

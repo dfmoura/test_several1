@@ -19,6 +19,11 @@ return Application::configure(basePath: dirname(__DIR__))
         $schedule->command('dfe:sync --modo=delta --queue')
             ->dailyAt('06:15')
             ->withoutOverlapping(10);
+
+        // ADR-021: renovação mensal — abre fatura na janela de alerta (não só no login).
+        $schedule->command('licenca:garantir-cobranca')
+            ->dailyAt('06:30')
+            ->withoutOverlapping(30);
     })
     ->withMiddleware(function (Middleware $middleware): void {
         // App só recebe tráfego via nginx/Caddy (Docker/Lightsail/Tunnel).

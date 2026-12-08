@@ -9,6 +9,7 @@ use App\Models\LicencaVerba;
 use App\Models\User;
 use App\Services\Auditoria\AuditoriaService;
 use App\Services\Cobranca\FakeInterCobrancaClient;
+use App\Services\Cobranca\HttpLicencaInterCobrancaClient;
 use App\Services\Cobranca\InterCobrancaClient;
 use App\Support\CodigoSequencia;
 use Illuminate\Support\Facades\DB;
@@ -20,12 +21,13 @@ final class LicencaCobrancaService
         private readonly LicencaCatalogoService $catalogo,
         private readonly LicencaAcessoService $acesso,
         private readonly LicencaInterIntegracaoService $interCred,
-        private readonly InterCobrancaClient $interVendas,
         private readonly AuditoriaService $auditoria,
     ) {}
 
     /**
-     * Garante 1ª fatura no primeiro login (enforce) — mensalidade + implantação se pendente.
+     * Garante cobrança vigente (1ª ou renovação) — login + scheduler.
+     * Emite na janela de alerta (LICENCA_ALERTA_DIAS antes do ciclo_fim) ou após o vencimento do ciclo.
+     * Não reemite no meio do ciclo após pagamento (ADR-021).
      */
     public function garantirCobrancaInicial(?User $actor = null): ?LicencaFatura
     {
@@ -37,23 +39,186 @@ final class LicencaCobrancaService
 
         $aberta = LicencaFatura::query()
             ->where('status', LicencaFatura::STATUS_ABERTA)
-            ->exists();
+            ->orderBy('vencimento')
+            ->first();
         if ($aberta) {
-            return LicencaFatura::query()
-                ->where('status', LicencaFatura::STATUS_ABERTA)
-                ->orderBy('vencimento')
-                ->first();
+            return $aberta;
         }
 
-        $pagaNoCiclo = LicencaFatura::query()
-            ->where('status', LicencaFatura::STATUS_PAGA)
-            ->where('competencia', now()->format('Y-m'))
-            ->exists();
-        if ($pagaNoCiclo) {
+        if (! $this->deveAbrirCobrancaDoCiclo()) {
             return null;
         }
 
         return $this->emitirFatura(incluirVerbasPendentes: true, actor: $actor);
+    }
+
+    /**
+     * Abre cobrança se não há ciclo (1ª vez) ou se já entrou na janela de aviso/após ciclo_fim.
+     */
+    public function deveAbrirCobrancaDoCiclo(): bool
+    {
+        $estado = $this->acesso->estado();
+        $cicloFim = $estado->ciclo_fim;
+        if ($cicloFim === null) {
+            return true;
+        }
+
+        $hoje = now()->startOfDay();
+        $inicioJanela = $cicloFim->copy()->startOfDay()->subDays($this->acesso->alertaDias());
+
+        return $hoje->gte($inicioJanela);
+    }
+
+    /**
+     * Categorias de verba (convenção na descrição — sem migration).
+     *
+     * @return list<string>
+     */
+    public static function categoriasVerba(): array
+    {
+        return ['NUVEM', 'CUSTOMIZACAO', 'SUSTENTACAO', 'IMPLEMENTACAO', 'OUTROS'];
+    }
+
+    /**
+     * @return array{label: string, prefix: string}
+     */
+    public static function metaCategoriaVerba(string $categoria): array
+    {
+        return match (strtoupper($categoria)) {
+            'NUVEM' => ['label' => 'Nuvem / uso', 'prefix' => 'Nuvem'],
+            'CUSTOMIZACAO' => ['label' => 'Customização', 'prefix' => 'Customização'],
+            'SUSTENTACAO' => ['label' => 'Sustentação', 'prefix' => 'Sustentação'],
+            'IMPLEMENTACAO' => ['label' => 'Implementação', 'prefix' => 'Implementação'],
+            default => ['label' => 'Outros', 'prefix' => ''],
+        };
+    }
+
+    /**
+     * Prévia da próxima fatura (sem gravar) — console dono.
+     *
+     * @return array{
+     *   competencia: string,
+     *   vencimento: string|null,
+     *   total: string,
+     *   itens: list<array{tipo: string, descricao: string, valor: string}>,
+     *   inclui_implantacao: bool,
+     *   verbas_qtde: int,
+     *   fatura_aberta: array{id: int, codigo: string, total: string, vencimento: string|null}|null,
+     *   cutoff: array{
+     *     dias: int,
+     *     prazo_ate: string|null,
+     *     dentro_prazo: bool,
+     *     aviso: bool,
+     *     ciclo_inicio: string|null,
+     *     ciclo_fim: string|null
+     *   },
+     *   beneficiario: array<string, string|null>
+     * }
+     */
+    public function previaProximaFatura(bool $incluirVerbasPendentes = true): array
+    {
+        $montagem = $this->montarItensProximaFatura($incluirVerbasPendentes, lockVerbas: false);
+        $estado = $this->acesso->estado();
+        $vencimento = $estado->ciclo_fim
+            ? $estado->ciclo_fim->toDateString()
+            : now()->addMonth()->toDateString();
+
+        $aberta = LicencaFatura::query()
+            ->where('status', LicencaFatura::STATUS_ABERTA)
+            ->orderBy('vencimento')
+            ->first();
+
+        return [
+            'competencia' => now()->format('Y-m'),
+            'vencimento' => $vencimento,
+            'total' => number_format($montagem['total'], 2, '.', ''),
+            'itens' => array_map(
+                static fn (array $i) => [
+                    'tipo' => $i['tipo'],
+                    'descricao' => $i['descricao'],
+                    'valor' => number_format((float) $i['valor'], 2, '.', ''),
+                ],
+                $montagem['itens']
+            ),
+            'inclui_implantacao' => $montagem['inclui_implantacao'],
+            'verbas_qtde' => count($montagem['verbas']),
+            'fatura_aberta' => $aberta ? [
+                'id' => $aberta->id,
+                'codigo' => $aberta->codigo,
+                'total' => number_format((float) $aberta->total, 2, '.', ''),
+                'vencimento' => $aberta->vencimento?->toDateString(),
+            ] : null,
+            'cutoff' => $this->cutoffVerbasDto(),
+            'beneficiario' => $this->beneficiarioDto(),
+        ];
+    }
+
+    /**
+     * @return array{
+     *   dias: int,
+     *   prazo_ate: string|null,
+     *   dentro_prazo: bool,
+     *   aviso: bool,
+     *   ciclo_inicio: string|null,
+     *   ciclo_fim: string|null
+     * }
+     */
+    public function cutoffVerbasDto(): array
+    {
+        $dias = max(0, (int) config('literp.licenca.verba_cutoff_dias', 3));
+        $estado = $this->acesso->estado();
+        $cicloFim = $estado->ciclo_fim;
+        $prazoAte = null;
+        $dentroPrazo = true;
+        $aviso = false;
+
+        if ($cicloFim) {
+            $prazoAte = $cicloFim->copy()->subDays($dias)->startOfDay();
+            $hoje = now()->startOfDay();
+            $dentroPrazo = $hoje->lte($prazoAte);
+            // Aviso nos últimos N dias do prazo OU após o prazo (ainda dá para lançar até emitir).
+            $aviso = $hoje->gte($prazoAte->copy()->subDays(max(0, $dias))) && $hoje->lte($cicloFim->copy()->endOfDay());
+            if ($hoje->gt($prazoAte)) {
+                $aviso = true;
+                $dentroPrazo = false;
+            }
+        }
+
+        return [
+            'dias' => $dias,
+            'prazo_ate' => $prazoAte?->toDateString(),
+            'dentro_prazo' => $dentroPrazo,
+            'aviso' => $aviso,
+            'ciclo_inicio' => $estado->ciclo_inicio?->toDateString(),
+            'ciclo_fim' => $cicloFim?->toDateString(),
+        ];
+    }
+
+    /**
+     * @return array<string, string|null>
+     */
+    public function beneficiarioDto(): array
+    {
+        $b = config('literp.licenca.beneficiario', []);
+        $cnpj = preg_replace('/\D/', '', (string) ($b['cnpj'] ?? '')) ?: '';
+        $formatado = strlen($cnpj) === 14
+            ? substr($cnpj, 0, 2).'.'.substr($cnpj, 2, 3).'.'.substr($cnpj, 5, 3).'/'
+                .substr($cnpj, 8, 4).'-'.substr($cnpj, 12, 2)
+            : ($cnpj !== '' ? $cnpj : null);
+
+        return [
+            'cnpj' => $cnpj !== '' ? $cnpj : null,
+            'cnpj_formatado' => $formatado,
+            'razao_social' => $b['razao_social'] ?? null,
+            'nome_fantasia' => $b['nome_fantasia'] ?? null,
+            'logradouro' => $b['logradouro'] ?? null,
+            'numero' => $b['numero'] ?? null,
+            'complemento' => $b['complemento'] ?? null,
+            'bairro' => $b['bairro'] ?? null,
+            'cidade' => $b['cidade'] ?? null,
+            'uf' => $b['uf'] ?? null,
+            'cep' => $b['cep'] ?? null,
+        ];
     }
 
     /**
@@ -62,53 +227,24 @@ final class LicencaCobrancaService
     public function emitirFatura(bool $incluirVerbasPendentes = true, ?User $actor = null): LicencaFatura
     {
         return DB::transaction(function () use ($incluirVerbasPendentes, $actor) {
-            $cat = $this->catalogo->singleton();
-            $itens = [];
-            $ordem = 0;
-            $total = 0.0;
-
-            $mens = (float) $cat->valor_mensalidade;
-            $itens[] = [
-                'tipo' => 'MENSALIDADE',
-                'descricao' => (string) $cat->descricao_mensalidade,
-                'valor' => $mens,
-                'ordem' => $ordem++,
-            ];
-            $total += $mens;
-
-            $incluiImplantacao = false;
-            if (! $cat->implantacao_cobrada) {
-                $imp = (float) $cat->valor_implantacao;
-                if ($imp > 0) {
-                    $itens[] = [
-                        'tipo' => 'IMPLANTACAO',
-                        'descricao' => (string) $cat->descricao_implantacao,
-                        'valor' => $imp,
-                        'ordem' => $ordem++,
-                    ];
-                    $total += $imp;
-                    $incluiImplantacao = true;
-                }
+            $aberta = LicencaFatura::query()
+                ->where('status', LicencaFatura::STATUS_ABERTA)
+                ->lockForUpdate()
+                ->orderBy('id')
+                ->first();
+            if ($aberta) {
+                throw ValidationException::withMessages([
+                    'fatura' => 'Já existe fatura aberta ('.$aberta->codigo
+                        .'). Quite o pagamento ou use Reemitir Pix — não empilhar cobranças.',
+                ]);
             }
 
-            $verbas = [];
-            if ($incluirVerbasPendentes) {
-                $verbas = LicencaVerba::query()
-                    ->where('pendente', true)
-                    ->orderBy('id')
-                    ->lockForUpdate()
-                    ->get();
-                foreach ($verbas as $v) {
-                    $val = (float) $v->valor;
-                    $itens[] = [
-                        'tipo' => 'VERBA',
-                        'descricao' => (string) $v->descricao,
-                        'valor' => $val,
-                        'ordem' => $ordem++,
-                    ];
-                    $total += $val;
-                }
-            }
+            $montagem = $this->montarItensProximaFatura($incluirVerbasPendentes, lockVerbas: true);
+            $itens = $montagem['itens'];
+            $total = $montagem['total'];
+            $incluiImplantacao = $montagem['inclui_implantacao'];
+            $verbas = $montagem['verbas'];
+            $cat = $montagem['catalogo'];
 
             if ($total <= 0) {
                 throw ValidationException::withMessages([
@@ -118,8 +254,13 @@ final class LicencaCobrancaService
 
             $estado = $this->acesso->estado();
             $vencimento = $estado->ciclo_fim
-                ? $estado->ciclo_fim->copy()
-                : now()->addMonth();
+                ? $estado->ciclo_fim->copy()->startOfDay()
+                : now()->addMonth()->startOfDay();
+            // Inter rejeita vencimento passado — ERP usa a data do ciclo; se já venceu, cobra com vencimento = hoje
+            // e o gate já trata ciclo/fatura vencidos.
+            if ($vencimento->lt(now()->startOfDay())) {
+                $vencimento = now()->startOfDay();
+            }
 
             $codigo = CodigoSequencia::next(
                 'licenca_fatura',
@@ -176,7 +317,7 @@ final class LicencaCobrancaService
         });
     }
 
-    public function emitirBolepix(LicencaFatura $fatura): LicencaFatura
+    public function emitirBolepix(LicencaFatura $fatura, ?string $idempotencyKey = null): LicencaFatura
     {
         $empresa = Empresa::query()->where('ativa', true)->orderBy('id')->first();
         $doc = preg_replace('/\D/', '', (string) ($empresa?->cnpj ?? '00000000000000')) ?: '00000000000000';
@@ -187,7 +328,7 @@ final class LicencaCobrancaService
             ->implode(' | ');
 
         $client = $this->resolverClienteInter();
-        $emitida = $client->emitirBolepix([
+        $payload = [
             'seu_numero' => mb_substr(str_replace('-', '', $fatura->codigo), 0, 15),
             'valor' => number_format((float) $fatura->total, 2, '.', ''),
             'vencimento' => $fatura->vencimento->toDateString(),
@@ -195,9 +336,19 @@ final class LicencaCobrancaService
                 'cpf_cnpj' => $doc,
                 'nome' => mb_substr($nome, 0, 80),
                 'email' => null,
+                'endereco' => (string) ($empresa?->logradouro ?: 'Nao informado'),
+                'numero' => (string) ($empresa?->numero ?: 'S/N'),
+                'bairro' => (string) ($empresa?->bairro ?: 'Centro'),
+                'cidade' => (string) ($empresa?->municipio ?: 'Belo Horizonte'),
+                'uf' => (string) ($empresa?->uf ?: 'MG'),
+                'cep' => (string) ($empresa?->cep ?: '30130000'),
             ],
             'mensagem' => mb_substr($fatura->codigo.' '.$linhas, 0, 80),
-        ]);
+        ];
+        if ($idempotencyKey !== null && $idempotencyKey !== '') {
+            $payload['idempotency_key'] = $idempotencyKey;
+        }
+        $emitida = $client->emitirBolepix($payload);
 
         $fatura->forceFill([
             'inter_codigo_solicitacao' => $emitida['codigo_solicitacao'],
@@ -205,11 +356,55 @@ final class LicencaCobrancaService
             'pix_copia_cola' => $emitida['pix_copia_cola'] ?? null,
             'linha_digitavel' => $emitida['linha_digitavel'] ?? null,
             'qr_url' => $emitida['qr_url'] ?? null,
+            'pix_qr_base64' => $emitida['pix_qr_base64'] ?? null,
             'emitida_em' => now(),
             'payload_json' => $emitida['raw'] ?? $emitida,
         ])->save();
 
         return $fatura->fresh(['itens']) ?? $fatura;
+    }
+
+    /**
+     * Substitui Bolepix da fatura aberta (ex.: trocar ensaio fake por Inter oficial).
+     */
+    public function reemitirBolepix(LicencaFatura $fatura, ?User $actor = null): LicencaFatura
+    {
+        if ($fatura->status !== LicencaFatura::STATUS_ABERTA) {
+            throw ValidationException::withMessages([
+                'fatura' => 'Só é possível reemitir Pix de fatura em aberto.',
+            ]);
+        }
+
+        $antes = (string) ($fatura->inter_codigo_solicitacao ?? '');
+        // Cancela a anterior na Inter (quando oficial) antes de emitir substituta.
+        if ($antes !== '' && $this->driverEfetivo() !== 'fake'
+            && ! str_starts_with(strtoupper($antes), 'FAKE-')) {
+            try {
+                app(HttpLicencaInterCobrancaClient::class)->cancelar($antes, 'SUBSTITUICAO');
+            } catch (\Throwable) {
+                // Não bloqueia reemissão — Inter pode já ter cancelado/expirado.
+            }
+        }
+        // Nova chave: força Bolepix novo no Inter (não reaproveita idempotency da emissão anterior).
+        $fatura = $this->emitirBolepix(
+            $fatura,
+            'reemit|'.$fatura->id.'|'.$antes.'|'.now()->format('YmdHis'),
+        );
+
+        $this->auditoria->registrar(
+            'licenca.bolepix_reemitido',
+            $actor,
+            alvoTipo: 'licenca_fatura',
+            alvoId: $fatura->id,
+            meta: [
+                'codigo' => $fatura->codigo,
+                'inter_anterior' => $antes !== '' ? $antes : null,
+                'inter_novo' => $fatura->inter_codigo_solicitacao,
+                'driver' => $this->driverEfetivo(),
+            ],
+        );
+
+        return $fatura;
     }
 
     public function marcarPaga(LicencaFatura $fatura, array $meta = []): LicencaFatura
@@ -282,6 +477,22 @@ final class LicencaCobrancaService
         $pago = in_array($situacao, ['RECEBIDO', 'PAGO', 'MARCADO_RECEBIDO', 'RECEBIDO_PIX'], true)
             || (bool) ($payload['pago'] ?? false);
 
+        $driver = $this->driverEfetivo();
+        if ($pago && $driver !== 'fake') {
+            // Fail-closed: webhook só libera após consulta Inter (dono).
+            try {
+                $consulta = $this->resolverClienteInter()->consultar($codigo);
+                if (empty($consulta['pago'])) {
+                    return ['ok' => true, 'fatura_id' => $fatura->id, 'status' => $fatura->status];
+                }
+                $this->marcarPaga($fatura, array_merge($payload, ['consulta' => $consulta['raw'] ?? $consulta]));
+            } catch (\Throwable) {
+                return ['ok' => false, 'motivo' => 'consulta_inter_indisponivel', 'fatura_id' => $fatura->id];
+            }
+
+            return ['ok' => true, 'fatura_id' => $fatura->id, 'status' => LicencaFatura::STATUS_PAGA];
+        }
+
         if (! $pago) {
             return ['ok' => true, 'fatura_id' => $fatura->id, 'status' => $fatura->status];
         }
@@ -297,13 +508,36 @@ final class LicencaCobrancaService
             return $fatura;
         }
 
+        // Não consulta Inter com código de ensaio FAKE-* após virada para production.
+        $codigo = (string) $fatura->inter_codigo_solicitacao;
+        if ($this->driverEfetivo() !== 'fake' && str_starts_with(strtoupper($codigo), 'FAKE-')) {
+            return $fatura;
+        }
+
         $client = $this->resolverClienteInter();
-        $consulta = $client->consultar((string) $fatura->inter_codigo_solicitacao);
+        $consulta = $client->consultar($codigo);
         if (! empty($consulta['pago'])) {
             return $this->marcarPaga($fatura, $consulta['raw'] ?? $consulta);
         }
 
-        return $fatura;
+        // Atualiza Pix/QR se a Inter já tiver detalhe e o local estiver vazio/desatualizado.
+        $raw = is_array($consulta['raw'] ?? null) ? $consulta['raw'] : [];
+        $pix = (string) (data_get($raw, 'pix.pixCopiaECola')
+            ?? data_get($raw, 'pixCopiaECola')
+            ?? '');
+        if ($pix !== '' && $pix !== (string) $fatura->pix_copia_cola) {
+            $fatura->forceFill([
+                'pix_copia_cola' => $pix,
+                'linha_digitavel' => data_get($raw, 'boleto.linhaDigitavel')
+                    ?? data_get($raw, 'linhaDigitavel')
+                    ?? $fatura->linha_digitavel,
+                'pix_qr_base64' => data_get($raw, 'pix.qrCode')
+                    ?? data_get($raw, 'pix.imagemQrcode')
+                    ?? $fatura->pix_qr_base64,
+            ])->save();
+        }
+
+        return $fatura->fresh(['itens']) ?? $fatura;
     }
 
     public function simularPagamento(LicencaFatura $fatura): LicencaFatura
@@ -329,7 +563,7 @@ final class LicencaCobrancaService
     }
 
     /**
-     * @param  array{descricao: string, valor: mixed}  $data
+     * @param  array{descricao: string, valor: mixed, categoria?: string|null}  $data
      */
     public function adicionarVerba(array $data, ?User $actor = null): LicencaVerba
     {
@@ -341,6 +575,18 @@ final class LicencaCobrancaService
             ]);
         }
 
+        $categoria = strtoupper(trim((string) ($data['categoria'] ?? 'OUTROS')));
+        if (! in_array($categoria, self::categoriasVerba(), true)) {
+            throw ValidationException::withMessages([
+                'categoria' => 'Categoria inválida.',
+            ]);
+        }
+
+        $meta = self::metaCategoriaVerba($categoria);
+        if ($meta['prefix'] !== '' && ! str_starts_with($desc, $meta['prefix'].' · ')) {
+            $desc = $meta['prefix'].' · '.$desc;
+        }
+
         return LicencaVerba::query()->create([
             'descricao' => mb_substr($desc, 0, 255),
             'valor' => number_format($valor, 2, '.', ''),
@@ -349,16 +595,140 @@ final class LicencaCobrancaService
         ]);
     }
 
+    public function removerVerbaPendente(int $id, ?User $actor = null): void
+    {
+        DB::transaction(function () use ($id, $actor) {
+            $verba = LicencaVerba::query()->whereKey($id)->lockForUpdate()->first();
+            if (! $verba) {
+                throw ValidationException::withMessages([
+                    'verba' => 'Verba não encontrada.',
+                ]);
+            }
+            if (! $verba->pendente || $verba->incluida_em_fatura_id) {
+                throw ValidationException::withMessages([
+                    'verba' => 'Só é possível remover verba ainda pendente (não incluída em fatura).',
+                ]);
+            }
+
+            $meta = ['descricao' => $verba->descricao, 'valor' => (string) $verba->valor];
+            $verba->delete();
+
+            $this->auditoria->registrar(
+                'plataforma.billing_verba_removida',
+                $actor,
+                alvoTipo: 'licenca_verba',
+                alvoId: $id,
+                before: $meta,
+            );
+        });
+    }
+
+    /**
+     * Monta discriminação da próxima fatura (emitir ou prévia).
+     *
+     * @return array{
+     *   itens: list<array{tipo: string, descricao: string, valor: float, ordem: int}>,
+     *   total: float,
+     *   inclui_implantacao: bool,
+     *   verbas: \Illuminate\Support\Collection<int, LicencaVerba>,
+     *   catalogo: \App\Models\LicencaCatalogo
+     * }
+     */
+    private function montarItensProximaFatura(bool $incluirVerbasPendentes, bool $lockVerbas): array
+    {
+        $cat = $this->catalogo->singleton();
+        $itens = [];
+        $ordem = 0;
+        $total = 0.0;
+
+        $mens = (float) $cat->valor_mensalidade;
+        $itens[] = [
+            'tipo' => 'MENSALIDADE',
+            'descricao' => (string) $cat->descricao_mensalidade,
+            'valor' => $mens,
+            'ordem' => $ordem++,
+        ];
+        $total += $mens;
+
+        $incluiImplantacao = false;
+        if (! $cat->implantacao_cobrada) {
+            $imp = (float) $cat->valor_implantacao;
+            if ($imp > 0) {
+                $itens[] = [
+                    'tipo' => 'IMPLANTACAO',
+                    'descricao' => (string) $cat->descricao_implantacao,
+                    'valor' => $imp,
+                    'ordem' => $ordem++,
+                ];
+                $total += $imp;
+                $incluiImplantacao = true;
+            }
+        }
+
+        $verbas = collect();
+        if ($incluirVerbasPendentes) {
+            $q = LicencaVerba::query()
+                ->where('pendente', true)
+                ->orderBy('id');
+            if ($lockVerbas) {
+                $q->lockForUpdate();
+            }
+            $verbas = $q->get();
+            foreach ($verbas as $v) {
+                $val = (float) $v->valor;
+                $itens[] = [
+                    'tipo' => 'VERBA',
+                    'descricao' => (string) $v->descricao,
+                    'valor' => $val,
+                    'ordem' => $ordem++,
+                ];
+                $total += $val;
+            }
+        }
+
+        return [
+            'itens' => $itens,
+            'total' => $total,
+            'inclui_implantacao' => $incluiImplantacao,
+            'verbas' => $verbas,
+            'catalogo' => $cat,
+        ];
+    }
+
+    public function driverEfetivo(): string
+    {
+        $driver = strtolower(trim((string) config('literp.licenca.cobranca_driver', 'fake')));
+
+        return in_array($driver, ['sandbox', 'production', 'fake'], true) ? $driver : 'fake';
+    }
+
+    /**
+     * PDF oficial do Bolepix (Inter dono). Não altera dados da fatura.
+     */
+    public function baixarPdfBoleto(LicencaFatura $fatura): string
+    {
+        $codigo = (string) ($fatura->inter_codigo_solicitacao ?? '');
+        if ($codigo === '' || str_starts_with(strtoupper($codigo), 'FAKE-')) {
+            throw ValidationException::withMessages([
+                'fatura' => 'Boleto PDF só disponível após emissão oficial no Inter.',
+            ]);
+        }
+        if ($this->driverEfetivo() === 'fake') {
+            throw ValidationException::withMessages([
+                'fatura' => 'PDF indisponível com LICENCA_COBRANCA_DRIVER=fake.',
+            ]);
+        }
+
+        return app(HttpLicencaInterCobrancaClient::class)->obterPdf($codigo);
+    }
+
     private function resolverClienteInter(): InterCobrancaClient
     {
-        $driver = strtolower((string) config('literp.licenca.cobranca_driver', 'fake'));
-        if ($driver === 'fake') {
+        if ($this->driverEfetivo() === 'fake') {
             return app(FakeInterCobrancaClient::class);
         }
 
-        // Sandbox/production: enquanto o HTTP dedicado do dono não estiver wired,
-        // reusa a porta de vendas só se o driver fake não estiver ativo — lab usa fake.
-        // Produção real deve configurar LICENCA_COBRANCA_DRIVER=fake até cert dono, ou sales client.
-        return $this->interVendas;
+        // sandbox|production → cofre licenca_integracao_inter (nunca o Inter de vendas).
+        return app(HttpLicencaInterCobrancaClient::class);
     }
 }

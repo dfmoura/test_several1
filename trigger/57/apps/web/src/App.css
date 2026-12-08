@@ -2713,52 +2713,138 @@ strong[data-ok='true'] {
 
 .vendas-frete-box {
   display: grid;
-  gap: 0.55rem;
-  padding-top: 0.55rem;
+  gap: 0.75rem;
+  padding-top: 0.65rem;
   border-top: 1px dashed var(--line);
 }
 
-.vendas-frete-box h3 {
-  margin: 0;
-  font-size: 0.95rem;
+.vendas-frete-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.65rem;
+  flex-wrap: wrap;
 }
 
-.vendas-frete-box > .muted {
-  margin: 0;
-  font-size: 0.82rem;
-}
-
-.vendas-frete-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
+.vendas-frete-head-text {
   display: grid;
   gap: 0.25rem;
-  max-height: 10rem;
-  overflow: auto;
+  min-width: 0;
+  flex: 1;
 }
 
-.vendas-frete-list li {
-  padding: 0.28rem 0.45rem;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: #fbfcfb;
-  font-size: 0.82rem;
-}
-
-.vendas-frete-list label {
-  display: flex;
-  gap: 0.4rem;
-  align-items: center;
+.vendas-frete-title {
   margin: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--ink);
 }
 
-.vendas-frete-opt {
-  overflow: hidden;
-  text-overflow: ellipsis;
+.vendas-frete-hint {
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1.4;
+}
+
+.vendas-frete-modo {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.4rem;
+  padding: 0.25rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #f3f5f3;
+}
+
+.vendas-frete-modo-btn {
+  margin: 0;
+  padding: 0.55rem 0.7rem;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.86rem;
+  font-weight: 650;
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.vendas-frete-modo-btn:hover {
+  color: var(--ink);
+}
+
+.vendas-frete-modo-btn.is-active {
+  background: #fff;
+  color: var(--ink);
+  box-shadow: var(--shadow);
+}
+
+.vendas-frete-modo-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.vendas-frete-superfrete,
+.vendas-frete-manual {
+  display: grid;
+  gap: 0.65rem;
+}
+
+.vendas-frete-cubagem {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.55rem;
+  align-items: end;
+}
+
+.vendas-frete-cubagem label {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.vendas-frete-cubagem input {
+  width: 100%;
+  margin-top: 0.2rem;
+}
+
+.vendas-frete-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+@media screen and (max-width: 720px) {
+  .vendas-frete-cubagem {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.vendas-frete-opcoes {
+  /* Sem teto baixo / ellipsis — texto completo no padrão checkout. */
+  max-height: none;
+}
+
+.checkout-frete-card.is-selected {
+  border-color: var(--accent);
+  background: linear-gradient(180deg, #f2f8f4 0%, #fbfcfb 100%);
+  box-shadow: var(--shadow);
+}
+
+.checkout-frete-card.is-selected .checkout-frete-cta {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+@media screen and (max-width: 640px) {
+  .vendas-frete-modo {
+    grid-template-columns: 1fr;
+  }
 }
 
 .vendas-actions {
@@ -2999,6 +3085,22 @@ strong[data-ok='true'] {
   margin-top: 1rem;
 }
 
+.checkout-panel--cobranca {
+  max-width: 52rem;
+}
+
+.checkout-boleto-linha {
+  margin-top: 0.85rem;
+  padding-top: 0.75rem;
+  border-top: 1px dashed var(--line);
+}
+
+.checkout-boleto-linha .checkout-input.mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.8rem;
+  word-break: break-all;
+}
+
 .checkout-field {
   margin-bottom: 0.75rem;
 }
@@ -3034,13 +3136,150 @@ strong[data-ok='true'] {
 
 /* MFA / Authenticator (ADR-019) */
 .licenca-aviso {
-  margin: 0 0 1rem;
-  padding: 0.75rem 1rem;
-  border-radius: 10px;
+  margin: 0 0 0.75rem;
+  padding: 0.45rem 0.65rem;
+  border-radius: 8px;
   border: 1px solid #f0d9a8;
   background: #fff6e5;
   color: #8a5a00;
-  font-size: 0.92rem;
+  font-size: 0.88rem;
+}
+
+.licenca-aviso--compact {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-height: 2.25rem;
+}
+
+.licenca-aviso-line {
+  flex: 1 1 auto;
+  margin: 0;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.licenca-aviso-meta-inline {
+  font-weight: 500;
+  opacity: 0.92;
+}
+
+.licenca-aviso-icon {
+  flex: 0 0 auto;
+  color: #fff;
+}
+
+.licenca-pay-panel {
+  max-width: 52rem;
+}
+
+.licenca-pay-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  margin-bottom: 0.85rem;
+}
+
+.licenca-pay-total {
+  margin: 0.2rem 0 0;
+  font-size: 1.35rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.licenca-itens {
+  margin: 0 0 1rem;
+}
+
+.licenca-pix {
+  margin-top: 0.25rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid var(--line);
+}
+
+.licenca-pix-grid {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 1rem 1.25rem;
+  align-items: start;
+}
+
+.licenca-qr {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.licenca-qr img {
+  display: block;
+  width: 200px;
+  height: 200px;
+  border-radius: 8px;
+  background: #fff;
+  border: 1px solid #e6e2da;
+}
+
+.licenca-pix-emv {
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0.35rem 0 0.65rem;
+  padding: 0.55rem 0.65rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fafaf8;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.78rem;
+  line-height: 1.35;
+  word-break: break-all;
+  resize: vertical;
+  min-height: 5.5rem;
+}
+
+.licenca-pix-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.65rem;
+}
+
+.licenca-linha .mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  word-break: break-all;
+}
+
+.licenca-pay-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem 1rem;
+  margin-top: 1rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--line);
+}
+
+.licenca-bloqueio-card {
+  max-width: 42rem;
+}
+
+.licenca-bloqueio-card .licenca-pay-panel {
+  margin-top: 0.75rem;
+  box-shadow: none;
+  border: 1px solid var(--line);
+}
+
+@media (max-width: 720px) {
+  .licenca-pix-grid {
+    grid-template-columns: 1fr;
+    justify-items: center;
+  }
+
+  .licenca-pix-copy {
+    width: 100%;
+  }
 }
 
 .login-card--enroll {
@@ -3256,4 +3495,147 @@ button.danger-outline {
   font-size: 0.78rem;
   resize: vertical;
   min-height: 4.5rem;
+}
+
+/* Console dono — licença / mensalidade (ADR-021) */
+.plat-lic .panel {
+  margin-bottom: 0.85rem;
+}
+
+.plat-lic-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.55rem 1rem;
+  margin-bottom: 0.75rem;
+}
+
+.plat-lic-head h2 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.plat-lic-head-main {
+  display: flex;
+  gap: 0.55rem;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.plat-lic-hint {
+  margin: 0.15rem 0 0;
+}
+
+.plat-lic-icon {
+  display: inline-flex;
+  color: var(--accent, #1f5c4a);
+  margin-top: 0.1rem;
+  flex: 0 0 auto;
+}
+
+.plat-lic-strip-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.65rem 0.85rem;
+}
+
+.plat-lic-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.plat-lic-metric-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.plat-lic-metric strong {
+  font-size: 0.98rem;
+  letter-spacing: -0.01em;
+}
+
+.plat-lic-metric--total {
+  align-items: flex-start;
+}
+
+.plat-lic-strip .licenca-aviso {
+  margin: 0.75rem 0 0;
+}
+
+.plat-lic-two {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.85rem;
+  margin-bottom: 0.85rem;
+}
+
+.plat-lic-two > .panel {
+  margin-bottom: 0;
+}
+
+.plat-lic-form-inline,
+.plat-lic-form-verba {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem 0.65rem;
+  align-items: flex-end;
+}
+
+.plat-lic-form-inline label,
+.plat-lic-form-verba label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 7.5rem;
+  flex: 1 1 7.5rem;
+}
+
+.plat-lic-grow {
+  flex: 2 1 14rem !important;
+}
+
+.plat-lic-form-inline button,
+.plat-lic-form-verba button {
+  flex: 0 0 auto;
+}
+
+.plat-lic-benef-name {
+  margin: 0 0 0.2rem;
+}
+
+.plat-lic-benef .muted {
+  margin: 0.1rem 0;
+}
+
+.plat-lic-total {
+  margin: 0.55rem 0 0;
+  text-align: right;
+}
+
+.plat-lic-empty {
+  margin: 0.35rem 0 0;
+}
+
+@media screen and (max-width: 900px) {
+  .plat-lic-strip-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .plat-lic-two {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media screen and (max-width: 520px) {
+  .plat-lic-strip-grid {
+    grid-template-columns: 1fr;
+  }
 }

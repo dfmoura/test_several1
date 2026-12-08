@@ -73,6 +73,7 @@ Route::prefix('v1')->group(function (): void {
         // Licença (quitação) — liberada no middleware mesmo com bloqueio
         Route::get('/licenca/status', [LicencaController::class, 'status']);
         Route::get('/licenca/fatura', [LicencaController::class, 'faturaAberta']);
+        Route::get('/licenca/boleto.pdf', [LicencaController::class, 'boletoPdf'])->middleware('throttle:10,1');
         Route::post('/licenca/sincronizar', [LicencaController::class, 'sincronizar'])->middleware('throttle:20,1');
         Route::post('/licenca/simular-pagamento', [LicencaController::class, 'simularPagamento'])->middleware('throttle:10,1');
 
@@ -84,10 +85,18 @@ Route::prefix('v1')->group(function (): void {
                 ->middleware('perm:plataforma.billing.gerir');
             Route::post('/licenca/verbas', [PlataformaLicencaController::class, 'adicionarVerba'])
                 ->middleware('perm:plataforma.billing.gerir');
+            Route::delete('/licenca/verbas/{id}', [PlataformaLicencaController::class, 'removerVerba'])
+                ->whereNumber('id')
+                ->middleware('perm:plataforma.billing.gerir');
             Route::post('/licenca/faturas', [PlataformaLicencaController::class, 'emitirFatura'])
+                ->middleware(['perm:plataforma.billing.gerir', 'throttle:10,1']);
+            Route::post('/licenca/faturas/{id}/reemitir-pix', [PlataformaLicencaController::class, 'reemitirPix'])
+                ->whereNumber('id')
                 ->middleware(['perm:plataforma.billing.gerir', 'throttle:10,1']);
             Route::get('/licenca/inter', [PlataformaLicencaController::class, 'interStatus'])
                 ->middleware('perm:plataforma.integracoes.gerir');
+            Route::post('/licenca/inter/testar', [PlataformaLicencaController::class, 'testarInter'])
+                ->middleware(['perm:plataforma.integracoes.gerir', 'throttle:10,1']);
             Route::put('/licenca/inter', [PlataformaLicencaController::class, 'salvarInter'])
                 ->middleware('perm:plataforma.integracoes.gerir');
         });

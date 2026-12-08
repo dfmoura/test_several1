@@ -21,9 +21,19 @@ final class FreteCotacaoService
      *   parceiro_id: int,
      *   n_rolos?: int|null,
      *   volume_ids?: list<int>,
-     *   insurance_value?: float|null
+     *   insurance_value?: float|null,
+     *   rolo_altura_cm?: float|null,
+     *   rolo_largura_cm?: float|null,
+     *   rolo_comprimento_cm?: float|null,
+     *   rolo_peso_kg?: float|null
      * }  $input
-     * @return array{opcoes: list<array<string, mixed>>, origem_cep: string, destino_cep: string, n_rolos: int}
+     * @return array{
+     *   opcoes: list<array<string, mixed>>,
+     *   origem_cep: string,
+     *   destino_cep: string,
+     *   n_rolos: int,
+     *   rolo: array{altura_cm: float, largura_cm: float, comprimento_cm: float, peso_kg: float}
+     * }
      */
     public function cotar(array $input): array
     {
@@ -53,13 +63,13 @@ final class FreteCotacaoService
             ]);
         }
 
-        $rolo = (array) config('literp.frete.rolo', []);
+        $rolo = $this->resolverRolo($input);
         $products = [[
             'quantity' => $nRolos,
-            'height' => (float) ($rolo['height'] ?? 15),
-            'width' => (float) ($rolo['width'] ?? 15),
-            'length' => (float) ($rolo['length'] ?? 15),
-            'weight' => (float) ($rolo['weight'] ?? 1),
+            'height' => $rolo['altura_cm'],
+            'width' => $rolo['largura_cm'],
+            'length' => $rolo['comprimento_cm'],
+            'weight' => $rolo['peso_kg'],
         ]];
 
         // Sempre o mesmo piso da etiqueta (Correios/SuperFrete) — evita preço cotado
@@ -70,7 +80,7 @@ final class FreteCotacaoService
         $opcoes = $this->client->cotar([
             'from_postal_code' => $from,
             'to_postal_code' => $to,
-            'services' => (string) config('literp.frete.services', '1,2,17'),
+            'services' => FreteServicos::listaCotacao(),
             'products' => $products,
             'insurance_value' => $insurance,
         ]);
@@ -79,6 +89,7 @@ final class FreteCotacaoService
             'origem_cep' => $from,
             'destino_cep' => $to,
             'n_rolos' => $nRolos,
+            'rolo' => $rolo,
             'opcoes' => array_map(static function (array $o): array {
                 $pkg = $o['packages'][0] ?? null;
 
@@ -86,7 +97,8 @@ final class FreteCotacaoService
                     'servico_id' => $o['id'],
                     'servico_nome' => $o['name'],
                     'transportadora' => $o['company_name'],
-                    'preco' => number_format((float) $o['price'], 2, '.', ''),
+                    // Comercial (flag); etiqueta SuperFrete continua com o preço da API.
+                    'preco' => FretePrecoComercial::aplicar($o['price'] ?? 0),
                     'prazo_dias' => $o['delivery_time'],
                     'caixa' => $pkg ? [
                         'altura' => $pkg['height'],
@@ -97,6 +109,41 @@ final class FreteCotacaoService
                 ];
             }, $opcoes),
         ];
+    }
+
+    /**
+     * Default = config literp.frete.rolo; override opcional na requisição (por cotação).
+     *
+     * @param  array<string, mixed>  $input
+     * @return array{altura_cm: float, largura_cm: float, comprimento_cm: float, peso_kg: float}
+     */
+    private function resolverRolo(array $input): array
+    {
+        $cfg = (array) config('literp.frete.rolo', []);
+        $altura = $this->dimensaoOpcional($input['rolo_altura_cm'] ?? null, (float) ($cfg['height'] ?? 15), 1.0, 200.0);
+        $largura = $this->dimensaoOpcional($input['rolo_largura_cm'] ?? null, (float) ($cfg['width'] ?? 15), 1.0, 200.0);
+        $comprimento = $this->dimensaoOpcional($input['rolo_comprimento_cm'] ?? null, (float) ($cfg['length'] ?? 15), 1.0, 200.0);
+        $peso = $this->dimensaoOpcional($input['rolo_peso_kg'] ?? null, (float) ($cfg['weight'] ?? 1), 0.1, 100.0);
+
+        return [
+            'altura_cm' => $altura,
+            'largura_cm' => $largura,
+            'comprimento_cm' => $comprimento,
+            'peso_kg' => $peso,
+        ];
+    }
+
+    private function dimensaoOpcional(mixed $valor, float $default, float $min, float $max): float
+    {
+        if ($valor === null || $valor === '') {
+            return $default;
+        }
+        $n = (float) $valor;
+        if (! is_finite($n)) {
+            return $default;
+        }
+
+        return max($min, min($max, $n));
     }
 
     /**

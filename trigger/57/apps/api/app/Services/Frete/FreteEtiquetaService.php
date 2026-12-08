@@ -208,6 +208,9 @@ final class FreteEtiquetaService
             );
         }
 
+        // Evita cart órfão quando a conta já está no teto de etiquetas aguardando postagem.
+        $this->assertLimiteEtiquetasDisponivel();
+
         $empresa = Empresa::query()->where('ativa', true)->first()
             ?? Empresa::query()->first();
         if (! $empresa) {
@@ -221,17 +224,29 @@ final class FreteEtiquetaService
         $this->assertEnderecoEtiqueta($empresa, 'empresa (remetente)');
         $this->assertEnderecoEtiqueta($dest, 'cliente (destinatário)');
 
+        $servicoId = (int) $venda->frete_servico_id;
+        $declaracao = FreteServicos::exigeDeclaracaoConteudo($servicoId);
+        if ($declaracao) {
+            $this->assertDestinatarioParaDeclaracao($dest, $servicoId);
+        }
+
         $fromName = $this->nomeComSobrenome(
             trim((string) ($empresa->nome_fantasia ?: $empresa->razao_social)),
             'Loja'
         );
         $toName = $this->nomeComSobrenome(trim((string) $dest->nome), 'Cliente');
 
-        // SuperFrete Correios: number = nº da NF · key = chave de acesso 44.
+        $from = $this->enderecoParte($empresa, $fromName);
+        // Loggi: e-mail do remetente (conta ou empresa).
+        if ($servicoId === FreteServicos::LOGGI && empty($from['email'])) {
+            $from['email'] = trim((string) ($empresa->email ?? '')) ?: null;
+        }
+
         $payload = [
-            'from' => $this->enderecoParte($empresa, $fromName),
+            'from' => $from,
+            // Jadlog/Loggi/J&T (e DC-e) exigem CPF/CNPJ do destinatário.
             'to' => $this->enderecoParte($dest, $toName, true),
-            'service' => (int) $venda->frete_servico_id,
+            'service' => $servicoId,
             'volumes' => [
                 'height' => max(1.0, (float) ($venda->frete_altura ?: 15)),
                 'width' => max(1.0, (float) ($venda->frete_largura ?: 15)),
@@ -244,16 +259,23 @@ final class FreteEtiquetaService
                 'use_insurance_value' => true,
                 'receipt' => false,
                 'own_hand' => false,
-                'invoice' => [
-                    'number' => (string) ($dfs->numero ?? ''),
-                    'key' => $chave,
-                ],
                 'tags' => [
                     ['tag' => (string) $venda->codigo],
                 ],
             ],
             'platform' => (string) config('literp.frete.platform', 'LITERP'),
         ];
+
+        if ($declaracao) {
+            // Jadlog/Loggi: NF-e não é aceita — declaração de conteúdo (docs SuperFrete).
+            $payload['products'] = $this->produtosDeclaracaoConteudo($venda);
+        } else {
+            // Correios: number = nº da NF · key = chave de acesso 44.
+            $payload['options']['invoice'] = [
+                'number' => (string) ($dfs->numero ?? ''),
+                'key' => $chave,
+            ];
+        }
 
         $criada = $this->client->criarEtiqueta($payload);
         if ($criada['id'] === '') {
@@ -284,6 +306,8 @@ final class FreteEtiquetaService
         float $fallbackPrice,
         bool $aguardarPdf = false,
     ): array {
+        $this->assertLimiteEtiquetasDisponivel();
+
         try {
             $pago = $this->client->pagarEtiquetas([$etiquetaId]);
         } catch (ValidationException $e) {
@@ -526,6 +550,51 @@ final class FreteEtiquetaService
             || str_contains($txt, 'already');
     }
 
+    /**
+     * Mensagem operacional única (HTTP client + job + UI).
+     * Cabe em frete_etiqueta_erro (255).
+     */
+    public static function mensagemLimiteEtiquetas(?int $emAberto = null): string
+    {
+        $base = 'Limite SuperFrete de etiquetas aguardando postagem atingido. '
+            .'Poste ou cancele etiquetas no painel SuperFrete e tente de novo; '
+            .'se precisar de mais limite, fale com o suporte deles.';
+        if ($emAberto !== null && $emAberto > 0) {
+            $base .= ' ('.$emAberto.' em aberto agora.)';
+        }
+
+        return mb_substr($base, 0, 255);
+    }
+
+    /**
+     * Pré-check via GET /user. Se a API de conta falhar, não bloqueia —
+     * o checkout ainda devolve 409 e a mensagem operacional cobre o caso.
+     */
+    private function assertLimiteEtiquetasDisponivel(): void
+    {
+        try {
+            $conta = $this->client->consultarConta();
+        } catch (\Throwable) {
+            return;
+        }
+
+        if (! array_key_exists('shipments_available', $conta) || $conta['shipments_available'] === null) {
+            return;
+        }
+
+        if ((int) $conta['shipments_available'] > 0) {
+            return;
+        }
+
+        $emAberto = isset($conta['shipments']) && $conta['shipments'] !== null
+            ? (int) $conta['shipments']
+            : null;
+
+        throw ValidationException::withMessages([
+            'frete' => self::mensagemLimiteEtiquetas($emAberto),
+        ]);
+    }
+
     private function mensagemErro(\Throwable $e): string
     {
         $msg = '';
@@ -544,6 +613,13 @@ final class FreteEtiquetaService
         }
 
         $lower = mb_strtolower($msg);
+        // Já normalizada (pré-check / assertOk) — preserva contagem "em aberto" se houver.
+        if (str_contains($lower, 'limite superfrete de etiquetas')) {
+            return $msg;
+        }
+        if (str_contains($lower, 'limite de etiquetas')) {
+            return self::mensagemLimiteEtiquetas();
+        }
         if (str_contains($lower, 'segurado') && (str_contains($lower, 'mínimo') || str_contains($lower, 'minimo'))) {
             $min = number_format((float) config('literp.frete.insurance_min', 27), 2, ',', '.');
 
@@ -667,5 +743,59 @@ final class FreteEtiquetaService
         $min = (float) config('literp.frete.insurance_min', 27);
 
         return max($itens, $min);
+    }
+
+    /**
+     * Declaração de conteúdo (Jadlog/Loggi/J&T): 1 linha por item da venda,
+     * quantity=1 e unitary_value = total da linha (evita qtde em metros como “peças”).
+     *
+     * @return list<array{name: string, quantity: int, unitary_value: float}>
+     */
+    private function produtosDeclaracaoConteudo(Venda $venda): array
+    {
+        $venda->loadMissing('itens.produto');
+        $out = [];
+        foreach ($venda->itens as $item) {
+            $nome = trim((string) ($item->produto?->descricao ?? 'Mercadoria'));
+            $totalLinha = (float) ($item->total ?? 0);
+            if ($totalLinha <= 0) {
+                $totalLinha = (float) bcmul((string) ($item->qtde ?? '0'), (string) ($item->preco_unitario ?? '0'), 2);
+            }
+            if ($totalLinha <= 0) {
+                continue;
+            }
+            $out[] = [
+                'name' => mb_substr($nome !== '' ? $nome : 'Mercadoria', 0, 100),
+                'quantity' => 1,
+                'unitary_value' => round($totalLinha, 2),
+            ];
+        }
+        if ($out === []) {
+            $out[] = [
+                'name' => 'Mercadorias conforme pedido '.$venda->codigo,
+                'quantity' => 1,
+                'unitary_value' => round((float) $this->totalItens($venda), 2),
+            ];
+        }
+
+        return $out;
+    }
+
+    private function assertDestinatarioParaDeclaracao(object $dest, int $servicoId): void
+    {
+        $doc = preg_replace('/\D/', '', (string) ($dest->documento ?? '')) ?? '';
+        if (strlen($doc) !== 11 && strlen($doc) !== 14) {
+            throw ValidationException::withMessages([
+                'frete' => 'Jadlog/Loggi/J&T exigem CPF/CNPJ do cliente. Complete o cadastro do destinatário.',
+            ]);
+        }
+        if (FreteServicos::exigeTelefoneDestinatario($servicoId)) {
+            $phone = preg_replace('/\D/', '', (string) ($dest->telefone ?? '')) ?? '';
+            if (strlen($phone) < 10 || strlen($phone) > 11) {
+                throw ValidationException::withMessages([
+                    'frete' => 'J&T exige telefone (DDD+número) do cliente. Complete o cadastro.',
+                ]);
+            }
+        }
     }
 }

@@ -140,6 +140,46 @@ class VendaFreteTest extends TestCase
         $this->assertGreaterThanOrEqual(1, count($out['opcoes']));
         $this->assertSame(2, $out['n_rolos']);
         $this->assertArrayHasKey('preco', $out['opcoes'][0]);
+        $transportadoras = array_unique(array_map(
+            static fn (array $o): string => (string) ($o['transportadora'] ?? ''),
+            $out['opcoes'],
+        ));
+        $this->assertContains('Correios', $transportadoras);
+        $this->assertContains('Jadlog', $transportadoras);
+        $this->assertContains('Loggi', $transportadoras);
+
+        // Flag OFF: preço = API (fake PAC 18.61).
+        config(['literp.frete.preco_comercial.ativo' => false]);
+        $outOff = $svc->cotar(['parceiro_id' => $cliente->id, 'n_rolos' => 2]);
+        $pac = collect($outOff['opcoes'])->firstWhere('servico_id', 1);
+        $this->assertNotNull($pac);
+        $this->assertSame('18.61', $pac['preco']);
+
+        config([
+            'literp.frete.preco_comercial.ativo' => true,
+            'literp.frete.preco_comercial.acrescimo' => 10,
+        ]);
+        $outAjuste = $svc->cotar(['parceiro_id' => $cliente->id, 'n_rolos' => 2]);
+        $pacAjuste = collect($outAjuste['opcoes'])->firstWhere('servico_id', 1);
+        $this->assertSame('29.00', $pacAjuste['preco']);
+
+        config(['literp.frete.preco_comercial.ativo' => false]);
+        $outRolo = $svc->cotar([
+            'parceiro_id' => $cliente->id,
+            'n_rolos' => 1,
+            'rolo_altura_cm' => 20,
+            'rolo_largura_cm' => 18,
+            'rolo_comprimento_cm' => 25,
+            'rolo_peso_kg' => 2.5,
+        ]);
+        $this->assertSame(20.0, $outRolo['rolo']['altura_cm']);
+        $this->assertSame(18.0, $outRolo['rolo']['largura_cm']);
+        $this->assertSame(25.0, $outRolo['rolo']['comprimento_cm']);
+        $this->assertSame(2.5, $outRolo['rolo']['peso_kg']);
+
+        $outDefault = $svc->cotar(['parceiro_id' => $cliente->id, 'n_rolos' => 1]);
+        $this->assertSame(15.0, $outDefault['rolo']['altura_cm']);
+        $this->assertSame(1.0, $outDefault['rolo']['peso_kg']);
     }
 
     /**

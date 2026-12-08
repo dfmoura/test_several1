@@ -22,7 +22,7 @@ final class HttpSuperFreteClient implements SuperFreteClient
         $body = [
             'from' => ['postal_code' => $this->cep($input['from_postal_code'] ?? '')],
             'to' => ['postal_code' => $this->cep($input['to_postal_code'] ?? '')],
-            'services' => $input['services'] ?? (string) config('literp.frete.services', '1,2,17'),
+            'services' => $input['services'] ?? FreteServicos::listaCotacao(),
             'products' => array_values($input['products'] ?? []),
             'options' => [
                 'own_hand' => false,
@@ -137,6 +137,23 @@ final class HttpSuperFreteClient implements SuperFreteClient
         ];
     }
 
+    public function consultarConta(): array
+    {
+        $res = $this->request('consultar conta', fn (PendingRequest $http) => $http->get('/api/v0/user'));
+        $this->assertOk($res->status(), $res->json(), 'consultar conta');
+        $json = (array) $res->json();
+        $limits = (array) ($json['limits'] ?? []);
+
+        return [
+            'id' => (string) ($json['id'] ?? ''),
+            'balance' => isset($json['balance']) ? (float) $json['balance'] : null,
+            'shipments' => isset($limits['shipments']) ? (int) $limits['shipments'] : null,
+            'shipments_available' => isset($limits['shipments_available'])
+                ? (int) $limits['shipments_available']
+                : null,
+        ];
+    }
+
     /**
      * @param  callable(PendingRequest): \Illuminate\Http\Client\Response  $call
      */
@@ -218,7 +235,10 @@ final class HttpSuperFreteClient implements SuperFreteClient
         } elseif (is_string($json) && trim($json) !== '') {
             $msg = mb_substr(trim($json), 0, 240);
         }
-        if ($status === 409 && (str_contains(mb_strtolower($msg), 'saldo') || str_contains($msg, 'HTTP 409'))) {
+        $lower = mb_strtolower($msg);
+        if ($status === 409 && str_contains($lower, 'limite de etiquetas')) {
+            $msg = FreteEtiquetaService::mensagemLimiteEtiquetas();
+        } elseif ($status === 409 && (str_contains($lower, 'saldo') || str_contains($msg, 'HTTP 409'))) {
             $msg .= ' (saldo sandbox? Perfil > Carteira > Pix simulado)';
         }
 

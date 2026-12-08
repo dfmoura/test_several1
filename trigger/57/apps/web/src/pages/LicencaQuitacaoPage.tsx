@@ -1,13 +1,17 @@
 import { useCallback, useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
+import QRCode from 'qrcode'
+import { PageHeader } from '../components/PageHeader'
+import { TriggerByline } from '../components/TriggerAttribution'
 import { api, type User } from '../lib/api'
 import { BRAND } from '../lib/brand'
-import { TriggerByline } from '../components/TriggerAttribution'
 
 export type LicencaSnap = {
   enforce?: boolean
   status?: string
   dias_restantes?: number | null
   mensagem?: string | null
+  cobranca_driver?: string
   fatura?: LicencaFatura | null
 }
 
@@ -24,6 +28,8 @@ export type LicencaFatura = {
   linha_digitavel?: string | null
   qr_url?: string | null
   pix_qr_base64?: string | null
+  tem_boleto_pdf?: boolean
+  inter_oficial?: boolean
   itens?: Array<{ tipo: string; descricao: string; valor: string }>
 }
 
@@ -32,13 +38,36 @@ type Props = {
   licenca: LicencaSnap
   onLicenca: (snap: LicencaSnap) => void
   onLogout: () => void
+  /** bloqueio = tela cheia (após vencimento). aviso = página no app (padrão 43 /conta/mensalidade). */
+  variant?: 'bloqueio' | 'aviso'
 }
 
-export function LicencaQuitacaoPage({ user, licenca, onLicenca, onLogout }: Props) {
+function formatMoney(v: string | number): string {
+  return Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2 })
+}
+
+function formatVenc(iso?: string | null): string {
+  if (!iso) return '—'
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso)
+  if (m) return `${m[3]}/${m[2]}/${m[1]}`
+  return iso
+}
+
+export function LicencaQuitacaoPage({
+  user,
+  licenca,
+  onLicenca,
+  onLogout,
+  variant = 'bloqueio',
+}: Props) {
   const [fatura, setFatura] = useState<LicencaFatura | null>(licenca.fatura ?? null)
   const [busy, setBusy] = useState(false)
+  const [pdfBusy, setPdfBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [okMsg, setOkMsg] = useState<string | null>(null)
+  const [qrUrl, setQrUrl] = useState<string | null>(null)
+  const [copiado, setCopiado] = useState(false)
+  const pendente = variant === 'aviso'
 
   const carregar = useCallback(async () => {
     setError(null)
@@ -48,19 +77,54 @@ export function LicencaQuitacaoPage({ user, licenca, onLicenca, onLogout }: Prop
       )
       setFatura(res.fatura)
       onLicenca(res.licenca)
-      if (res.licenca.status !== 'bloqueado') {
+      if (!pendente && res.licenca.status !== 'bloqueado') {
         setOkMsg('Pagamento confirmado. Liberando o sistema…')
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Falha ao carregar cobrança')
     }
-  }, [onLicenca])
+  }, [onLicenca, pendente])
 
   useEffect(() => {
     void carregar()
     const t = window.setInterval(() => void carregar(), 8000)
     return () => window.clearInterval(t)
   }, [carregar])
+
+  const pix = (fatura?.pix_copia_cola ?? '').trim()
+  const qrBase64 = fatura?.pix_qr_base64
+
+  useEffect(() => {
+    let cancelled = false
+    ;(async () => {
+      if (!pix) {
+        setQrUrl(null)
+        return
+      }
+      if (qrBase64 && qrBase64.length > 40) {
+        setQrUrl(qrBase64.startsWith('data:') ? qrBase64 : `data:image/png;base64,${qrBase64}`)
+        return
+      }
+      if (fatura?.qr_url) {
+        setQrUrl(fatura.qr_url)
+        return
+      }
+      try {
+        const url = await QRCode.toDataURL(pix, {
+          errorCorrectionLevel: 'M',
+          margin: 2,
+          width: 220,
+          color: { dark: '#111111', light: '#ffffff' },
+        })
+        if (!cancelled) setQrUrl(url)
+      } catch {
+        if (!cancelled) setQrUrl(null)
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [pix, qrBase64, fatura?.qr_url])
 
   async function sincronizar() {
     setBusy(true)
@@ -72,6 +136,15 @@ export function LicencaQuitacaoPage({ user, licenca, onLicenca, onLogout }: Prop
       )
       setFatura(res.fatura)
       onLicenca(res.licenca)
+      if (res.licenca.status === 'ok' || res.licenca.status === 'aviso') {
+        setOkMsg(
+          res.licenca.status === 'ok'
+            ? 'Pagamento confirmado. Uso liberado.'
+            : 'Situação atualizada.',
+        )
+      } else {
+        setOkMsg('Ainda não consta pagamento na Inter. Se já pagou, aguarde 1–2 min e tente de novo.')
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Falha ao sincronizar')
     } finally {
@@ -98,98 +171,209 @@ export function LicencaQuitacaoPage({ user, licenca, onLicenca, onLogout }: Prop
   }
 
   async function copiarPix() {
-    if (!fatura?.pix_copia_cola) return
+    if (!pix) return
     try {
-      await navigator.clipboard.writeText(fatura.pix_copia_cola)
+      await navigator.clipboard.writeText(pix)
+      setCopiado(true)
       setOkMsg('Pix copia e cola copiado.')
+      window.setTimeout(() => setCopiado(false), 2000)
     } catch {
-      setError('Não foi possível copiar. Selecione o texto manualmente.')
+      setError('Não foi possível copiar automaticamente. Selecione o código e copie (Ctrl+C).')
+    }
+  }
+
+  async function baixarBoleto() {
+    setPdfBusy(true)
+    setError(null)
+    try {
+      const res = await fetch('/api/v1/licenca/boleto.pdf', {
+        method: 'GET',
+        credentials: 'same-origin',
+        headers: { Accept: 'application/pdf' },
+      })
+      if (!res.ok) {
+        let msg = `Falha ao baixar boleto (HTTP ${res.status}).`
+        try {
+          const j = (await res.json()) as { message?: string; fatura?: string[]; cobranca?: string[] }
+          msg =
+            j.message ||
+            j.fatura?.[0] ||
+            j.cobranca?.[0] ||
+            msg
+        } catch {
+          /* ignore */
+        }
+        throw new Error(msg)
+      }
+      const blob = await res.blob()
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `${fatura?.codigo ?? 'licenca'}-boleto.pdf`
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      URL.revokeObjectURL(url)
+      setOkMsg('Boleto PDF baixado.')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Falha ao baixar boleto')
+    } finally {
+      setPdfBusy(false)
     }
   }
 
   const itens = fatura?.itens ?? licenca.fatura?.itens ?? []
+  const driver = (licenca.cobranca_driver ?? 'fake').toLowerCase()
+  const oficial = driver === 'production' || driver === 'sandbox'
+  const podePdf = Boolean(fatura?.tem_boleto_pdf ?? fatura?.inter_oficial) && oficial
+
+  const pagamento = fatura ? (
+    <section className="panel licenca-pay-panel" aria-label="Pagamento da mensalidade">
+      <div className="licenca-pay-head">
+        <div>
+          <p className="subhead" style={{ margin: 0 }}>
+            {fatura.codigo}
+            {fatura.vencimento ? ` · vence ${formatVenc(fatura.vencimento)}` : ''}
+          </p>
+          <p className="licenca-pay-total">
+            R$ {formatMoney(fatura.total)}
+          </p>
+        </div>
+        {podePdf ? (
+          <button
+            type="button"
+            className="secondary"
+            disabled={pdfBusy || busy}
+            onClick={() => void baixarBoleto()}
+          >
+            {pdfBusy ? 'Baixando…' : 'Baixar boleto PDF'}
+          </button>
+        ) : null}
+      </div>
+
+      {itens.length > 0 ? (
+        <table className="itens licenca-itens">
+          <thead>
+            <tr>
+              <th>Discriminação</th>
+              <th>Valor</th>
+            </tr>
+          </thead>
+          <tbody>
+            {itens.map((i, idx) => (
+              <tr key={`${i.tipo}-${idx}`}>
+                <td>
+                  {i.descricao}
+                  <span className="muted tiny"> · {i.tipo}</span>
+                </td>
+                <td>R$ {formatMoney(i.valor)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : null}
+
+      {pix ? (
+        <div className="licenca-pix" role="region" aria-label="Pagamento Pix">
+          <div className="licenca-pix-grid">
+            <div className="licenca-qr">
+              {qrUrl ? (
+                <img src={qrUrl} alt="QR Code Pix da mensalidade" width={200} height={200} />
+              ) : (
+                <p className="muted tiny">Gerando QR…</p>
+              )}
+              <p className="muted tiny" style={{ textAlign: 'center', marginTop: '0.4rem' }}>
+                Escaneie no app do banco
+              </p>
+            </div>
+            <div className="licenca-pix-copy">
+              <p className="subhead" style={{ marginTop: 0 }}>
+                Pix copia e cola
+              </p>
+              <textarea
+                className="licenca-pix-emv"
+                readOnly
+                value={pix}
+                rows={4}
+                spellCheck={false}
+                aria-label="Código Pix copia e cola"
+                onFocus={(e) => e.currentTarget.select()}
+              />
+              <div className="licenca-pix-actions">
+                <button type="button" className="secondary" onClick={() => void copiarPix()}>
+                  {copiado ? 'Copiado' : 'Copiar Pix'}
+                </button>
+                <button type="button" disabled={busy} onClick={() => void sincronizar()}>
+                  {busy ? 'Verificando…' : 'Já paguei — verificar'}
+                </button>
+              </div>
+              {fatura.linha_digitavel ? (
+                <p className="muted tiny licenca-linha">
+                  Linha digitável: <span className="mono">{fatura.linha_digitavel}</span>
+                </p>
+              ) : null}
+            </div>
+          </div>
+        </div>
+      ) : (
+        <p className="muted">Aguardando emissão do Pix…</p>
+      )}
+
+      <div className="licenca-pay-foot">
+        {!oficial ? (
+          <button type="button" className="linkish" disabled={busy} onClick={() => void simular()}>
+            Simular pagamento (lab)
+          </button>
+        ) : (
+          <p className="muted tiny" style={{ margin: 0 }}>
+            Após pagar, use “Já paguei — verificar”. O sistema consulta a Inter e libera o uso.
+          </p>
+        )}
+        {pendente ? (
+          <Link to="/" className="linkish">
+            Voltar ao painel
+          </Link>
+        ) : (
+          <button type="button" className="linkish" onClick={onLogout}>
+            Sair
+          </button>
+        )}
+      </div>
+    </section>
+  ) : (
+    <p className="muted">Nenhuma fatura em aberto encontrada. Contate o suporte.</p>
+  )
+
+  if (pendente) {
+    return (
+      <div className="page">
+        <PageHeader
+          title="Mensalidade"
+          description="Cobrança de uso do LITERP (TRIGGER). Quite para manter o acesso após o vencimento."
+        />
+        {licenca.mensagem ? <p className="warn">{licenca.mensagem}</p> : null}
+        {okMsg ? <p className="ok">{okMsg}</p> : null}
+        {error ? <p className="err">{error}</p> : null}
+        {pagamento}
+      </div>
+    )
+  }
 
   return (
     <div className="login-wrap">
       <div className="login-stack">
-        <div className="login-card login-card--enroll">
+        <div className="login-card login-card--enroll licenca-bloqueio-card">
           <p className="brand">{BRAND.product.name}</p>
           <TriggerByline className="login-product-byline" />
           <h1>Mensalidade vencida</h1>
           <p className="muted">
-            Olá, {user.name}. O acesso ao sistema está bloqueado até a quitação da cobrança
-            discriminada abaixo.
+            Olá, {user.name}. O acesso está bloqueado até a quitação
+            {oficial ? ' (Bolepix Inter)' : ''}.
           </p>
-
           {licenca.mensagem ? <p className="warn">{licenca.mensagem}</p> : null}
           {okMsg ? <p className="ok">{okMsg}</p> : null}
           {error ? <p className="err">{error}</p> : null}
-
-          {fatura ? (
-            <>
-              <p className="subhead">
-                {fatura.codigo}
-                {fatura.vencimento ? ` · vence ${fatura.vencimento}` : ''}
-                {' · '}
-                <strong>R$ {Number(fatura.total).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong>
-              </p>
-
-              <table className="itens">
-                <thead>
-                  <tr>
-                    <th>Discriminação</th>
-                    <th>Tipo</th>
-                    <th>Valor</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {itens.map((i, idx) => (
-                    <tr key={`${i.tipo}-${idx}`}>
-                      <td>{i.descricao}</td>
-                      <td className="muted tiny">{i.tipo}</td>
-                      <td>
-                        R${' '}
-                        {Number(i.valor).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-
-              {fatura.pix_copia_cola ? (
-                <div className="mfa-stack" style={{ marginTop: '1rem' }}>
-                  <p className="subhead">Pix copia e cola</p>
-                  <code className="mfa-secret" style={{ display: 'block', whiteSpace: 'pre-wrap' }}>
-                    {fatura.pix_copia_cola}
-                  </code>
-                  <div className="mfa-actions">
-                    <button type="button" className="secondary" onClick={() => void copiarPix()}>
-                      Copiar Pix
-                    </button>
-                    <button type="button" disabled={busy} onClick={() => void sincronizar()}>
-                      {busy ? 'Verificando…' : 'Já paguei — verificar'}
-                    </button>
-                  </div>
-                  {fatura.linha_digitavel ? (
-                    <p className="muted tiny">Linha digitável: {fatura.linha_digitavel}</p>
-                  ) : null}
-                </div>
-              ) : (
-                <p className="muted">Aguardando emissão do Pix…</p>
-              )}
-
-              <div className="mfa-login-actions" style={{ marginTop: '1rem' }}>
-                <button type="button" className="linkish" disabled={busy} onClick={() => void simular()}>
-                  Simular pagamento (lab)
-                </button>
-                <button type="button" className="linkish" onClick={onLogout}>
-                  Sair
-                </button>
-              </div>
-            </>
-          ) : (
-            <p className="muted">Nenhuma fatura em aberto encontrada. Contate o suporte.</p>
-          )}
+          {pagamento}
         </div>
       </div>
     </div>

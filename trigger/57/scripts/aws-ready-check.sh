@@ -83,10 +83,12 @@ if [[ "$URL" == *"seudominio"* ]] || [[ -z "$URL" ]] || [[ "$URL" == *"localhost
   bad "APP_URL ainda placeholder/local: $URL"
 elif [[ "$URL" == *"sandliterp"* ]]; then
   if [[ "$STAGE" == "production" ]]; then
-    bad "APP_URL=$URL — sandliterp é tunnel de lab; use o host Lightsail"
+    bad "APP_URL=$URL — sandliterp é tunnel de lab; use https://prodliterp001.triggerti.com"
   else
-    warn "APP_URL no tunnel sandliterp (lab). Homolog online: preferir DNS do Lightsail"
+    warn "APP_URL no tunnel sandliterp (lab). Homolog online: https://prodliterp001.triggerti.com"
   fi
+elif [[ "$URL" == *"prodliterp001.triggerti.com"* ]]; then
+  ok "APP_URL=$URL (host oficial)"
 else
   ok "APP_URL=$URL"
 fi

@@ -15,7 +15,17 @@ interface InterCobrancaClient
      *   seu_numero: string,
      *   valor: string,
      *   vencimento: string,
-     *   pagador: array{cpf_cnpj: string, nome: string, email?: ?string},
+     *   pagador: array{
+     *     cpf_cnpj: string,
+     *     nome: string,
+     *     email?: ?string,
+     *     endereco?: ?string,
+     *     numero?: ?string,
+     *     bairro?: ?string,
+     *     cidade?: ?string,
+     *     uf?: ?string,
+     *     cep?: ?string
+     *   },
      *   mensagem?: ?string
      * }  $input
      * @return array{

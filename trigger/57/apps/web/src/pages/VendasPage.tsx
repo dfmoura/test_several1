@@ -237,6 +237,37 @@ function digitsOnly(v: string): string {
   return v.replace(/\D+/g, '')
 }
 
+function precoFreteNumerico(preco: string): number {
+  const n = Number(String(preco).replace(',', '.'))
+  return Number.isFinite(n) ? n : Number.POSITIVE_INFINITY
+}
+
+/** Destaques só no front — mesmos dados da cotação, sem alterar API (padrão checkout). */
+function destaqueFreteOpcao(
+  op: FreteOpcao,
+  opcoes: FreteOpcao[],
+): 'menor_preco' | 'menor_prazo' | null {
+  if (opcoes.length < 2) return null
+  const precos = opcoes.map((o) => precoFreteNumerico(o.preco))
+  const menorPreco = Math.min(...precos)
+  const prazos = opcoes
+    .map((o) => o.prazo_dias)
+    .filter((d): d is number => d != null && Number.isFinite(d))
+  const menorPrazo = prazos.length > 0 ? Math.min(...prazos) : null
+  const ehMaisBarato = precoFreteNumerico(op.preco) === menorPreco
+  const ehMaisRapido =
+    menorPrazo != null && op.prazo_dias != null && op.prazo_dias === menorPrazo
+  if (ehMaisBarato) return 'menor_preco'
+  if (ehMaisRapido) return 'menor_prazo'
+  return null
+}
+
+function rotuloDestaqueFrete(d: 'menor_preco' | 'menor_prazo' | null): string | null {
+  if (d === 'menor_preco') return 'Melhor preço'
+  if (d === 'menor_prazo') return 'Menor prazo'
+  return null
+}
+
 type FatOut = {
   id: number
   codigo: string
@@ -349,6 +380,11 @@ export function VendasPage() {
   const [freteModo, setFreteModo] = useState<FreteOrigem>('SUPERFRETE')
   const [freteOpcoes, setFreteOpcoes] = useState<FreteOpcao[]>([])
   const [freteEscolhido, setFreteEscolhido] = useState<FreteOpcao | null>(null)
+  /** Cubagem do rolo na cotação — default do sistema; editável só nesta cotação. */
+  const [roloAlturaCm, setRoloAlturaCm] = useState('15')
+  const [roloLarguraCm, setRoloLarguraCm] = useState('15')
+  const [roloComprimentoCm, setRoloComprimentoCm] = useState('15')
+  const [roloPesoKg, setRoloPesoKg] = useState('1')
   const [freteManualValor, setFreteManualValor] = useState('')
   const [freteTransportadorId, setFreteTransportadorId] = useState('')
   const [novoTransportador, setNovoTransportador] = useState(false)
@@ -646,6 +682,24 @@ export function VendasPage() {
     return venda.itens.flatMap((it) => (it.volumes ?? []).map((v) => v.id))
   }
 
+  function payloadCubagemRolo(): {
+    rolo_altura_cm: number
+    rolo_largura_cm: number
+    rolo_comprimento_cm: number
+    rolo_peso_kg: number
+  } {
+    const num = (raw: string, fallback: number, min: number) => {
+      const n = Number(String(raw).replace(',', '.'))
+      return Number.isFinite(n) && n >= min ? n : fallback
+    }
+    return {
+      rolo_altura_cm: num(roloAlturaCm, 15, 1),
+      rolo_largura_cm: num(roloLarguraCm, 15, 1),
+      rolo_comprimento_cm: num(roloComprimentoCm, 15, 1),
+      rolo_peso_kg: num(roloPesoKg, 1, 0.1),
+    }
+  }
+
   async function cotarOpcoesFrete(parceiro: number, volumeIds: number[], nRolosFallback: number) {
     const res = await api<{ opcoes: FreteOpcao[] }>('/api/v1/frete/cotar', {
       method: 'POST',
@@ -653,6 +707,7 @@ export function VendasPage() {
         parceiro_id: parceiro,
         volume_ids: volumeIds.length ? volumeIds : undefined,
         n_rolos: volumeIds.length ? undefined : Math.max(1, nRolosFallback),
+        ...payloadCubagemRolo(),
       }),
     })
     return res.opcoes
@@ -1355,8 +1410,20 @@ export function VendasPage() {
 
           {tipoEntrega === 'TERCEIROS' && (
             <div className="vendas-frete-box">
-              <div className="row" style={{ justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap' }}>
-                <h3 style={{ margin: 0 }}>Frete (Terceiros)</h3>
+              <div className="vendas-frete-head">
+                <div className="vendas-frete-head-text">
+                  <h3 className="vendas-frete-title">Frete (Terceiros)</h3>
+                  <p className="muted vendas-frete-hint">
+                    Cotação SuperFrete ou valor/transportador manual. Impacta total e NF neste modo.
+                    {!integracoes?.superfrete?.implantado ? (
+                      <>
+                        {' '}
+                        <Link to="/integracoes">Integrações</Link>: setup ainda não marcado como
+                        implantado.
+                      </>
+                    ) : null}
+                  </p>
+                </div>
                 {integracoes?.superfrete && (
                   <StatusPill
                     status={pillIntegracao(integracoes.superfrete, 'sandbox').status}
@@ -1364,95 +1431,172 @@ export function VendasPage() {
                   />
                 )}
               </div>
-              <p className="muted">
-                Cotação SuperFrete ou valor/transportador manual. Só impacta total e NF neste modo.
-                {!integracoes?.superfrete?.implantado ? (
-                  <>
-                    {' '}
-                    <Link to="/integracoes">Integrações</Link>: setup ainda não marcado como implantado.
-                  </>
-                ) : null}
-              </p>
-              <div className="row" style={{ gap: '1rem', flexWrap: 'wrap', marginBottom: '0.75rem' }}>
-                <label style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-                  <input
-                    type="radio"
-                    name="frete_modo"
-                    checked={freteModo === 'SUPERFRETE'}
-                    onChange={() => {
-                      setFreteModo('SUPERFRETE')
-                      setFreteManualValor('')
-                      setFreteTransportadorId('')
-                      setNovoTransportador(false)
-                    }}
-                  />
+
+              <div
+                className="vendas-frete-modo"
+                role="radiogroup"
+                aria-label="Como informar o frete"
+              >
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={freteModo === 'SUPERFRETE'}
+                  className={`vendas-frete-modo-btn${freteModo === 'SUPERFRETE' ? ' is-active' : ''}`}
+                  onClick={() => {
+                    setFreteModo('SUPERFRETE')
+                    setFreteManualValor('')
+                    setFreteTransportadorId('')
+                    setNovoTransportador(false)
+                  }}
+                >
                   Cotar SuperFrete
-                </label>
-                <label style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-                  <input
-                    type="radio"
-                    name="frete_modo"
-                    checked={freteModo === 'MANUAL'}
-                    onChange={() => {
-                      setFreteModo('MANUAL')
-                      setFreteOpcoes([])
-                      setFreteEscolhido(null)
-                    }}
-                  />
+                </button>
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={freteModo === 'MANUAL'}
+                  className={`vendas-frete-modo-btn${freteModo === 'MANUAL' ? ' is-active' : ''}`}
+                  onClick={() => {
+                    setFreteModo('MANUAL')
+                    setFreteOpcoes([])
+                    setFreteEscolhido(null)
+                  }}
+                >
                   Informar manual
-                </label>
+                </button>
               </div>
 
               {freteModo === 'SUPERFRETE' && (
-                <>
-                  <p className="muted">Cubagem estimada por rolo 15×15×15 cm · 1 kg.</p>
-                  <button
-                    type="button"
-                    className="btn secondary"
-                    disabled={busy || !parceiroId}
-                    onClick={() => cotarFrete()}
-                  >
-                    Cotar frete
-                  </button>
+                <div className="vendas-frete-superfrete">
+                  <p className="muted vendas-frete-hint">
+                    Cubagem por rolo (padrão 15×15×15 cm · 1 kg). Altere só se esta venda precisar —
+                    não muda o default do sistema.
+                  </p>
+                  <div className="vendas-frete-cubagem" aria-label="Cubagem do rolo para cotação">
+                    <label>
+                      Altura (cm)
+                      <input
+                        inputMode="decimal"
+                        value={roloAlturaCm}
+                        onChange={(e) => setRoloAlturaCm(e.target.value)}
+                      />
+                    </label>
+                    <label>
+                      Largura (cm)
+                      <input
+                        inputMode="decimal"
+                        value={roloLarguraCm}
+                        onChange={(e) => setRoloLarguraCm(e.target.value)}
+                      />
+                    </label>
+                    <label>
+                      Comp. (cm)
+                      <input
+                        inputMode="decimal"
+                        value={roloComprimentoCm}
+                        onChange={(e) => setRoloComprimentoCm(e.target.value)}
+                      />
+                    </label>
+                    <label>
+                      Peso (kg)
+                      <input
+                        inputMode="decimal"
+                        value={roloPesoKg}
+                        onChange={(e) => setRoloPesoKg(e.target.value)}
+                      />
+                    </label>
+                  </div>
+                  <div className="vendas-frete-actions">
+                    <button
+                      type="button"
+                      className="btn secondary"
+                      disabled={busy || !parceiroId}
+                      onClick={() => cotarFrete()}
+                    >
+                      {busy ? 'Cotando…' : 'Cotar frete'}
+                    </button>
+                  </div>
                   {freteOpcoes.length > 0 && (
-                    <ul className="vendas-frete-list">
+                    <ul className="checkout-frete-list vendas-frete-opcoes">
                       {freteOpcoes.map((op) => {
                         const selected = freteEscolhido?.servico_id === op.servico_id
+                        const destaque = destaqueFreteOpcao(op, freteOpcoes)
+                        const badge = rotuloDestaqueFrete(destaque)
+                        const prazoLabel =
+                          op.prazo_dias != null
+                            ? `${op.prazo_dias} dia${op.prazo_dias === 1 ? '' : 's'} úteis`
+                            : 'Prazo a confirmar'
                         return (
                           <li key={op.servico_id}>
-                            <label>
-                              <input
-                                type="radio"
-                                name="frete"
-                                checked={selected}
-                                onChange={() => setFreteEscolhido(op)}
-                              />
-                              <span className="vendas-frete-opt">
-                                {op.transportadora} · {op.servico_nome} · R$ {op.preco}
-                                {op.prazo_dias != null ? ` · ${op.prazo_dias} dia(s)` : ''}
+                            <button
+                              type="button"
+                              className={`checkout-frete-card${destaque ? ` is-${destaque}` : ''}${
+                                selected ? ' is-selected' : ''
+                              }`}
+                              aria-pressed={selected}
+                              disabled={busy}
+                              onClick={() => setFreteEscolhido(op)}
+                            >
+                              <div className="checkout-frete-card-top">
+                                <span className="checkout-frete-carrier">
+                                  {op.transportadora || 'Transportadora'}
+                                </span>
+                                {badge ? (
+                                  <span
+                                    className={`checkout-frete-badge checkout-frete-badge--${destaque}`}
+                                  >
+                                    {badge}
+                                  </span>
+                                ) : null}
+                              </div>
+                              <span className="checkout-frete-service">
+                                {op.servico_nome || `Serviço ${op.servico_id}`}
                               </span>
-                            </label>
+                              <div className="checkout-frete-meta">
+                                <span className="checkout-frete-price">R$ {op.preco}</span>
+                                <span className="checkout-frete-prazo">{prazoLabel}</span>
+                              </div>
+                              <span className="checkout-frete-cta">
+                                {selected ? 'Selecionado' : 'Selecionar este frete'}
+                              </span>
+                            </button>
                           </li>
                         )
                       })}
                     </ul>
                   )}
-                  {freteEscolhido && (
-                    <p className="ok" style={{ marginBottom: 0 }}>
-                      Frete escolhido: R$ {freteEscolhido.preco} ({freteEscolhido.servico_nome})
+                  {freteEscolhido ? (
+                    <div className="checkout-frete-escolhido" role="status">
+                      <p className="checkout-frete-escolhido-label">Frete selecionado</p>
+                      <p className="checkout-frete-escolhido-body">
+                        <strong>
+                          {freteEscolhido.transportadora
+                            ? `${freteEscolhido.transportadora} · `
+                            : ''}
+                          {freteEscolhido.servico_nome}
+                        </strong>
+                        <span className="checkout-frete-escolhido-valor">
+                          {' '}
+                          · R$ {freteEscolhido.preco}
+                          {freteEscolhido.prazo_dias != null
+                            ? ` · ${freteEscolhido.prazo_dias} dia(s)`
+                            : ''}
+                        </span>
+                      </p>
+                    </div>
+                  ) : null}
+                  {freteOpcoes.length > 0 && !freteEscolhido ? (
+                    <p className="muted vendas-frete-hint">
+                      Selecione uma opção ou, após salvar o rascunho, gere o link para o cliente
+                      escolher.
                     </p>
-                  )}
-                  {freteOpcoes.length > 0 && !freteEscolhido && (
-                    <p className="muted" style={{ marginBottom: 0 }}>
-                      Pode escolher aqui ou gerar link para o cliente após salvar o rascunho.
-                    </p>
-                  )}
-                </>
+                  ) : null}
+                </div>
               )}
 
               {freteModo === 'MANUAL' && (
-                <>
-                  <p className="muted">
+                <div className="vendas-frete-manual">
+                  <p className="muted vendas-frete-hint">
                     Sem cotação e sem etiqueta SuperFrete. O transportador entra no XML/DANFE.
                   </p>
                   <div className="vendas-embalagem-row">
@@ -1561,20 +1705,27 @@ export function VendasPage() {
                     Number(String(freteManualValor).replace(',', '.')) > 0 &&
                     freteTransportadorId &&
                     !novoTransportador && (
-                      <p className="ok" style={{ marginBottom: 0, marginTop: '0.5rem' }}>
-                        Frete manual: R$ {Number(String(freteManualValor).replace(',', '.')).toFixed(2)}
-                        {` · ${
-                          fornecedores.find((f) => String(f.id) === freteTransportadorId)?.nome ||
-                          'fornecedor'
-                        }`}
-                      </p>
+                      <div className="checkout-frete-escolhido" role="status">
+                        <p className="checkout-frete-escolhido-label">Frete manual</p>
+                        <p className="checkout-frete-escolhido-body">
+                          <strong>
+                            {fornecedores.find((f) => String(f.id) === freteTransportadorId)?.nome ||
+                              'Transportador'}
+                          </strong>
+                          <span className="checkout-frete-escolhido-valor">
+                            {' '}
+                            · R${' '}
+                            {Number(String(freteManualValor).replace(',', '.')).toFixed(2)}
+                          </span>
+                        </p>
+                      </div>
                     )}
                   {novoTransportador && (
-                    <p className="muted" style={{ marginBottom: 0, marginTop: '0.5rem' }}>
+                    <p className="muted vendas-frete-hint">
                       Preencha CNPJ e razão · Buscar CNPJ (opcional) · Cadastrar e selecionar.
                     </p>
                   )}
-                </>
+                </div>
               )}
             </div>
           )}

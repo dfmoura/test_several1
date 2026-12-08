@@ -4,6 +4,7 @@ namespace App\Services\Integracao;
 
 use App\Models\IntegracaoCredencial;
 use App\Models\User;
+use App\Services\Licenca\LicencaInterIntegracaoService;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -95,12 +96,17 @@ final class IntegracaoCredencialService
             $fonte = 'env';
         }
 
+        // ADR-021: metadado operacional — Inter vendas ≠ Inter mensalidade TRIGGER.
+        $donoId = trim((string) (app(LicencaInterIntegracaoService::class)->plainClientId() ?? ''));
+        $separado = $clientId === '' || $donoId === '' || ! hash_equals($donoId, $clientId);
+
         return [
             'provedor' => IntegracaoCredencial::PROVEDOR_INTER,
             'driver' => $driver,
             'implantado' => (bool) ($row?->implantado ?? false),
             'fonte' => $fonte,
             'configurado' => $configurado,
+            'separado_da_plataforma' => $separado,
             'has_client_id' => $clientId !== '',
             'has_client_secret' => $clientSecret !== '',
             'has_conta_corrente' => $this->prefer(
@@ -225,6 +231,14 @@ final class IntegracaoCredencialService
                 if (! $hasCert || ! $hasKey) {
                     throw ValidationException::withMessages([
                         'cert_pem' => 'Certificado e chave PEM (ou INTER_CERT_PATH/KEY_PATH) são obrigatórios no sandbox/produção.',
+                    ]);
+                }
+                // ADR-021: Inter de vendas (empresa) ≠ Inter da mensalidade TRIGGER.
+                $donoId = trim((string) (app(LicencaInterIntegracaoService::class)->plainClientId() ?? ''));
+                if ($donoId !== '' && hash_equals($donoId, $id)) {
+                    throw ValidationException::withMessages([
+                        'client_id' => 'Este Client ID é o Inter da plataforma (mensalidade). '
+                            .'Use o Inter da empresa em Integrações — trilhos separados (ADR-021).',
                     ]);
                 }
             }

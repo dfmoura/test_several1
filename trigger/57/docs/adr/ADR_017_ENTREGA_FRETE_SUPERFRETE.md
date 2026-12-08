@@ -60,7 +60,9 @@ Fluxo:
 
 Etiqueta **não** entra no caminho de `emitir-nf` (falha de carteira não derruba NF).
 
-MVP de serviços: Correios `1,2,17` (NF-e na etiqueta). Jadlog/Loggi = fase futura (declaração de conteúdo).
+Serviços de cotação (default): Correios `1,2,17` + Jadlog `3` + Loggi `31` + J&T `33`
+(`SUPERFRETE_SERVICES`). Etiqueta: Correios com NF-e (`options.invoice`); Jadlog/Loggi/J&T com
+declaração de conteúdo (`products`) — exigência da SuperFrete.
 
 ### Proibido
 
@@ -144,3 +146,50 @@ Operação precisa cadastrar token sandbox **e** produção na UI (hub Empresa �
 
 Resolução runtime: cofre (se houver segredo do driver ativo) → `.env`.  
 GET só metadados (`has_*`, hint sufixo, driver, implantado). Proibido devolver token.
+
+### Emenda 2026-12-07 — limite de etiquetas aguardando postagem
+
+SuperFrete recusa checkout (`409`) quando a conta atinge o teto de etiquetas **pagas ainda não postadas** (`limits.shipments_available = 0` em `GET /api/v0/user`).
+
+Decisão (aditiva):
+
+1. Porta `consultarConta()` no client (Fake/Http).
+2. Pré-check antes de `cart` (nova etiqueta) e antes de `checkout` (pending local) — se `available = 0`, falha operacional clara **sem** criar cart órfão.
+3. Se `GET /user` falhar, **não** bloqueia: o checkout continua e a mensagem 409 é normalizada.
+4. Mensagem única operacional (poste/cancele no painel SuperFrete ou peça aumento de limite) — NF/FAT intactos.
+
+Proibido nesta emenda: cancelamento automático remoto · webhook · UI de carteira SuperFrete no ERP.
+
+### Emenda 2026-12-08 — catálogo de cotação alinhado ao site
+
+Problema: com `SUPERFRETE_SERVICES=1,2,17` a Venda só via Correios; o site SuperFrete mostra Jadlog/Loggi/J&T.
+
+Decisão (aditiva, preserva Correios byte-a-byte):
+
+1. Default `SUPERFRETE_SERVICES=1,2,17,3,31,33` (J&T só retorna se a conta liberar).
+2. Etiqueta não-Correios: `products` (declaração) + CPF/CNPJ do destinatário; sem `invoice`.
+3. J&T: telefone do destinatário obrigatório; Loggi: e-mail do remetente quando possível.
+4. Mapa NF (`FreteTransportadoras`) já cobre Jadlog/Loggi/J&T.
+
+Proibido: forçar transportadora sem ponto de postagem no CEP · mudar snapshot de vendas já cotadas.
+
+### Emenda 2026-12-08 — preço comercial na cotação (opcional)
+
+Operação pode cobrar do cliente um valor arredondado/acima do preço SuperFrete, sem alterar o que a API cobra na etiqueta.
+
+| Flag | Default | Efeito |
+|------|---------|--------|
+| `SUPERFRETE_PRECO_COMERCIAL_ATIVO` | `false` | OFF = preço API byte-a-byte |
+| `SUPERFRETE_PRECO_COMERCIAL_ACRESCIMO` | `10` | somado após `ceil(preço_API)` |
+
+Aplicação **só** em `FreteCotacaoService` → `preco` das opções (Venda, link cliente, snapshot, total, NF).  
+**Não** aplica em: client HTTP SuperFrete, cart/checkout/etiqueta, frete manual.
+
+Fórmula ativo: `preco_comercial = ceil(preco_API) + acrescimo`.
+
+### Emenda 2026-12-08 — cubagem do rolo editável na cotação
+
+Default permanece `literp.frete.rolo` (15×15×15 cm · 1 kg).  
+Override **opcional** só no `POST /frete/cotar` (`rolo_*_cm` / `rolo_peso_kg`) e campos na UI de Vendas.  
+Omitir = comportamento byte-a-byte. Não altera SKU, peso NF (`NfePesoExpedicao`) nem frete manual.  
+A caixa devolvida pela SuperFrete segue no snapshot/etiqueta como hoje.

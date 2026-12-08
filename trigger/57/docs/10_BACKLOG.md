@@ -131,7 +131,8 @@ Status: `Backlog` · `Pronto para executar` · `Em andamento` · `Feito`
 - **Depende de:** BL-030 · ADR_017
 - **Aceite:** só DFS AUTORIZADO + TERCEIROS; cart→checkout→print; chave 44 em `options.invoice`; falha de etiqueta não reabre NF; Fake cobre lab
 - **Entrega:** `FreteEtiquetaService` · `POST /faturamentos/{id}/frete/etiqueta` · UI Titulos · Fake/Http clients
-- **Não faz:** webhook rastreio · Jadlog/Loggi · cancelamento automático de etiqueta no cancel NF
+- **Não faz:** webhook rastreio · cancelamento automático de etiqueta no cancel NF
+- **Emenda 2026-12-08:** cotação default inclui Jadlog/Loggi/J&T; etiqueta não-Correios com declaração de conteúdo (ADR-017)
 
 ### BL-030 · [fat] Eco frete na NF-e / DANFE
 - **Status:** Feito

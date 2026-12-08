@@ -21,5 +21,8 @@ class FakeSuperFreteClientTest extends TestCase
         $print = $client->imprimirEtiquetas(['fake-abc123']);
         $this->assertSame($pago['print_url'], $print['url']);
         $this->assertStringNotContainsString('sandbox.superfrete.com', $print['url']);
+
+        $conta = $client->consultarConta();
+        $this->assertGreaterThan(0, (int) $conta['shipments_available']);
     }
 }

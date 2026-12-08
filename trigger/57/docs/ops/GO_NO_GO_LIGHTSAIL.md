@@ -32,8 +32,10 @@ Decisão canônica para a thread de deploy. **Não sobe** enquanto houver FAIL.
 - [ ] Firewall só 80/443 (MySQL/Redis/API **não** publicados)
 - [ ] Health `stage` = `homolog` (ou `production` se for o caso)
 - [ ] Login admin + MFA (`AUTH_MFA_REQUIRED=true` em production; enrollment no 1º login se ainda não ativo)
+- [ ] Licença: `AUTH_LICENCA_ENFORCE=true` + `LICENCA_COBRANCA_DRIVER=production` · Inter **dono** em `/plataforma/licenca` (clientId/secret + `.crt`/`.key` + webhook secret) · **Testar OAuth** verde · NÃO usar `INTER_*` de vendas para mensalidade
+- [ ] Webhook Inter: `INTER_WEBHOOK_SECRET` (vendas) e/ou secret do cofre dono · URL `/api/v1/webhooks/bancarios/inter` cadastrada no Banking (fan-out vendas→licença)
 - [ ] A1 apto (CNPJ idêntico à empresa)
-- [ ] Ensaio: upload/DF-e · venda · FAT · NF-e homolog · webhook Inter (secret)
+- [ ] Ensaio: upload/DF-e · venda · FAT · NF-e homolog · webhook Inter (secret) · quitação licença (Pix dono)
 
 ### Importantes (WARN — pode homologar com plano)
 

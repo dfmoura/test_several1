@@ -118,6 +118,12 @@ final class CheckoutLinkService
                     'cpf_cnpj' => (string) $cliente->documento,
                     'nome' => (string) $cliente->nome,
                     'email' => $cliente->email ?? null,
+                    'endereco' => (string) ($cliente->logradouro ?? ''),
+                    'numero' => (string) ($cliente->numero ?? ''),
+                    'bairro' => (string) ($cliente->bairro ?? ''),
+                    'cidade' => (string) ($cliente->municipio ?? ''),
+                    'uf' => (string) ($cliente->uf ?? ''),
+                    'cep' => (string) ($cliente->cep ?? ''),
                 ],
                 'mensagem' => 'Venda '.$venda->codigo,
             ]);
@@ -417,25 +423,32 @@ final class CheckoutLinkService
      * Webhook Inter Bolepix — marca VEN PAGA por codigoSolicitacao.
      *
      * @param  array<string, mixed>  $payload
+     * @param  bool  $secretJaValidado  true quando o controller já aceitou vendas OU licença (dono)
      * @return array{ok: bool, venda_id?: int, status?: string, motivo?: string}
      */
-    public function processarWebhookInter(array $payload, ?string $headerSecret = null): array
-    {
-        $esperado = trim((string) config('literp.cobranca.webhook_secret', ''));
-        $stage = strtolower((string) config('literp.stage', 'local'));
+    public function processarWebhookInter(
+        array $payload,
+        ?string $headerSecret = null,
+        bool $secretJaValidado = false,
+    ): array {
         $driver = $this->integracoes->driverCobranca();
 
-        // Homolog/prod (ou driver real): secret obrigatório — fail-closed.
-        if ($esperado === '' && ($stage !== 'local' || $driver !== 'fake')) {
-            throw ValidationException::withMessages([
-                'webhook' => 'INTER_WEBHOOK_SECRET não configurado — webhook recusado.',
-            ]);
-        }
-        if ($esperado !== '') {
-            if (! is_string($headerSecret) || ! hash_equals($esperado, $headerSecret)) {
+        if (! $secretJaValidado) {
+            $esperado = trim((string) config('literp.cobranca.webhook_secret', ''));
+            $stage = strtolower((string) config('literp.stage', 'local'));
+
+            // Homolog/prod (ou driver real): secret obrigatório — fail-closed.
+            if ($esperado === '' && ($stage !== 'local' || $driver !== 'fake')) {
                 throw ValidationException::withMessages([
-                    'webhook' => 'Secret do webhook Inter inválido.',
+                    'webhook' => 'INTER_WEBHOOK_SECRET não configurado — webhook recusado.',
                 ]);
+            }
+            if ($esperado !== '') {
+                if (! is_string($headerSecret) || ! hash_equals($esperado, $headerSecret)) {
+                    throw ValidationException::withMessages([
+                        'webhook' => 'Secret do webhook Inter inválido.',
+                    ]);
+                }
             }
         }
 

@@ -50,4 +50,16 @@ interface SuperFreteClient
      * @return array{id: string, status: string, tracking: string|null, price: float|null}
      */
     public function consultarPedido(string $id): array;
+
+    /**
+     * Conta dona do token (saldo + limite de etiquetas aguardando postagem).
+     *
+     * @return array{
+     *   id: string,
+     *   balance: float|null,
+     *   shipments: int|null,
+     *   shipments_available: int|null
+     * }
+     */
+    public function consultarConta(): array;
 }

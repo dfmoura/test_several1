@@ -70,6 +70,19 @@ class LicencaController extends Controller
         ]);
     }
 
+    public function boletoPdf(Request $request): \Symfony\Component\HttpFoundation\Response
+    {
+        $fatura = $this->faturaAbertaOuFalhar();
+        $pdf = $this->cobranca->baixarPdfBoleto($fatura);
+        $nome = preg_replace('/[^A-Za-z0-9_-]/', '', $fatura->codigo) ?: 'licenca';
+
+        return response($pdf, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="'.$nome.'-boleto.pdf"',
+            'Cache-Control' => 'private, no-store',
+        ]);
+    }
+
     private function faturaAbertaOuFalhar(): LicencaFatura
     {
         $fatura = LicencaFatura::query()

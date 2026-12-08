@@ -22,6 +22,8 @@ type CobrancaMeta = {
   implantado: boolean
   fonte: string
   configurado: boolean
+  /** ADR-021: false se Client ID = Inter da mensalidade TRIGGER */
+  separado_da_plataforma?: boolean
   has_client_id: boolean
   has_client_secret: boolean
   has_conta_corrente: boolean
@@ -292,8 +294,16 @@ export function IntegracoesPage() {
             )}
           </div>
           <p className="muted form-hint">
-            Inter Bolepix · OAuth + mTLS. Lab em fake; sandbox/prod exige client + certificado.
+            Inter Bolepix da Conta PJ da empresa (vendas) · OAuth + mTLS. Tem de ser outra Conta
+            — não outro app da Conta da mensalidade TRIGGER. Habilite Gestão de Cobranças no
+            Internet Banking PJ. Lab em fake; sandbox/prod exige client + certificado.
           </p>
+          {cb && cb.separado_da_plataforma === false && (
+            <p className="form-error" role="alert">
+              Este Client ID é o Inter da plataforma. Cadastre o Inter da empresa — trilhos
+              separados (ADR-021).
+            </p>
+          )}
 
           {cb && (
             <dl className="meta integracoes-meta">

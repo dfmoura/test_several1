@@ -30,6 +30,11 @@ class FreteController extends Controller
             'volume_ids' => ['sometimes', 'array'],
             'volume_ids.*' => ['integer', 'min:1'],
             'insurance_value' => ['nullable', 'numeric', 'min:0'],
+            // Override opcional da cubagem do rolo (default = literp.frete.rolo).
+            'rolo_altura_cm' => ['nullable', 'numeric', 'min:1', 'max:200'],
+            'rolo_largura_cm' => ['nullable', 'numeric', 'min:1', 'max:200'],
+            'rolo_comprimento_cm' => ['nullable', 'numeric', 'min:1', 'max:200'],
+            'rolo_peso_kg' => ['nullable', 'numeric', 'min:0.1', 'max:100'],
         ]);
 
         return response()->json($this->cotacao->cotar($data));

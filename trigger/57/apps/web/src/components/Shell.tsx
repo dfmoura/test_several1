@@ -1,4 +1,4 @@
-import { Link, NavLink, Outlet } from 'react-router-dom'
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { can, type User } from '../lib/api'
 import { BRAND } from '../lib/brand'
 import { BrandBar } from './BrandBar'
@@ -8,6 +8,11 @@ type LicencaSnap = {
   status?: string
   dias_restantes?: number | null
   mensagem?: string | null
+  fatura?: {
+    codigo?: string
+    total?: string
+    vencimento?: string | null
+  } | null
 }
 
 type Props = {
@@ -79,6 +84,11 @@ const NAV: NavGroup[] = [
   {
     label: 'Sistema',
     items: [
+      {
+        to: '/licenca',
+        label: 'Mensalidade',
+        hint: 'Cobrança de uso do sistema (TRIGGER)',
+      },
       { to: '/seguranca', label: 'Segurança', hint: 'Authenticator (MFA)' },
       { to: '/auditoria', label: 'Auditoria', perms: ['auditoria.ler'] },
       {
@@ -91,11 +101,41 @@ const NAV: NavGroup[] = [
   },
 ]
 
+function IconVerCobranca() {
+  return (
+    <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden>
+      <rect x="2" y="5" width="20" height="14" rx="2" fill="none" stroke="currentColor" strokeWidth="1.75" />
+      <path d="M2 10h20" fill="none" stroke="currentColor" strokeWidth="1.75" />
+      <path d="M6 15h2" fill="none" stroke="currentColor" strokeWidth="1.75" />
+      <circle cx="17" cy="15" r="1.5" fill="currentColor" />
+    </svg>
+  )
+}
+
+function formatVencCurto(iso?: string | null): string {
+  if (!iso) return ''
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso)
+  return m ? `${m[3]}/${m[2]}` : iso
+}
+
 export function Shell({ user, onLogout, licenca }: Props) {
-  const aviso =
-    licenca?.status === 'aviso' && licenca.mensagem
-      ? licenca.mensagem
-      : null
+  const location = useLocation()
+  const temAviso = licenca?.status === 'aviso'
+  const naMensalidade = location.pathname === '/licenca'
+  const fatura = licenca?.fatura
+  const metaParts: string[] = []
+  if (fatura?.codigo) metaParts.push(fatura.codigo)
+  if (fatura?.vencimento) metaParts.push(`vence ${formatVencCurto(fatura.vencimento)}`)
+  if (fatura?.total) {
+    metaParts.push(
+      `R$ ${Number(fatura.total).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`,
+    )
+  }
+  const meta = metaParts.join(' · ')
+  const title =
+    meta !== ''
+      ? `Cobrança pendente · ${meta}`
+      : (licenca?.mensagem ?? 'Cobrança de uso pendente')
 
   return (
     <div className="app-shell">
@@ -110,7 +150,10 @@ export function Shell({ user, onLogout, licenca }: Props) {
 
         <nav className="side-nav">
           {NAV.map((group) => {
-            const items = group.items.filter((item) => !item.perms || can(user, ...item.perms))
+            const items = group.items.filter((item) => {
+              if (item.to === '/licenca' && user.is_plataforma) return false
+              return !item.perms || can(user, ...item.perms)
+            })
             if (items.length === 0) return null
             return (
               <div key={group.label} className="nav-group">
@@ -143,9 +186,20 @@ export function Shell({ user, onLogout, licenca }: Props) {
         </div>
       </aside>
       <main className="main">
-        {aviso ? (
-          <div className="licenca-aviso no-print" role="status">
-            {aviso}
+        {temAviso && !naMensalidade ? (
+          <div className="licenca-aviso licenca-aviso--compact no-print" role="status">
+            <p className="licenca-aviso-line" title={licenca?.mensagem ?? title}>
+              <strong>Cobrança pendente</strong>
+              {meta ? <span className="licenca-aviso-meta-inline"> · {meta}</span> : null}
+            </p>
+            <Link
+              to="/licenca"
+              className="nf-icon-btn is-primary licenca-aviso-icon"
+              title="Ver cobrança"
+              aria-label="Ver cobrança"
+            >
+              <IconVerCobranca />
+            </Link>
           </div>
         ) : null}
         <Outlet />

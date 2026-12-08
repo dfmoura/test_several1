@@ -4,6 +4,7 @@ namespace App\Services\Licenca;
 
 use App\Models\LicencaIntegracaoInter;
 use Illuminate\Support\Facades\Crypt;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Cofre Inter do dono (TRIGGER) — separado do Inter de vendas (ADR-021).
@@ -24,7 +25,14 @@ final class LicencaInterIntegracaoService
     }
 
     /**
-     * @return array{configurado: bool, ambiente: string, conta_corrente: ?string, ativo: bool, tem_cert: bool}
+     * @return array{
+     *   configurado: bool,
+     *   ambiente: string,
+     *   conta_corrente: ?string,
+     *   ativo: bool,
+     *   tem_cert: bool,
+     *   tem_webhook_secret: bool
+     * }
      */
     public function status(): array
     {
@@ -36,6 +44,7 @@ final class LicencaInterIntegracaoService
             'conta_corrente' => $row->conta_corrente,
             'ativo' => (bool) $row->ativo,
             'tem_cert' => filled($row->cert_pem_cipher) && filled($row->key_pem_cipher),
+            'tem_webhook_secret' => filled($row->webhook_secret_cipher),
         ];
     }
 
@@ -111,6 +120,36 @@ final class LicencaInterIntegracaoService
     public function plainWebhookSecret(): ?string
     {
         return $this->decrypt($this->singleton()->webhook_secret_cipher);
+    }
+
+    /**
+     * Materializa cert/key PEM do cofre dono em arquivos temporários (mTLS).
+     *
+     * @return array{cert: string, key: string, cleanup: list<string>}
+     */
+    public function materializarTls(): array
+    {
+        $certPem = trim((string) ($this->plainCertPem() ?? ''));
+        $keyPem = trim((string) ($this->plainKeyPem() ?? ''));
+        if ($certPem === '' || $keyPem === '') {
+            throw ValidationException::withMessages([
+                'cobranca' => 'Certificado/chave Inter (mensalidade) ausentes no cofre.',
+            ]);
+        }
+
+        $cert = tempnam(sys_get_temp_dir(), 'literp_lic_inter_cert_');
+        $key = tempnam(sys_get_temp_dir(), 'literp_lic_inter_key_');
+        if ($cert === false || $key === false) {
+            throw ValidationException::withMessages([
+                'cobranca' => 'Não foi possível materializar o certificado Inter (mensalidade).',
+            ]);
+        }
+        file_put_contents($cert, $certPem);
+        file_put_contents($key, $keyPem);
+        @chmod($cert, 0600);
+        @chmod($key, 0600);
+
+        return ['cert' => $cert, 'key' => $key, 'cleanup' => [$cert, $key]];
     }
 
     private function decrypt(?string $cipher): ?string

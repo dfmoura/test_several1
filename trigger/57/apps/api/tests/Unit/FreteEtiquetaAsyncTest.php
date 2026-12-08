@@ -142,6 +142,17 @@ class FreteEtiquetaAsyncTest extends TestCase
                     'price' => 18.61,
                 ];
             }
+
+            public function consultarConta(): array
+            {
+                return [
+                    'id' => 'stub',
+                    'balance' => 100.0,
+                    'shipments' => 0,
+                    'shipments_available' => 50,
+                ];
+            }
+
         };
 
         try {
@@ -208,6 +219,17 @@ class FreteEtiquetaAsyncTest extends TestCase
                     'price' => 22.05,
                 ];
             }
+
+            public function consultarConta(): array
+            {
+                return [
+                    'id' => 'stub',
+                    'balance' => 100.0,
+                    'shipments' => 0,
+                    'shipments_available' => 50,
+                ];
+            }
+
         };
 
         (new FreteEtiquetaService($client))->emitirParaFaturamento($fat->fresh(['venda.cliente', 'dfs']));
@@ -271,6 +293,17 @@ class FreteEtiquetaAsyncTest extends TestCase
                     'price' => 18.61,
                 ];
             }
+
+            public function consultarConta(): array
+            {
+                return [
+                    'id' => 'stub',
+                    'balance' => 100.0,
+                    'shipments' => 0,
+                    'shipments_available' => 50,
+                ];
+            }
+
         };
 
         $out = (new FreteEtiquetaService($client))->emitirParaFaturamento($fat, true);
@@ -330,6 +363,17 @@ class FreteEtiquetaAsyncTest extends TestCase
                     'price' => 22.05,
                 ];
             }
+
+            public function consultarConta(): array
+            {
+                return [
+                    'id' => 'stub',
+                    'balance' => 100.0,
+                    'shipments' => 0,
+                    'shipments_available' => 50,
+                ];
+            }
+
         };
     }
 

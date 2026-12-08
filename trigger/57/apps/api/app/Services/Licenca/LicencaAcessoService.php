@@ -56,17 +56,21 @@ final class LicencaAcessoService
      *   status: 'ok'|'aviso'|'bloqueado'|'desligado',
      *   dias_restantes: ?int,
      *   mensagem: ?string,
+     *   cobranca_driver: string,
      *   fatura: ?array<string, mixed>
      * }
      */
     public function snapshot(?User $user = null): array
     {
+        $driver = strtolower(trim((string) config('literp.licenca.cobranca_driver', 'fake')));
+
         if (! $this->enforceAtivo()) {
             return [
                 'enforce' => false,
                 'status' => 'desligado',
                 'dias_restantes' => null,
                 'mensagem' => null,
+                'cobranca_driver' => $driver,
                 'fatura' => null,
             ];
         }
@@ -77,6 +81,7 @@ final class LicencaAcessoService
                 'status' => 'ok',
                 'dias_restantes' => null,
                 'mensagem' => 'Operador da plataforma — bypass de bloqueio.',
+                'cobranca_driver' => $driver,
                 'fatura' => null,
             ];
         }
@@ -87,17 +92,35 @@ final class LicencaAcessoService
             ->orderBy('vencimento')
             ->first();
 
-        if (! $aberta) {
+        $hoje = now()->startOfDay();
+        $estado = $this->estado();
+        $cicloFim = $estado->ciclo_fim?->copy()->startOfDay();
+
+        // Fail-closed: ciclo acabou e ainda não há fatura aberta (job/login devem emitir).
+        if (! $aberta && $cicloFim && $hoje->gt($cicloFim)) {
             return [
                 'enforce' => true,
-                'status' => 'ok',
-                'dias_restantes' => null,
-                'mensagem' => null,
+                'status' => 'bloqueado',
+                'dias_restantes' => (int) $hoje->diffInDays($cicloFim, false),
+                'mensagem' => 'Ciclo de uso vencido. Quite a mensalidade para liberar o sistema.',
+                'cobranca_driver' => $driver,
                 'fatura' => null,
             ];
         }
 
-        $hoje = now()->startOfDay();
+        if (! $aberta) {
+            return [
+                'enforce' => true,
+                'status' => 'ok',
+                'dias_restantes' => $cicloFim
+                    ? (int) $hoje->diffInDays($cicloFim, false)
+                    : null,
+                'mensagem' => null,
+                'cobranca_driver' => $driver,
+                'fatura' => null,
+            ];
+        }
+
         $venc = $aberta->vencimento->copy()->startOfDay();
         $dias = (int) $hoje->diffInDays($venc, false);
 
@@ -107,6 +130,7 @@ final class LicencaAcessoService
                 'status' => 'bloqueado',
                 'dias_restantes' => $dias,
                 'mensagem' => 'Mensalidade vencida. Quite para liberar o sistema.',
+                'cobranca_driver' => $driver,
                 'fatura' => $this->faturaDto($aberta),
             ];
         }
@@ -119,6 +143,7 @@ final class LicencaAcessoService
                 'mensagem' => $dias === 0
                     ? 'A mensalidade vence hoje. Após o vencimento o sistema fica bloqueado até o pagamento.'
                     : "A mensalidade vence em {$dias} dia(s). Após essa data o sistema fica bloqueado até o pagamento.",
+                'cobranca_driver' => $driver,
                 'fatura' => $this->faturaDto($aberta),
             ];
         }
@@ -128,6 +153,7 @@ final class LicencaAcessoService
             'status' => 'ok',
             'dias_restantes' => $dias,
             'mensagem' => null,
+            'cobranca_driver' => $driver,
             'fatura' => $this->faturaDto($aberta),
         ];
     }
@@ -157,6 +183,10 @@ final class LicencaAcessoService
             'linha_digitavel' => $f->linha_digitavel,
             'qr_url' => $f->qr_url,
             'pix_qr_base64' => $f->pix_qr_base64,
+            'tem_boleto_pdf' => filled($f->inter_codigo_solicitacao)
+                && ! str_starts_with(strtoupper((string) $f->inter_codigo_solicitacao), 'FAKE-'),
+            'inter_oficial' => filled($f->inter_codigo_solicitacao)
+                && ! str_starts_with(strtoupper((string) $f->inter_codigo_solicitacao), 'FAKE-'),
             'itens' => $f->itens->map(fn ($i) => [
                 'tipo' => $i->tipo,
                 'descricao' => $i->descricao,
