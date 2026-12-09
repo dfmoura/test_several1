@@ -13,6 +13,7 @@ use App\Services\Consulta\BrasilApiClient;
 use App\Services\Consulta\FiscalCatalogService;
 use App\Services\Consulta\GeoEnderecoService;
 use App\Services\Consulta\OpenRouteServiceClient;
+use App\Services\Financeiro\CondicaoPagamentoParser;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -461,6 +462,25 @@ class ConsultaController extends Controller
             $empresa,
             $validated['q'] ?? null,
         );
+
+        return response()->json(['data' => $data]);
+    }
+
+    /**
+     * Prévia das parcelas que o FAT gerará a partir do texto da condição (mesmo parser).
+     */
+    public function condicaoPagamentoPreview(Request $request): JsonResponse
+    {
+        $empresa = app('empresa');
+        if (! $empresa instanceof Empresa) {
+            abort(400, 'Empresa não selecionada.');
+        }
+
+        $validated = $request->validate([
+            'texto' => ['nullable', 'string', 'max:64'],
+        ]);
+
+        $data = (new CondicaoPagamentoParser)->preview($validated['texto'] ?? null);
 
         return response()->json(['data' => $data]);
     }

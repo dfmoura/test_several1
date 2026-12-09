@@ -229,6 +229,46 @@ class AdiantamentoOrcamentoTest extends TestCase
         $this->assertTrue(collect($list->json('data'))->contains(fn ($r) => $r['codigo'] === $tit->codigo));
     }
 
+    public function test_percentual_do_sinal_vem_da_condicao_nao_do_parametro_emp(): void
+    {
+        ParametroEmpresa::query()->create([
+            'empresa_id' => $this->empresa->id,
+            'chave' => AdiantamentoService::PARAM_PERCENTUAL,
+            'valor' => '50',
+            'status' => 'APROVADO',
+            'versao' => 1,
+        ]);
+
+        Sanctum::actingAs($this->comercial);
+        $create = $this->withHeader('X-Empresa-Id', (string) $this->empresa->id)
+            ->postJson('/api/v1/orcamentos', array_merge($this->payload(), [
+                'condicao_pagamento' => '30% sinal + 70% 28 DDL',
+            ]));
+        $create->assertCreated();
+        $id = (int) $create->json('data.id');
+        $orc = Orcamento::query()->findOrFail($id);
+        $faixa0 = (float) \App\Support\OrcamentoAceiteFaixas::valorBaseAdiantamento($orc, 0);
+        $this->assertGreaterThan(0, $faixa0);
+
+        $contatoId = ParceiroContato::query()->where('parceiro_id', $this->parceiro->id)->value('id');
+        $env = $this->withHeader('X-Empresa-Id', (string) $this->empresa->id)
+            ->postJson("/api/v1/orcamentos/{$id}/enviar-aprovacao", [
+                'parceiro_contato_id' => $contatoId,
+            ]);
+        $env->assertOk();
+        $token = (string) $env->json('data.token');
+
+        $ok = $this->postJson("/api/v1/publico/orcamentos/{$token}/decidir", [
+            'acao' => 'APROVAR',
+            'faixa_index' => 0,
+            'nome_cliente' => 'Ana Nova',
+        ]);
+        $ok->assertOk();
+        $this->assertSame('30', $ok->json('data.adiantamento.percentual'));
+        $esperado = round($faixa0 * 0.30, 2);
+        $this->assertEqualsWithDelta($esperado, (float) $ok->json('data.adiantamento.valor'), 0.02);
+    }
+
     public function test_webhook_mock_baixa_idempotente_e_libera_orcamento(): void
     {
         $token = $this->criarEEnviar();

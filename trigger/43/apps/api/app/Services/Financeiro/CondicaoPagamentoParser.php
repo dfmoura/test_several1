@@ -13,14 +13,14 @@ use App\Support\PadraoDecimal;
  *   vazia: bool,
  *   reconhecida: bool,
  *   parcelas: list<ParcelaSpec>,
- *   problemas: list<string>
+ *   problemas: list<string>,
+ *   percentual_sinal: string|null
  * }
  */
 final class CondicaoPagamentoParser
 {
     /**
-     * Avalia se o texto é apto ao financeiro (gate ORC / aviso FAT).
-     * Não altera o rateio — só classifica e lista problemas humanos.
+     * Avalia se o texto é apto ao financeiro (gate ORC / aviso FAT / prévia UX).
      *
      * @return Avaliacao
      */
@@ -35,6 +35,7 @@ final class CondicaoPagamentoParser
                 'problemas' => [
                     'Informe a condição de pagamento da proposta (ex.: 28 DDL).',
                 ],
+                'percentual_sinal' => null,
             ];
         }
 
@@ -46,6 +47,10 @@ final class CondicaoPagamentoParser
             $problemas[] = 'Condição não reconhecida pelo financeiro. Use: À vista, PIX antecipado, N DDL, N dias, 14/28/42 ou 50% sinal + 50% 28 DDL.';
         }
 
+        foreach ($this->problemasPrazoOmitido($parcelas) as $p) {
+            $problemas[] = $p;
+        }
+
         $problemas = array_values(array_unique($problemas));
 
         return [
@@ -53,7 +58,53 @@ final class CondicaoPagamentoParser
             'reconhecida' => ! $naoReconhecida && $problemas === [],
             'parcelas' => $parcelas,
             'problemas' => $problemas,
+            'percentual_sinal' => $this->percentualSinalDasParcelas($parcelas),
         ];
+    }
+
+    /**
+     * Prévia estável para UX/API (sem valor monetário).
+     *
+     * @return array{
+     *   texto: string,
+     *   reconhecida: bool,
+     *   vazia: bool,
+     *   problemas: list<string>,
+     *   percentual_sinal: string|null,
+     *   parcelas: list<array{parcela: int, dias: int, peso_pct: string, rotulo: string, sinal: bool}>
+     * }
+     */
+    public function preview(?string $condicao): array
+    {
+        $texto = trim((string) $condicao);
+        $aval = $this->avaliar($texto !== '' ? $texto : null);
+        $parcelas = [];
+        foreach ($aval['parcelas'] as $p) {
+            $parcelas[] = [
+                'parcela' => (int) $p['parcela'],
+                'dias' => (int) $p['dias'],
+                'peso_pct' => $this->pesoParaPct($p['peso']),
+                'rotulo' => (string) $p['rotulo'],
+                'sinal' => (bool) $p['sinal'],
+            ];
+        }
+
+        return [
+            'texto' => $texto,
+            'reconhecida' => $aval['reconhecida'],
+            'vazia' => $aval['vazia'],
+            'problemas' => $aval['problemas'],
+            'percentual_sinal' => $aval['percentual_sinal'],
+            'parcelas' => $parcelas,
+        ];
+    }
+
+    /**
+     * Percentual de sinal declarado no texto (null se a condição não menciona sinal).
+     */
+    public function percentualSinal(?string $condicao): ?string
+    {
+        return $this->percentualSinalDasParcelas($this->parse($condicao));
     }
 
     /**
@@ -71,9 +122,10 @@ final class CondicaoPagamentoParser
             return $percentuais;
         }
 
-        $semDdl = preg_replace('/\s*DDL\s*$/i', '', $c) ?? $c;
-        if (preg_match('/^\s*\d+(?:\s*\/\s*\d+)+\s*$/', $semDdl) === 1) {
-            $dias = array_map(static fn (string $p): int => (int) trim($p), preg_split('/\s*\/\s*/', trim($semDdl)) ?: []);
+        // "30/60/90" e "30/60/90 dias" / "14/28/42 DDL"
+        $semSufixo = preg_replace('/\s*(DDL|dias?)\s*$/i', '', $c) ?? $c;
+        if (preg_match('/^\s*\d+(?:\s*\/\s*\d+)+\s*$/', $semSufixo) === 1) {
+            $dias = array_map(static fn (string $p): int => (int) trim($p), preg_split('/\s*\/\s*/', trim($semSufixo)) ?: []);
             $n = count($dias);
             $peso = bcdiv('1', (string) max($n, 1), 8);
             $out = [];
@@ -189,6 +241,36 @@ final class CondicaoPagamentoParser
     }
 
     /**
+     * Parcela % sem prazo e sem ser sinal/à vista → omissão silenciosa (antes virava dia 0).
+     *
+     * @param  list<ParcelaSpec>  $parcelas
+     * @return list<string>
+     */
+    private function problemasPrazoOmitido(array $parcelas): array
+    {
+        $out = [];
+        foreach ($parcelas as $p) {
+            if ($p['sinal']) {
+                continue;
+            }
+            if ((int) $p['dias'] !== 0) {
+                continue;
+            }
+            $fold = $this->fold((string) $p['rotulo']);
+            if (preg_match('/a\s*vista|avista|antecipad/', $fold) === 1) {
+                continue;
+            }
+            // Peso < 1 sugere condição percentual com prazo omitido.
+            if (bccomp((string) $p['peso'], '1', 8) < 0) {
+                $out[] = 'Informe o prazo de cada parcela (ex.: 50% sinal + 50% 28 DDL ou 50% 30 dias).';
+                break;
+            }
+        }
+
+        return $out;
+    }
+
+    /**
      * @return list<string>
      */
     private function problemasPercentuais(string $condicao): array
@@ -234,6 +316,27 @@ final class CondicaoPagamentoParser
         return $trimmed !== '' ? $trimmed : '0';
     }
 
+    private function pesoParaPct(string $peso): string
+    {
+        return $this->formatPct(PadraoDecimal::roundHalfUp(bcmul($peso, '100', 8), 2));
+    }
+
+    /**
+     * @param  list<ParcelaSpec>  $parcelas
+     */
+    private function percentualSinalDasParcelas(array $parcelas): ?string
+    {
+        foreach ($parcelas as $p) {
+            if (! $p['sinal']) {
+                continue;
+            }
+
+            return $this->pesoParaPct((string) $p['peso']);
+        }
+
+        return null;
+    }
+
     /**
      * @return list<ParcelaSpec>
      */
@@ -253,10 +356,15 @@ final class CondicaoPagamentoParser
             $pct = str_replace(',', '.', $m[1]);
             $peso = bcdiv($pct, '100', 8);
             $fold = $this->fold($part);
-            $sinal = str_contains($fold, 'sinal') || str_contains($fold, 'adiant');
+            $sinal = str_contains($fold, 'sinal')
+                || str_contains($fold, 'adiant')
+                || str_contains($fold, 'entrada');
             $dias = 0;
             $rotulo = $pct.'%';
             if (preg_match('/(\d+)\s*ddl/i', $part, $dm) === 1) {
+                $dias = (int) $dm[1];
+                $rotulo .= ' '.$dias.' DDL';
+            } elseif (preg_match('/(\d+)\s*dias?\b/i', $part, $dm) === 1) {
                 $dias = (int) $dm[1];
                 $rotulo .= ' '.$dias.' DDL';
             } elseif (preg_match('/a\s*vista|avista/', $fold) === 1) {

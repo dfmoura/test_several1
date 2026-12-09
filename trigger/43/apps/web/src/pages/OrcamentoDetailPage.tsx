@@ -13,6 +13,7 @@ import {
   valorDescontoInformado,
 } from '../lib/orcamentoForm';
 import { buildItensResultadoUi, rotuloItemOrc } from '../lib/orcamentoResultadoItens';
+import { CondicaoPagamentoPreview } from '../components/CondicaoPagamentoPreview';
 import { OrcamentoResultado } from '../components/OrcamentoResultado';
 import { PageHeader } from '../components/PageHeader';
 import { RegistroMetaStrip } from '../components/RegistroMetaStrip';
@@ -828,6 +829,9 @@ export function OrcamentoDetailPage() {
               <div>
                 <span>Condição / forma</span>
                 <strong>{condicoesComerciaisSnap}</strong>
+                {condicaoSnap ? (
+                  <CondicaoPagamentoPreview texto={condicaoSnap} compact />
+                ) : null}
               </div>
             ) : null}
             <div>

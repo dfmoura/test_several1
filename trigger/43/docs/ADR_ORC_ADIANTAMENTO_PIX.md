@@ -17,7 +17,7 @@ O link de aprovação (ADR_ORC_LINK_APROVACAO) registra o aceite comercial. Cen�
 | ORC `status=APROVADO` no clique | Aceite comercial é fato irrevogável; rótulo operacional “aguardando adiantamento” via `financeiro_status`. |
 | `financeiro_status` = `AGUARDA_ADIANTAMENTO` \| `LIBERADO` | Sem inventar status comercial intermediário; PED consome `LIBERADO`. |
 | **Política automática por histórico** | Novo (sem PED não-cancelado) ou TIT RECEBER vencido → sinal; recorrente limpo → sem sinal. |
-| Percentual `orc.adiantamento_percentual` (default **50**) | Calibrável por EMP. |
+| Percentual do sinal | Se a condição do ORC declara `X% sinal`/`entrada`/`adiant.`, **X** manda no aceite. Senão: `orc.adiantamento_percentual` (default **50**). Quem decide *se* há sinal continua sendo a política PAR/EMP. |
 | Override `orc.adiantamento_obrigatorio=SIM` | Força sinal em todo aceite da EMP (onboarding seed default **NAO**). |
 | `limite_credito` SoD, não gate único | Continua cadastro FINANCEIRO; não decide sozinho com/sem sinal. |
 | TIT `RECEBER` + COB + BankProvider | Spine M06; CAP (TIT PAGAR) intacto. Sinal no aceite = **PIX**. |
@@ -31,7 +31,7 @@ O link de aprovação (ADR_ORC_LINK_APROVACAO) registra o aceite comercial. Cen�
 
 | Perfil | Critério | Aceite |
 |--------|----------|--------|
-| `NOVO` | Nenhum PED não-cancelado do PAR na EMP | Exige sinal 50% (PIX) |
+| `NOVO` | Nenhum PED não-cancelado do PAR na EMP | Exige sinal (PIX); % = condição ou param EMP |
 | `RECORRENTE_PENDENTE` | TIT RECEBER `ABERTO`/`PARCIAL`, `vencimento < hoje`, `saldo > 0` | Exige sinal |
 | `RECORRENTE_LIMPO` | Já teve PED e sem TIT vencido | `LIBERADO` + PED; cobrança no FAT conforme condição (boleto) |
 | Override EMP | `orc.adiantamento_obrigatorio` | Sempre exige |

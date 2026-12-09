@@ -37,6 +37,13 @@ class CondicaoPagamentoParserTest extends TestCase
         $this->assertSame([14, 28, 42], array_column($p, 'dias'));
     }
 
+    public function test_parcelas_com_sufixo_dias(): void
+    {
+        $p = $this->parser->parse('30/60/90 dias');
+        $this->assertCount(3, $p);
+        $this->assertSame([30, 60, 90], array_column($p, 'dias'));
+    }
+
     public function test_sinal_mais_saldo(): void
     {
         $p = $this->parser->parse('50% sinal + 50% 28 DDL');
@@ -50,6 +57,22 @@ class CondicaoPagamentoParserTest extends TestCase
         $this->assertCount(1, $apos);
         $this->assertSame(28, $apos[0]['dias']);
         $this->assertSame('1.00000000', $apos[0]['peso']);
+    }
+
+    public function test_sinal_mais_saldo_em_dias(): void
+    {
+        $p = $this->parser->parse('50% sinal + 50% 30 dias');
+        $this->assertCount(2, $p);
+        $this->assertTrue($p[0]['sinal']);
+        $this->assertSame(30, $p[1]['dias']);
+        $this->assertSame('50', $this->parser->percentualSinal('50% sinal + 50% 30 dias'));
+    }
+
+    public function test_entrada_conta_como_sinal(): void
+    {
+        $p = $this->parser->parse('40% entrada + 60% 28 DDL');
+        $this->assertTrue($p[0]['sinal']);
+        $this->assertSame('40', $this->parser->percentualSinal('40% entrada + 60% 28 DDL'));
     }
 
     public function test_sinal_sem_adiantamento_mantem_duas_parcelas(): void
@@ -94,14 +117,14 @@ class CondicaoPagamentoParserTest extends TestCase
 
     public function test_avaliar_reconhece_canonicos(): void
     {
-        foreach (['28 DDL', 'À vista', 'PIX antecipado', '14/28/42', '50% sinal + 50% 28 DDL', '30 dias'] as $texto) {
+        foreach (['28 DDL', 'À vista', 'PIX antecipado', '14/28/42', '50% sinal + 50% 28 DDL', '30 dias', '30/60/90 dias', '50% sinal + 50% 30 dias'] as $texto) {
             $a = $this->parser->avaliar($texto);
-            $this->assertTrue($a['reconhecida'], $texto);
+            $this->assertTrue($a['reconhecida'], $texto.' → '.implode('; ', $a['problemas']));
             $this->assertSame([], $a['problemas'], $texto);
         }
     }
 
-    public function test_avaliar_rejeita_texto_livre_e_percentual_incompleto(): void
+    public function test_avaliar_rejeita_texto_livre_percentual_incompleto_e_prazo_omitido(): void
     {
         $livre = $this->parser->avaliar('conforme combinado');
         $this->assertFalse($livre['reconhecida']);
@@ -119,5 +142,21 @@ class CondicaoPagamentoParserTest extends TestCase
         $this->assertTrue(
             (bool) array_filter($parte['problemas'], static fn (string $p) => str_contains($p, '%')),
         );
+
+        $omitido = $this->parser->avaliar('50% sinal + 50%');
+        $this->assertFalse($omitido['reconhecida']);
+        $this->assertTrue(
+            (bool) array_filter($omitido['problemas'], static fn (string $p) => str_contains($p, 'prazo')),
+        );
+    }
+
+    public function test_preview_expoe_parcelas_e_sinal(): void
+    {
+        $prev = $this->parser->preview('30% sinal + 70% 28 DDL');
+        $this->assertTrue($prev['reconhecida']);
+        $this->assertSame('30', $prev['percentual_sinal']);
+        $this->assertCount(2, $prev['parcelas']);
+        $this->assertSame('30', $prev['parcelas'][0]['peso_pct']);
+        $this->assertSame('70', $prev['parcelas'][1]['peso_pct']);
     }
 }

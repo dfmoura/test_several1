@@ -11,6 +11,7 @@ use App\Services\Cadastros\ParceiroProntidaoProposta;
 use App\Services\Calendario\DiasUteisService;
 use App\Services\Comercial\Orcamento\OrcamentoFreteEstimadoService;
 use App\Services\Financeiro\AdiantamentoService;
+use App\Services\Financeiro\CondicaoPagamentoParser;
 use App\Services\Plataforma\EmpresaAtivacaoService;
 use App\Support\FlexorcSuperficie;
 use App\Support\ModelosComposicao;
@@ -1129,6 +1130,9 @@ class OrcamentoAprovacaoService
             'tolerancia_qtd_pct' => (float) $orcamento->tolerancia_qtd_pct,
             'condicao_pagamento' => $this->nullIfEmptySnap($input['condicao_pagamento'] ?? null),
             'forma_pagamento' => $this->nullIfEmptySnap($input['forma_pagamento'] ?? null),
+            'condicao_parcelas' => $this->condicaoParcelasPreview(
+                $this->nullIfEmptySnap($input['condicao_pagamento'] ?? null)
+            ),
             'frete' => $this->fretePublico($input, $result, $faixas),
             'valor_desconto' => round(max(0, (float) ($input['valor_desconto'] ?? 0)), 2),
             'cobra_matriz' => (bool) $orcamento->cobra_matriz,
@@ -1470,6 +1474,24 @@ class OrcamentoAprovacaoService
         $s = trim((string) $value);
 
         return $s === '' ? null : $s;
+    }
+
+    /**
+     * Parcelas que o financeiro vai executar — mesma fonte do FAT (sem valor).
+     *
+     * @return list<array{parcela: int, dias: int, peso_pct: string, rotulo: string, sinal: bool}>|null
+     */
+    private function condicaoParcelasPreview(?string $condicao): ?array
+    {
+        if ($condicao === null || trim($condicao) === '') {
+            return null;
+        }
+        $prev = (new CondicaoPagamentoParser)->preview($condicao);
+        if (! $prev['reconhecida'] || $prev['parcelas'] === []) {
+            return null;
+        }
+
+        return $prev['parcelas'];
     }
 
     /**

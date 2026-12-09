@@ -67,6 +67,20 @@ class OrcamentoProntidaoPropostaTest extends TestCase
         $this->assertArrayHasKey('condicao_pagamento', $eval['bloqueios']);
     }
 
+    public function test_aceita_condicao_com_dias_e_barra(): void
+    {
+        foreach (['30/60/90 dias', '50% sinal + 50% 30 dias'] as $condicao) {
+            $orc = $this->orcamento([
+                'input_snapshot' => array_merge($this->specEtiqueta(), [
+                    'condicao_pagamento' => $condicao,
+                ]),
+            ]);
+            $eval = OrcamentoProntidaoProposta::evaluate($orc);
+            $this->assertTrue($eval['apto'], $condicao);
+            $this->assertArrayNotHasKey('condicao_pagamento', $eval['bloqueios'], $condicao);
+        }
+    }
+
     public function test_nao_exige_vendedor_nem_frete(): void
     {
         $orc = $this->orcamento();

@@ -248,6 +248,25 @@ class AdiantamentoService
     }
 
     /**
+     * Percentual efetivo do sinal no aceite: texto da condição manda quando declara "X% sinal";
+     * senão cai no parâmetro EMP (`orc.adiantamento_percentual`).
+     * Quem decide *se* há sinal continua sendo a política do PAR/EMP.
+     */
+    public function percentualDoDocumento(Empresa $empresa, Orcamento $orcamento): string
+    {
+        $input = is_array($orcamento->input_snapshot) ? $orcamento->input_snapshot : [];
+        $condicao = trim((string) ($input['condicao_pagamento'] ?? ''));
+        if ($condicao !== '') {
+            $doTexto = (new CondicaoPagamentoParser)->percentualSinal($condicao);
+            if ($doTexto !== null && bccomp($doTexto, '0', 2) > 0 && bccomp($doTexto, '100', 2) <= 0) {
+                return $doTexto;
+            }
+        }
+
+        return $this->percentual($empresa);
+    }
+
+    /**
      * Emite TIT RECEBER + COB PIX e marca ORC AGUARDA_ADIANTAMENTO.
      * Deve rodar dentro/após o aceite (ORC já APROVADO).
      *
@@ -282,7 +301,7 @@ class AdiantamentoService
         }
 
         $base = OrcamentoAceiteFaixas::valorBaseAdiantamento($orcamento, $faixaIndex);
-        $pct = $this->percentual($empresa);
+        $pct = $this->percentualDoDocumento($empresa, $orcamento);
         $valor = PadraoDecimal::roundHalfUp(
             bcmul($base, bcdiv($pct, '100', 8), 8),
             PadraoDecimal::SCALE_MONEY
@@ -460,7 +479,7 @@ class AdiantamentoService
 
         $cob = $titulo->cobrancas->sortByDesc('id')->first();
         $pct = $orcamento->empresa
-            ? $this->percentual($orcamento->empresa)
+            ? $this->percentualDoDocumento($orcamento->empresa, $orcamento)
             : '50';
 
         return [

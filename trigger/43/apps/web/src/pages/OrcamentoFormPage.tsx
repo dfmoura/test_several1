@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { CondicaoPagamentoInput } from '../components/CondicaoPagamentoInput';
+import { CondicaoPagamentoPreview } from '../components/CondicaoPagamentoPreview';
 import { FacasComposicaoEditor } from '../components/FacasComposicaoEditor';
 import type { FacaRecord } from '../components/FacaPicker';
 import type { FacaPosicaoCodigo } from '../lib/facaPosicao';
@@ -1150,8 +1151,9 @@ export function OrcamentoFormPage() {
                   <p className="form-hint" style={{ margin: 0 }}>
                     A condição define as parcelas no faturamento (ex.: 28 DDL, 14/28/42, 50% sinal + 50% 28
                     DDL). A forma define se emite cobrança PIX/boleto. Texto fora do padrão bloqueia o envio
-                    da proposta.
+                    da proposta. Se a condição declara “X% sinal”, esse % é o do aceite.
                   </p>
+                  <CondicaoPagamentoPreview texto={form.condicao_pagamento} />
                 </div>
                 {parceiroSel?.politica_comercial ? (
                   <div className="form-group span-full">

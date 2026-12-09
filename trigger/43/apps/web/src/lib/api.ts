@@ -4134,6 +4134,13 @@ export type OrcamentoPropostaPublica = {
   tolerancia_qtd_pct?: number;
   condicao_pagamento?: string | null;
   forma_pagamento?: string | null;
+  condicao_parcelas?: Array<{
+    parcela: number;
+    dias: number;
+    peso_pct: string;
+    rotulo: string;
+    sinal: boolean;
+  }> | null;
   frete?: {
     modo: string;
     texto: string;

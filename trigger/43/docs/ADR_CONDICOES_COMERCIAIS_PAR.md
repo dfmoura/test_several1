@@ -34,9 +34,11 @@ O gerador de TIT já existe (`CondicaoPagamentoParser` no FAT). Mantém-se **tex
 
 | Escolha | Motivo |
 |---------|--------|
-| **Gate no ORC** | `OrcamentoProntidaoProposta` rejeita condição vazia **ou** não reconhecida / % ≠ 100 antes do 1º envio. |
+| **Gate no ORC** | `OrcamentoProntidaoProposta` rejeita condição vazia **ou** não reconhecida / % ≠ 100 / prazo omitido antes do 1º envio. |
 | **Aviso no FAT** | PED legado com texto frágil: preview lista o problema; não bloqueia faturar. |
-| **Gramática canônica** | À vista · PIX antecipado · N DDL · N dias · 14/28/42 · `A% … + B% …` (soma 100). |
+| **Gramática canônica** | À vista · PIX antecipado · N DDL · N dias · 14/28/42 · `30/60/90 dias` · `A% … + B% …` (soma 100; prazo com DDL ou dias). |
+| **Prévia de parcelas** | Mesmo parser no form ORC (`/consulta/condicao-pagamento-preview`) e na proposta (`condicao_parcelas`). |
+| **% do sinal** | Texto da condição manda no aceite quando declara sinal — ver `ADR_ORC_ADIANTAMENTO_PIX`. |
 | **PED intacto** | Sem coluna, sem edição, sem tipagem — continua snapshot do ORC. |
 
 ## Fora de escopo

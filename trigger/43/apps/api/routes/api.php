@@ -516,5 +516,6 @@ Route::prefix('v1')->group(function () {
         Route::get('/consulta/naturezas-gerenciais', [ConsultaController::class, 'naturezasGerenciais']);
         Route::get('/consulta/departamentos', [ConsultaController::class, 'departamentos']);
         Route::get('/consulta/condicoes-pagamento-sugestoes', [ConsultaController::class, 'condicoesPagamentoSugestoes']);
+        Route::get('/consulta/condicao-pagamento-preview', [ConsultaController::class, 'condicaoPagamentoPreview']);
     });
 });

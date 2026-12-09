@@ -5,6 +5,7 @@ import {
   OrcPubItensAcordeao,
 } from './OrcPubEspecificacao';
 import { OrcPubHeroEmitente, OrcPubParteComercial } from './OrcPubParteComercial';
+import { CondicaoPagamentoPreview } from './CondicaoPagamentoPreview';
 import { TriggerAttribution } from './TriggerAttribution';
 import type { OrcamentoPropostaPublica } from '../lib/api';
 import type { AcaoModeloCliente } from '../lib/modeloDecisao';
@@ -224,6 +225,14 @@ export function OrcamentoPropostaView({
             {proposta.condicao_pagamento ? (
               <li>
                 Condição de pagamento: <strong>{proposta.condicao_pagamento}</strong>
+                {proposta.condicao_parcelas && proposta.condicao_parcelas.length > 0 ? (
+                  <div style={{ marginTop: '0.4rem' }}>
+                    <CondicaoPagamentoPreview
+                      parcelas={proposta.condicao_parcelas}
+                      compact
+                    />
+                  </div>
+                ) : null}
               </li>
             ) : null}
             {proposta.forma_pagamento ? (
