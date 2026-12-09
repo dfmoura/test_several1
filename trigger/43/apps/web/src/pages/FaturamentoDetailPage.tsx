@@ -353,9 +353,15 @@ export function FaturamentoDetailPage() {
                   </strong>
                 </div>
                 <div>
-                  <span>Valor</span>
+                  <span>Bruto</span>
                   <strong>{formatCurrency(fat.valor_bruto)}</strong>
                 </div>
+                {fat.valor_desconto && Number(fat.valor_desconto) > 0 ? (
+                  <div>
+                    <span>Desconto</span>
+                    <strong>{formatCurrency(fat.valor_desconto)}</strong>
+                  </div>
+                ) : null}
                 <div>
                   <span>Sinal apropriado</span>
                   <strong>

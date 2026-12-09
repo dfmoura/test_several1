@@ -25,10 +25,13 @@ PED PRODUZIDO (qtde_faturavel > 0)
   → FAT-  (documento comercial/financeiro; 1 por PED nesta fase)
        ├─ etiquetas = qtde_faturavel × (valor_etiqueta / qtde_faixa)
        ├─ + matriz/clichê (fixo da faixa) + faca nova (se no snapshot)
-       ├─ apropria min(sinal quitado, valor)  → não gera 2ª cobrança do sinal
+       ├─ − desconto do documento (PED snapshot; capped no bruto)
+       ├─ apropria min(sinal quitado, líquido)  → não gera 2ª cobrança do sinal
        └─ saldo > 0 → TIT origem=FATURA (1..N pela condição) → COB se PIX/Boleto
   → PED FATURADO
 ```
+
+Desconto do documento: `docs/ADR_DESCONTO_DOCUMENTO_ORC_PED_FAT.md`.
 
 | Escolha | Motivo |
 |---------|--------|

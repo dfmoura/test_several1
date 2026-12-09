@@ -21,6 +21,7 @@ use App\Services\Fiscal\EmissaoFiscalService;
 use App\Services\Fiscal\FiscalSaidaTransporte;
 use App\Services\Fiscal\NfePaQtdeModalidade;
 use App\Services\Producao\PaEmbalagemService;
+use App\Support\DescontoDocumento;
 use App\Support\FacasComposicao;
 use App\Support\ListPeriodo;
 use App\Support\PadraoDecimal;
@@ -187,6 +188,7 @@ class FaturamentoService
                 'status' => Faturamento::STATUS_CONFIRMADO,
                 'nf_status' => self::NF_PENDENTE,
                 'valor_bruto' => $calc['valor_bruto'],
+                'valor_desconto' => $calc['valor_desconto'],
                 'valor_adiantamento' => $calc['valor_adiantamento'],
                 'valor_a_cobrar' => $calc['valor_a_cobrar'],
                 'condicao_pagamento' => $calc['condicao_pagamento'],
@@ -418,6 +420,7 @@ class FaturamentoService
                 && $f->documentosFiscais->isNotEmpty()
                 && $f->documentosFiscais->every(fn ($d) => $d->eSimulado()),
             'valor_bruto' => (string) $f->valor_bruto,
+            'valor_desconto' => (string) ($f->valor_desconto ?? '0.00'),
             'valor_adiantamento' => (string) $f->valor_adiantamento,
             'valor_a_cobrar' => (string) $f->valor_a_cobrar,
             'condicao_pagamento' => $f->condicao_pagamento,
@@ -713,19 +716,26 @@ class FaturamentoService
             PadraoDecimal::SCALE_MONEY
         );
 
+        $fechamento = DescontoDocumento::aplicarNoBruto(
+            $valorBruto,
+            DescontoDocumento::doPedido($pedido)
+        );
+        $valorDesconto = $fechamento['desconto'];
+        $valorLiquido = $fechamento['liquido'];
+
         $adi = $this->adiantamentoQuitado($pedido);
         $valorAdiantamento = '0.00';
         $adiTituloId = null;
         if ($adi !== null) {
             $valorAdiantamento = PadraoDecimal::roundHalfUp((string) $adi->valor, PadraoDecimal::SCALE_MONEY);
             $adiTituloId = $adi->id;
-            if (bccomp($valorAdiantamento, $valorBruto, PadraoDecimal::SCALE_MONEY) > 0) {
-                $valorAdiantamento = $valorBruto;
+            if (bccomp($valorAdiantamento, $valorLiquido, PadraoDecimal::SCALE_MONEY) > 0) {
+                $valorAdiantamento = $valorLiquido;
             }
         }
 
         $valorACobrar = PadraoDecimal::roundHalfUp(
-            bcsub($valorBruto, $valorAdiantamento, PadraoDecimal::SCALE_MONEY + 2),
+            bcsub($valorLiquido, $valorAdiantamento, PadraoDecimal::SCALE_MONEY + 2),
             PadraoDecimal::SCALE_MONEY
         );
         if (bccomp($valorACobrar, '0', PadraoDecimal::SCALE_MONEY) < 0) {
@@ -765,8 +775,12 @@ class FaturamentoService
         if (bccomp($valorArtes, '0', PadraoDecimal::SCALE_MONEY) > 0) {
             $avisos[] = 'Valor das artes (desenvolvimento) incluído no valor da fatura.';
         }
+        if (bccomp($valorDesconto, '0', PadraoDecimal::SCALE_MONEY) > 0) {
+            $avisos[] = 'Desconto do documento aplicado no saldo a cobrar e na NF (incondicionado).';
+        }
         if ($valorACobrar === '0.00' && $adiTituloId !== null) {
-            $avisos[] = 'Saldo a cobrar é zero: o sinal cobre a quantidade faturável.';
+            $avisos[] = 'Saldo a cobrar é zero: o sinal cobre a quantidade faturável'
+                .(bccomp($valorDesconto, '0', PadraoDecimal::SCALE_MONEY) > 0 ? ' (após desconto).' : '.');
         }
         $embResumo = $this->embalagem->resumoPedido(
             $pedido->empresa ?? Empresa::query()->findOrFail($pedido->empresa_id),
@@ -808,6 +822,8 @@ class FaturamentoService
             'qtde_faturavel' => $qtdeFaturavel,
             'qtde_pedida' => $travado['qtde_faixa'],
             'valor_bruto' => $valorBruto,
+            'valor_desconto' => $valorDesconto,
+            'valor_liquido' => $valorLiquido,
             'valor_adiantamento' => $valorAdiantamento,
             'valor_a_cobrar' => $valorACobrar,
             'adiantamento_titulo_id' => $adiTituloId,
@@ -842,6 +858,8 @@ class FaturamentoService
                 'valor_matriz' => $valorMatriz,
                 'valor_faca' => $valorFaca,
                 'valor_artes' => $valorArtes,
+                'valor_desconto' => $valorDesconto,
+                'valor_liquido' => $valorLiquido,
                 'preco_unitario' => $travado['preco_unitario'],
                 'qtde_pedida' => $pedido->itens->first()?->qtde_pedida,
                 'qtde_faturavel' => $pedido->itens->first()?->qtde_faturavel,

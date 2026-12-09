@@ -4,6 +4,7 @@ import { PageHeader } from '../components/PageHeader';
 import { StatusPill } from '../components/StatusPill';
 import { DocumentoFiscalPreviaCard } from '../components/DocumentoFiscalPrevia';
 import { IconCheck } from '../components/NavIcons';
+import { NumericInput } from '../components/NumericInput';
 import { ParceiroCombobox } from '../components/ParceiroCombobox';
 import {
   identidadeParteComercial,
@@ -51,6 +52,8 @@ export function PedidoDetailPage() {
   const [transportador, setTransportador] = useState<Parceiro | null>(null);
   const [nfeQtdeModo, setNfeQtdeModo] = useState(NFE_QTDE_ETIQUETA);
   const [pedidoClienteEdit, setPedidoClienteEdit] = useState('');
+  const [descontoEdit, setDescontoEdit] = useState(0);
+  const [motivoDesconto, setMotivoDesconto] = useState('');
 
   const load = async () => {
     setLoading(true);
@@ -59,6 +62,7 @@ export function PedidoDetailPage() {
       const res = await api.get<{ data: Pedido }>(`/pedidos/${id}`);
       setPedido(res.data);
       setPedidoClienteEdit(res.data.pedido_cliente ?? '');
+      setDescontoEdit(descontoDoPedido(res.data));
       if (
         res.data.status === 'PRODUZIDO' ||
         res.data.status === 'FATURADO' ||
@@ -117,6 +121,42 @@ export function PedidoDetailPage() {
       );
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Falha ao gravar pedido do cliente.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const salvarDesconto = async () => {
+    if (!pedido) return;
+    const motivo = motivoDesconto.trim();
+    if (motivo.length < 3) {
+      setErr('Informe o motivo do desconto (mínimo 3 caracteres).');
+      return;
+    }
+    setBusy(true);
+    setErr(null);
+    setMsg(null);
+    try {
+      const res = await api.patch<{ data: Pedido }>(`/pedidos/${pedido.id}/desconto`, {
+        valor_desconto: Math.max(0, descontoEdit),
+        motivo,
+      });
+      setPedido(res.data);
+      setDescontoEdit(descontoDoPedido(res.data));
+      setMotivoDesconto('');
+      setMsg('Desconto do documento atualizado — reflete no faturamento e na NF.');
+      if (res.data.status === 'PRODUZIDO') {
+        try {
+          const prev = await api.get<{ data: FaturamentoPreview }>(
+            `/pedidos/${res.data.id}/faturamento-preview`,
+          );
+          setPreview(prev.data);
+        } catch {
+          /* preview opcional */
+        }
+      }
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : 'Falha ao gravar desconto.');
     } finally {
       setBusy(false);
     }
@@ -236,16 +276,20 @@ export function PedidoDetailPage() {
     (acc, it) => acc + (Number(it.valor_total) || 0),
     0,
   );
-  const fechamentoPedido = descontoAplicadoNoTotal(
-    pedido ? descontoDoPedido(pedido) : 0,
-    somaItens,
-  );
-  const descontoAplicado = fechamentoPedido.desconto;
-  const totalPedido = fechamentoPedido.total;
   const podeEditarPedidoCliente = Boolean(
     pedido?.pode_editar_pedido_cliente &&
       (hasPermission('orcamento.escrever') || hasPermission('faturamento.escrever')),
   );
+  const podeEditarDesconto = Boolean(
+    pedido?.pode_editar_desconto &&
+      (hasPermission('orcamento.escrever') || hasPermission('faturamento.escrever')),
+  );
+  const fechamentoPedido = descontoAplicadoNoTotal(
+    podeEditarDesconto ? descontoEdit : pedido ? descontoDoPedido(pedido) : 0,
+    somaItens,
+  );
+  const descontoAplicado = fechamentoPedido.desconto;
+  const totalPedido = fechamentoPedido.total;
 
   return (
     <>
@@ -400,10 +444,12 @@ export function PedidoDetailPage() {
                     </strong>
                   </div>
                 ) : null}
-                <div>
-                  <span>Desconto do documento</span>
-                  <strong>{formatCurrency(descontoAplicado)}</strong>
-                </div>
+                {!podeEditarDesconto ? (
+                  <div>
+                    <span>Desconto do documento</span>
+                    <strong>{formatCurrency(descontoAplicado)}</strong>
+                  </div>
+                ) : null}
                 <div className="ped-detail-total">
                   <span>Total do pedido</span>
                   <strong>{formatCurrency(totalPedido)}</strong>
@@ -452,6 +498,46 @@ export function PedidoDetailPage() {
                   </div>
                   <p className="form-hint">
                     Referência externa do comprador — entra nos Dados adicionais da NF-e.
+                  </p>
+                </div>
+              ) : null}
+
+              {podeEditarDesconto ? (
+                <div className="ped-pedido-cliente-edit">
+                  <label htmlFor="ped-desconto">Desconto do documento (R$)</label>
+                  <div className="input-action">
+                    <NumericInput
+                      id="ped-desconto"
+                      min={0}
+                      step="0.01"
+                      value={descontoEdit}
+                      onCommit={(v) => setDescontoEdit(v === '' ? 0 : Math.max(0, v))}
+                      disabled={busy}
+                    />
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      disabled={busy}
+                      onClick={() => void salvarDesconto()}
+                      title="Gravar desconto do documento"
+                    >
+                      <IconCheck />
+                      Salvar
+                    </button>
+                  </div>
+                  <input
+                    className="input"
+                    value={motivoDesconto}
+                    onChange={(e) => setMotivoDesconto(e.target.value)}
+                    maxLength={255}
+                    placeholder="Motivo do ajuste (obrigatório)"
+                    disabled={busy}
+                    autoComplete="off"
+                    style={{ marginTop: '0.5rem' }}
+                  />
+                  <p className="form-hint">
+                    Fecha o total do pedido e o faturamento. Não altera preço travado das
+                    etiquetas. Indisponível após faturar (use estorno).
                   </p>
                 </div>
               ) : null}
@@ -549,9 +635,16 @@ export function PedidoDetailPage() {
                         </strong>
                       </div>
                       <div>
-                        <span>Valor</span>
+                        <span>Bruto</span>
                         <strong>{formatCurrency(preview.faturamento.valor_bruto)}</strong>
                       </div>
+                      {preview.faturamento.valor_desconto &&
+                      Number(preview.faturamento.valor_desconto) > 0 ? (
+                        <div>
+                          <span>Desconto</span>
+                          <strong>{formatCurrency(preview.faturamento.valor_desconto)}</strong>
+                        </div>
+                      ) : null}
                       <div>
                         <span>Sinal apropriado</span>
                         <strong>{formatCurrency(preview.faturamento.valor_adiantamento)}</strong>
@@ -659,9 +752,15 @@ export function PedidoDetailPage() {
                         </div>
                       ) : null}
                       <div>
-                        <span>Total</span>
+                        <span>Bruto</span>
                         <strong>{formatCurrency(preview.valor_bruto)}</strong>
                       </div>
+                      {preview.valor_desconto && Number(preview.valor_desconto) > 0 ? (
+                        <div>
+                          <span>Desconto do documento</span>
+                          <strong>{formatCurrency(preview.valor_desconto)}</strong>
+                        </div>
+                      ) : null}
                       <div>
                         <span>Sinal já recebido</span>
                         <strong>

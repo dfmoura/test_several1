@@ -2807,6 +2807,10 @@ export type Pedido = {
   pedido_cliente?: string | null;
   /** Presente no GET detalhe — editável até NF-e autorizada/processando. */
   pode_editar_pedido_cliente?: boolean;
+  /** Desconto do documento (R$) efetivo no snapshot — ADR_DESCONTO_DOCUMENTO_ORC_PED_FAT. */
+  valor_desconto?: string | number;
+  /** Editável só sem FAT vigente (LIBERADO / EM_PRODUCAO / PRODUZIDO). */
+  pode_editar_desconto?: boolean;
   /** Presente no GET detalhe — ADR_PED_CONFIRMACAO_CLIENTE. */
   empresa?: PedidoEmpresaComercial | null;
   parceiro?: PedidoParceiroComercial | null;
@@ -2852,6 +2856,7 @@ export type Pedido = {
     status: string;
     nf_status: string;
     valor_bruto: string;
+    valor_desconto?: string;
     valor_adiantamento: string;
     valor_a_cobrar: string;
   } | null;
@@ -2979,6 +2984,8 @@ export type DocumentoFiscalPrevia = {
     municipio?: string | null;
     uf?: string | null;
   } | null;
+  valor_produtos?: string;
+  valor_desconto?: string;
   valor_total?: string;
   pedido?: string | null;
   faturamento?: string | null;
@@ -3118,6 +3125,8 @@ export type FaturamentoPreview = {
   qtde_faturavel?: string;
   qtde_pedida?: string;
   valor_bruto?: string;
+  valor_desconto?: string;
+  valor_liquido?: string;
   valor_adiantamento?: string;
   valor_a_cobrar?: string;
   adiantamento?: { id: number; codigo: string; valor: string; status: string } | null;
@@ -3180,6 +3189,7 @@ export type Faturamento = {
   nf_status: string;
   nf_simulada?: boolean;
   valor_bruto: string;
+  valor_desconto?: string;
   valor_adiantamento: string;
   valor_a_cobrar: string;
   condicao_pagamento?: string | null;

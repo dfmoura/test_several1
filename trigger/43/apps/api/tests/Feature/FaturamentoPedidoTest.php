@@ -181,6 +181,7 @@ class FaturamentoPedidoTest extends TestCase
                     'faca_nova' => $overrides['faca_nova'] ?? false,
                     'valor_faca_nova' => $overrides['valor_faca'] ?? '0',
                     'facas' => $overrides['facas'] ?? null,
+                    'valor_desconto' => $overrides['desconto'] ?? null,
                 ], static fn ($v) => $v !== null),
                 'faixa' => [
                     'quantidade' => 10000,
@@ -264,6 +265,50 @@ class FaturamentoPedidoTest extends TestCase
         $this->assertSame(1, Faturamento::query()->where('pedido_id', $ped->id)->count());
         $this->assertSame(1, Titulo::query()->where('origem', FaturamentoService::ORIGEM_FATURA)->count());
         $this->assertSame(1, Cobranca::query()->count());
+    }
+
+    public function test_desconto_do_documento_reduz_saldo_e_titulos(): void
+    {
+        Sanctum::actingAs($this->comercial);
+        $ped = $this->criarPedidoProduzido([
+            'condicao' => '28 DDL',
+            'forma' => 'PIX',
+            'desconto' => '200.00',
+        ]);
+
+        $prev = $this->withHeaders($this->h())->getJson("/api/v1/pedidos/{$ped->id}/faturamento-preview");
+        $prev->assertOk();
+        $this->assertSame('3500.00', $prev->json('data.valor_bruto'));
+        $this->assertSame('200.00', $prev->json('data.valor_desconto'));
+        $this->assertSame('3300.00', $prev->json('data.valor_a_cobrar'));
+
+        $ok = $this->withHeaders($this->h())->postJson("/api/v1/pedidos/{$ped->id}/faturar");
+        $ok->assertCreated();
+        $this->assertSame('200.00', $ok->json('data.valor_desconto'));
+        $this->assertSame('3300.00', $ok->json('data.valor_a_cobrar'));
+        $this->assertSame('3300.00', $ok->json('data.titulos.0.valor'));
+
+        $fat = Faturamento::query()->where('pedido_id', $ped->id)->first();
+        $this->assertNotNull($fat);
+        $this->assertSame('200.00', (string) $fat->valor_desconto);
+    }
+
+    public function test_desconto_com_sinal_apropria_sobre_liquido(): void
+    {
+        Sanctum::actingAs($this->comercial);
+        $ped = $this->criarPedidoProduzido([
+            'condicao' => '50% sinal + 50% 28 DDL',
+            'forma' => 'PIX',
+            'sinal' => '1750.00',
+            'desconto' => '200.00',
+        ]);
+
+        $prev = $this->withHeaders($this->h())->getJson("/api/v1/pedidos/{$ped->id}/faturamento-preview");
+        $prev->assertOk();
+        $this->assertSame('3500.00', $prev->json('data.valor_bruto'));
+        $this->assertSame('200.00', $prev->json('data.valor_desconto'));
+        $this->assertSame('1750.00', $prev->json('data.valor_adiantamento'));
+        $this->assertSame('1550.00', $prev->json('data.valor_a_cobrar'));
     }
 
     public function test_faturamento_com_multiplas_facas_gera_n_linhas_ferramental(): void

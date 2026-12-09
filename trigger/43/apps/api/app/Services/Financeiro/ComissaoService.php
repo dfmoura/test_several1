@@ -677,6 +677,16 @@ class ComissaoService
         $bruto = $fat
             ? PadraoDecimal::roundHalfUp((string) $fat->valor_bruto, PadraoDecimal::SCALE_MONEY)
             : $baseEtq;
+        $desconto = $fat
+            ? PadraoDecimal::roundHalfUp((string) ($fat->valor_desconto ?? '0'), PadraoDecimal::SCALE_MONEY)
+            : '0.00';
+        if (bccomp($desconto, '0', PadraoDecimal::SCALE_MONEY) > 0) {
+            $parcela = \App\Support\DescontoDocumento::parcelaSobreBase($desconto, $baseEtq, $bruto);
+            $baseEtq = PadraoDecimal::roundHalfUp(
+                bcsub($baseEtq, $parcela, PadraoDecimal::SCALE_MONEY + 2),
+                PadraoDecimal::SCALE_MONEY
+            );
+        }
 
         if (bccomp($baseEtq, '0', PadraoDecimal::SCALE_MONEY) <= 0) {
             return null;

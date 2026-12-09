@@ -67,6 +67,19 @@ class EmissaoFiscalService
             foreach ($itens as $i) {
                 $valor = bcadd($valor, (string) $i['valor'], PadraoDecimal::SCALE_MONEY);
             }
+            $valor = PadraoDecimal::roundHalfUp($valor, PadraoDecimal::SCALE_MONEY);
+            $descontoFat = PadraoDecimal::roundHalfUp(
+                (string) ($fat->valor_desconto ?? '0'),
+                PadraoDecimal::SCALE_MONEY
+            );
+            if (bccomp($descontoFat, '0', PadraoDecimal::SCALE_MONEY) > 0) {
+                $brutoFat = PadraoDecimal::roundHalfUp((string) $fat->valor_bruto, PadraoDecimal::SCALE_MONEY);
+                $parcela = \App\Support\DescontoDocumento::parcelaSobreBase($descontoFat, $valor, $brutoFat);
+                $valor = PadraoDecimal::roundHalfUp(
+                    bcsub($valor, $parcela, PadraoDecimal::SCALE_MONEY + 2),
+                    PadraoDecimal::SCALE_MONEY
+                );
+            }
 
             $ano = (int) now()->year;
             $ref = $this->ref($empresa, $fat, $tipo);
@@ -798,7 +811,13 @@ class EmissaoFiscalService
                     continue;
                 }
                 $infAdProd = trim((string) ($item['informacoes_adicionais_produto'] ?? ''));
-                $ibs = NfeIbsCbs::calcular((string) ($item['valor_bruto'] ?? '0'));
+                $vBruto = PadraoDecimal::roundHalfUp((string) ($item['valor_bruto'] ?? '0'), PadraoDecimal::SCALE_MONEY);
+                $vDesc = PadraoDecimal::roundHalfUp((string) ($item['valor_desconto'] ?? '0'), PadraoDecimal::SCALE_MONEY);
+                $baseIbs = PadraoDecimal::roundHalfUp(
+                    bcsub($vBruto, $vDesc, PadraoDecimal::SCALE_MONEY + 2),
+                    PadraoDecimal::SCALE_MONEY
+                );
+                $ibs = NfeIbsCbs::calcular($baseIbs);
                 $cstIcms = $simples
                     ? (preg_replace('/\D/', '', (string) ($item['icms_situacao_tributaria'] ?? '')) ?: FiscalSaidaDefaults::CSOSN_SIMPLES)
                     : '40';
@@ -824,7 +843,8 @@ class EmissaoFiscalService
                     'unidade' => (string) ($item['unidade_comercial'] ?? ''),
                     'quantidade' => (string) ($item['quantidade_comercial'] ?? ''),
                     'valor_unitario' => (string) ($item['valor_unitario_comercial'] ?? ''),
-                    'valor' => (string) ($item['valor_bruto'] ?? ''),
+                    'valor' => $vBruto,
+                    'valor_desconto' => $vDesc,
                     // Eco DANFE: infAdProd (bobinas/comp) — ADR_PA_EMBALAGEM_BOBINA_CAIXA
                     'informacoes_adicionais' => $infAdProd !== '' ? $infAdProd : null,
                 ];
@@ -902,6 +922,11 @@ class EmissaoFiscalService
             'duplicatas' => $duplicatas,
             'volumes' => $this->previaVolumes($payload),
             'transporte' => $nfse ? null : $this->previaTransporte($payload),
+            'valor_produtos' => (string) ($payload['valor_produtos'] ?? $payload['valor_servico'] ?? $d->valor),
+            'valor_desconto' => PadraoDecimal::roundHalfUp(
+                (string) ($payload['valor_desconto'] ?? $payload['desconto_incondicionado'] ?? $fat->valor_desconto ?? '0'),
+                PadraoDecimal::SCALE_MONEY
+            ),
             'valor_total' => (string) ($payload['valor_total'] ?? $payload['valor_servico'] ?? $d->valor),
             'impostos' => $this->previaImpostos($itens, (string) ($payload['valor_total'] ?? $payload['valor_servico'] ?? $d->valor)),
             'pedido' => $fat->pedido?->codigo,
@@ -1050,11 +1075,21 @@ class EmissaoFiscalService
             ],
             'valores' => [
                 'servico' => (string) ($payload['valor_servico'] ?? $d->valor),
-                'desconto_incondicionado' => '0.00',
+                'desconto_incondicionado' => PadraoDecimal::roundHalfUp(
+                    (string) ($payload['desconto_incondicionado'] ?? '0'),
+                    PadraoDecimal::SCALE_MONEY
+                ),
                 'deducoes' => '0.00',
                 'calculo_bm' => '0.00',
                 'desconto_condicionado' => '0.00',
-                'liquido' => (string) ($payload['valor_servico'] ?? $d->valor),
+                'liquido' => PadraoDecimal::roundHalfUp(
+                    bcsub(
+                        (string) ($payload['valor_servico'] ?? $d->valor),
+                        (string) ($payload['desconto_incondicionado'] ?? '0'),
+                        PadraoDecimal::SCALE_MONEY + 2
+                    ),
+                    PadraoDecimal::SCALE_MONEY
+                ),
             ],
             'complemento' => (string) ($payload['informacoes_complementares'] ?? ''),
         ];

@@ -64,6 +64,7 @@ class Faturamento extends Model
         'status',
         'nf_status',
         'valor_bruto',
+        'valor_desconto',
         'valor_adiantamento',
         'valor_a_cobrar',
         'condicao_pagamento',
@@ -85,6 +86,7 @@ class Faturamento extends Model
     {
         return [
             'valor_bruto' => 'decimal:'.PadraoDecimal::SCALE_MONEY,
+            'valor_desconto' => 'decimal:'.PadraoDecimal::SCALE_MONEY,
             'valor_adiantamento' => 'decimal:'.PadraoDecimal::SCALE_MONEY,
             'valor_a_cobrar' => 'decimal:'.PadraoDecimal::SCALE_MONEY,
             'snapshot' => 'array',

@@ -15,11 +15,13 @@ use App\Services\Estoque\CaixaExpedicao;
 use App\Services\Financeiro\AdiantamentoService;
 use App\Services\Fiscal\EmissaoFiscalService;
 use App\Support\CatalogoServicoSaida;
+use App\Support\DescontoDocumento;
 use App\Support\FacasComposicao;
 use App\Support\ListPeriodo;
 use App\Support\OrcamentoAceiteFaixas;
 use App\Support\PadraoDecimal;
 use App\Support\TipoOperacaoSaida;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -386,6 +388,83 @@ class PedidoService
      *
      * @return array<string, mixed>
      */
+    /**
+     * Ajusta o desconto do documento no PED (snapshot) — ADR_DESCONTO_DOCUMENTO_ORC_PED_FAT.
+     *
+     * @return array<string, mixed>
+     */
+    public function atualizarDesconto(Empresa $empresa, Pedido $pedido, mixed $valor, string $motivo): array
+    {
+        if ((int) $pedido->empresa_id !== (int) $empresa->id) {
+            abort(404);
+        }
+
+        if (! $this->podeEditarDesconto($pedido)) {
+            throw ValidationException::withMessages([
+                'valor_desconto' => [
+                    'Desconto do documento só pode ser alterado enquanto o pedido não tiver faturamento vigente.',
+                ],
+            ]);
+        }
+
+        $motivoLimpo = preg_replace('/\s+/u', ' ', trim($motivo)) ?? '';
+        if (mb_strlen($motivoLimpo) < 3) {
+            throw ValidationException::withMessages([
+                'motivo' => ['Informe o motivo do ajuste (mínimo 3 caracteres).'],
+            ]);
+        }
+
+        $novo = DescontoDocumento::normalizar($valor);
+        $snap = is_array($pedido->snapshot) ? $pedido->snapshot : [];
+        $input = is_array($snap['input'] ?? null) ? $snap['input'] : [];
+        $anterior = DescontoDocumento::normalizar($input['valor_desconto'] ?? 0);
+
+        if (! isset($snap['desconto_origem_orc'])) {
+            $snap['desconto_origem_orc'] = $anterior;
+        }
+
+        if (bccomp($novo, '0', PadraoDecimal::SCALE_MONEY) > 0) {
+            $input['valor_desconto'] = $novo;
+        } else {
+            unset($input['valor_desconto']);
+        }
+        $snap['input'] = $input;
+
+        $hist = is_array($snap['desconto_historico'] ?? null) ? $snap['desconto_historico'] : [];
+        $hist[] = [
+            'de' => $anterior,
+            'para' => $novo,
+            'motivo' => mb_substr($motivoLimpo, 0, 255),
+            'user_id' => Auth::id(),
+            'at' => now()->toIso8601String(),
+        ];
+        $snap['desconto_historico'] = $hist;
+        $pedido->snapshot = $snap;
+        $pedido->save();
+
+        return $this->show($pedido->fresh());
+    }
+
+    public function podeEditarDesconto(Pedido $pedido): bool
+    {
+        if ($pedido->status === Pedido::STATUS_CANCELADO) {
+            return false;
+        }
+
+        if (! in_array($pedido->status, [
+            Pedido::STATUS_LIBERADO,
+            Pedido::STATUS_EM_PRODUCAO,
+            Pedido::STATUS_PRODUZIDO,
+        ], true)) {
+            return false;
+        }
+
+        $pedido->loadMissing(['faturamento']);
+
+        return ! ($pedido->faturamento instanceof Faturamento
+            && $pedido->faturamento->status === Faturamento::STATUS_CONFIRMADO);
+    }
+
     public function atualizarPedidoCliente(Empresa $empresa, Pedido $pedido, ?string $valor): array
     {
         if ((int) $pedido->empresa_id !== (int) $empresa->id) {
@@ -519,6 +598,7 @@ class PedidoService
                     'status' => $p->faturamento->status,
                     'nf_status' => $p->faturamento->nf_status,
                     'valor_bruto' => (string) $p->faturamento->valor_bruto,
+                    'valor_desconto' => (string) ($p->faturamento->valor_desconto ?? '0.00'),
                     'valor_adiantamento' => (string) $p->faturamento->valor_adiantamento,
                     'valor_a_cobrar' => (string) $p->faturamento->valor_a_cobrar,
                 ]
@@ -534,7 +614,9 @@ class PedidoService
 
         if ($detalhe) {
             $out['snapshot'] = $p->snapshot;
+            $out['valor_desconto'] = DescontoDocumento::doPedido($p);
             $out['pode_editar_pedido_cliente'] = $this->podeEditarPedidoCliente($p);
+            $out['pode_editar_desconto'] = $this->podeEditarDesconto($p);
             $out['criado_por'] = Pedido::userStampFrom($p->criador);
             $out['atualizado_por'] = Pedido::userStampFrom($p->atualizador);
             $out['empresa'] = $this->empresaComercialOut($p);

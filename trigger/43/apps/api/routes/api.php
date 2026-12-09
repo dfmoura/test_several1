@@ -412,6 +412,7 @@ Route::prefix('v1')->group(function () {
         Route::get('/pedidos', [PedidoController::class, 'index']);
         Route::get('/pedidos/{pedido}', [PedidoController::class, 'show']);
         Route::patch('/pedidos/{pedido}/pedido-cliente', [PedidoController::class, 'atualizarPedidoCliente']);
+        Route::patch('/pedidos/{pedido}/desconto', [PedidoController::class, 'atualizarDesconto']);
         Route::post('/pedidos/{pedido}/abrir-op', [PedidoController::class, 'abrirOp']);
         Route::post('/pedidos/{pedido}/abrir-os', [PedidoController::class, 'abrirOs']);
         Route::post('/pedidos/{pedido}/separar-revenda', [PedidoController::class, 'separarRevenda']);

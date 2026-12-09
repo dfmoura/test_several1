@@ -219,12 +219,16 @@ etiquetas         = qtde_faturavel × unitário                 (qtde real ±tol
 + faca nova       = valor cotado se faca_nova no snapshot     (fixo)
 = valor_bruto
 
-adiantamento      = min(TIT ADIANTAMENTO quitado, valor_bruto)
-valor_a_cobrar    = valor_bruto − adiantamento
+desconto          = min(PED snapshot.input.valor_desconto, valor_bruto)   (cabeçalho R$)
+líquido           = valor_bruto − desconto
+adiantamento      = min(TIT ADIANTAMENTO quitado, líquido)
+valor_a_cobrar    = líquido − adiantamento
 
 parcelas          = parser da condição (à vista, N DDL, 14/28/42, % sinal)
                     apósAdiantamento: não gera 2ª parcela de sinal
 ```
+
+Desconto do documento: `docs/ADR_DESCONTO_DOCUMENTO_ORC_PED_FAT.md`. Não altera preço travado. NF-e = `vDesc` incondicionado.
 
 **NF-e / DANFE:** só PA/REV. Matriz, faca e arte somam no unitário do acabado (`ItensFiscaisNfe`). FAT e TIT continuam com as linhas comerciais.
 

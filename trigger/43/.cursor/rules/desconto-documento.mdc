@@ -1,0 +1,30 @@
+# Desconto do documento ORC → PED → FAT / NF
+
+Norma: `docs/ADR_DESCONTO_DOCUMENTO_ORC_PED_FAT.md` · fronteira com `ADR_ORC_GORDURA_COMERCIAL.md`.
+
+## Espinha
+
+```
+ORC valor_desconto (cabeçalho R$)
+  → PED snapshot.input.valor_desconto (± ajuste auditado)
+  → FAT valor_desconto + TIT/COB no líquido
+  → NF-e vDesc / NFS-e desconto_incondicionado
+```
+
+## Faça
+
+- Tratar como fechamento comercial visível, em R$, fora do motor R1–R20.
+- Honrar o desconto no `FaturamentoService::montarCalculo` (líquido = bruto − desconto).
+- Editar no PED só sem FAT vigente, com motivo e permissão comercial/faturamento.
+- Ratear `vDesc` após `ItensFiscaisNfe::consolidar`.
+- Reduzir base de comissão das etiquetas na proporção do desconto.
+
+## Não faça
+
+- Usar o desconto do documento para descer `valor_etiqueta` / preço travado.
+- Misturar com Gordura/Redução.
+- Editar desconto com FAT vigente (caminho = estorno → editar → refaturar).
+- Hardcodar `vDesc = 0` quando o FAT tem desconto.
+- Somar frete no desconto ou no líquido.
+
+Se a tarefa exigir violar isto → parar e citar `docs/ADR_DESCONTO_DOCUMENTO_ORC_PED_FAT.md`.

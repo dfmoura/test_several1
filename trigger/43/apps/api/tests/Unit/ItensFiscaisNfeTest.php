@@ -73,4 +73,27 @@ class ItensFiscaisNfeTest extends TestCase
         $this->assertSame('Impressão avulsa', $out[0]['descricao']);
         $this->assertSame('80.00', $out[0]['valor']);
     }
+
+    public function test_desconto_documento_rateia_sem_alterar_vprod(): void
+    {
+        $out = ItensFiscaisNfe::aplicarDescontoDocumento([
+            [
+                'descricao' => 'PA A',
+                'familia_fiscal' => 'PA-ETQ',
+                'qtde' => '10.0000',
+                'valor' => '200.00',
+            ],
+            [
+                'descricao' => 'PA B',
+                'familia_fiscal' => 'PA-ETQ',
+                'qtde' => '5.0000',
+                'valor' => '100.00',
+            ],
+        ], '30.00');
+
+        $this->assertSame('200.00', $out[0]['valor']);
+        $this->assertSame('100.00', $out[1]['valor']);
+        $this->assertSame('20.00', $out[0]['valor_desconto']);
+        $this->assertSame('10.00', $out[1]['valor_desconto']);
+    }
 }

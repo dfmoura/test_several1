@@ -39,7 +39,16 @@ class FocusPayloadBuilder
         $ie = ParceiroFiscalRules::normalizeIe($dest->ie);
         $ind = (int) ($dest->ind_ie_dest ?: ParceiroFiscalRules::deriveIndIeDest($ie));
         $saldoZero = bccomp((string) $fat->valor_a_cobrar, '0', PadraoDecimal::SCALE_MONEY) <= 0;
-        $valor = $this->soma($itens);
+        $itens = ItensFiscaisNfe::aplicarDescontoDocumento(
+            $itens,
+            PadraoDecimal::roundHalfUp((string) ($fat->valor_desconto ?? '0'), PadraoDecimal::SCALE_MONEY)
+        );
+        $valorProdutos = $this->soma($itens);
+        $valorDesc = $this->somaDesconto($itens);
+        $valor = PadraoDecimal::roundHalfUp(
+            bcsub((string) $valorProdutos, (string) $valorDesc, PadraoDecimal::SCALE_MONEY + 2),
+            PadraoDecimal::SCALE_MONEY
+        );
         $emissao = now()->timezone('America/Sao_Paulo')->format('Y-m-d\TH:i:sP');
 
         $pedido = $fat->pedido_id
@@ -72,6 +81,10 @@ class FocusPayloadBuilder
             $qtde = (float) PadraoDecimal::roundHalfUp((string) $linha['qtde'], PadraoDecimal::SCALE_QTY);
             $unit = (float) PadraoDecimal::roundHalfUp((string) $linha['preco_unitario'], PadraoDecimal::SCALE_NF_UNIT);
             $bruto = (float) PadraoDecimal::roundHalfUp((string) $linha['valor'], PadraoDecimal::SCALE_MONEY);
+            $descItem = (float) PadraoDecimal::roundHalfUp(
+                (string) ($linha['valor_desconto'] ?? '0'),
+                PadraoDecimal::SCALE_MONEY
+            );
             $un = strtoupper(trim((string) ($linha['unidade'] ?: $produto?->unidade_comercial ?: 'UN')));
             $cfop = FiscalSaidaDefaults::cfopSaida(
                 (string) ($linha['familia_fiscal'] ?? $familia),
@@ -101,6 +114,9 @@ class FocusPayloadBuilder
                 'pis_situacao_tributaria' => $produto?->cst_pis ?: FiscalSaidaDefaults::CST_PIS,
                 'cofins_situacao_tributaria' => $produto?->cst_cofins ?: FiscalSaidaDefaults::CST_COFINS,
             ];
+            if ($descItem > 0) {
+                $item['valor_desconto'] = $descItem;
+            }
             if ($embTexto) {
                 $item['informacoes_adicionais_produto'] = mb_substr($embTexto, 0, 500);
             }
@@ -143,14 +159,15 @@ class FocusPayloadBuilder
             'pais_destinatario' => FiscalSaidaDefaults::PAIS,
             'serie' => FiscalSaidaDefaults::SERIE_NFE,
             'items' => $mapped,
-            'valor_produtos' => $valor,
-            'valor_total' => $valor,
+            'valor_produtos' => $valorProdutos,
+            'valor_desconto' => $valorDesc > 0 ? $valorDesc : null,
+            'valor_total' => (float) $valor,
             'modalidade_frete' => $modFrete,
             'informacoes_adicionais_contribuinte' => $this->infAdicionais($fat),
             'formas_pagamento' => [[
                 'indicador_pagamento' => count($fat->titulos ?? []) > 1 ? 1 : 0,
                 'forma_pagamento' => FiscalSaidaDefaults::formaPagamentoFocus($fat->forma_pagamento, $saldoZero),
-                'valor_pagamento' => $valor,
+                'valor_pagamento' => (float) $valor,
             ]],
             '_meta' => [
                 'ref' => $ref,
@@ -244,6 +261,13 @@ class FocusPayloadBuilder
         $imPrest = preg_replace('/\D/', '', (string) ($empresa->im ?? '')) ?: '';
         $imToma = preg_replace('/\D/', '', (string) ($toma->im ?? '')) ?: '';
         $valor = $this->soma($itens);
+        $desconto = PadraoDecimal::roundHalfUp(
+            (string) ($fat->valor_desconto ?? '0'),
+            PadraoDecimal::SCALE_MONEY
+        );
+        if (bccomp($desconto, (string) $valor, PadraoDecimal::SCALE_MONEY) > 0) {
+            $desconto = PadraoDecimal::roundHalfUp((string) $valor, PadraoDecimal::SCALE_MONEY);
+        }
         $desc = implode('; ', array_map(
             fn (array $i) => (string) $i['descricao'],
             $itens
@@ -280,6 +304,9 @@ class FocusPayloadBuilder
             'codigo_nbs' => $nbs,
             'descricao_servico' => mb_substr($desc !== '' ? $desc : 'Serviço', 0, 2000),
             'valor_servico' => $valor,
+            'desconto_incondicionado' => bccomp($desconto, '0', PadraoDecimal::SCALE_MONEY) > 0
+                ? (float) $desconto
+                : null,
             'tributacao_iss' => FiscalSaidaDefaults::TRIBUTACAO_ISS,
             'informacoes_complementares' => $this->infAdicionais($fat),
             '_meta' => [
@@ -340,9 +367,17 @@ class FocusPayloadBuilder
      * @param  list<FaturamentoItem>|iterable<int, FaturamentoItem>  $rows
      * @return list<array<string, mixed>>
      */
-    public function itensFiscaisParaPayload(iterable $rows): array
+    public function itensFiscaisParaPayload(iterable $rows, ?Faturamento $fat = null): array
     {
-        return ItensFiscaisNfe::consolidar($this->itensParaPayload($rows));
+        $itens = ItensFiscaisNfe::consolidar($this->itensParaPayload($rows));
+        if ($fat === null) {
+            return $itens;
+        }
+
+        return ItensFiscaisNfe::aplicarDescontoDocumento(
+            $itens,
+            PadraoDecimal::roundHalfUp((string) ($fat->valor_desconto ?? '0'), PadraoDecimal::SCALE_MONEY)
+        );
     }
 
     /**
@@ -373,6 +408,19 @@ class FocusPayloadBuilder
         }
 
         return (float) $acc;
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $itens
+     */
+    private function somaDesconto(array $itens): float
+    {
+        $acc = '0.00';
+        foreach ($itens as $i) {
+            $acc = bcadd($acc, (string) ($i['valor_desconto'] ?? '0'), PadraoDecimal::SCALE_MONEY);
+        }
+
+        return (float) PadraoDecimal::roundHalfUp($acc, PadraoDecimal::SCALE_MONEY);
     }
 
     /**

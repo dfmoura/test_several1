@@ -17,7 +17,8 @@ Estorno (NF pendente ou rejeitada, nada processando/autorizado oficial): FAT `ES
 ## Faça
 
 - Faturar só PED `PRODUZIDO` com `qtde_faturavel` > 0. Unitário = `valor_etiqueta / quantidade` da faixa (motor: `valor_etiqueta` é o **total** das etiquetas, não o preço por peça). Matriz e faca são fixos.
-- Apropriar `min(sinal quitado, valor da fatura)`; saldo gera 1..N TIT `origem=FATURA`.
+- Desconto do documento (`valor_desconto` no PED → FAT): reduz líquido/TIT/NF; **não** altera preço travado — `docs/ADR_DESCONTO_DOCUMENTO_ORC_PED_FAT.md`.
+- Apropriar `min(sinal quitado, líquido da fatura)`; saldo gera 1..N TIT `origem=FATURA`.
 - Condição do snapshot (à vista / DDL / 14/28/42 / % sinal). Sinal da condição não vira 2ª cobrança se já houve adiantamento.
 - COB via `BankProvider` só para PIX/Boleto. Humano confirma (não auto na OP).
 - Permissão `faturamento.escrever` (COMERCIAL/FINANCEIRO/FISCAL/ADMIN). PRODUÇÃO não fatura nem estorna.

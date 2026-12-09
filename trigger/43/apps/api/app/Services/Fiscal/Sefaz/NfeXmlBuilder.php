@@ -51,7 +51,16 @@ final class NfeXmlBuilder
         $docDest = preg_replace('/\D/', '', (string) $dest->cnpj_cpf) ?: '';
         $ieDest = (string) (ParceiroFiscalRules::normalizeIe($dest->ie) ?? '');
         $indIe = (int) ($dest->ind_ie_dest ?: ParceiroFiscalRules::deriveIndIeDest($ieDest));
-        $valor = $this->soma($itens);
+        $itens = \App\Services\Fiscal\ItensFiscaisNfe::aplicarDescontoDocumento(
+            $itens,
+            PadraoDecimal::roundHalfUp((string) ($fat->valor_desconto ?? '0'), PadraoDecimal::SCALE_MONEY)
+        );
+        $valorProd = $this->soma($itens);
+        $valorDesc = $this->somaDesconto($itens);
+        $valor = PadraoDecimal::roundHalfUp(
+            bcsub($valorProd, $valorDesc, PadraoDecimal::SCALE_MONEY + 2),
+            PadraoDecimal::SCALE_MONEY
+        );
         $agoraSp = now()->timezone('America/Sao_Paulo');
         $dhEmi = $agoraSp->format('Y-m-d\TH:i:sP');
         $cNF = str_pad((string) random_int(1, 99999999), 8, '0', STR_PAD_LEFT);
@@ -97,6 +106,10 @@ final class NfeXmlBuilder
             $produto = $this->produtoDaLinha($linha);
             $qtde = PadraoDecimal::roundHalfUp((string) $linha['qtde'], PadraoDecimal::SCALE_QTY);
             $bruto = PadraoDecimal::roundHalfUp((string) $linha['valor'], PadraoDecimal::SCALE_MONEY);
+            $vDescItem = PadraoDecimal::roundHalfUp(
+                (string) ($linha['valor_desconto'] ?? '0'),
+                PadraoDecimal::SCALE_MONEY
+            );
             // vUnCom derivado de vProd/qCom para passar cStat 629 (q*u ≈ vProd)
             $unit = $this->vUnComCompativel($qtde, $bruto);
             $un = strtoupper(trim((string) ($linha['unidade'] ?: $produto?->unidade_comercial ?: 'UN')));
@@ -122,15 +135,22 @@ final class NfeXmlBuilder
             $cestXml = $cest !== '' ? '<CEST>'.$cest.'</CEST>' : '';
             $ean = preg_replace('/\D/', '', (string) ($produto?->gtin ?? '')) ?: '';
             $cEAN = $ean !== '' ? $ean : 'SEM GTIN';
+            $vDescXml = bccomp($vDescItem, '0', PadraoDecimal::SCALE_MONEY) > 0
+                ? '<vDesc>'.$vDescItem.'</vDesc>'
+                : '';
 
-            $ibs = $this->ibsCbsItem($produto, $bruto);
+            $baseIbs = PadraoDecimal::roundHalfUp(
+                bcsub($bruto, $vDescItem, PadraoDecimal::SCALE_MONEY + 2),
+                PadraoDecimal::SCALE_MONEY
+            );
+            $ibs = $this->ibsCbsItem($produto, $baseIbs);
             $ibsTot['vbc'] = $this->soma2($ibsTot['vbc'], $ibs['vbc']);
             $ibsTot['vuf'] = $this->soma2($ibsTot['vuf'], $ibs['vuf']);
             $ibsTot['vmun'] = $this->soma2($ibsTot['vmun'], $ibs['vmun']);
             $ibsTot['vibs'] = $this->soma2($ibsTot['vibs'], $ibs['vibs']);
             $ibsTot['vcbs'] = $this->soma2($ibsTot['vcbs'], $ibs['vcbs']);
-            // vItem = vProd + IBS + CBS (por fora). Soma dos vItem = vNFTot.
-            $vItem = $this->soma2($bruto, $this->soma2($ibs['vibs'], $ibs['vcbs']));
+            // vItem = (vProd − vDesc) + IBS + CBS (por fora). Soma dos vItem = vNFTot.
+            $vItem = $this->soma2($baseIbs, $this->soma2($ibs['vibs'], $ibs['vcbs']));
             $vNfTot = $this->soma2($vNfTot, $vItem);
 
             $dets .= '<det nItem="'.$n.'">'
@@ -145,6 +165,7 @@ final class NfeXmlBuilder
                 .'<qCom>'.$qtde.'</qCom>'
                 .'<vUnCom>'.$unit.'</vUnCom>'
                 .'<vProd>'.$bruto.'</vProd>'
+                .$vDescXml
                 .'<cEANTrib>'.$cEAN.'</cEANTrib>'
                 .'<uTrib>'.$this->esc($un).'</uTrib>'
                 .'<qTrib>'.$qtde.'</qTrib>'
@@ -196,7 +217,7 @@ final class NfeXmlBuilder
             .'<total><ICMSTot>'
             .'<vBC>0.00</vBC><vICMS>0.00</vICMS><vICMSDeson>0.00</vICMSDeson>'
             .'<vFCP>0.00</vFCP><vBCST>0.00</vBCST><vST>0.00</vST><vFCPST>0.00</vFCPST><vFCPSTRet>0.00</vFCPSTRet>'
-            .'<vProd>'.$valor.'</vProd><vFrete>0.00</vFrete><vSeg>0.00</vSeg><vDesc>0.00</vDesc>'
+            .'<vProd>'.$valorProd.'</vProd><vFrete>0.00</vFrete><vSeg>0.00</vSeg><vDesc>'.$valorDesc.'</vDesc>'
             .'<vII>0.00</vII><vIPI>0.00</vIPI><vIPIDevol>0.00</vIPIDevol>'
             .'<vPIS>0.00</vPIS><vCOFINS>0.00</vCOFINS><vOutro>0.00</vOutro><vNF>'.$valor.'</vNF>'
             .'</ICMSTot>'
@@ -493,6 +514,19 @@ final class NfeXmlBuilder
         $v = '0.00';
         foreach ($itens as $i) {
             $v = bcadd($v, (string) $i['valor'], PadraoDecimal::SCALE_MONEY);
+        }
+
+        return PadraoDecimal::roundHalfUp($v, PadraoDecimal::SCALE_MONEY);
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $itens
+     */
+    private function somaDesconto(array $itens): string
+    {
+        $v = '0.00';
+        foreach ($itens as $i) {
+            $v = bcadd($v, (string) ($i['valor_desconto'] ?? '0'), PadraoDecimal::SCALE_MONEY);
         }
 
         return PadraoDecimal::roundHalfUp($v, PadraoDecimal::SCALE_MONEY);

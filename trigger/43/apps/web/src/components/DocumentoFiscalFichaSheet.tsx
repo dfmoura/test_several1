@@ -438,7 +438,7 @@ function DanfeLayout({
         <div className="danfe-row danfe-tax">
           <Cell label="Valor do frete" value="0,00" />
           <Cell label="Valor do seguro" value="0,00" />
-          <Cell label="Desconto" value="0,00" />
+          <Cell label="Desconto" value={money(p?.valor_desconto ?? fat.valor_desconto)} />
           <Cell label="Outras despesas" value="0,00" />
           <Cell label="V. total da nota" value={money(total)} bold />
         </div>

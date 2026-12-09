@@ -139,6 +139,26 @@ class PedidoController extends Controller
         ]);
     }
 
+    public function atualizarDesconto(Request $request, Pedido $pedido): JsonResponse
+    {
+        $this->authorizePedidoClienteWrite($request);
+        $this->assertEmpresa($pedido);
+
+        $data = $request->validate([
+            'valor_desconto' => ['nullable', 'numeric', 'min:0'],
+            'motivo' => ['required', 'string', 'min:3', 'max:255'],
+        ]);
+
+        return response()->json([
+            'data' => $this->pedidos->atualizarDesconto(
+                $this->empresa(),
+                $pedido,
+                $data['valor_desconto'] ?? 0,
+                $data['motivo'],
+            ),
+        ]);
+    }
+
     private function authorizeRead(Request $request): void
     {
         if (! $request->user()->can('producao.ler') && ! $request->user()->can('orcamento.ler')) {
