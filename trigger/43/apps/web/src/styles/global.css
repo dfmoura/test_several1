@@ -6544,6 +6544,30 @@ table.data-table td.acoes {
   letter-spacing: -0.01em;
 }
 
+.ped-detail-resumo .ped-detail-total-nota {
+  margin-left: 0.25rem;
+  font-size: 0.65rem;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  text-transform: none;
+  color: var(--text-muted);
+}
+
+.ped-detail-resumo .ped-detail-total-hint {
+  margin: 0.65rem 0 0;
+}
+
+.ped-detail-itens .ped-itens-soma-nota {
+  margin-left: 0.35rem;
+  font-size: 0.78em;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.op-pedido-cabecalho .op-pedido-contrato-hint {
+  margin: 0.55rem 0 0;
+}
+
 .ped-detail-itens .data-table tfoot td {
   border-bottom: none;
   padding-top: 0.75rem;

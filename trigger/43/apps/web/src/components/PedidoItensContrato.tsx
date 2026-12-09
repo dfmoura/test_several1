@@ -8,6 +8,7 @@ import { formatCurrency, formatDecimalBr, formatUnitPrice } from '../lib/format'
 import { textoCoresInformadas } from '../lib/orcamentoForm';
 import { descricaoFromPedidoSpec } from '../lib/orcamentoPropostaItens';
 import { valorRoloDoItem } from '../lib/pedidoFichaContrato';
+import { PED_ITENS_SOMA_LABEL, PED_ITENS_SOMA_NOTA } from '../lib/pedidoTotaisUi';
 import {
   faixaIndexDoItem,
   matrizQuantidadesDoItem,
@@ -112,7 +113,8 @@ export function PedidoItensContrato({
               <tfoot>
                 <tr>
                   <td colSpan={7} className="num">
-                    Total dos itens
+                    {PED_ITENS_SOMA_LABEL}{' '}
+                    <span className="ped-itens-soma-nota">{PED_ITENS_SOMA_NOTA}</span>
                   </td>
                   <td className="num">
                     <strong>{formatCurrency(totalPedido)}</strong>

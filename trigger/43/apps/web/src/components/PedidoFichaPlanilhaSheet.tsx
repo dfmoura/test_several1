@@ -21,6 +21,7 @@ import {
   particionarItensPedido,
   somaValores,
 } from '../lib/pedidoFichaContrato';
+import { PED_TOTAL_BASE_NOTA, PED_TOTAL_LABEL } from '../lib/pedidoTotaisUi';
 import {
   fechamentoPlanilhaHint,
   linhasComerciaisPlanilha,
@@ -376,7 +377,10 @@ function FechamentoPlanilha({ pedido }: { pedido: Pedido }) {
         <strong>{formatCurrency(fechamento.desconto)}</strong>
       </p>
       <p className="ped-ficha-total-pedido">
-        <span>Total do pedido</span>
+        <span>
+          {PED_TOTAL_LABEL}{' '}
+          <span className="ped-ficha-fechamento-nota">{PED_TOTAL_BASE_NOTA}</span>
+        </span>
         <strong>{formatCurrency(fechamento.total)}</strong>
       </p>
     </div>

@@ -25,6 +25,11 @@ import {
   freteTextoDoPedido,
 } from '../lib/pedidoConfirmacao';
 import { descontoAplicadoNoTotal } from '../lib/orcamentoForm';
+import {
+  PED_TOTAL_BASE_NOTA,
+  PED_TOTAL_LABEL,
+  PED_TOTAL_PROPOSTA_HINT,
+} from '../lib/pedidoTotaisUi';
 import { prazoEntregaCompleto } from '../lib/prazoEntrega';
 import { nfStatusLabel, textoPesoNfe } from '../lib/fiscalUi';
 import { hrefFaturamento } from '../lib/cobrancaUi';
@@ -451,7 +456,10 @@ export function PedidoDetailPage() {
                   </div>
                 ) : null}
                 <div className="ped-detail-total">
-                  <span>Total do pedido</span>
+                  <span>
+                    {PED_TOTAL_LABEL}{' '}
+                    <span className="ped-detail-total-nota">{PED_TOTAL_BASE_NOTA}</span>
+                  </span>
                   <strong>{formatCurrency(totalPedido)}</strong>
                 </div>
                 {readeq ? (
@@ -470,6 +478,8 @@ export function PedidoDetailPage() {
                   </div>
                 ) : null}
               </div>
+
+              <p className="form-hint ped-detail-total-hint">{PED_TOTAL_PROPOSTA_HINT}</p>
 
               {podeEditarPedidoCliente ? (
                 <div className="ped-pedido-cliente-edit">
@@ -536,7 +546,7 @@ export function PedidoDetailPage() {
                     style={{ marginTop: '0.5rem' }}
                   />
                   <p className="form-hint">
-                    Fecha o total do pedido e o faturamento. Não altera preço travado das
+                    Fecha o líquido do pedido e o faturamento. Não altera preço travado das
                     etiquetas. Indisponível após faturar (use estorno).
                   </p>
                 </div>

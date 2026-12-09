@@ -29,6 +29,11 @@ import {
   somaValores,
 } from '../lib/pedidoFichaContrato';
 import {
+  PED_OP_CONTRATO_HINT,
+  PED_TOTAL_BASE_NOTA,
+  PED_TOTAL_LABEL,
+} from '../lib/pedidoTotaisUi';
+import {
   asPedidoSnap,
   dash,
   formatDateTimeBr,
@@ -452,7 +457,10 @@ function PedidoFechamento({ pedido }: { pedido: Pedido }) {
         <strong>{formatCurrency(desconto)}</strong>
       </p>
       <p className="ped-ficha-total-pedido">
-        <span>Total do pedido</span>
+        <span>
+          {PED_TOTAL_LABEL}{' '}
+          <span className="ped-ficha-fechamento-nota">{PED_TOTAL_BASE_NOTA}</span>
+        </span>
         <strong>{formatCurrency(totalPedido)}</strong>
       </p>
     </div>
@@ -509,10 +517,17 @@ function PedidoItensTabelaContrato({ pedido }: { pedido: Pedido }) {
 export function PedidoItemFichaCabecalho({
   pedido,
   item,
+  ecoContrato = true,
 }: {
   pedido: Pedido;
   item: PedidoItem;
+  /** Nota discreta: preço exibido é do PED, não o total da proposta ORC. */
+  ecoContrato?: boolean;
 }) {
+  const eco = ecoContrato ? (
+    <p className="form-hint op-pedido-contrato-hint">{PED_OP_CONTRATO_HINT}</p>
+  ) : null;
+
   if (item.necessidade === 'REVENDA') {
     return (
       <div className="op-pedido-cabecalho ficha-sheet-ped">
@@ -524,6 +539,7 @@ export function PedidoItemFichaCabecalho({
           valorLabel="Subtotal"
           rodape="Total"
         />
+        {eco}
       </div>
     );
   }
@@ -538,12 +554,14 @@ export function PedidoItemFichaCabecalho({
           valorLabel="Total"
           rodape="Total"
         />
+        {eco}
       </div>
     );
   }
   return (
     <div className="op-pedido-cabecalho ficha-sheet-ped">
       <PedidoTabelaEtiquetas pedido={pedido} itens={[item]} rodape="Total" />
+      {eco}
     </div>
   );
 }
