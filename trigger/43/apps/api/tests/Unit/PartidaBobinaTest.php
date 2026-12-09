@@ -171,4 +171,33 @@ class PartidaBobinaTest extends TestCase
         $this->assertSame('155.0000', $plano['sobra']['qtde']);
         $this->assertSame('1000.00', $plano['sobra']['comprimento_m']);
     }
+
+    public function test_avaria_prioriza_sobra_antes_de_producao(): void
+    {
+        $persist = PartidaBobina::paraPersistencia(
+            PartidaBobina::planejarSobraComprimento('155', '1000', '155', '300', 7)
+        );
+        // Passa 108,5 · avaria 10 → só sobra; produção intacta.
+        $r = PartidaBobina::aplicarAvariaPrioridadeRetorno($persist, '10.0000');
+        $this->assertFalse($r['feriu_producao']);
+        $this->assertSame('10.0000', $r['baldes']['sobra']);
+        $this->assertSame('0.0000', $r['baldes']['producao']);
+        $this->assertSame('46.5000', $r['plano']['area_consumida']);
+        $this->assertSame('98.5000', $r['plano']['sobra']['qtde']);
+        $this->assertNotNull($r['plano']['sobra']);
+    }
+
+    public function test_avaria_excede_retorno_feriu_producao(): void
+    {
+        $persist = PartidaBobina::paraPersistencia(
+            PartidaBobina::planejarSobraComprimento('155', '1000', '155', '300', 7)
+        );
+        // Passa 108,5 + produção 46,5 = 155; avaria 120 → 108,5 sobra + 11,5 produção.
+        $r = PartidaBobina::aplicarAvariaPrioridadeRetorno($persist, '120.0000');
+        $this->assertTrue($r['feriu_producao']);
+        $this->assertSame('108.5000', $r['baldes']['sobra']);
+        $this->assertSame('11.5000', $r['baldes']['producao']);
+        $this->assertNull($r['plano']['sobra']);
+        $this->assertSame('35.0000', $r['plano']['area_consumida']);
+    }
 }

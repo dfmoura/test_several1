@@ -1762,5 +1762,125 @@ class ProducaoColetaDirigidaTest extends TestCase
         $aDev = collect($papel['retirada']['volumes_a_devolver'])->firstWhere('lote_id', $this->loteVencido->id);
         $this->assertNotNull($aDev);
         $this->assertEqualsWithDelta(70.0, (float) $aDev['qtde_retirar'], 0.01);
+        // Sem plano de partida: avaria pede complementar.
+        $this->assertTrue($papel['precisa_complementar']);
+    }
+
+    public function test_avaria_na_passa_reduz_sobra_sem_complementar(): void
+    {
+        Sanctum::actingAs($this->user);
+
+        $item = PedidoItem::query()->findOrFail($this->op->pedido_item_id);
+        $item->especificacao = ['largura_cm' => '5.25', 'colunas' => 4];
+        $item->save();
+        $this->matPapel->qtde_planejada = '80.0000';
+        $this->matPapel->save();
+
+        $sai = $this->withHeaders($this->h())->postJson(
+            "/api/v1/ordens-producao/{$this->op->id}/requisitar",
+            [
+                'material_id' => $this->matPapel->id,
+                'volumes' => [
+                    ['lote_id' => $this->loteVencido->id, 'qtde' => '100.0000'],
+                ],
+            ]
+        );
+        $sai->assertOk();
+        $papel = collect($sai->json('data.materiais'))->firstWhere('componente', 'PAPEL');
+        $plano = $papel['partida_prevista'][0] ?? null;
+        $this->assertSame('pendente', $plano['status'] ?? null);
+        $sobraAntes = (float) ($plano['sobra']['qtde'] ?? 0);
+        $prodAntes = (float) ($plano['area_consumida'] ?? 0);
+        $this->assertGreaterThan(10.0, $sobraAntes);
+
+        $av = $this->withHeaders($this->h())->postJson(
+            "/api/v1/estoque/retiradas/{$this->op->id}/avaria",
+            [
+                'material_id' => $this->matPapel->id,
+                'motivo' => 'Rasgo na Passa',
+                'volumes' => [
+                    ['lote_id' => $this->loteVencido->id, 'qtde' => '10.0000'],
+                ],
+            ]
+        );
+        $av->assertOk();
+        $papelAv = collect($av->json('data.materiais'))->firstWhere('componente', 'PAPEL');
+        $this->assertFalse($papelAv['precisa_complementar']);
+        $planoAv = $papelAv['partida_prevista'][0] ?? null;
+        $this->assertSame('pendente', $planoAv['status'] ?? null);
+        $this->assertEqualsWithDelta($sobraAntes - 10.0, (float) ($planoAv['sobra']['qtde'] ?? 0), 0.02);
+        $this->assertEqualsWithDelta($prodAntes, (float) ($planoAv['area_consumida'] ?? 0), 0.02);
+
+        $aDev = collect($papelAv['retirada']['volumes_a_devolver'] ?? [])
+            ->firstWhere('lote_id', $this->loteVencido->id);
+        $this->assertNotNull($aDev);
+        $qtdeDev = (string) ($aDev['qtde_partida_retorno'] ?? $aDev['qtde_retirar']);
+        $this->assertEqualsWithDelta($sobraAntes - 10.0, (float) $qtdeDev, 0.02);
+
+        $endGuarda = $this->endereco('P08-C01-L01', 8, 1, 1);
+        $locais = $this->locaisDoPlano($planoAv, $endGuarda->id);
+        $devolver = $this->withHeaders($this->h())->postJson(
+            "/api/v1/estoque/retiradas/{$this->op->id}/devolver",
+            [
+                'material_id' => $this->matPapel->id,
+                'motivo' => 'Passa reduzida após perda',
+                'volumes' => [
+                    ['lote_id' => $this->loteVencido->id, 'qtde' => $qtdeDev],
+                ],
+                'locais' => $locais,
+            ]
+        );
+        $devolver->assertOk();
+        $papelDev = collect($devolver->json('data.materiais'))->firstWhere('componente', 'PAPEL');
+        $gerados = $papelDev['partida_prevista'][0]['volumes_gerados'] ?? [];
+        $this->assertCount(1, $gerados);
+        $novo = EstoqueLote::query()->where('id', (int) $gerados[0]['lote_id'])->first();
+        $this->assertNotNull($novo);
+        $this->assertEqualsWithDelta((float) $qtdeDev, (float) $novo->qtde, 0.02);
+    }
+
+    public function test_avaria_alem_da_passa_feriu_producao_pede_complementar(): void
+    {
+        Sanctum::actingAs($this->user);
+
+        $item = PedidoItem::query()->findOrFail($this->op->pedido_item_id);
+        $item->especificacao = ['largura_cm' => '5.25', 'colunas' => 4];
+        $item->save();
+        $this->matPapel->qtde_planejada = '80.0000';
+        $this->matPapel->save();
+
+        $this->withHeaders($this->h())->postJson(
+            "/api/v1/ordens-producao/{$this->op->id}/requisitar",
+            [
+                'material_id' => $this->matPapel->id,
+                'volumes' => [
+                    ['lote_id' => $this->loteVencido->id, 'qtde' => '100.0000'],
+                ],
+            ]
+        )->assertOk();
+
+        $show = $this->withHeaders($this->h())->getJson("/api/v1/ordens-producao/{$this->op->id}");
+        $papel = collect($show->json('data.materiais'))->firstWhere('componente', 'PAPEL');
+        $sobra = (float) ($papel['partida_prevista'][0]['sobra']['qtde'] ?? 0);
+        $this->assertGreaterThan(0.0, $sobra);
+
+        // Passa + um pedaço da produção.
+        $qAvaria = number_format($sobra + 5.0, 4, '.', '');
+        $av = $this->withHeaders($this->h())->postJson(
+            "/api/v1/estoque/retiradas/{$this->op->id}/avaria",
+            [
+                'material_id' => $this->matPapel->id,
+                'motivo' => 'Perda grande na mesa',
+                'volumes' => [
+                    ['lote_id' => $this->loteVencido->id, 'qtde' => $qAvaria],
+                ],
+            ]
+        );
+        $av->assertOk();
+        $papelAv = collect($av->json('data.materiais'))->firstWhere('componente', 'PAPEL');
+        $this->assertTrue($papelAv['precisa_complementar']);
+        $plano = $papelAv['partida_prevista'][0] ?? null;
+        $this->assertNull($plano['sobra'] ?? null);
+        $this->assertLessThan(80.0, (float) ($plano['area_consumida'] ?? 80));
     }
 }

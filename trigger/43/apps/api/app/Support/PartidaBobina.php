@@ -396,6 +396,128 @@ final class PartidaBobina
     }
 
     /**
+     * Avaria no plano pendente: consome Sobra → Refile → Produção (área).
+     * Rebuild L×C dos corpos restantes. Sem MOV — só geometria do JSON.
+     *
+     * @param  array<string, mixed>  $plano  persistido (status pendente)
+     * @return array{plano: array<string, mixed>, baldes: array{sobra: string, refile: string, producao: string}, feriu_producao: bool}
+     */
+    public static function aplicarAvariaPrioridadeRetorno(array $plano, string $qtdeAvariaM2): array
+    {
+        $q = PadraoDecimal::roundHalfUp($qtdeAvariaM2, PadraoDecimal::SCALE_QTY);
+        if (bccomp($q, '0', PadraoDecimal::SCALE_QTY) <= 0) {
+            return [
+                'plano' => $plano,
+                'baldes' => ['sobra' => '0.0000', 'refile' => '0.0000', 'producao' => '0.0000'],
+                'feriu_producao' => false,
+            ];
+        }
+
+        $areaSobra = is_array($plano['sobra'] ?? null)
+            ? PadraoDecimal::roundHalfUp((string) ($plano['sobra']['qtde'] ?? '0'), PadraoDecimal::SCALE_QTY)
+            : '0.0000';
+        $areaRefile = is_array($plano['refile'] ?? null)
+            ? PadraoDecimal::roundHalfUp((string) ($plano['refile']['qtde'] ?? '0'), PadraoDecimal::SCALE_QTY)
+            : '0.0000';
+        $areaProd = PadraoDecimal::roundHalfUp((string) ($plano['area_consumida'] ?? '0'), PadraoDecimal::SCALE_QTY);
+
+        $takeSobra = bccomp($q, $areaSobra, PadraoDecimal::SCALE_QTY) <= 0 ? $q : $areaSobra;
+        $q = PadraoDecimal::roundHalfUp(bcsub($q, $takeSobra, PadraoDecimal::SCALE_QTY + 4), PadraoDecimal::SCALE_QTY);
+        $novaSobra = PadraoDecimal::roundHalfUp(
+            bcsub($areaSobra, $takeSobra, PadraoDecimal::SCALE_QTY + 4),
+            PadraoDecimal::SCALE_QTY
+        );
+
+        $takeRefile = bccomp($q, $areaRefile, PadraoDecimal::SCALE_QTY) <= 0 ? $q : $areaRefile;
+        $q = PadraoDecimal::roundHalfUp(bcsub($q, $takeRefile, PadraoDecimal::SCALE_QTY + 4), PadraoDecimal::SCALE_QTY);
+        $novoRefile = PadraoDecimal::roundHalfUp(
+            bcsub($areaRefile, $takeRefile, PadraoDecimal::SCALE_QTY + 4),
+            PadraoDecimal::SCALE_QTY
+        );
+
+        $takeProd = bccomp($q, $areaProd, PadraoDecimal::SCALE_QTY) <= 0 ? $q : $areaProd;
+        $novaProd = PadraoDecimal::roundHalfUp(
+            bcsub($areaProd, $takeProd, PadraoDecimal::SCALE_QTY + 4),
+            PadraoDecimal::SCALE_QTY
+        );
+
+        $lN = (string) ($plano['L_n'] ?? '');
+        $out = $plano;
+        $out['area_consumida'] = $novaProd;
+        $out['C_u_previsto'] = self::metrosDeAreaM2($novaProd, $lN) ?? '0.00';
+
+        $lSobra = is_array($plano['sobra'] ?? null)
+            ? (string) ($plano['sobra']['largura_mm'] ?? $lN)
+            : $lN;
+        if (bccomp($novaSobra, '0', PadraoDecimal::SCALE_QTY) > 0) {
+            $corpo = self::corpoFromAreaResidual($lSobra !== '' ? $lSobra : $lN, $novaSobra);
+            $out['sobra'] = $corpo;
+        } else {
+            $out['sobra'] = null;
+        }
+
+        $lRef = is_array($plano['refile'] ?? null)
+            ? (string) ($plano['refile']['largura_mm'] ?? '')
+            : '';
+        if (bccomp($novoRefile, '0', PadraoDecimal::SCALE_QTY) > 0 && $lRef !== '') {
+            $corpoR = self::corpoFromAreaResidual($lRef, $novoRefile);
+            $out['refile'] = $corpoR;
+        } else {
+            $out['refile'] = null;
+        }
+
+        $prevAudit = is_array($plano['avaria_aplicada'] ?? null) ? $plano['avaria_aplicada'] : [];
+        $prevQ = PadraoDecimal::roundHalfUp((string) ($prevAudit['qtde'] ?? '0'), PadraoDecimal::SCALE_QTY);
+        $out['avaria_aplicada'] = [
+            'qtde' => PadraoDecimal::roundHalfUp(
+                bcadd($prevQ, bcadd(bcadd($takeSobra, $takeRefile, 8), $takeProd, 8), 8),
+                PadraoDecimal::SCALE_QTY
+            ),
+            'baldes' => [
+                'sobra' => PadraoDecimal::roundHalfUp(
+                    bcadd((string) ($prevAudit['baldes']['sobra'] ?? '0'), $takeSobra, 8),
+                    PadraoDecimal::SCALE_QTY
+                ),
+                'refile' => PadraoDecimal::roundHalfUp(
+                    bcadd((string) ($prevAudit['baldes']['refile'] ?? '0'), $takeRefile, 8),
+                    PadraoDecimal::SCALE_QTY
+                ),
+                'producao' => PadraoDecimal::roundHalfUp(
+                    bcadd((string) ($prevAudit['baldes']['producao'] ?? '0'), $takeProd, 8),
+                    PadraoDecimal::SCALE_QTY
+                ),
+            ],
+        ];
+        $out['status'] = (string) ($plano['status'] ?? 'pendente');
+
+        return [
+            'plano' => $out,
+            'baldes' => [
+                'sobra' => $takeSobra,
+                'refile' => $takeRefile,
+                'producao' => $takeProd,
+            ],
+            'feriu_producao' => bccomp($takeProd, '0', PadraoDecimal::SCALE_QTY) > 0,
+        ];
+    }
+
+    /** Área m² → metros lineares na largura L (mm). */
+    public static function metrosDeAreaM2(string $areaM2, string $larguraMm): ?string
+    {
+        $a = PadraoDecimal::roundHalfUp($areaM2, PadraoDecimal::SCALE_QTY);
+        $l = self::dim($larguraMm);
+        if ($l === null || bccomp($l, '0', PadraoDecimal::SCALE_DIM) <= 0) {
+            return null;
+        }
+        if (bccomp($a, '0', PadraoDecimal::SCALE_QTY) <= 0) {
+            return PadraoDecimal::roundHalfUp('0', PadraoDecimal::SCALE_DIM);
+        }
+        $lM = bcdiv($l, '1000', PadraoDecimal::SCALE_DIM + 6);
+
+        return PadraoDecimal::roundHalfUp(bcdiv($a, $lM, PadraoDecimal::SCALE_DIM + 6), PadraoDecimal::SCALE_DIM);
+    }
+
+    /**
      * Grade operacional: 1 bobina por corpo a devolver (refile e/ou sobra).
      *
      * @param  array<string, mixed>  $plano

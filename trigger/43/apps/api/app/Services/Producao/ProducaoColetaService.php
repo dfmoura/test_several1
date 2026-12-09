@@ -1000,8 +1000,11 @@ class ProducaoColetaService
                         $linha['partida_preview'] = PartidaBobina::previewUi($planoPend);
                         $areaVolta = PartidaBobina::areaRetorno($planoPend);
                         $linha['qtde_partida_retorno'] = $areaVolta;
-                        // «Passa» a devolver = só a sobra prevista (não o consumido).
-                        $linha['qtde_retirar'] = $areaVolta;
+                        // «Passa» a devolver = só a sobra prevista (não o consumido),
+                        // nunca além do que ainda está fora (após avaria).
+                        $linha['qtde_retirar'] = bccomp($areaVolta, $qtde, PadraoDecimal::SCALE_QTY) <= 0
+                            ? $areaVolta
+                            : $qtde;
                     }
                 }
             } else {
@@ -1025,6 +1028,92 @@ class ProducaoColetaService
             }
             $out[] = $this->identificarProduto($linha, $item->produto);
             $ordem++;
+        }
+
+        return $out;
+    }
+
+    /**
+     * Quanto ainda está fora por lote (SAIDA − ENTRADA_SOBRA − avaria), sem teto de Passa.
+     * Pai já materializado (devolvido) não entra. Fonte do teto de avaria.
+     *
+     * @return array<int, string> lote_id => qtde
+     */
+    public function qtdeAindaForaPorLote(
+        Empresa $empresa,
+        OrdemProducao $op,
+        int $produtoId,
+        ?OrdemProducaoMaterial $mat = null,
+    ): array {
+        $agg = [];
+        $aplicar = function (string $sinal, $itens) use (&$agg): void {
+            foreach ($itens as $item) {
+                $loteId = $item->lote_id ? (int) $item->lote_id : 0;
+                if ($loteId <= 0) {
+                    continue;
+                }
+                $q = PadraoDecimal::roundHalfUp((string) $item->qtde, PadraoDecimal::SCALE_QTY);
+                $agg[$loteId] = isset($agg[$loteId])
+                    ? PadraoDecimal::roundHalfUp(
+                        $sinal === '+'
+                            ? bcadd($agg[$loteId], $q, PadraoDecimal::SCALE_QTY + 4)
+                            : bcsub($agg[$loteId], $q, PadraoDecimal::SCALE_QTY + 4),
+                        PadraoDecimal::SCALE_QTY
+                    )
+                    : ($sinal === '+' ? $q : PadraoDecimal::roundHalfUp(
+                        bcmul($q, '-1', PadraoDecimal::SCALE_QTY + 4),
+                        PadraoDecimal::SCALE_QTY
+                    ));
+            }
+        };
+
+        $aplicar('+', EstoqueMovimentoItem::query()
+            ->where('produto_id', $produtoId)
+            ->whereHas('movimento', function ($q) use ($empresa, $op) {
+                $q->where('empresa_id', $empresa->id)
+                    ->where('ordem_producao_id', $op->id)
+                    ->where('tipo', EstoqueMovimento::TIPO_SAIDA_PRODUCAO);
+            })
+            ->get());
+
+        $aplicar('-', EstoqueMovimentoItem::query()
+            ->where('produto_id', $produtoId)
+            ->whereHas('movimento', function ($q) use ($empresa, $op) {
+                $q->where('empresa_id', $empresa->id)
+                    ->where('ordem_producao_id', $op->id)
+                    ->where('tipo', EstoqueMovimento::TIPO_ENTRADA_SOBRA);
+            })
+            ->get());
+
+        foreach ($mat ? $this->avariaPorLote($mat) : [] as $lid => $qAvaria) {
+            if (! isset($agg[$lid])) {
+                continue;
+            }
+            $agg[$lid] = PadraoDecimal::roundHalfUp(
+                bcsub($agg[$lid], $qAvaria, PadraoDecimal::SCALE_QTY + 4),
+                PadraoDecimal::SCALE_QTY
+            );
+        }
+
+        $paisPartidos = [];
+        foreach (is_array($mat?->partida_prevista) ? $mat->partida_prevista : [] as $plano) {
+            if (($plano['status'] ?? '') === 'devolvido') {
+                $pai = (int) ($plano['lote_pai_id'] ?? 0);
+                if ($pai > 0) {
+                    $paisPartidos[$pai] = true;
+                }
+            }
+        }
+
+        $out = [];
+        foreach ($agg as $lid => $qtde) {
+            if (isset($paisPartidos[$lid])) {
+                continue;
+            }
+            if (bccomp($qtde, '0', PadraoDecimal::SCALE_QTY) <= 0) {
+                continue;
+            }
+            $out[(int) $lid] = $qtde;
         }
 
         return $out;

@@ -667,7 +667,7 @@ export function OpInsumosReservados({ op, podeEstoque, canWrite, onOp }: Props) 
       const material = (res.data.materiais ?? []).find((m) => m.id === perda.materialId);
       setPerda(null);
       setMotivoPerda('');
-      if (material) {
+      if (material?.precisa_complementar) {
         abrirOverlay(material, 'reposicao');
       }
     } catch (e) {
@@ -1899,8 +1899,8 @@ export function OpInsumosReservados({ op, podeEstoque, canWrite, onOp }: Props) 
                 <p className="op-escolha__tipo">Perda</p>
                 <h2 id="op-perda-title">{perda.label}</h2>
                 <p className="muted op-escolha__hint">
-                  Marca perda no volume já saído (não volta à prateleira). Pode ser só uma parte; em
-                  seguida escolha o substituto no estoque se precisar repor.
+                  Marca perda no volume já saído (não volta à prateleira). Prioriza a sobra/refile que
+                  voltaria; só pede substituto se a produção ficar abaixo do que a OP precisa.
                 </p>
               </div>
               <button
@@ -1918,13 +1918,14 @@ export function OpInsumosReservados({ op, podeEstoque, canWrite, onOp }: Props) 
             {err ? <div className="alert alert-error">{err}</div> : null}
             <div className="op-escolha__body">
               <p className="muted" style={{ marginTop: 0 }}>
-                Pode ser parte do volume. O restante segue disponível para devolver ou nova perda.
+                Pode ser parte do volume (primeiro a Passa/refile). O restante segue para devolver ou
+                nova perda.
                 {perda.larguraMm > 0
-                  ? ` Restante: ${formatQtdePick(
+                  ? ` Restante fora: ${formatQtdePick(
                       m2ParaMetros(perda.restaM2, perda.larguraMm) ?? perda.restaM2,
                       'm',
                     )} (${formatQtdePick(perda.restaM2, 'm²')}).`
-                  : ` Restante: ${formatQtdePick(perda.restaM2, perda.unidade)}.`}
+                  : ` Restante fora: ${formatQtdePick(perda.restaM2, perda.unidade)}.`}
               </p>
               <div className="form-group">
                 <label htmlFor="op-perda-qtde">
@@ -1970,7 +1971,7 @@ export function OpInsumosReservados({ op, podeEstoque, canWrite, onOp }: Props) 
                   disabled={busy || motivoPerda.trim().length < 3}
                   onClick={() => void confirmarPerdaVolume()}
                 >
-                  Registrar perda e escolher outro
+                  Registrar perda
                 </button>
               </div>
             </footer>

@@ -3527,6 +3527,8 @@ export type OrdemProducaoMaterial = {
   qtde_requisitada: string;
   qtde_avaria?: string;
   motivo_avaria?: string | null;
+  /** Após avaria: true só se a produção alocada ficou abaixo do Precisa. */
+  precisa_complementar?: boolean;
   avaria_em?: string | null;
   /** Volumes (lotes) apontados como perda na separação. */
   avaria_lotes?: Array<{ lote_id: number; qtde: string; motivo?: string | null }>;

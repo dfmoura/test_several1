@@ -1021,17 +1021,13 @@ class OrdemProducaoService
                     ]);
                 }
 
-                $fora = $this->coleta->volumesADevolver($empresa, $op, (int) $mat->produto_id, $mat);
-                $foraPorLote = [];
-                foreach ($fora as $v) {
-                    $lid = (int) ($v['lote_id'] ?? 0);
-                    if ($lid > 0) {
-                        $foraPorLote[$lid] = PadraoDecimal::roundHalfUp(
-                            (string) ($v['qtde_retirar'] ?? '0'),
-                            PadraoDecimal::SCALE_QTY
-                        );
-                    }
-                }
+                // Teto = ainda fora no lote (não só Passa) — perda pode ferir produção.
+                $foraPorLote = $this->coleta->qtdeAindaForaPorLote(
+                    $empresa,
+                    $op,
+                    (int) $mat->produto_id,
+                    $mat
+                );
 
                 /** @var array<int, array{lote_id: int, qtde: string, motivo: string}> $lotes */
                 $lotes = [];
@@ -1047,6 +1043,8 @@ class OrdemProducaoService
                     }
                 }
 
+                /** @var array<int, string> $qAddPorLote parcela nova desta chamada */
+                $qAddPorLote = [];
                 foreach ($volumesIn as $row) {
                     $lid = (int) ($row['lote_id'] ?? 0);
                     $qAdd = PadraoDecimal::parseStrict((string) ($row['qtde'] ?? ''), PadraoDecimal::SCALE_QTY);
@@ -1074,6 +1072,10 @@ class OrdemProducaoService
                         bcsub($disponivel, $qAdd, PadraoDecimal::SCALE_QTY + 4),
                         PadraoDecimal::SCALE_QTY
                     );
+                    $qAddPorLote[$lid] = PadraoDecimal::roundHalfUp(
+                        bcadd($qAddPorLote[$lid] ?? '0', $qAdd, PadraoDecimal::SCALE_QTY + 4),
+                        PadraoDecimal::SCALE_QTY
+                    );
                 }
 
                 $soma = '0';
@@ -1094,6 +1096,7 @@ class OrdemProducaoService
                 $mat->motivo_avaria = $motivo;
                 $mat->avaria_em = now();
                 $mat->avaria_por = Auth::id();
+                $this->aplicarAvariaNosPlanosPartida($mat, $qAddPorLote);
                 $mat->save();
 
                 return $op;
@@ -1117,7 +1120,12 @@ class OrdemProducaoService
                 && $mat->produto
                 && $mat->produto->controla_lote
             ) {
-                $fora = $this->coleta->volumesADevolver($empresa, $op, (int) $mat->produto_id, $mat);
+                $foraPorLote = $this->coleta->qtdeAindaForaPorLote(
+                    $empresa,
+                    $op,
+                    (int) $mat->produto_id,
+                    $mat
+                );
                 $restante = $qtde;
                 /** @var list<array{lote_id: int, qtde: string, motivo: string}> $lista */
                 $lista = [];
@@ -1132,12 +1140,12 @@ class OrdemProducaoService
                         ];
                     }
                 }
-                foreach ($fora as $v) {
+                foreach ($foraPorLote as $lid => $disp) {
                     if (bccomp($restante, '0', PadraoDecimal::SCALE_QTY) <= 0) {
                         break;
                     }
-                    $lid = (int) ($v['lote_id'] ?? 0);
-                    $disp = PadraoDecimal::roundHalfUp((string) ($v['qtde_retirar'] ?? '0'), PadraoDecimal::SCALE_QTY);
+                    $lid = (int) $lid;
+                    $disp = PadraoDecimal::roundHalfUp((string) $disp, PadraoDecimal::SCALE_QTY);
                     if ($lid <= 0 || bccomp($disp, '0', PadraoDecimal::SCALE_QTY) <= 0) {
                         continue;
                     }
@@ -1161,11 +1169,30 @@ class OrdemProducaoService
                         'qtde' => ['Não há volume fora da prateleira suficiente para amarrar esta avaria.'],
                     ]);
                 }
+                /** @var array<int, string> $qAddPorLote */
+                $qAddPorLote = [];
+                foreach ($lista as $lid => $row) {
+                    $prevHad = '0';
+                    foreach (is_array($mat->avaria_lotes) ? $mat->avaria_lotes : [] as $old) {
+                        if ((int) ($old['lote_id'] ?? 0) === (int) $lid) {
+                            $prevHad = PadraoDecimal::roundHalfUp((string) ($old['qtde'] ?? '0'), PadraoDecimal::SCALE_QTY);
+                            break;
+                        }
+                    }
+                    $delta = PadraoDecimal::roundHalfUp(
+                        bcsub($row['qtde'], $prevHad, PadraoDecimal::SCALE_QTY + 4),
+                        PadraoDecimal::SCALE_QTY
+                    );
+                    if (bccomp($delta, '0', PadraoDecimal::SCALE_QTY) > 0) {
+                        $qAddPorLote[(int) $lid] = $delta;
+                    }
+                }
                 $mat->avaria_lotes = array_values($lista);
                 $mat->qtde_avaria = $qtde;
                 $mat->motivo_avaria = $motivo;
                 $mat->avaria_em = now();
                 $mat->avaria_por = Auth::id();
+                $this->aplicarAvariaNosPlanosPartida($mat, $qAddPorLote);
                 $mat->save();
 
                 return $op;
@@ -1188,6 +1215,94 @@ class OrdemProducaoService
         });
 
         return $this->show($op->fresh());
+    }
+
+    /**
+     * Rebuild partida_prevista pendente: perda Sobra → Refile → Produção.
+     *
+     * @param  array<int, string>  $qAddPorLote
+     */
+    private function aplicarAvariaNosPlanosPartida(OrdemProducaoMaterial $mat, array $qAddPorLote): void
+    {
+        if ($qAddPorLote === []) {
+            return;
+        }
+        $planos = is_array($mat->partida_prevista) ? $mat->partida_prevista : [];
+        if ($planos === []) {
+            return;
+        }
+        $out = [];
+        foreach ($planos as $plano) {
+            if (! is_array($plano)) {
+                continue;
+            }
+            $pai = (int) ($plano['lote_pai_id'] ?? 0);
+            $st = (string) ($plano['status'] ?? '');
+            $qAdd = $pai > 0 ? ($qAddPorLote[$pai] ?? null) : null;
+            if ($st === 'pendente' && $qAdd !== null && bccomp($qAdd, '0', PadraoDecimal::SCALE_QTY) > 0) {
+                $r = PartidaBobina::aplicarAvariaPrioridadeRetorno($plano, $qAdd);
+                $out[] = $r['plano'];
+            } else {
+                $out[] = $plano;
+            }
+        }
+        $mat->partida_prevista = $out === [] ? null : array_values($out);
+    }
+
+    /**
+     * Após avaria: complementar só se a produção alocada (Σ area_consumida) ficou abaixo do Precisa.
+     * Perda só em Sobra/Refile (audit) não pede complementar. Sem plano: qualquer avaria (legado).
+     */
+    private function materialPrecisaComplementar(OrdemProducaoMaterial $mat): bool
+    {
+        $avaria = PadraoDecimal::roundHalfUp((string) ($mat->qtde_avaria ?? '0'), PadraoDecimal::SCALE_QTY);
+        if (bccomp($avaria, '0', PadraoDecimal::SCALE_QTY) <= 0) {
+            return false;
+        }
+        $planos = is_array($mat->partida_prevista) ? $mat->partida_prevista : [];
+        $somaProd = '0';
+        $temPlano = false;
+        $feriuProducao = false;
+        $temAvariaNoPlano = false;
+        foreach ($planos as $plano) {
+            if (! is_array($plano)) {
+                continue;
+            }
+            $st = (string) ($plano['status'] ?? '');
+            if (! in_array($st, ['pendente', 'devolvido'], true)) {
+                continue;
+            }
+            $temPlano = true;
+            $somaProd = bcadd(
+                $somaProd,
+                (string) ($plano['area_consumida'] ?? '0'),
+                PadraoDecimal::SCALE_QTY + 4
+            );
+            $audit = is_array($plano['avaria_aplicada'] ?? null) ? $plano['avaria_aplicada'] : null;
+            if ($audit !== null
+                && bccomp((string) ($audit['qtde'] ?? '0'), '0', PadraoDecimal::SCALE_QTY) > 0) {
+                $temAvariaNoPlano = true;
+                if (bccomp((string) ($audit['baldes']['producao'] ?? '0'), '0', PadraoDecimal::SCALE_QTY) > 0) {
+                    $feriuProducao = true;
+                }
+            }
+        }
+        if (! $temPlano) {
+            return true;
+        }
+        // Perda só no retorno (Passa/refile): produção intacta — não complementar.
+        if ($temAvariaNoPlano && ! $feriuProducao) {
+            return false;
+        }
+        $precisa = PadraoDecimal::roundHalfUp((string) $mat->qtde_planejada, PadraoDecimal::SCALE_QTY);
+        $somaProd = PadraoDecimal::roundHalfUp($somaProd, PadraoDecimal::SCALE_QTY);
+        // Tol. 0,05 m² — arredondamento L×C vs planejada.
+        $faltando = PadraoDecimal::roundHalfUp(
+            bcsub($precisa, $somaProd, PadraoDecimal::SCALE_QTY + 4),
+            PadraoDecimal::SCALE_QTY
+        );
+
+        return bccomp($faltando, '0.0500', PadraoDecimal::SCALE_QTY) > 0;
     }
 
     /**
@@ -2586,6 +2701,7 @@ class OrdemProducaoService
                 'qtde_avaria' => (string) ($m->qtde_avaria ?? '0'),
                 'motivo_avaria' => $m->motivo_avaria,
                 'avaria_em' => optional($m->avaria_em)?->toIso8601String(),
+                'precisa_complementar' => $this->materialPrecisaComplementar($m),
                 'avaria_lotes' => array_values(array_map(
                     static fn (array $row): array => [
                         'lote_id' => (int) ($row['lote_id'] ?? 0),
@@ -3285,7 +3401,16 @@ class OrdemProducaoService
         }
 
         if ($pendentes !== []) {
-            if ($this->partidaPendenteCoerenteComPassa(
+            // Plano já ajustado por avaria (Sobra→Refile→Produção) — não recriar Passa cheia.
+            $comAvariaAplicada = false;
+            foreach ($pendentes as $p) {
+                if (is_array($p['avaria_aplicada'] ?? null)
+                    && bccomp((string) ($p['avaria_aplicada']['qtde'] ?? '0'), '0', PadraoDecimal::SCALE_QTY) > 0) {
+                    $comAvariaAplicada = true;
+                    break;
+                }
+            }
+            if ($comAvariaAplicada || $this->partidaPendenteCoerenteComPassa(
                 $op,
                 $mat->produto,
                 $pendentes,

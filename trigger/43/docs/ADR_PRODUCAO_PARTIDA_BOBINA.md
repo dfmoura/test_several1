@@ -280,4 +280,16 @@ Sem segundo writer · SAIDA do pai inteiro · retorno via `ENTRADA_SOBRA`.
 
 Sem segundo writer · sem wizard novo para complementar · ciclo sobra+complementar continua pelas portas já existentes.
 
+## Emenda 2026-12-09b — Perda prioriza o que volta (baldes)
+
+| Decisão | Motivo |
+|---------|--------|
+| **Prioridade Sobra → Refile → Produção** | «Apontar perda» consome primeiro o que voltaria à prateleira |
+| **Rebuild de `partida_prevista` no `registrarAvaria`** | Geometria L×C acompanha a perda; devolver não materializa Passa cheia |
+| **Teto da avaria = ainda fora no lote** | Pode ferir produção quando Passa+Refile não bastam |
+| **`precisa_complementar`** | True só se Σ `area_consumida` &lt; Precisa (sem plano: qualquer avaria, legado) |
+| **UI** | Abre substituto só quando `precisa_complementar` |
+
+Sem segundo writer · sem MOV de avaria · sem misturar com `qtde_perda` do fecho.
+
 Alterar esta ADR exige decisão explícita (produção + estoque + UX). Sem segundo writer e sem explodir SKU.
