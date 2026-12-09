@@ -446,7 +446,7 @@ function DanfeLayout({
           <Cell label="IBS UF" value={money(p?.impostos?.v_ibs_uf)} />
           <Cell label="IBS município" value={money(p?.impostos?.v_ibs_mun)} />
           <Cell label="CBS" value={money(p?.impostos?.v_cbs)} />
-          <Cell label="Total c/ IBS e CBS" value={money(p?.impostos?.v_nf_tot ?? total)} bold />
+          <Cell label="Total vNFTot" value={money(p?.impostos?.v_nf_tot ?? total)} bold />
         </div>
 
         <h3 className="danfe-sec">Transportador / volumes</h3>

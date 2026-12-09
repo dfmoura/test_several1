@@ -149,8 +149,8 @@ final class NfeXmlBuilder
             $ibsTot['vmun'] = $this->soma2($ibsTot['vmun'], $ibs['vmun']);
             $ibsTot['vibs'] = $this->soma2($ibsTot['vibs'], $ibs['vibs']);
             $ibsTot['vcbs'] = $this->soma2($ibsTot['vcbs'], $ibs['vcbs']);
-            // vItem = (vProd − vDesc) + IBS + CBS (por fora). Soma dos vItem = vNFTot.
-            $vItem = $this->soma2($baseIbs, $this->soma2($ibs['vibs'], $ibs['vcbs']));
+            // NT 2025.002 VB01-10 / W60-10 — vNFTot = Σ vItem.
+            $vItem = NfeIbsCbs::vItem($baseIbs, $ibs['vibs'], $ibs['vcbs'], $agoraSp);
             $vNfTot = $this->soma2($vNfTot, $vItem);
 
             $dets .= '<det nItem="'.$n.'">'
@@ -165,11 +165,12 @@ final class NfeXmlBuilder
                 .'<qCom>'.$qtde.'</qCom>'
                 .'<vUnCom>'.$unit.'</vUnCom>'
                 .'<vProd>'.$bruto.'</vProd>'
-                .$vDescXml
+                // Ordem XSD prod: vProd → cEANTrib → uTrib → qTrib → vUnTrib → vDesc → indTot
                 .'<cEANTrib>'.$cEAN.'</cEANTrib>'
                 .'<uTrib>'.$this->esc($un).'</uTrib>'
                 .'<qTrib>'.$qtde.'</qTrib>'
                 .'<vUnTrib>'.$unit.'</vUnTrib>'
+                .$vDescXml
                 .'<indTot>1</indTot>'
                 .'</prod>'
                 .'<imposto>'

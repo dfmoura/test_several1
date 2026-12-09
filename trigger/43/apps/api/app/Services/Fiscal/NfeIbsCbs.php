@@ -6,7 +6,7 @@ use App\Support\PadraoDecimal;
 
 /**
  * IBS/CBS ano-teste 2026 (LC 214): UF 0,1% · município 0% · CBS 0,9%.
- * Não entra em vNF.
+ * Não entra em vNF. Em 2025/2026 também não entra em vItem/vNFTot (NT 2025.002 VB01-10).
  */
 final class NfeIbsCbs
 {
@@ -38,6 +38,35 @@ final class NfeIbsCbs
             'p_mun' => self::ALIQUOTA_MUN,
             'p_cbs' => $pCbs,
         ];
+    }
+
+    /**
+     * Valor total do item (vItem) — NT 2025.002 VB01-10.
+     * Em 2025 e 2026 não soma vIBS/vCBS/vIS; a partir de 2027 soma IBS+CBS.
+     *
+     * @param  string  $base  vProd − vDesc (− demais deduções já aplicadas)
+     */
+    public static function vItem(
+        string $base,
+        string $vIbs,
+        string $vCbs,
+        ?\DateTimeInterface $dhEmi = null,
+    ): string {
+        $base = PadraoDecimal::roundHalfUp($base, PadraoDecimal::SCALE_MONEY);
+        if (self::anoTransicao((int) ($dhEmi ?? now('America/Sao_Paulo'))->format('Y'))) {
+            return $base;
+        }
+
+        return PadraoDecimal::roundHalfUp(
+            bcadd($base, bcadd($vIbs, $vCbs, 8), 8),
+            PadraoDecimal::SCALE_MONEY
+        );
+    }
+
+    /** Ano em que IBS/CBS ainda não compõem vItem/vNFTot. */
+    public static function anoTransicao(int $ano): bool
+    {
+        return $ano <= 2026;
     }
 
     private static function aliquota(mixed $valor, string $padrao): string

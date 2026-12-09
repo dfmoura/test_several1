@@ -186,14 +186,15 @@ class EmissaoFiscalSaidaTest extends TestCase
             'tolerancia_qtd_pct' => '20',
             'prazo_entrega_dias' => 10,
             'snapshot' => [
-                'input' => [
+                'input' => array_filter([
                     'condicao_pagamento' => '28 DDL',
                     'forma_pagamento' => 'PIX',
                     'modo_entrega' => $overrides['modo_entrega'] ?? 'RETIRAR',
                     'mod_frete' => $overrides['mod_frete'] ?? null,
                     'transportador_id' => $overrides['transportador_id'] ?? null,
                     'transportador_nome' => $overrides['transportador_nome'] ?? null,
-                ],
+                    'valor_desconto' => $overrides['desconto'] ?? null,
+                ], static fn ($v) => $v !== null),
                 'faixa' => [
                     'quantidade' => 10000,
                     'valor_etiqueta' => '3500.00',
@@ -1103,6 +1104,40 @@ class EmissaoFiscalSaidaTest extends TestCase
         )['xml'];
         $this->assertStringContainsString('<pesoL>8.000</pesoL>', $xml);
         $this->assertStringContainsString('<pesoB>8.000</pesoB>', $xml);
+    }
+
+    public function test_desconto_no_xml_respeita_ordem_xsd_e_vitem_transicao_2026(): void
+    {
+        // Sem SEFAZ fake: só fatura + remonta XML (não altera driver/stage dos outros testes).
+        $ped = $this->criarPedidoProduzido(['desconto' => '10.00']);
+        $ok = $this->withHeaders($this->h())->postJson("/api/v1/pedidos/{$ped->id}/faturar");
+        $ok->assertCreated();
+        $this->assertSame('10.00', $ok->json('data.valor_desconto'));
+        $this->assertSame('3490.00', $ok->json('data.documentos_fiscais.0.previa.impostos.v_nf_tot'));
+
+        $fat = Faturamento::query()->firstOrFail();
+        $fat->load(['transportador', 'itens', 'pedido', 'titulos']);
+        $itens = app(FocusPayloadBuilder::class)->itensFiscaisParaPayload($fat->itens);
+        $xml = app(NfeXmlBuilder::class)->montar(
+            $this->empresa,
+            $this->parceiro->fresh(),
+            $fat,
+            $itens,
+            ['serie' => 1, 'numero' => 1],
+            2,
+        )['xml'];
+
+        $this->assertMatchesRegularExpression(
+            '/<vProd>3500\.00<\/vProd><cEANTrib>SEM GTIN<\/cEANTrib><uTrib>[^<]+<\/uTrib><qTrib>[^<]+<\/qTrib><vUnTrib>[^<]+<\/vUnTrib><vDesc>10\.00<\/vDesc><indTot>1<\/indTot>/',
+            $xml,
+        );
+        $this->assertStringContainsString('<vDesc>10.00</vDesc>', $xml);
+        $this->assertStringContainsString('<vNF>3490.00</vNF>', $xml);
+        $this->assertStringContainsString('<vItem>3490.00</vItem>', $xml);
+        $this->assertStringContainsString('<vNFTot>3490.00</vNFTot>', $xml);
+        $this->assertStringContainsString('<vCBS>', $xml);
+        // 2026: vItem não pode ser base+IBS+CBS (3490+3.49+31.41).
+        $this->assertStringNotContainsString('<vItem>3524.90</vItem>', $xml);
     }
 
     public function test_peso_bruto_soma_tubete_e_caixa_cadastrados(): void

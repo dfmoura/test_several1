@@ -1113,13 +1113,14 @@ class EmissaoFiscalService
             $cbs = PadraoDecimal::roundHalfUp(bcadd($cbs, (string) $it['v_cbs'], 8), PadraoDecimal::SCALE_MONEY);
         }
         $base = PadraoDecimal::roundHalfUp($vNf, PadraoDecimal::SCALE_MONEY);
-        $porFora = PadraoDecimal::roundHalfUp(bcadd(bcadd($uf, $mun, 8), $cbs, 8), PadraoDecimal::SCALE_MONEY);
+        $vIbs = PadraoDecimal::roundHalfUp(bcadd($uf, $mun, 8), PadraoDecimal::SCALE_MONEY);
 
         return [
             'v_ibs_uf' => $uf,
             'v_ibs_mun' => $mun,
             'v_cbs' => $cbs,
-            'v_nf_tot' => PadraoDecimal::roundHalfUp(bcadd($base, $porFora, 8), PadraoDecimal::SCALE_MONEY),
+            // Espelha vNFTot do XML (NT 2025.002 VB01-10 / W60-10).
+            'v_nf_tot' => NfeIbsCbs::vItem($base, $vIbs, $cbs),
         ];
     }
 
