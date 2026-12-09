@@ -3,6 +3,12 @@ dist/
 .turbo/
 .env
 .env.local
+.pnpm-store/
+.corepack-home/
+.xdg-config/
+.xdg-cache/
+.xdg-data/
+.npm-cache/
 *.pfx
 *.p12
 *.key.pem

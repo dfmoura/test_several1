@@ -12,6 +12,7 @@ import { BRAND } from '../lib/brand';
 import { formatDecimalBr } from '../lib/format';
 import { formatEnderecoParceiro } from '../lib/pedidoConfirmacao';
 import {
+  artesModelosChao,
   itemPedidoDaOp,
   linhasIdentidadeChao,
   linhasProducaoChao,
@@ -27,6 +28,7 @@ import type {
 import { formatDateTimeBr, opChipClass, specOperacional } from '../lib/producaoFicha';
 import { opStatusLabel } from '../lib/producaoUi';
 import { isSaidaEtiqueta } from '../lib/saidaEtiqueta';
+import { OpFichaChaoArtesPaginas } from './OpFichaChaoArtesPaginas';
 
 /**
  * Ficha da OP (satélite /ficha-chao) — impressão, acabamento e retirada (A4 paisagem).
@@ -245,6 +247,7 @@ export function OrdemProducaoFichaChaoSheet({
     [pedido, item],
   );
   const retirada = useMemo(() => linhasRetiradaChao(o), [o]);
+  const artes = useMemo(() => artesModelosChao(pedido, item), [pedido, item]);
   const spec = pedido && item ? specOperacional(pedido, item) : {};
   const maquina = textoMaquinaFlexo(spec);
   const pedCodigo = o.pedido?.codigo ?? pedido?.codigo ?? '—';
@@ -393,6 +396,9 @@ export function OrdemProducaoFichaChaoSheet({
           logoClassName="ficha-trigger"
         />
       </footer>
+
+      {/* Página seguinte: artes dos modelos (só se houver arquivo). Folha operacional intacta. */}
+      <OpFichaChaoArtesPaginas artes={artes} />
     </article>
   );
 }

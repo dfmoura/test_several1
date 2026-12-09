@@ -33,6 +33,7 @@ export interface Dps {
   payloadHash?: string;
   correlationId?: string;
   chaveSubstituida?: string;
+  lastError?: string;
   createdAt: Date;
   updatedAt: Date;
 }

@@ -169,7 +169,13 @@ export class NfseService {
       correlationId: enrichedInput.correlationId,
     }).onConflictDoNothing();
 
-    const resultado = await this.sefin.emitir(dpsXmlGZipB64);
+    let resultado;
+    try {
+      resultado = await this.sefin.emitir(dpsXmlGZipB64);
+    } catch (err) {
+      await this.marcarDpsRejeitada(idDps.toString(), dpsXml, err, ip);
+      throw err;
+    }
 
     const dpsKey = this.storage.buildNfseKey(resultado.chaveAcesso, 'dps');
     const nfseKey = this.storage.buildNfseKey(resultado.chaveAcesso, 'nfse');
@@ -177,7 +183,12 @@ export class NfseService {
     await this.storage.putXml(nfseKey, resultado.nfseXml);
 
     await this.db.update(schema.dps)
-      .set({ status: 'AUTORIZADA', xmlStorageKey: dpsKey, updatedAt: new Date() })
+      .set({
+        status: 'AUTORIZADA',
+        xmlStorageKey: dpsKey,
+        lastError: null,
+        updatedAt: new Date(),
+      })
       .where(eq(schema.dps.idDps, idDps.toString()));
 
     const nfseRow = {
@@ -214,6 +225,41 @@ export class NfseService {
     }
 
     return result;
+  }
+
+  /** Marca DPS como REJEITADA, persiste XML/erro e audita — sem alterar NFS-e autorizadas. */
+  private async marcarDpsRejeitada(
+    idDps: string,
+    dpsXml: string,
+    err: unknown,
+    ip?: string,
+  ): Promise<void> {
+    const message = err instanceof Error ? err.message : String(err);
+    const govCodigo = err instanceof GovApiError ? err.govCodigo : undefined;
+    let xmlStorageKey: string | undefined;
+    try {
+      xmlStorageKey = this.storage.buildDpsRejeitadaKey(idDps);
+      await this.storage.putXml(xmlStorageKey, dpsXml);
+    } catch {
+      xmlStorageKey = undefined;
+    }
+
+    await this.db.update(schema.dps)
+      .set({
+        status: 'REJEITADA',
+        lastError: message.slice(0, 2000),
+        ...(xmlStorageKey ? { xmlStorageKey } : {}),
+        updatedAt: new Date(),
+      })
+      .where(eq(schema.dps.idDps, idDps));
+
+    await this.audit.log({
+      action: 'EMITIR_NFSE_REJEITADA',
+      entity: 'dps',
+      entityId: idDps,
+      metadata: { govCodigo, detail: message.slice(0, 500) },
+      ip,
+    });
   }
 
   async cancelar(input: CancelarNfseInput, ip?: string): Promise<{ chaveAcesso: string; situacao: string; evento: EventoNfse }> {
@@ -335,21 +381,36 @@ export class NfseService {
     });
 
     dpsXml = this.certificado.assinarXml(dpsXml, dpsInfId(idDps.toString()));
-    const resultado = await this.sefin.emitir(gzipBase64(dpsXml));
+
+    await this.db.insert(schema.dps).values({
+      idDps: idDps.toString(),
+      status: 'ENVIANDO',
+      numeroDps,
+      serie: this.prestadorConfig().dpsSerie,
+      chaveSubstituida: input.chaveSubstituida,
+    }).onConflictDoNothing();
+
+    let resultado;
+    try {
+      resultado = await this.sefin.emitir(gzipBase64(dpsXml));
+    } catch (err) {
+      await this.marcarDpsRejeitada(idDps.toString(), dpsXml, err, ip);
+      throw err;
+    }
 
     const dpsKey = this.storage.buildNfseKey(resultado.chaveAcesso, 'dps');
     const nfseKey = this.storage.buildNfseKey(resultado.chaveAcesso, 'nfse');
     await this.storage.putXml(dpsKey, dpsXml);
     await this.storage.putXml(nfseKey, resultado.nfseXml);
 
-    await this.db.insert(schema.dps).values({
-      idDps: idDps.toString(),
-      status: 'AUTORIZADA',
-      numeroDps,
-      serie: this.prestadorConfig().dpsSerie,
-      chaveSubstituida: input.chaveSubstituida,
-      xmlStorageKey: dpsKey,
-    });
+    await this.db.update(schema.dps)
+      .set({
+        status: 'AUTORIZADA',
+        xmlStorageKey: dpsKey,
+        lastError: null,
+        updatedAt: new Date(),
+      })
+      .where(eq(schema.dps.idDps, idDps.toString()));
 
     await this.db.insert(schema.nfse).values({
       chaveAcesso: resultado.chaveAcesso,

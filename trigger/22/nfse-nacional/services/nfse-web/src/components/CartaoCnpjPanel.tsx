@@ -33,6 +33,9 @@ interface CartaoCnpjPanelProps {
   inscricaoMunicipal?: string;
   /** Exibe linha de IM mesmo vazia (emitente/tomador). */
   showInscricaoMunicipal?: boolean;
+  /** Inscrição estadual (cadastro — não vem do cartão CNPJ; não vai na DPS). */
+  inscricaoEstadual?: string;
+  showInscricaoEstadual?: boolean;
   titulo?: string;
   /** Rótulo da fonte dos dados (ex.: "Brasil API + Receita WS"). */
   fonteLabel?: string;
@@ -42,6 +45,8 @@ export function CartaoCnpjPanel({
   dados,
   inscricaoMunicipal,
   showInscricaoMunicipal = false,
+  inscricaoEstadual,
+  showInscricaoEstadual = false,
   titulo = 'Cartão CNPJ',
   fonteLabel,
 }: CartaoCnpjPanelProps) {
@@ -130,12 +135,23 @@ export function CartaoCnpjPanel({
           </dd>
         </div>
         {(showInscricaoMunicipal || inscricaoMunicipal) && (
-          <div className="sm:col-span-2">
+          <div>
             <dt className="text-slate-500">Inscrição municipal</dt>
             <dd className="text-slate-900">{inscricaoMunicipal || '—'}</dd>
             {!inscricaoMunicipal && (
               <p className="mt-0.5 text-xs text-slate-500">
                 Cadastro municipal — informe manualmente (.env do prestador ou campo do tomador na emissão).
+              </p>
+            )}
+          </div>
+        )}
+        {(showInscricaoEstadual || inscricaoEstadual) && (
+          <div>
+            <dt className="text-slate-500">Inscrição estadual</dt>
+            <dd className="text-slate-900">{inscricaoEstadual || '—'}</dd>
+            {!inscricaoEstadual && (
+              <p className="mt-0.5 text-xs text-slate-500">
+                Cadastro estadual — opcional; não entra no XML da NFS-e Nacional.
               </p>
             )}
           </div>

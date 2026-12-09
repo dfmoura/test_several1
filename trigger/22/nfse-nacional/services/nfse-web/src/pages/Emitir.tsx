@@ -52,6 +52,7 @@ const defaultForm = {
   tomadorEmail: '',
   tomadorTelefone: '',
   tomadorInscricaoMunicipal: '',
+  tomadorInscricaoEstadual: '',
   tomadorEndereco: emptyEndereco(),
   opSimpNac: '3' as '1' | '2' | '3',
   regApTribSN: '1' as '1' | '2' | '3',
@@ -111,7 +112,7 @@ function prestadorToCartao(cfg: SystemConfig): CartaoCnpjData {
   };
 }
 
-/** Preenche tomador a partir do cartão CNPJ — inscrição municipal nunca é copiada (somente manual). */
+/** Preenche tomador a partir do cartão CNPJ — IM/IE nunca vêm do cartão (somente manuais/cadastro). */
 function applyCartaoToTomador(
   prev: typeof defaultForm,
   dados: CartaoCnpjData,
@@ -121,6 +122,7 @@ function applyCartaoToTomador(
   return {
     ...prev,
     tomadorInscricaoMunicipal: prev.tomadorInscricaoMunicipal,
+    tomadorInscricaoEstadual: prev.tomadorInscricaoEstadual,
     tomadorRazaoSocial: overwrite || !prev.tomadorRazaoSocial ? dados.razaoSocial : prev.tomadorRazaoSocial,
     tomadorEmail: overwrite || !prev.tomadorEmail ? (dados.email ?? '') : prev.tomadorEmail,
     tomadorTelefone: overwrite || !prev.tomadorTelefone ? (dados.telefone ?? '') : prev.tomadorTelefone,
@@ -150,6 +152,7 @@ function applyTomadorCadastro(prev: typeof defaultForm, t: TomadorCadastro): typ
     tomadorEmail: t.email ?? '',
     tomadorTelefone: t.telefone ?? '',
     tomadorInscricaoMunicipal: t.inscricaoMunicipal ?? '',
+    tomadorInscricaoEstadual: t.inscricaoEstadual ?? '',
     tomadorEndereco: end
       ? {
           logradouro: end.logradouro,
@@ -555,15 +558,30 @@ export function Emitir() {
                 />
               </div>
               {form.tomadorTipo === 'PJ' && (
-                <div className="sm:col-span-2">
-                  <label className="label">Inscrição municipal (opcional)</label>
-                  <input
-                    className="input"
-                    value={form.tomadorInscricaoMunicipal}
-                    onChange={(e) => set('tomadorInscricaoMunicipal', e.target.value)}
-                    placeholder="Cadastro municipal — informe manualmente se exigido"
-                  />
-                </div>
+                <>
+                  <div>
+                    <label className="label">Inscrição municipal (opcional)</label>
+                    <input
+                      className="input"
+                      value={form.tomadorInscricaoMunicipal}
+                      onChange={(e) => set('tomadorInscricaoMunicipal', e.target.value)}
+                      placeholder="Cadastro municipal — informe manualmente se exigido"
+                    />
+                  </div>
+                  <div>
+                    <label className="label">Inscrição estadual (cadastro)</label>
+                    <input
+                      className="input"
+                      value={form.tomadorInscricaoEstadual}
+                      onChange={(e) => set('tomadorInscricaoEstadual', e.target.value)}
+                      placeholder="Número, ISENTO ou vazio"
+                      maxLength={30}
+                    />
+                    <p className="field-hint">
+                      Vem do pré-cadastro do tomador. Não é enviada na DPS (padrão nacional usa IM).
+                    </p>
+                  </div>
+                </>
               )}
             </div>
           </div>
@@ -574,7 +592,9 @@ export function Emitir() {
                 titulo="Cartão CNPJ — Tomador"
                 dados={tomadorCartao}
                 inscricaoMunicipal={form.tomadorInscricaoMunicipal}
+                inscricaoEstadual={form.tomadorInscricaoEstadual}
                 showInscricaoMunicipal
+                showInscricaoEstadual
               />
               <button
                 type="button"
@@ -733,7 +753,7 @@ export function Emitir() {
                 required
               />
               <p className="field-hint">
-                Período da prestação do serviço (dCompet). Preenchida automaticamente com a data de hoje — não pode ser posterior à emissão.
+                Período da prestação do serviço (dCompet). A data/hora de emissão da DPS (dhEmi) é gerada automaticamente no envio — não edite competência no futuro.
               </p>
             </div>
             <div>

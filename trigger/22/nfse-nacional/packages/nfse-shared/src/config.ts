@@ -38,6 +38,21 @@ export const AppConfigSchema = z.object({
   govMock: z.boolean().default(false),
   cadastroEnabled: z.boolean().default(true),
   cadastroCacheTtlSec: z.coerce.number().default(86_400),
+  /**
+   * Motor de e-mail da instalação (espelho ADR ORC do ERP).
+   * off = desligado · smtp = Gmail/SMTP · log = só registra (dev/CI).
+   */
+  mailMailer: z.enum(['off', 'smtp', 'log']).default('off'),
+  mailHost: z.string().optional(),
+  mailPort: z.coerce.number().default(587),
+  mailUsername: z.string().optional(),
+  mailPassword: z.string().optional(),
+  mailFromAddress: z.string().optional(),
+  mailFromName: z.string().default('TRIGGER Data Intelligence'),
+  /** Envio manual DANFSe+XML ao tomador no detalhe da NFS-e. */
+  emailTomadorEnabled: z.boolean().default(true),
+  /** URL interna do serviço nfse-danfse (PDF). */
+  danfseUrl: z.string().default('http://nfse-danfse:3001'),
 });
 
 export type AppConfig = z.infer<typeof AppConfigSchema>;
@@ -73,7 +88,33 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     govMock: envFlag(env.NFSE_GOV_MOCK, false),
     cadastroEnabled: envFlag(env.NFSE_CADASTRO_ENABLED, true),
     cadastroCacheTtlSec: env.NFSE_CADASTRO_CACHE_TTL_SEC,
+    mailMailer: env.MAIL_MAILER?.trim() || undefined,
+    mailHost: env.MAIL_HOST?.trim() || undefined,
+    mailPort: env.MAIL_PORT?.trim() || undefined,
+    mailUsername: env.MAIL_USERNAME?.trim() || undefined,
+    mailPassword: env.MAIL_PASSWORD || undefined,
+    mailFromAddress: env.MAIL_FROM_ADDRESS?.trim() || undefined,
+    mailFromName: env.MAIL_FROM_NAME?.trim() || undefined,
+    emailTomadorEnabled: envFlag(env.NFSE_EMAIL_TOMADOR_ENABLED, true),
+    danfseUrl: env.NFSE_DANFSE_URL?.trim() || undefined,
   });
+}
+
+/** SMTP autenticado + From definidos — pronto para disparo real. */
+export function isMailSmtpReady(config: AppConfig): boolean {
+  if (config.mailMailer !== 'smtp') return false;
+  return Boolean(
+    config.mailHost?.trim()
+    && config.mailUsername?.trim()
+    && config.mailPassword
+    && emailValidoConfig(config.mailFromAddress),
+  );
+}
+
+export function emailValidoConfig(email: string | undefined | null): string | null {
+  const mail = (email ?? '').trim();
+  if (!mail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail)) return null;
+  return mail;
 }
 
 export function getGovEndpoints(ambiente: Ambiente): { sefin: string; adn: string; danfse: string } {

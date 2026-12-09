@@ -23,6 +23,8 @@ export interface TomadorCadastroInput {
   email?: string;
   telefone?: string;
   inscricaoMunicipal?: string;
+  /** IE do tomador — cadastro apenas; não vai para o XML DPS. */
+  inscricaoEstadual?: string;
   endereco?: TomadorEnderecoCadastro | null;
   ativo?: boolean;
 }
@@ -36,10 +38,21 @@ export interface TomadorCadastroView {
   email?: string;
   telefone?: string;
   inscricaoMunicipal?: string;
+  inscricaoEstadual?: string;
   endereco?: TomadorEnderecoCadastro;
   ativo: boolean;
   createdAt: string;
   updatedAt: string;
+}
+
+/** Normaliza IE: trim + maiúsculas; vazio → undefined. Aceita número ou ISENTO. */
+export function normalizeInscricaoEstadual(value?: string | null): string | undefined {
+  const n = (value ?? '').trim().toUpperCase().replace(/\s+/g, ' ');
+  if (!n) return undefined;
+  if (n.length > 30) {
+    throw new ValidationError('Inscrição estadual deve ter no máximo 30 caracteres');
+  }
+  return n;
 }
 
 type TomadorRow = typeof schema.tomadorCadastro.$inferSelect;
@@ -104,6 +117,7 @@ function validateTomadorInput(input: TomadorCadastroInput, partial = false): Tom
     email: input.email?.trim() || undefined,
     telefone: input.telefone?.trim() || undefined,
     inscricaoMunicipal: input.inscricaoMunicipal?.trim() || undefined,
+    inscricaoEstadual: normalizeInscricaoEstadual(input.inscricaoEstadual),
     endereco: sanitizeEndereco(input.endereco),
   };
 }
@@ -142,6 +156,7 @@ function toView(row: TomadorRow): TomadorCadastroView {
     email: row.email ?? undefined,
     telefone: row.telefone ?? undefined,
     inscricaoMunicipal: row.inscricaoMunicipal ?? undefined,
+    inscricaoEstadual: row.inscricaoEstadual ?? undefined,
     endereco: endereco ?? undefined,
     ativo: row.ativo,
     createdAt: row.createdAt.toISOString(),
@@ -237,6 +252,7 @@ export class TomadorCadastroService {
         email: data.email,
         telefone: data.telefone,
         inscricaoMunicipal: data.inscricaoMunicipal,
+        inscricaoEstadual: data.inscricaoEstadual,
         endereco: data.endereco ?? null,
         ativo: data.ativo ?? true,
       })
@@ -267,6 +283,10 @@ export class TomadorCadastroService {
       email: input.email ?? current.email,
       telefone: input.telefone ?? current.telefone,
       inscricaoMunicipal: input.inscricaoMunicipal ?? current.inscricaoMunicipal,
+      inscricaoEstadual:
+        input.inscricaoEstadual !== undefined
+          ? input.inscricaoEstadual
+          : current.inscricaoEstadual,
       endereco: input.endereco !== undefined ? input.endereco : current.endereco,
       ativo: input.ativo ?? current.ativo,
     };
@@ -293,6 +313,7 @@ export class TomadorCadastroService {
         email: data.email,
         telefone: data.telefone,
         inscricaoMunicipal: data.inscricaoMunicipal,
+        inscricaoEstadual: data.inscricaoEstadual ?? null,
         endereco: data.endereco ?? null,
         ativo: data.ativo ?? true,
         updatedAt: new Date(),

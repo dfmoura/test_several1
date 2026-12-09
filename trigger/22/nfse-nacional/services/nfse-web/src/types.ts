@@ -166,7 +166,44 @@ export interface HealthReady {
     diasParaExpirar: number;
     validade: string;
   };
+  envio_tomador?: {
+    habilitado: boolean;
+    mailer: string;
+    mail_smtp_pronto: boolean;
+  };
   error?: string;
+}
+
+export type NfseEmailMotivo =
+  | 'desligado'
+  | 'mailer_indisponivel'
+  | 'sem_email_cadastro'
+  | 'sem_xml'
+  | 'danfse_indisponivel'
+  | 'falha_envio'
+  | null;
+
+export interface NfseEmailPreview {
+  podeEnviar: boolean;
+  destino: string | null;
+  motivo: NfseEmailMotivo;
+  fonteDestino: 'xml' | 'cadastro' | null;
+  tomadorNome: string | null;
+  tomadorCpfCnpj: string | null;
+  chaveAcesso: string;
+  situacao: string;
+  valorServico: number;
+  fromAddress: string | null;
+  anexos: string[];
+}
+
+export interface NfseEmailEnvioResult {
+  enviado: boolean;
+  destino: string | null;
+  motivo: NfseEmailMotivo;
+  fonteDestino: 'xml' | 'cadastro' | null;
+  tomadorNome: string | null;
+  messageId?: string;
 }
 
 /** Item da base nacional LC 116 (cTribNac). */
@@ -272,6 +309,8 @@ export interface TomadorCadastro {
   email?: string;
   telefone?: string;
   inscricaoMunicipal?: string;
+  /** IE — cadastro mestre; não entra no XML DPS. */
+  inscricaoEstadual?: string;
   endereco?: TomadorEnderecoCadastro;
   ativo: boolean;
   createdAt: string;
@@ -286,6 +325,7 @@ export interface TomadorCadastroInput {
   email?: string;
   telefone?: string;
   inscricaoMunicipal?: string;
+  inscricaoEstadual?: string;
   endereco?: TomadorEnderecoCadastro | null;
   ativo?: boolean;
 }

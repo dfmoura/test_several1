@@ -10,6 +10,7 @@ export const dps = pgTable('dps', {
   payloadHash: varchar('payload_hash', { length: 64 }),
   correlationId: varchar('correlation_id', { length: 64 }),
   chaveSubstituida: varchar('chave_substituida', { length: 50 }),
+  lastError: text('last_error'),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 });
@@ -117,6 +118,8 @@ export const tomadorCadastro = pgTable('tomador_cadastro', {
   email: varchar('email', { length: 255 }),
   telefone: varchar('telefone', { length: 30 }),
   inscricaoMunicipal: varchar('inscricao_municipal', { length: 20 }),
+  /** Cadastro estadual (IE) — master data; não serializado na DPS/NFS-e Nacional. */
+  inscricaoEstadual: varchar('inscricao_estadual', { length: 30 }),
   endereco: jsonb('endereco'),
   ativo: boolean('ativo').default(true).notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),

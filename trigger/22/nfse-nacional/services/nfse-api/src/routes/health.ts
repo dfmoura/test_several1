@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import type { NfseService } from '@nfse/application';
 import type { Database } from '@nfse/application';
 import { sql } from 'drizzle-orm';
+import { isMailSmtpReady } from '@nfse/shared';
 
 export async function registerHealthRoutes(
   app: FastifyInstance,
@@ -15,6 +16,7 @@ export async function registerHealthRoutes(
       await db.execute(sql`SELECT 1`);
       const cert = nfseService.certificadoInfo();
       const degraded = !cert.mock && cert.diasParaExpirar < 1;
+      const mail = app.nfseEmailService.mailStatus();
       return reply.status(degraded ? 503 : 200).send({
         status: degraded ? 'degraded' : 'ok',
         database: 'connected',
@@ -25,6 +27,11 @@ export async function registerHealthRoutes(
           clientAuth: cert.clientAuth,
           diasParaExpirar: cert.diasParaExpirar,
           validade: cert.validade.toISOString(),
+        },
+        envio_tomador: {
+          habilitado: mail.envioTomadorHabilitado,
+          mailer: mail.mailer,
+          mail_smtp_pronto: isMailSmtpReady(app.config) || mail.mailer === 'log',
         },
       });
     } catch (err) {

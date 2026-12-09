@@ -1,0 +1,16 @@
+SPA: buildado (op-chao-artes-pagina no dist)
+stage: .web-docker-context atualizado
+ensaio: database/ensaios/preparar_op_ficha_artes.php
+pronto: make pronto-ficha-chao
+
+No HOST (Docker socket):
+  cd /home/dfmoura/Documents/test_several1/trigger/43
+  make pronto-ficha-chao
+
+Login: admin@retaetiquetas.com.br / Admin@123
+Ficha: link impresso pelo script (…/ordens-producao/{id}/ficha-chao)
+
+Roteiro:
+  Folha 1 = operacional + assinaturas
+  Folha 2 = 3 artes em grade 2×2 (4º vazio)
+  Ctrl+Shift+R antes de abrir

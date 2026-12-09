@@ -415,10 +415,20 @@ export function NfseList() {
               className: 'w-24',
               render: (r: Nfse) => (
                 <div className="flex items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
-                  <a href={api.pdfUrl(r.chaveAcesso)} target="_blank" rel="noreferrer" className="rounded p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700" title="PDF">
+                  <a
+                    href={api.pdfUrl(r.chaveAcesso)}
+                    download={`DANFSe_${r.chaveAcesso}.pdf`}
+                    className="rounded p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                    title="PDF"
+                  >
                     <Download size={15} />
                   </a>
-                  <a href={api.xmlUrl(r.chaveAcesso)} target="_blank" rel="noreferrer" className="rounded p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700" title="XML">
+                  <a
+                    href={api.xmlUrl(r.chaveAcesso)}
+                    download={`NFSe_${r.chaveAcesso}.xml`}
+                    className="rounded p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                    title="XML"
+                  >
                     <FileCode size={15} />
                   </a>
                 </div>
@@ -466,8 +476,7 @@ export function NfseList() {
                 <div className="flex items-center justify-end gap-1">
                   <a
                     href={api.pdfRecebidaUrl(r.chave)}
-                    target="_blank"
-                    rel="noreferrer"
+                    download={`DANFSe_${r.chave}.pdf`}
                     className="rounded p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
                     title="DANFSe (PDF)"
                   >
@@ -475,8 +484,7 @@ export function NfseList() {
                   </a>
                   <a
                     href={api.xmlRecebidaUrl(r.chave)}
-                    target="_blank"
-                    rel="noreferrer"
+                    download={`NFSe_${r.chave}.xml`}
                     className="rounded p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
                     title="XML recebido"
                   >

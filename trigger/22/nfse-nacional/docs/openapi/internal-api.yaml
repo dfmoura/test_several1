@@ -309,6 +309,11 @@ components:
           description: >
             Cadastro municipal do tomador — somente informada manualmente no payload.
             Não é retornada pela consulta de cartão CNPJ (/v1/cadastro/cnpj).
+        inscricaoEstadual:
+          type: string
+          description: >
+            Inscrição estadual (IE) no pré-cadastro de tomadores — dado mestre opcional.
+            Não faz parte do XML DPS da NFS-e Nacional (que usa IM, não IE).
 
     Servico:
       type: object

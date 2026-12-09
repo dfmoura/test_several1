@@ -7,6 +7,7 @@ import {
   escapeXml,
   formatDataCompetenciaBr,
   formatDhEmiBr,
+  instantForDhEmi,
   NS,
   pedRegInfId,
 } from './xml-utils.js';
@@ -125,7 +126,14 @@ export class DpsBuilder {
 
     const tomadorDoc = input.tomador.cpfCnpj.replace(/\D/g, '');
     const agora = new Date();
-    const dataCompetencia = input.dataCompetencia ?? formatDataCompetenciaBr(agora);
+    // dhEmi com margem anti-E0008; dCompet usa o dia civil real (ou o informado pelo usuário).
+    const dhEmiAt = instantForDhEmi(agora);
+    const dhEmiDia = formatDataCompetenciaBr(dhEmiAt);
+    let dataCompetencia = input.dataCompetencia ?? formatDataCompetenciaBr(agora);
+    // Competência não pode ser posterior à data civil da emissão (regra SEFIN / UX).
+    if (dataCompetencia > dhEmiDia) {
+      dataCompetencia = dhEmiDia;
+    }
     const discriminacao = input.discriminacao?.trim() ?? '';
     const infId = dpsInfId(idDps);
     const nDpsFmt = formatNumeroDpsElement(numeroDps);
@@ -225,7 +233,7 @@ export class DpsBuilder {
 <DPS xmlns="${NS}" versao="1.01">
   <infDPS Id="${infId}">
     <tpAmb>${tpAmb}</tpAmb>
-    <dhEmi>${formatDhEmiBr(agora)}</dhEmi>
+    <dhEmi>${formatDhEmiBr(dhEmiAt)}</dhEmi>
     <verAplic>NFSE-NACIONAL-1.0.0</verAplic>
     <serie>${escapeXml(serie)}</serie>
     <nDPS>${nDpsFmt}</nDPS>
@@ -301,7 +309,7 @@ export class EventoBuilder {
   <infPedReg Id="${id}">
     <tpAmb>${tpAmb}</tpAmb>
     <verAplic>NFSE-NACIONAL-1.0.0</verAplic>
-    <dhEvento>${formatDhEmiBr()}</dhEvento>
+    <dhEvento>${formatDhEmiBr(instantForDhEmi())}</dhEvento>
     <CNPJAutor>${params.cnpj}</CNPJAutor>
     <chNFSe>${params.chaveAcesso}</chNFSe>
     <e101101>

@@ -4,7 +4,7 @@ import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
 import { Redis } from 'ioredis';
 import { loadConfig, createLogger, toProblemDetails } from '@nfse/shared';
-import { createDb, NfseService, XmlStorage, IdempotencyStore, AuditLogger, AdminService, SettingsService, createCertificadoProvider, CadastroEnrichmentService, DfeRecebidasService, resolveEmitente, TomadorCadastroService } from '@nfse/application';
+import { createDb, NfseService, XmlStorage, IdempotencyStore, AuditLogger, AdminService, SettingsService, createCertificadoProvider, CadastroEnrichmentService, DfeRecebidasService, resolveEmitente, TomadorCadastroService, NfseEmailService } from '@nfse/application';
 import { createSefinGateway, createCadastroGateway } from '@nfse/gov-client';
 import { registerNfseRoutes } from './routes/nfse.js';
 import { registerHealthRoutes } from './routes/health.js';
@@ -19,6 +19,20 @@ async function bootstrap() {
     logger: false,
     requestIdHeader: 'x-correlation-id',
     genReqId: (req) => (req.headers['x-correlation-id'] as string) ?? crypto.randomUUID(),
+  });
+
+  // Aceita POST JSON sem corpo (ex.: envio-email) — evita FST_ERR_CTP_EMPTY_JSON_BODY.
+  app.addContentTypeParser('application/json', { parseAs: 'string' }, (_req, body, done) => {
+    const raw = typeof body === 'string' ? body : '';
+    if (!raw.trim()) {
+      done(null, {});
+      return;
+    }
+    try {
+      done(null, JSON.parse(raw));
+    } catch (err) {
+      done(err as Error, undefined);
+    }
   });
 
   await app.register(cors, { origin: true });
@@ -53,12 +67,14 @@ async function bootstrap() {
     () => resolveEmitente(config, certificado.validade()).cnpj,
   );
   const tomadorCadastroService = new TomadorCadastroService(db, audit);
+  const nfseEmailService = new NfseEmailService(db, nfseService, audit, config);
 
   app.decorate('nfseService', nfseService);
   app.decorate('adminService', adminService);
   app.decorate('settingsService', settingsService);
   app.decorate('dfeRecebidasService', dfeRecebidasService);
   app.decorate('tomadorCadastroService', tomadorCadastroService);
+  app.decorate('nfseEmailService', nfseEmailService);
   app.decorate('config', config);
   app.decorate('enrichment', enrichment);
 
@@ -91,6 +107,7 @@ declare module 'fastify' {
     settingsService: SettingsService;
     dfeRecebidasService: DfeRecebidasService;
     tomadorCadastroService: TomadorCadastroService;
+    nfseEmailService: NfseEmailService;
     config: ReturnType<typeof loadConfig>;
     enrichment: CadastroEnrichmentService;
   }

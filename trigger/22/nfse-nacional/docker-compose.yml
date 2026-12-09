@@ -31,6 +31,15 @@ x-app-env: &app-env
   NFSE_PREFEITURA_CONTATOS: ${NFSE_PREFEITURA_CONTATOS:-}
   LOG_LEVEL: ${LOG_LEVEL:-info}
   NFSE_DANFSE_URL: http://nfse-danfse:3001
+  # E-mail ao tomador (DANFSe + XML) — motor da instalação; From autenticado SMTP
+  MAIL_MAILER: ${MAIL_MAILER:-off}
+  MAIL_HOST: ${MAIL_HOST:-}
+  MAIL_PORT: ${MAIL_PORT:-587}
+  MAIL_USERNAME: ${MAIL_USERNAME:-}
+  MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+  MAIL_FROM_ADDRESS: ${MAIL_FROM_ADDRESS:-}
+  MAIL_FROM_NAME: ${MAIL_FROM_NAME:-NFS-e}
+  NFSE_EMAIL_TOMADOR_ENABLED: ${NFSE_EMAIL_TOMADOR_ENABLED:-true}
 
 services:
   traefik:

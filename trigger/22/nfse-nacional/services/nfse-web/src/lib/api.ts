@@ -115,6 +115,16 @@ export const api = {
   getEventos: (chave: string) =>
     request<import('./types').EventoNfse[]>(`/v1/nfse/${chave}/eventos`),
 
+  previewEnvioEmail: (chave: string) =>
+    request<import('./types').NfseEmailPreview>(`/v1/nfse/${chave}/envio-email`),
+
+  enviarEmailTomador: (chave: string) =>
+    request<import('./types').NfseEmailEnvioResult>(`/v1/nfse/${chave}/envio-email`, {
+      method: 'POST',
+      // Fastify rejeita POST com Content-Type JSON e corpo vazio (400 Bad Request).
+      body: JSON.stringify({}),
+    }),
+
   emitir: (body: unknown, idempotencyKey: string) =>
     request('/v1/nfse', {
       method: 'POST',
@@ -132,7 +142,11 @@ export const api = {
       headers: { 'X-Idempotency-Key': idempotencyKey },
     }),
 
-  syncDfe: () => request<{ processados: number; ultimoNsu: string }>('/v1/sync/dfe', { method: 'POST' }),
+  syncDfe: () =>
+    request<{ processados: number; ultimoNsu: string }>('/v1/sync/dfe', {
+      method: 'POST',
+      body: JSON.stringify({}),
+    }),
 
   audit: (limit = 50, offset = 0) =>
     request<{ total: number; items: unknown[] }>(`/v1/admin/audit?limit=${limit}&offset=${offset}`),

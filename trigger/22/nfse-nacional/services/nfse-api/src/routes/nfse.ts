@@ -15,6 +15,12 @@ import {
   type NbsItem,
 } from '@nfse/domain';
 
+/** Força download no navegador com nome estável (chave de acesso). */
+function contentDispositionAttachment(filename: string): string {
+  const safe = filename.replace(/[^\w.\-]+/g, '_');
+  return `attachment; filename="${safe}"; filename*=UTF-8''${encodeURIComponent(safe)}`;
+}
+
 const EnderecoSchema = z.object({
   logradouro: z.string().min(1),
   numero: z.string().min(1),
@@ -171,7 +177,10 @@ export async function registerNfseRoutes(app: FastifyInstance) {
   app.get('/v1/nfse/recebidas/:chave/xml', async (request, reply) => {
     const { chave } = request.params as { chave: string };
     const xml = await app.dfeRecebidasService.getXml(chave);
-    return reply.type('application/xml').send(xml);
+    return reply
+      .type('application/xml; charset=utf-8')
+      .header('Content-Disposition', contentDispositionAttachment(`NFSe_${chave}.xml`))
+      .send(xml);
   });
 
   app.get('/v1/nfse/recebidas/:chave/danfse', async (request, reply) => {
@@ -182,7 +191,10 @@ export async function registerNfseRoutes(app: FastifyInstance) {
       return reply.status(502).send({ detail: 'Serviço DANFSe indisponível' });
     }
     const pdf = Buffer.from(await response.arrayBuffer());
-    return reply.type('application/pdf').send(pdf);
+    return reply
+      .type('application/pdf')
+      .header('Content-Disposition', contentDispositionAttachment(`DANFSe_${chave}.pdf`))
+      .send(pdf);
   });
 
   app.get('/v1/nfse/:chave', async (request) => {
@@ -218,18 +230,37 @@ export async function registerNfseRoutes(app: FastifyInstance) {
   app.get('/v1/nfse/:chave/xml', async (request, reply) => {
     const { chave } = request.params as { chave: string };
     const xml = await app.nfseService.getXml(chave);
-    return reply.type('application/xml').send(xml);
+    return reply
+      .type('application/xml; charset=utf-8')
+      .header('Content-Disposition', contentDispositionAttachment(`NFSe_${chave}.xml`))
+      .send(xml);
   });
 
   app.get('/v1/nfse/:chave/danfse', async (request, reply) => {
     const { chave } = request.params as { chave: string };
-    const danfseUrl = process.env.NFSE_DANFSE_URL ?? 'http://nfse-danfse:3001';
+    const danfseUrl = app.config.danfseUrl ?? process.env.NFSE_DANFSE_URL ?? 'http://nfse-danfse:3001';
     const response = await fetch(`${danfseUrl}/generate/${chave}`);
     if (!response.ok) {
       return reply.status(502).send({ detail: 'Serviço DANFSe indisponível' });
     }
     const pdf = Buffer.from(await response.arrayBuffer());
-    return reply.type('application/pdf').send(pdf);
+    return reply
+      .type('application/pdf')
+      .header('Content-Disposition', contentDispositionAttachment(`DANFSe_${chave}.pdf`))
+      .send(pdf);
+  });
+
+  /** Prévia do envio DANFSe+XML ao e-mail do tomador (cadastro/XML). */
+  app.get('/v1/nfse/:chave/envio-email', async (request) => {
+    const { chave } = request.params as { chave: string };
+    return app.nfseEmailService.preview(chave);
+  });
+
+  /** Dispara e-mail com anexos DANFSe (PDF) + XML ao tomador. Fail-soft. */
+  app.post('/v1/nfse/:chave/envio-email', async (request) => {
+    const { chave } = request.params as { chave: string };
+    const ip = request.ip;
+    return app.nfseEmailService.enviar(chave, ip);
   });
 
   app.get('/v1/dps/:id', async (request) => {

@@ -11,6 +11,7 @@ interface DpsRow {
   numeroDps: string;
   serie: string;
   correlationId?: string;
+  lastError?: string;
   createdAt: string;
 }
 
@@ -53,6 +54,16 @@ export function DpsList() {
               { key: 'status', header: 'Status', render: (r) => <StatusBadge value={r.status} /> },
               { key: 'numero', header: 'Número', render: (r) => r.numeroDps },
               { key: 'serie', header: 'Série', render: (r) => r.serie },
+              {
+                key: 'erro',
+                header: 'Último erro',
+                render: (r) =>
+                  r.lastError ? (
+                    <span className="text-xs text-red-700" title={r.lastError}>{truncate(r.lastError, 48)}</span>
+                  ) : (
+                    <span className="text-slate-400">—</span>
+                  ),
+              },
               { key: 'created', header: 'Criado em', render: (r) => formatDate(r.createdAt) },
             ]}
           />

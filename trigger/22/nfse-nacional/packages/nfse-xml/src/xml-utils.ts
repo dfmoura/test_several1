@@ -13,8 +13,20 @@ export function escapeXml(str: string): string {
 
 const BRASILIA_UTC_OFFSET_HOURS = -3;
 
+/**
+ * Margem de segurança contra relógio local à frente da SEFIN (erro E0008).
+ * A SEFIN rejeita DPS cuja dhEmi seja posterior à dataHoraProcessamento.
+ * 60s cobre skew NTP típico + latência de assinatura/rede sem distorcer a competência.
+ */
+export const DH_EMI_CLOCK_SKEW_MS = 60_000;
+
 function toBrasiliaDate(date: Date): Date {
   return new Date(date.getTime() + BRASILIA_UTC_OFFSET_HOURS * 60 * 60 * 1000);
+}
+
+/** Instantâneo a carimbar em dhEmi/dhEvento enviados ao gov.br. */
+export function instantForDhEmi(now = new Date()): Date {
+  return new Date(now.getTime() - DH_EMI_CLOCK_SKEW_MS);
 }
 
 export function formatDhEmiBr(date = new Date()): string {

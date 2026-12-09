@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
-# Sobe stack local + SPA com Ficha da OP (/ficha-chao: máquina + prateleira).
+# Sobe stack local + SPA com Ficha da OP (/ficha-chao) + páginas de arte dos modelos.
 # Uso (no host, com Docker): bash scripts/pronto-ficha-chao.sh
 #     ou: make pronto-ficha-chao
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
+
+COMPOSE=(docker compose -f docker-compose.yml -f docker-compose.local.yml --env-file .env)
 
 echo "== Docker =="
 if ! docker info >/dev/null 2>&1; then
@@ -18,8 +20,17 @@ echo "ok"
 echo "== Stack up =="
 make up
 
-echo "== Rebuild SPA (Ficha da OP) =="
+echo "== Rebuild SPA (Ficha da OP + artes) =="
 make web-build
+"${COMPOSE[@]}" up -d --force-recreate --no-build web
+
+echo "== Ensaio OP com 3 artes (SVG) =="
+ENSAIO_OUT="$("${COMPOSE[@]}" exec -T app php artisan tinker --execute="require base_path('database/ensaios/preparar_op_ficha_artes.php');")"
+echo "$ENSAIO_OUT"
+OP_ID="$(printf '%s\n' "$ENSAIO_OUT" | sed -n 's/^ARTES OP .* id=\([0-9][0-9]*\).*/\1/p' | head -1)"
+if [[ -z "${OP_ID}" ]]; then
+  OP_ID="$(printf '%s\n' "$ENSAIO_OUT" | sed -n 's/^OP .* id=\([0-9][0-9]*\).*/\1/p' | head -1)"
+fi
 
 echo "== Health =="
 for i in 1 2 3 4 5 6 7 8 9 10 12 15; do
@@ -31,33 +42,29 @@ done
 curl -sfS -m 15 http://localhost:8043/api/v1/health
 echo
 curl -sfS -o /dev/null -w "SPA HTTP %{http_code}\n" -m 10 http://localhost:8043/
+
+if ! grep -Rql 'op-chao-artes-pagina' apps/web/dist/assets/*.js 2>/dev/null; then
+  echo "AVISO: marcador de artes não encontrado no dist — confira o build." >&2
+else
+  echo "Bundle: artes da ficha presentes"
+fi
+
 make doctor
 
-cat <<'EOF'
+cat <<EOF
 
-Pronto para testar — Ficha da OP (modelos + retirada)
+Pronto 100% — Ficha da OP + artes dos modelos
   App:     http://localhost:8043
   Login:   http://localhost:8043/login
-  OPs:     http://localhost:8043/ordens-producao
+           admin@retaetiquetas.com.br / Admin@123
+  OP:      http://localhost:8043/ordens-producao/${OP_ID:-}
+  Ficha:   http://localhost:8043/ordens-producao/${OP_ID:-}/ficha-chao
 
-Roteiro
-  1. Hard refresh (Ctrl+Shift+R) — SPA nova (dist bind-mount)
-  2. Ordens de produção → OP de etiqueta com N modelos
-  3. Toolbar → Ficha da OP
-  4. Identidade: 1 linha/modelo — Quant · Medida · Largura · Puxada · Material em TODAS
-  5. Impressão · máquina: coluna Modelo + N linhas (rolos rateados)
-  6. Acabamento · rebobinação: coluna Modelo + N linhas
-  7. Retirada · prateleira:
-       Levado · Local · Volume · Material · Dimensão · Levar · M² · Validade
-       Bobina: Levar = metro linear (m); M² e Dimensão L×C
-       Tubete/caixa: Levar = qtde+un; M²/Dimensão = —
-  8. Ao final (antes do rodapé):
-       Responsável pela impressão · Responsável pelo acabamento (assinatura)
-       Data/hora inicial · Data/hora final (linhas em branco)
-  9. Imprimir / conferir A4 paisagem
- 10. URLs antigas → /ficha-chao
-
-Confirmar saída continua só em Estoque · A buscar (ficha é guia).
-Assinaturas = só papel; sem campo no motor.
+Roteiro (Ctrl+Shift+R)
+  1. Abrir a Ficha (link acima)
+  2. Folha 1: Identidade → Impressão → Acabamento → Retirada → assinaturas → tempo → rodapé
+  3. Folha 2: grade 2×2 com 3 artes (Maçã · Abacate · Limão) — 4º quadrante vazio
+  4. Imprimir (A4 paisagem) e conferir page-break após o rodapé
+  5. Opcional: OP com 1 arte só → página única centrada (sem esticar)
 
 EOF

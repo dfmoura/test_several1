@@ -10,3 +10,4 @@ export * from './cadastro-enrichment.js';
 export * from './dfe-recebidas-service.js';
 export * from './settings-service.js';
 export * from './tomador-cadastro-service.js';
+export * from './nfse-email-service.js';

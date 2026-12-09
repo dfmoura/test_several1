@@ -69,4 +69,12 @@ export class XmlStorage {
     if (tipo === 'evento') return `${ano}/${mes}/${chave}/eventos/${suffix}.xml`;
     return `${ano}/${mes}/${chave}/${tipo}.xml`;
   }
+
+  /** XML de DPS rejeitada pela SEFIN (ainda sem chave de NFS-e). */
+  buildDpsRejeitadaKey(idDps: string): string {
+    const now = new Date();
+    const ano = now.getFullYear();
+    const mes = String(now.getMonth() + 1).padStart(2, '0');
+    return `${ano}/${mes}/rejeitadas/${idDps}/dps.xml`;
+  }
 }

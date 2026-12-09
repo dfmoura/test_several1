@@ -55,6 +55,20 @@ async function proxyToApi(
 async function bootstrap() {
   const app = Fastify({ logger: !IS_PROD });
 
+  // POST com Content-Type: application/json e body vazio → 400 no Fastify padrão.
+  app.addContentTypeParser('application/json', { parseAs: 'string' }, (req, body, done) => {
+    const raw = typeof body === 'string' ? body : '';
+    if (!raw.trim()) {
+      done(null, {});
+      return;
+    }
+    try {
+      done(null, JSON.parse(raw));
+    } catch (err) {
+      done(err as Error, undefined);
+    }
+  });
+
   await app.register(cookie);
 
   app.post('/api/auth/login', async (request, reply) => {
@@ -131,6 +145,11 @@ async function bootstrap() {
     const resContentType = response.headers.get('content-type') ?? 'application/json';
     reply.status(response.status);
     reply.header('Content-Type', resContentType);
+    // Repassa download forçado (XML/PDF) da API para o navegador.
+    const contentDisposition = response.headers.get('content-disposition');
+    if (contentDisposition) {
+      reply.header('Content-Disposition', contentDisposition);
+    }
 
     if (resContentType.includes('application/json')) {
       const text = await response.text();

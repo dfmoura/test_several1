@@ -163,6 +163,7 @@ export class AdminService {
         serie: r.serie,
         correlationId: r.correlationId,
         chaveSubstituida: r.chaveSubstituida,
+        lastError: r.lastError ?? undefined,
         createdAt: r.createdAt.toISOString(),
         updatedAt: r.updatedAt.toISOString(),
       })),

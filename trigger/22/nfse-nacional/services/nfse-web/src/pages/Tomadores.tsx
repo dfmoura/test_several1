@@ -30,6 +30,7 @@ const emptyForm = () => ({
   email: '',
   telefone: '',
   inscricaoMunicipal: '',
+  inscricaoEstadual: '',
   endereco: emptyEndereco(),
   ativo: true,
 });
@@ -132,6 +133,7 @@ export function Tomadores() {
       email: t.email ?? '',
       telefone: t.telefone ?? '',
       inscricaoMunicipal: t.inscricaoMunicipal ?? '',
+      inscricaoEstadual: t.inscricaoEstadual ?? '',
       endereco: t.endereco
         ? {
             logradouro: t.endereco.logradouro,
@@ -176,6 +178,8 @@ export function Tomadores() {
         email: form.email.trim() || undefined,
         telefone: form.telefone.trim() || undefined,
         inscricaoMunicipal: form.inscricaoMunicipal.trim() || undefined,
+        // string vazia limpa a IE no update (normalize no backend → null)
+        inscricaoEstadual: form.inscricaoEstadual.trim(),
         endereco: hasEndereco() ? form.endereco : null,
         ativo: form.ativo,
       };
@@ -300,7 +304,9 @@ export function Tomadores() {
                 titulo="Cartão CNPJ — referência"
                 dados={tomadorCartao}
                 inscricaoMunicipal={form.inscricaoMunicipal}
+                inscricaoEstadual={form.inscricaoEstadual}
                 showInscricaoMunicipal
+                showInscricaoEstadual
               />
               <button
                 type="button"
@@ -339,14 +345,30 @@ export function Tomadores() {
               />
             </div>
             {form.tipo === 'PJ' && (
-              <div className="sm:col-span-2">
-                <label className="label">Inscrição municipal (opcional)</label>
-                <input
-                  className="input"
-                  value={form.inscricaoMunicipal}
-                  onChange={(e) => setForm((f) => ({ ...f, inscricaoMunicipal: e.target.value }))}
-                />
-              </div>
+              <>
+                <div>
+                  <label className="label">Inscrição municipal (opcional)</label>
+                  <input
+                    className="input"
+                    value={form.inscricaoMunicipal}
+                    onChange={(e) => setForm((f) => ({ ...f, inscricaoMunicipal: e.target.value }))}
+                    placeholder="Cadastro municipal — manual"
+                  />
+                </div>
+                <div>
+                  <label className="label">Inscrição estadual (opcional)</label>
+                  <input
+                    className="input"
+                    value={form.inscricaoEstadual}
+                    onChange={(e) => setForm((f) => ({ ...f, inscricaoEstadual: e.target.value }))}
+                    placeholder="Número, ISENTO ou vazio"
+                    maxLength={30}
+                  />
+                  <p className="mt-1 text-xs text-slate-500">
+                    Dado de cadastro. Não entra no XML da NFS-e Nacional (DPS usa IM, não IE).
+                  </p>
+                </div>
+              </>
             )}
             <div className="sm:col-span-2">
               <label className="flex items-center gap-2 text-sm">
@@ -504,6 +526,13 @@ export function Tomadores() {
                 key: 'tipo',
                 header: 'Tipo',
                 render: (r) => (r.tipo === 'PJ' ? 'PJ' : 'PF'),
+              },
+              {
+                key: 'ie',
+                header: 'IE',
+                render: (r) => (
+                  <span className="font-mono text-xs text-slate-600">{r.inscricaoEstadual || '—'}</span>
+                ),
               },
               {
                 key: 'ativo',

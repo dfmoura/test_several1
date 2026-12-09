@@ -32,9 +32,39 @@ import {
   unidadeExibicao,
   volumesParaEscolha,
 } from './producaoPick';
-import { specOperacional } from './producaoFicha';
+import { modelosDoSnap, snapInput, specOperacional } from './producaoFicha';
 import { opKitEstado, opKitNome, opKitOnde } from './producaoUi';
 import { saidaEtiquetaLabelCurto } from './saidaEtiqueta';
+
+/** Arte visual do modelo para a página seguinte da Ficha da OP (só as que têm arquivo). */
+export type OpFichaChaoArteLinha = {
+  key: string;
+  nome: string;
+  arteUrl: string;
+};
+
+/**
+ * Modelos do item da OP com `arte_url` — ordem canônica da composição.
+ * Spec do item prevalece; se vazio, cai no snapshot do PED.
+ */
+export function artesModelosChao(
+  pedido: Pedido | null | undefined,
+  item: PedidoItem | null | undefined,
+): OpFichaChaoArteLinha[] {
+  if (!pedido || !item) return [];
+  const spec = item.especificacao && typeof item.especificacao === 'object'
+    ? (item.especificacao as Record<string, unknown>)
+    : {};
+  const fromItem = modelosDoSnap(spec);
+  const modelos = fromItem.length > 0 ? fromItem : modelosDoSnap(snapInput(pedido));
+  return modelos
+    .filter((m) => Boolean((m.arte_url ?? '').trim()))
+    .map((m) => ({
+      key: `arte-${m.ordem}-${m.nome}`,
+      nome: m.nome,
+      arteUrl: (m.arte_url ?? '').trim(),
+    }));
+}
 
 export function itemPedidoDaOp(
   ordem: OrdemProducao,

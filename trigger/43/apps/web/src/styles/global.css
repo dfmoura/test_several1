@@ -11070,6 +11070,116 @@ tr.row-inactive td {
   min-height: 7mm;
 }
 
+/*
+ * Páginas de arte (após folha operacional).
+ * 1 → centralizada, proporcional, sem esticar.
+ * 2+ → grade 2×2 por página A4 paisagem.
+ */
+.ficha-sheet-op-chao .op-chao-artes-pagina {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 180mm;
+  margin-top: 8mm;
+  padding-top: 4mm;
+  border-top: 0.35pt solid var(--border-strong, #c8c0c8);
+}
+
+.ficha-sheet-op-chao .op-chao-artes-pagina--solo {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3mm;
+  height: 180mm;
+}
+
+.ficha-sheet-op-chao .op-chao-artes-solo-frame {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  max-width: 82%;
+  max-height: 155mm;
+  width: 100%;
+  height: 100%;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.ficha-sheet-op-chao .op-chao-artes-pagina--grade {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr 1fr;
+  gap: 3mm;
+  height: 180mm;
+}
+
+.ficha-sheet-op-chao .op-chao-artes-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.5mm;
+  min-width: 0;
+  min-height: 0;
+  padding: 2mm;
+  overflow: hidden;
+}
+
+.ficha-sheet-op-chao .op-chao-artes-cell--vazio {
+  visibility: hidden;
+}
+
+.ficha-sheet-op-chao .op-chao-artes-nome {
+  margin: 0;
+  font-size: 7pt;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-align: center;
+  color: var(--text, #1a1a1a);
+  flex: 0 0 auto;
+}
+
+.ficha-sheet-op-chao .op-chao-artes-frame {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.ficha-sheet-op-chao .op-chao-artes-media {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  object-position: center;
+}
+
+.ficha-sheet-op-chao .op-chao-artes-svg-host {
+  width: 100%;
+  height: 100%;
+  max-width: 100%;
+  max-height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ficha-sheet-op-chao .op-chao-artes-svg-host > svg {
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+}
+
+.ficha-sheet-op-chao .op-chao-artes-falha {
+  font-size: 6.5pt;
+  color: var(--text-muted, #5a6570);
+}
+
 /* Banda de rebobinação enxuta (só exclusivos) — não estica a página. */
 .ficha-sheet-op-chao--unificada .op-chao-table--acabamento {
   width: auto;
@@ -12622,6 +12732,31 @@ tr.row-inactive td {
   body.ficha-print-mode .ficha-sheet-op-chao .op-chao-assinaturas,
   body.ficha-print-mode .ficha-sheet-op-chao .op-chao-producao-tempo {
     break-inside: avoid;
+  }
+
+  /* Artes dos modelos: nova página após a folha operacional. */
+  body.ficha-print-mode .ficha-sheet-op-chao .op-chao-artes-pagina {
+    break-before: page;
+    page-break-before: always;
+    margin-top: 0;
+    padding-top: 0;
+    border-top: 0;
+    height: 198mm;
+    min-height: 198mm;
+  }
+
+  body.ficha-print-mode .ficha-sheet-op-chao .op-chao-artes-pagina--grade {
+    height: 198mm;
+  }
+
+  body.ficha-print-mode .ficha-sheet-op-chao .op-chao-artes-solo-frame {
+    max-height: 175mm;
+  }
+
+  body.ficha-print-mode .ficha-sheet-op-chao .op-chao-artes-media,
+  body.ficha-print-mode .ficha-sheet-op-chao .op-chao-artes-svg-host > svg {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
   }
 
   body.ficha-print-mode .danfe-watermark,
