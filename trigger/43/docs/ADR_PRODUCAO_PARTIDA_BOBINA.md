@@ -269,4 +269,15 @@ Exemplo: precisa **1.707,04 m** @ 155 mm (**264,59 m²**) · estoque 2× (180×1
 
 Sem segundo writer · SAIDA do pai inteiro · retorno via `ENTRADA_SOBRA`.
 
+## Emenda 2026-12-09 — Local no motor · histórico devolvido · perda parcial
+
+| Decisão | Motivo |
+|---------|--------|
+| **`locais[]` obrigatório no motor** ao devolver com plano pendente (refile/sobra) | UI do kit já exigia; API opcional gerava VOL: sem `endereco_id` |
+| **Preservar `devolvido` + `volumes_gerados`** quando `qtde_requisitada` zera | Fecho só bloqueia `pendente`; wipe apagava IDs do CTA Imprimir etiquetas |
+| **`volumes_gerados[].endereco_id`** | Espelho do local gravado no lote; FE reidrata o CTA a partir do JSON da OP |
+| **Perda do volume admite fração** | API já aceitava `qtde` parcial; UI aponta metros (bobina) ou unidade do MOV, convertendo para m² canônico |
+
+Sem segundo writer · sem wizard novo para complementar · ciclo sobra+complementar continua pelas portas já existentes.
+
 Alterar esta ADR exige decisão explícita (produção + estoque + UX). Sem segundo writer e sem explodir SKU.

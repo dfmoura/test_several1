@@ -28,6 +28,8 @@ import {
   larguraMmDoMaterial,
   larguraMmNecessidadeOp,
   linhaConfirmarSugerida,
+  m2ParaMetros,
+  metrosParaM2,
   modoRetirada,
   nomeProdutoLinha,
   qtdeLinhaPick,
@@ -471,9 +473,14 @@ export function OpInsumosReservados({ op, podeEstoque, canWrite, onOp }: Props) 
   const [perda, setPerda] = useState<{
     materialId: number;
     loteId: number;
-    qtde: string;
+    /** Restante ainda fora (m² / unidade canônica do MOV). */
+    restaM2: number;
+    /** Valor digitado: metros se bobina com L; senão unidade do MOV. */
+    qtdeInput: string;
     label: string;
     unidade: string;
+    /** Largura mm do volume — se > 0, input em metros lineares. */
+    larguraMm: number;
   } | null>(null);
   const [motivoPerda, setMotivoPerda] = useState('');
   const [catalogoOverlay, setCatalogoOverlay] = useState<OpRetiradaVolume[]>([]);
@@ -621,6 +628,32 @@ export function OpInsumosReservados({ op, podeEstoque, canWrite, onOp }: Props) 
       setErr('Informe o motivo da perda (mínimo 3 caracteres).');
       return;
     }
+    const digitado = parseQtdeDigitada(perda.qtdeInput);
+    if (!(digitado > 0)) {
+      setErr('Informe a quantidade da perda (maior que zero).');
+      return;
+    }
+    let qtdeM2 = digitado;
+    if (perda.larguraMm > 0) {
+      const conv = metrosParaM2(digitado, perda.larguraMm);
+      if (conv == null || !(conv > 0)) {
+        setErr('Não foi possível converter metros lineares em m².');
+        return;
+      }
+      qtdeM2 = conv;
+    }
+    if (qtdeM2 > perda.restaM2 + 1e-6) {
+      setErr(
+        perda.larguraMm > 0
+          ? `A perda não pode passar do restante (${formatQtdePick(
+              m2ParaMetros(perda.restaM2, perda.larguraMm) ?? perda.restaM2,
+              'm',
+            )}).`
+          : `A perda não pode passar do restante (${formatQtdePick(perda.restaM2, perda.unidade)}).`,
+      );
+      return;
+    }
+    const qtdeCanon = Math.min(qtdeM2, perda.restaM2).toFixed(4);
     setBusy(true);
     setErr(null);
     try {
@@ -628,7 +661,7 @@ export function OpInsumosReservados({ op, podeEstoque, canWrite, onOp }: Props) 
       const res = await api.post<{ data: OrdemProducao }>(`/estoque/retiradas/${op.id}/avaria`, {
         material_id: perda.materialId,
         motivo: motivoPerda.trim(),
-        volumes: [{ lote_id: perda.loteId, qtde: parseQtdeDigitada(perda.qtde).toFixed(4) }],
+        volumes: [{ lote_id: perda.loteId, qtde: qtdeCanon }],
       });
       onOp(res.data);
       const material = (res.data.materiais ?? []).find((m) => m.id === perda.materialId);
@@ -1572,12 +1605,22 @@ export function OpInsumosReservados({ op, podeEstoque, canWrite, onOp }: Props) 
                                     onClick={() => {
                                       setErr(null);
                                       setMotivoPerda('');
+                                      const resta = restaPerder > 0 ? restaPerder : qBaixa;
+                                      const L =
+                                        parseQtdeDigitada(vol.largura_mm) ||
+                                        (metragem ? larguraMmDoMaterial(m) : 0);
+                                      const emMetros = metragem && L > 0;
+                                      const defaultInput = emMetros
+                                        ? String(m2ParaMetros(resta, L) ?? resta)
+                                        : String(resta);
                                       setPerda({
                                         materialId: m.id,
                                         loteId,
-                                        qtde: String(restaPerder > 0 ? restaPerder : qBaixa),
+                                        restaM2: resta,
+                                        qtdeInput: defaultInput,
                                         label: formatLotePick(vol),
                                         unidade: un,
+                                        larguraMm: emMetros ? L : 0,
                                       });
                                     }}
                                   >
@@ -1856,8 +1899,8 @@ export function OpInsumosReservados({ op, podeEstoque, canWrite, onOp }: Props) 
                 <p className="op-escolha__tipo">Perda</p>
                 <h2 id="op-perda-title">{perda.label}</h2>
                 <p className="muted op-escolha__hint">
-                  Marca este volume como perda (já saiu — não volta à prateleira). Em seguida escolha o
-                  substituto no estoque.
+                  Marca perda no volume já saído (não volta à prateleira). Pode ser só uma parte; em
+                  seguida escolha o substituto no estoque se precisar repor.
                 </p>
               </div>
               <button
@@ -1875,16 +1918,44 @@ export function OpInsumosReservados({ op, podeEstoque, canWrite, onOp }: Props) 
             {err ? <div className="alert alert-error">{err}</div> : null}
             <div className="op-escolha__body">
               <p className="muted" style={{ marginTop: 0 }}>
-                Qtde:{' '}
-                <strong>{formatQtdePick(parseQtdeDigitada(perda.qtde), perda.unidade)}</strong>
+                Pode ser parte do volume. O restante segue disponível para devolver ou nova perda.
+                {perda.larguraMm > 0
+                  ? ` Restante: ${formatQtdePick(
+                      m2ParaMetros(perda.restaM2, perda.larguraMm) ?? perda.restaM2,
+                      'm',
+                    )} (${formatQtdePick(perda.restaM2, 'm²')}).`
+                  : ` Restante: ${formatQtdePick(perda.restaM2, perda.unidade)}.`}
               </p>
+              <div className="form-group">
+                <label htmlFor="op-perda-qtde">
+                  {perda.larguraMm > 0 ? 'Metros lineares da perda' : `Quantidade (${perda.unidade})`}
+                </label>
+                <input
+                  id="op-perda-qtde"
+                  inputMode="decimal"
+                  value={perda.qtdeInput}
+                  disabled={busy}
+                  autoFocus
+                  onChange={(e) =>
+                    setPerda((prev) => (prev ? { ...prev, qtdeInput: e.target.value } : prev))
+                  }
+                />
+                {perda.larguraMm > 0 && parseQtdeDigitada(perda.qtdeInput) > 0 ? (
+                  <p className="form-hint" style={{ marginBottom: 0 }}>
+                    ≈{' '}
+                    {formatQtdePick(
+                      metrosParaM2(parseQtdeDigitada(perda.qtdeInput), perda.larguraMm) ?? 0,
+                      'm²',
+                    )}
+                  </p>
+                ) : null}
+              </div>
               <div className="form-group">
                 <label htmlFor="op-perda-motivo">Motivo</label>
                 <input
                   id="op-perda-motivo"
                   value={motivoPerda}
                   disabled={busy}
-                  autoFocus
                   placeholder="Ex.: rasgou na mesa / umedeceu"
                   onChange={(e) => setMotivoPerda(e.target.value)}
                 />

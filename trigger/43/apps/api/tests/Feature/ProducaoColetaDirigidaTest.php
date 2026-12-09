@@ -258,6 +258,31 @@ class ProducaoColetaDirigidaTest extends TestCase
         ]);
     }
 
+    /**
+     * Locais por filho do plano (refile/sobra) — obrigatórios no devolver com partida/Passa.
+     *
+     * @param  array<string, mixed>  $plano
+     * @return list<array{lote_pai_id: int, tipo: string, endereco_id: int}>
+     */
+    private function locaisDoPlano(array $plano, int $enderecoId): array
+    {
+        $pai = (int) ($plano['lote_pai_id'] ?? 0);
+        $out = [];
+        foreach (['refile', 'sobra'] as $tipo) {
+            $geo = is_array($plano[$tipo] ?? null) ? $plano[$tipo] : null;
+            if ($geo === null || (float) ($geo['qtde'] ?? 0) <= 0) {
+                continue;
+            }
+            $out[] = [
+                'lote_pai_id' => $pai,
+                'tipo' => $tipo,
+                'endereco_id' => $enderecoId,
+            ];
+        }
+
+        return $out;
+    }
+
     public function test_show_expoe_preview_fefo_com_local_e_validade(): void
     {
         Sanctum::actingAs($this->user);
@@ -1324,6 +1349,8 @@ class ProducaoColetaDirigidaTest extends TestCase
             ->firstWhere('lote_id', $this->loteVigente->id);
         $this->assertNotNull($aDev);
         $qtdeDev = (string) ($aDev['qtde_partida_retorno'] ?? $aDev['qtde_retirar']);
+        $endGuarda = $this->endereco('P05-C01-L01', 5, 1, 1);
+        $locais = $this->locaisDoPlano($papel['partida_prevista'][0], $endGuarda->id);
 
         $devolver = $this->withHeaders($this->h())->postJson(
             "/api/v1/estoque/retiradas/{$this->op->id}/devolver",
@@ -1333,6 +1360,7 @@ class ProducaoColetaDirigidaTest extends TestCase
                 'volumes' => [
                     ['lote_id' => $this->loteVigente->id, 'qtde' => $qtdeDev],
                 ],
+                'locais' => $locais,
             ]
         );
         $devolver->assertOk();
@@ -1341,6 +1369,9 @@ class ProducaoColetaDirigidaTest extends TestCase
         $this->assertSame('devolvido', $plano['status'] ?? null);
         $gerados = $plano['volumes_gerados'] ?? [];
         $this->assertGreaterThanOrEqual(1, count($gerados));
+        $this->assertTrue(collect($gerados)->every(
+            fn ($g) => (int) ($g['endereco_id'] ?? 0) === $endGuarda->id
+        ));
 
         $idsNovos = collect($gerados)->pluck('lote_id')->all();
         $novos = EstoqueLote::query()
@@ -1349,6 +1380,7 @@ class ProducaoColetaDirigidaTest extends TestCase
             ->get();
         $this->assertSame(count($gerados), $novos->count());
         $this->assertTrue($novos->every(fn (EstoqueLote $l) => bccomp((string) $l->qtde, '0', 4) > 0));
+        $this->assertTrue($novos->every(fn (EstoqueLote $l) => (int) $l->endereco_id === $endGuarda->id));
         $this->assertSame('0.0000', (string) $this->loteVigente->fresh()->qtde);
 
         $aDevolver = collect($papelDev['retirada']['volumes_a_devolver'] ?? [])->pluck('lote_id')->all();
@@ -1412,6 +1444,9 @@ class ProducaoColetaDirigidaTest extends TestCase
         $this->assertNotEmpty($bobinas);
         $this->assertSame('sobra', $bobinas[0]['tipo'] ?? null);
 
+        $endGuarda = $this->endereco('P06-C01-L01', 6, 1, 1);
+        $locais = $this->locaisDoPlano($papel['partida_prevista'][0], $endGuarda->id);
+
         $devolver = $this->withHeaders($this->h())->postJson(
             "/api/v1/estoque/retiradas/{$this->op->id}/devolver",
             [
@@ -1420,6 +1455,7 @@ class ProducaoColetaDirigidaTest extends TestCase
                 'volumes' => [
                     ['lote_id' => $this->loteVencido->id, 'qtde' => $qtdeDev],
                 ],
+                'locais' => $locais,
             ]
         );
         $devolver->assertOk();
@@ -1429,6 +1465,7 @@ class ProducaoColetaDirigidaTest extends TestCase
         $this->assertSame('0.0000', (string) $this->loteVencido->fresh()->qtde);
         $gerados = $papelDev['partida_prevista'][0]['volumes_gerados'] ?? [];
         $this->assertCount(1, $gerados);
+        $this->assertSame($endGuarda->id, (int) ($gerados[0]['endereco_id'] ?? 0));
         $novo = EstoqueLote::query()
             ->where('empresa_id', $this->empresa->id)
             ->where('id', (int) $gerados[0]['lote_id'])
@@ -1436,6 +1473,7 @@ class ProducaoColetaDirigidaTest extends TestCase
         $this->assertNotNull($novo);
         $this->assertSame($qtdeDev, (string) $novo->qtde);
         $this->assertGreaterThan(0, (float) $novo->comprimento_m);
+        $this->assertSame($endGuarda->id, (int) $novo->endereco_id);
         $aDevolver = collect($papelDev['retirada']['volumes_a_devolver'] ?? [])->pluck('lote_id')->all();
         $this->assertNotContains($this->loteVencido->id, $aDevolver);
     }
@@ -1550,5 +1588,179 @@ class ProducaoColetaDirigidaTest extends TestCase
         $this->assertNotEmpty($papel['retirada']['volumes']);
         $this->assertSame([$this->loteVigente->id], collect($papel['retirada']['volumes'])->pluck('lote_id')->all());
         $this->assertSame('120.0000', $papel['qtde_disponivel']);
+    }
+
+    public function test_devolver_partida_sem_locais_recusa(): void
+    {
+        Sanctum::actingAs($this->user);
+
+        $item = PedidoItem::query()->findOrFail($this->op->pedido_item_id);
+        $item->especificacao = ['largura_cm' => '5.25', 'colunas' => 4];
+        $item->save();
+        $this->matPapel->qtde_planejada = '80.0000';
+        $this->matPapel->save();
+
+        $sai = $this->withHeaders($this->h())->postJson(
+            "/api/v1/ordens-producao/{$this->op->id}/requisitar",
+            [
+                'material_id' => $this->matPapel->id,
+                'volumes' => [
+                    ['lote_id' => $this->loteVigente->id, 'qtde' => '120.0000'],
+                ],
+            ]
+        );
+        $sai->assertOk();
+        $papel = collect($sai->json('data.materiais'))->firstWhere('componente', 'PAPEL');
+        $show = $this->withHeaders($this->h())->getJson("/api/v1/ordens-producao/{$this->op->id}");
+        $papelShow = collect($show->json('data.materiais'))->firstWhere('componente', 'PAPEL');
+        $aDev = collect($papelShow['retirada']['volumes_a_devolver'] ?? [])
+            ->firstWhere('lote_id', $this->loteVigente->id);
+        $qtdeDev = (string) ($aDev['qtde_partida_retorno'] ?? $aDev['qtde_retirar']);
+
+        $semLocal = $this->withHeaders($this->h())->postJson(
+            "/api/v1/estoque/retiradas/{$this->op->id}/devolver",
+            [
+                'material_id' => $this->matPapel->id,
+                'motivo' => 'Guardar sem local',
+                'volumes' => [
+                    ['lote_id' => $this->loteVigente->id, 'qtde' => $qtdeDev],
+                ],
+            ]
+        );
+        $semLocal->assertStatus(422);
+        $this->assertNotEmpty($semLocal->json('errors.locais.0'));
+        $this->assertSame('pendente', $papel['partida_prevista'][0]['status'] ?? null);
+    }
+
+    public function test_devolver_passa_preserva_volumes_gerados_quando_zera_fora(): void
+    {
+        Sanctum::actingAs($this->user);
+
+        $item = PedidoItem::query()->findOrFail($this->op->pedido_item_id);
+        $item->especificacao = ['largura_cm' => '5.25', 'colunas' => 4];
+        $item->save();
+        $this->matPapel->qtde_planejada = '80.0000';
+        $this->matPapel->save();
+
+        $sai = $this->withHeaders($this->h())->postJson(
+            "/api/v1/ordens-producao/{$this->op->id}/requisitar",
+            [
+                'material_id' => $this->matPapel->id,
+                'volumes' => [
+                    ['lote_id' => $this->loteVencido->id, 'qtde' => '100.0000'],
+                ],
+            ]
+        );
+        $sai->assertOk();
+        $papel = collect($sai->json('data.materiais'))->firstWhere('componente', 'PAPEL');
+        $plano = $papel['partida_prevista'][0] ?? null;
+        $this->assertSame('pendente', $plano['status'] ?? null);
+
+        $show = $this->withHeaders($this->h())->getJson("/api/v1/ordens-producao/{$this->op->id}");
+        $papelShow = collect($show->json('data.materiais'))->firstWhere('componente', 'PAPEL');
+        $aDev = collect($papelShow['retirada']['volumes_a_devolver'] ?? [])
+            ->firstWhere('lote_id', $this->loteVencido->id);
+        $this->assertNotNull($aDev);
+        $qtdeDev = (string) ($aDev['qtde_partida_retorno'] ?? $aDev['qtde_retirar']);
+
+        $endGuarda = $this->endereco('P07-C01-L01', 7, 1, 1);
+        $locais = $this->locaisDoPlano($plano, $endGuarda->id);
+
+        $devolver = $this->withHeaders($this->h())->postJson(
+            "/api/v1/estoque/retiradas/{$this->op->id}/devolver",
+            [
+                'material_id' => $this->matPapel->id,
+                'motivo' => 'Passa — guardar',
+                'volumes' => [
+                    ['lote_id' => $this->loteVencido->id, 'qtde' => $qtdeDev],
+                ],
+                'locais' => $locais,
+            ]
+        );
+        $devolver->assertOk();
+        $papelDev = collect($devolver->json('data.materiais'))->firstWhere('componente', 'PAPEL');
+        $gerados = collect($papelDev['partida_prevista'] ?? [])
+            ->where('status', 'devolvido')
+            ->flatMap(fn ($p) => $p['volumes_gerados'] ?? [])
+            ->values()
+            ->all();
+        $this->assertNotEmpty($gerados);
+        $loteGerado = (int) ($gerados[0]['lote_id'] ?? 0);
+        $this->assertGreaterThan(0, $loteGerado);
+
+        // Pai partido some de volumes_a_devolver; o ramo novaReq≤0 usa partidaPreservarHistorico.
+        // Regressão do wipe antigo (só pendente): devolvido + volumes_gerados têm de sobreviver.
+        $svc = app(\App\Services\Producao\OrdemProducaoService::class);
+        $ref = new \ReflectionMethod($svc, 'partidaPreservarHistorico');
+        $preserved = $ref->invoke($svc, array_merge(
+            is_array($papelDev['partida_prevista'] ?? null) ? $papelDev['partida_prevista'] : [],
+            [['status' => 'pendente', 'lote_pai_id' => 999999]],
+        ));
+        $this->assertNotNull($preserved);
+        $this->assertFalse(collect($preserved)->contains(
+            fn ($p) => ($p['status'] ?? '') === 'pendente'
+        ));
+        $still = collect($preserved)
+            ->where('status', 'devolvido')
+            ->flatMap(fn ($p) => $p['volumes_gerados'] ?? [])
+            ->values()
+            ->all();
+        $this->assertNotEmpty($still);
+        $this->assertSame($loteGerado, (int) ($still[0]['lote_id'] ?? 0));
+        $this->assertSame($endGuarda->id, (int) ($still[0]['endereco_id'] ?? 0));
+
+        // Persistência: GET após devolver ainda expõe IDs para o CTA de etiquetas.
+        $show2 = $this->withHeaders($this->h())->getJson("/api/v1/ordens-producao/{$this->op->id}");
+        $papelGet = collect($show2->json('data.materiais'))->firstWhere('componente', 'PAPEL');
+        $fromGet = collect($papelGet['partida_prevista'] ?? [])
+            ->where('status', 'devolvido')
+            ->flatMap(fn ($p) => $p['volumes_gerados'] ?? [])
+            ->pluck('lote_id')
+            ->all();
+        $this->assertContains($loteGerado, $fromGet);
+    }
+
+    public function test_avaria_parcial_do_volume_nao_marca_avariado_total(): void
+    {
+        Sanctum::actingAs($this->user);
+
+        $this->withHeaders($this->h())->postJson(
+            "/api/v1/estoque/retiradas/{$this->op->id}/confirmar",
+            [
+                'linhas' => [
+                    [
+                        'material_id' => $this->matPapel->id,
+                        'qtde' => '220.0000',
+                        'volumes' => [
+                            ['lote_id' => $this->loteVencido->id, 'qtde' => '100.0000'],
+                            ['lote_id' => $this->loteVigente->id, 'qtde' => '120.0000'],
+                        ],
+                    ],
+                ],
+            ]
+        )->assertOk();
+
+        $av = $this->withHeaders($this->h())->postJson(
+            "/api/v1/estoque/retiradas/{$this->op->id}/avaria",
+            [
+                'material_id' => $this->matPapel->id,
+                'motivo' => 'Rasgo parcial na mesa',
+                'volumes' => [
+                    ['lote_id' => $this->loteVencido->id, 'qtde' => '30.0000'],
+                ],
+            ]
+        );
+        $av->assertOk();
+        $papel = collect($av->json('data.materiais'))->firstWhere('id', $this->matPapel->id);
+        $this->assertSame('30.0000', $papel['qtde_avaria']);
+        $this->assertSame($this->loteVencido->id, (int) $papel['avaria_lotes'][0]['lote_id']);
+        $this->assertSame('30.0000', (string) $papel['avaria_lotes'][0]['qtde']);
+        $baixado = collect($papel['retirada']['volumes_baixados'])->firstWhere('lote_id', $this->loteVencido->id);
+        $this->assertFalse($baixado['avariado']);
+        $this->assertSame('30.0000', (string) ($baixado['qtde_avaria'] ?? '0'));
+        // Ainda fora para devolver o restante do volume (100 − 30).
+        $aDev = collect($papel['retirada']['volumes_a_devolver'])->firstWhere('lote_id', $this->loteVencido->id);
+        $this->assertNotNull($aDev);
+        $this->assertEqualsWithDelta(70.0, (float) $aDev['qtde_retirar'], 0.01);
     }
 }

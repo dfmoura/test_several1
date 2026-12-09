@@ -182,9 +182,15 @@ export function larguraMmNecessidadeOp(
   return larguraMmDoMaterial(m);
 }
 
-function m2ParaMetros(m2: number, larguraMm: number): number | null {
+export function m2ParaMetros(m2: number, larguraMm: number): number | null {
   if (larguraMm <= 0 || m2 <= 0) return null;
   return m2 / (larguraMm / 1000);
+}
+
+/** m lineares → m² com largura em mm (canônico do MOV de bobina). */
+export function metrosParaM2(metros: number, larguraMm: number): number | null {
+  if (larguraMm <= 0 || metros <= 0) return null;
+  return metros * (larguraMm / 1000);
 }
 
 /** Comprimento do volume (m). L×C; senão m² ÷ largura (volume, SKU ou pista). */

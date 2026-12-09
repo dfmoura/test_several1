@@ -3563,6 +3563,7 @@ export type OrdemProducaoMaterial = {
       qtde: string;
       largura_mm?: string;
       comprimento_m?: string;
+      endereco_id?: number | null;
     }>;
   }>;
   qtde_consumida: string;

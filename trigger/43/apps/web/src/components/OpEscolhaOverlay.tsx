@@ -47,7 +47,12 @@ import {
 } from '../lib/producaoUi';
 import { PartidaDivisaoQuadro } from './PartidaDivisaoQuadro';
 import { rotuloLocal, type LocalSaldo } from './LocalSaldoCampo';
-import { bobinasRetornoPendentes, rotuloBobinaRetorno } from '../lib/partidaUi';
+import {
+  bobinasRetornoPendentes,
+  resumoVolumeGerado,
+  rotuloBobinaRetorno,
+  volumesGeradosDevolvidos,
+} from '../lib/partidaUi';
 
 type Props = {
   op: OrdemProducao;
@@ -156,6 +161,15 @@ export function OpEscolhaOverlay({
   const [msg, setMsg] = useState<string | null>(null);
   const qrRef = useRef<HTMLInputElement>(null);
   const volsVisiveis = useMemo(() => filtrarVolumesEscolha(vols, filtro), [vols, filtro]);
+
+  useEffect(() => {
+    const gerados = volumesGeradosDevolvidos(material);
+    if (gerados.length === 0) return;
+    setPosPartida({
+      loteIds: gerados.map((g) => Number(g.lote_id)).filter((id) => id > 0),
+      resumo: gerados.map((g) => resumoVolumeGerado(g)),
+    });
+  }, [material]);
 
   useEffect(() => {
     if (modo !== 'volume' || estado === 'ja_saiu') return;
@@ -480,27 +494,18 @@ export function OpEscolhaOverlay({
       );
       onOp(res.data);
       const matPos = (res.data.materiais ?? []).find((x) => x.id === material.id);
-      const gerados = (matPos?.partida_prevista ?? [])
-        .filter((p) => p.status === 'devolvido')
-        .flatMap((p) => p.volumes_gerados ?? []);
+      const gerados = matPos ? volumesGeradosDevolvidos(matPos) : [];
       const loteIds = gerados
         .map((g) => Number(g.lote_id))
         .filter((id) => Number.isFinite(id) && id > 0);
       if (loteIds.length > 0) {
         setPosPartida({
           loteIds,
-          resumo: gerados.map((g) => {
-            const tipo = g.tipo === 'refile' ? 'Refile' : 'Sobra';
-            const L = g.largura_mm
-              ? `${formatDecimalBr(g.largura_mm, 1, { stripTrailingZeros: true })} mm`
-              : '';
-            const C = g.comprimento_m
-              ? `${formatDecimalBr(g.comprimento_m, 1, { stripTrailingZeros: true })} m`
-              : '';
-            return [tipo, L, C].filter(Boolean).join(' · ');
-          }),
+          resumo: gerados.map((g) => resumoVolumeGerado(g)),
         });
-        setMsg('Sobras de partida geradas. Imprima as etiquetas e guarde no local.');
+        setMsg(
+          'Sobras no estoque (mesmo SKU). Imprima as etiquetas; pode reutilizar depois ou complementar nesta OP se faltar.',
+        );
         return;
       }
       onClose();
@@ -593,7 +598,8 @@ export function OpEscolhaOverlay({
           {posPartida ? (
             <div className="orc-faixas-bloco" style={{ marginTop: 0 }}>
               <p className="form-hint" style={{ marginTop: 0 }}>
-                Volumes gerados (mesmo SKU):
+                Volumes gerados (mesmo SKU). Imprima a etiqueta; pode reutilizar depois ou complementar
+                nesta OP se faltar material.
               </p>
               <ul style={{ margin: '0.35rem 0 0.75rem', paddingLeft: '1.2rem' }}>
                 {posPartida.resumo.map((linha, idx) => (

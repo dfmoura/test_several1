@@ -1,4 +1,5 @@
 import type { OrdemProducaoMaterial } from './api';
+import { formatDecimalBr } from './format';
 import { parseQtdeDigitada } from './producaoUi';
 
 /** Uma bobina física a devolver (refile ou sobra) a partir do plano. */
@@ -64,4 +65,34 @@ export function bobinasRetornoPendentes(m: OrdemProducaoMaterial): BobinaRetorno
 
 export function rotuloBobinaRetorno(tipo: string): string {
   return tipo === 'refile' ? 'Refile' : 'Sobra (Passa)';
+}
+
+/** Volumes VOL: nascidos no devolver (status devolvido) — fonte do CTA Imprimir etiquetas. */
+export function volumesGeradosDevolvidos(m: OrdemProducaoMaterial): Array<{
+  lote_id: number;
+  tipo: string;
+  qtde: string;
+  largura_mm?: string;
+  comprimento_m?: string;
+  endereco_id?: number | null;
+}> {
+  return (m.partida_prevista ?? [])
+    .filter((p) => p.status === 'devolvido')
+    .flatMap((p) => p.volumes_gerados ?? [])
+    .filter((g) => Number(g.lote_id) > 0);
+}
+
+export function resumoVolumeGerado(g: {
+  tipo?: string;
+  largura_mm?: string;
+  comprimento_m?: string;
+}): string {
+  const tipo = rotuloBobinaRetorno(String(g.tipo ?? 'sobra'));
+  const L = g.largura_mm
+    ? `${formatDecimalBr(g.largura_mm, 1, { stripTrailingZeros: true })} mm`
+    : '';
+  const C = g.comprimento_m
+    ? `${formatDecimalBr(g.comprimento_m, 1, { stripTrailingZeros: true })} m`
+    : '';
+  return [tipo, L, C].filter(Boolean).join(' · ');
 }

@@ -11,7 +11,9 @@ import { formatDecimalBr } from '../lib/format';
 import { formatQtdePick } from '../lib/producaoPick';
 import {
   bobinasRetornoPendentes,
+  resumoVolumeGerado,
   rotuloBobinaRetorno,
+  volumesGeradosDevolvidos,
   type BobinaRetornoUi,
 } from '../lib/partidaUi';
 import { parseQtdeDigitada } from '../lib/producaoUi';
@@ -153,10 +155,20 @@ export function OpRetornoBobinas({
   }, []);
 
   useEffect(() => {
-    setEtiquetasIds([]);
-    setDevolvidoResumo([]);
     hidratouMat.current = null;
   }, [material.id]);
+
+  // Reidrata CTA Imprimir a partir de volumes_gerados (sobrevive a remount/refresh).
+  useEffect(() => {
+    const gerados = volumesGeradosDevolvidos(material);
+    if (gerados.length === 0) {
+      setEtiquetasIds([]);
+      setDevolvidoResumo([]);
+      return;
+    }
+    setEtiquetasIds(gerados.map((g) => Number(g.lote_id)).filter((id) => id > 0));
+    setDevolvidoResumo(gerados.map((g) => resumoVolumeGerado(g)));
+  }, [material]);
 
   // Sem plano mas com Passa: GET OP força hidratação no show (motor).
   useEffect(() => {
@@ -255,25 +267,12 @@ export function OpRetornoBobinas({
       );
       onOp(res.data);
       const matPos = (res.data.materiais ?? []).find((x) => x.id === material.id);
-      const gerados = (matPos?.partida_prevista ?? [])
-        .filter((p) => p.status === 'devolvido')
-        .flatMap((p) => p.volumes_gerados ?? []);
+      const gerados = matPos ? volumesGeradosDevolvidos(matPos) : [];
       const ids = gerados
         .map((g) => Number(g.lote_id))
         .filter((id) => Number.isFinite(id) && id > 0);
       setEtiquetasIds(ids);
-      setDevolvidoResumo(
-        gerados.map((g) => {
-          const tipo = rotuloTipo(String(g.tipo ?? 'sobra'));
-          const L = g.largura_mm
-            ? `${formatDecimalBr(g.largura_mm, 1, { stripTrailingZeros: true })} mm`
-            : '';
-          const C = g.comprimento_m
-            ? `${formatDecimalBr(g.comprimento_m, 1, { stripTrailingZeros: true })} m`
-            : '';
-          return [tipo, L, C].filter(Boolean).join(' · ');
-        }),
-      );
+      setDevolvidoResumo(gerados.map((g) => resumoVolumeGerado(g)));
     } catch (e) {
       const msg =
         e instanceof ApiError
@@ -459,6 +458,12 @@ export function OpRetornoBobinas({
           </Link>
         ) : null}
       </div>
+      {etiquetasIds.length > 0 && bobinas.length === 0 ? (
+        <p className="form-hint" style={{ marginTop: '0.5rem', marginBottom: 0 }}>
+          Sobra já no estoque (mesmo SKU). Imprima a etiqueta; pode reutilizar depois ou complementar
+          nesta OP se faltar material.
+        </p>
+      ) : null}
     </div>
   );
 }

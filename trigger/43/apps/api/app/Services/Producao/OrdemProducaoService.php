@@ -1355,6 +1355,9 @@ class OrdemProducaoService
             }
             /** @var array<string, int> locaisPorChave "paiId-tipo" => endereco_id */
             $locaisPorChave = $this->locaisRetornoDoPayload($data);
+            if ($planosPendentes !== []) {
+                $this->assertLocaisPartidaCompletos($planosPendentes, $locaisPorChave, $alocacoes);
+            }
 
             if ($alocacoes === []) {
                 $aplicado = $this->saldos->aplicarEntradaUnitario(
@@ -1463,7 +1466,9 @@ class OrdemProducaoService
                 $mat->avaria_em = null;
                 $mat->avaria_por = null;
                 $mat->avaria_lotes = null;
-                $mat->partida_prevista = $this->partidaSomentePendentes($mat->partida_prevista);
+                // Mantém devolvido/usou_tudo + volumes_gerados (CTA etiqueta / auditoria leve).
+                // Descarta só pendente órfão — fecho bloqueia apenas status pendente.
+                $mat->partida_prevista = $this->partidaPreservarHistorico($mat->partida_prevista);
             } elseif (bccomp($avariaAtual, $novaReq, PadraoDecimal::SCALE_QTY) > 0) {
                 // Clamp do total e dos lotes — evita avaria_lotes somar mais que qtde_avaria.
                 $mat->qtde_avaria = $novaReq;
@@ -3012,7 +3017,7 @@ class OrdemProducaoService
      *
      * @param  array<string, mixed>  $plano
      * @param  array<string, int>  $locaisPorChave  chave "{pai}-{tipo}" => endereco_id
-     * @return array{qtde: string, custo_unitario: mixed, ordem: int, volumes_gerados: list<array{lote_id: int, tipo: string, qtde: string}>}
+     * @return array{qtde: string, custo_unitario: mixed, ordem: int, volumes_gerados: list<array{lote_id: int, tipo: string, qtde: string, largura_mm: string, comprimento_m: string, endereco_id: int|null}>}
      */
     private function materializarPartidaSobra(
         Empresa $empresa,
@@ -3104,6 +3109,7 @@ class OrdemProducaoService
                 'qtde' => $qtde,
                 'largura_mm' => (string) $geo['largura_mm'],
                 'comprimento_m' => (string) $geo['comprimento_m'],
+                'endereco_id' => $enderecoId > 0 ? $enderecoId : null,
             ];
             $qtdeTotal = bcadd($qtdeTotal, $qtde, PadraoDecimal::SCALE_QTY + 4);
             $ordemItem++;
@@ -3347,20 +3353,75 @@ class OrdemProducaoService
     }
 
     /**
+     * Após zerar o que está fora: remove só pendente órfão; preserva devolvido/usou_tudo
+     * (volumes_gerados = fonte do CTA Imprimir etiquetas).
+     *
      * @param  list<array<string, mixed>>|null  $planos
      * @return list<array<string, mixed>>|null
      */
-    private function partidaSomentePendentes(?array $planos): ?array
+    private function partidaPreservarHistorico(?array $planos): ?array
     {
         if (! is_array($planos) || $planos === []) {
             return null;
         }
-        $pend = array_values(array_filter(
+        $hist = array_values(array_filter(
             $planos,
-            static fn (array $p): bool => ($p['status'] ?? '') === 'pendente'
+            static function (array $p): bool {
+                $st = (string) ($p['status'] ?? '');
+
+                return in_array($st, ['devolvido', 'usou_tudo'], true);
+            }
         ));
 
-        return $pend === [] ? null : $pend;
+        return $hist === [] ? null : $hist;
+    }
+
+    /**
+     * Partida/Passa: cada filho (refile/sobra) com qtde > 0 exige local no payload.
+     *
+     * @param  array<int, array<string, mixed>>  $planosPendentes
+     * @param  array<string, int>  $locaisPorChave
+     * @param  list<array{lote_id: int, qtde: string}>  $alocacoes
+     */
+    private function assertLocaisPartidaCompletos(
+        array $planosPendentes,
+        array $locaisPorChave,
+        array $alocacoes,
+    ): void {
+        $paisADevolver = [];
+        foreach ($alocacoes as $aloc) {
+            $lid = (int) ($aloc['lote_id'] ?? 0);
+            if ($lid > 0 && isset($planosPendentes[$lid])) {
+                $paisADevolver[$lid] = true;
+            }
+        }
+        if ($paisADevolver === []) {
+            return;
+        }
+        $faltando = [];
+        foreach (array_keys($paisADevolver) as $paiId) {
+            $plano = $planosPendentes[$paiId];
+            foreach (['refile', 'sobra'] as $tipo) {
+                $geo = is_array($plano[$tipo] ?? null) ? $plano[$tipo] : null;
+                if ($geo === null) {
+                    continue;
+                }
+                if (bccomp((string) ($geo['qtde'] ?? '0'), '0', PadraoDecimal::SCALE_QTY) <= 0) {
+                    continue;
+                }
+                $chave = $paiId.'-'.$tipo;
+                if (($locaisPorChave[$chave] ?? 0) <= 0) {
+                    $faltando[] = $tipo === 'refile' ? 'refile' : 'sobra (Passa)';
+                }
+            }
+        }
+        if ($faltando !== []) {
+            throw ValidationException::withMessages([
+                'locais' => [
+                    'Informe o local de cada bobina que volta ('.implode(', ', array_unique($faltando)).').',
+                ],
+            ]);
+        }
     }
 
     /**
