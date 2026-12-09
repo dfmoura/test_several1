@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import QRCode from 'qrcode'
+import { CobrancaPrazoNota } from '../components/CobrancaPrazoNota'
 import { PageHeader } from '../components/PageHeader'
 import { TriggerByline } from '../components/TriggerAttribution'
 import { api, type User } from '../lib/api'
@@ -319,6 +320,10 @@ export function LicencaQuitacaoPage({
         <p className="muted">Aguardando emissão do Pix…</p>
       )}
 
+      {pix || fatura.linha_digitavel || podePdf ? (
+        <CobrancaPrazoNota showBoleto={Boolean(fatura.linha_digitavel || podePdf)} />
+      ) : null}
+
       <div className="licenca-pay-foot">
         {!oficial ? (
           <button type="button" className="linkish" disabled={busy} onClick={() => void simular()}>
@@ -326,7 +331,8 @@ export function LicencaQuitacaoPage({
           </button>
         ) : (
           <p className="muted tiny" style={{ margin: 0 }}>
-            Após pagar, use “Já paguei — verificar”. O sistema consulta a Inter e libera o uso.
+            Após pagar, use “Já paguei — verificar”. Pix costuma liberar na hora; boleto só após a
+            compensação.
           </p>
         )}
         {pendente ? (

@@ -4,10 +4,12 @@ namespace Tests\Unit;
 
 use App\Models\EstoqueSaldo;
 use App\Models\EstoqueVolume;
+use App\Models\Modelo;
 use App\Models\Produto;
 use App\Models\User;
 use App\Services\Estoque\EstoqueMovimentoService;
 use App\Services\Estoque\EstoqueVolumeService;
+use App\Services\Produtos\ModeloService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -184,5 +186,110 @@ class EstoqueAjusteVolumesTest extends TestCase
 
         $this->assertSame(0, EstoqueVolume::query()->count());
         $this->assertNull(EstoqueSaldo::query()->where('produto_id', $produto->id)->first());
+    }
+
+    /** ADR_016 — rolos do ajuste carregam o modelo escolhido (paridade Receber NF). */
+    public function test_ajuste_entrada_com_modelo_grava_nos_volumes(): void
+    {
+        $user = User::factory()->create();
+        $produto = $this->produto();
+        $modelos = $this->app->make(ModeloService::class);
+        $volumes = $this->app->make(EstoqueVolumeService::class);
+        $movs = $this->app->make(EstoqueMovimentoService::class);
+
+        $resolved = $modelos->resolver(null, 'HYPE DRINK AMORA');
+        $this->assertNotNull($resolved);
+        $modelo = $resolved['modelo'];
+        $modeloSkuNesteDoc = [];
+        $modelos->aplicarAoProdutoNaEntrada($produto, $resolved, $modeloSkuNesteDoc);
+
+        $out = DB::transaction(function () use ($volumes, $movs, $produto, $user, $modelo) {
+            $resolvedVol = $volumes->resolverParaEntrada(
+                $produto,
+                'ETIQUETAS',
+                '2000',
+                [['rolos' => 2, 'etiquetas_por_rolo' => 1000]],
+                null,
+                1,
+            );
+            $res = $movs->ajusteManual(
+                $produto,
+                'entrada',
+                $resolvedVol['qtde_mov'],
+                $user,
+                '0.10',
+                'ENTRADA_MANUAL',
+                'ETIQUETAS · 2 rolo(s)',
+            );
+            $criados = $volumes->criarNaEntrada(
+                $produto,
+                $res['movimento'],
+                $resolvedVol['qtdes_internas'],
+                null,
+                null,
+                $user,
+                (int) $modelo->id,
+            );
+
+            return $criados;
+        });
+
+        $this->assertCount(2, $out);
+        foreach ($out as $vol) {
+            $this->assertSame((int) $modelo->id, (int) $vol->modelo_id);
+        }
+        $this->assertSame(
+            (int) $modelo->id,
+            (int) Produto::query()->findOrFail($produto->id)->modelo_id,
+        );
+        $this->assertInstanceOf(Modelo::class, $modelo);
+    }
+
+    /** Sem payload de modelo: volume herda default do SKU (compat). */
+    public function test_ajuste_sem_modelo_explicito_usa_default_do_sku(): void
+    {
+        $user = User::factory()->create();
+        $produto = $this->produto();
+        $modelos = $this->app->make(ModeloService::class);
+        $volumes = $this->app->make(EstoqueVolumeService::class);
+        $movs = $this->app->make(EstoqueMovimentoService::class);
+
+        $resolved = $modelos->resolver(null, 'DEFAULT SKU');
+        $this->assertNotNull($resolved);
+        $produto = $modelos->aplicarAoProduto($produto, $resolved);
+        $defaultId = (int) $produto->modelo_id;
+
+        $criados = DB::transaction(function () use ($volumes, $movs, $produto, $user, $defaultId) {
+            $resolvedVol = $volumes->resolverParaEntrada(
+                $produto,
+                'ETIQUETAS',
+                '1000',
+                [['rolos' => 1, 'etiquetas_por_rolo' => 1000]],
+                null,
+                1,
+            );
+            $res = $movs->ajusteManual(
+                $produto,
+                'entrada',
+                $resolvedVol['qtde_mov'],
+                $user,
+                '0.10',
+                'SALDO_INICIAL',
+                null,
+            );
+
+            return $volumes->criarNaEntrada(
+                $produto,
+                $res['movimento'],
+                $resolvedVol['qtdes_internas'],
+                null,
+                null,
+                $user,
+                $defaultId,
+            );
+        });
+
+        $this->assertCount(1, $criados);
+        $this->assertSame($defaultId, (int) $criados[0]->modelo_id);
     }
 }

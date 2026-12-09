@@ -9,6 +9,7 @@ use App\Models\Produto;
 use App\Services\Auditoria\AuditoriaService;
 use App\Services\Estoque\EstoqueMovimentoService;
 use App\Services\Estoque\EstoqueVolumeService;
+use App\Services\Produtos\ModeloService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -20,6 +21,7 @@ class EstoqueController extends Controller
     public function __construct(
         private readonly EstoqueMovimentoService $movimentosSvc,
         private readonly EstoqueVolumeService $volumesSvc,
+        private readonly ModeloService $modelosSvc,
         private readonly AuditoriaService $auditoria,
     ) {}
 
@@ -189,6 +191,9 @@ class EstoqueController extends Controller
             'custo_unitario' => ['nullable', 'numeric', 'min:0'],
             'motivo' => ['required', 'string', 'max:80'],
             'observacao' => ['nullable', 'string', 'max:200'],
+            // ADR_016 — mesmo contrato de modelo do Receber NF (por rolo na entrada).
+            'modelo_id' => ['sometimes', 'nullable', 'integer', 'min:1'],
+            'modelo_novo' => ['sometimes', 'nullable', 'string', 'max:255'],
             // ADR_015 — mesma composição opcional do Receber NF (só entrada).
             'qcom_significa' => ['nullable', 'string', Rule::in(['ETIQUETAS', 'ROLOS'])],
             'composicao' => ['nullable', 'array'],
@@ -212,6 +217,46 @@ class EstoqueController extends Controller
             throw ValidationException::withMessages([
                 'composicao' => 'Declarar rolos só é permitido na entrada manual.',
             ]);
+        }
+
+        // Modelo: payload explícito (ADR_016) · omitido = fallback do SKU (compat clientes antigos).
+        $pedidoModelo = array_key_exists('modelo_id', $data) || array_key_exists('modelo_novo', $data);
+        $modeloIdVolume = $produto->modelo_id ? (int) $produto->modelo_id : null;
+        $modeloCodigo = $produto->modelo?->codigo;
+        $modeloNome = $produto->modelo?->nome;
+        if ($pedidoModelo) {
+            if ($sentido !== 'entrada') {
+                throw ValidationException::withMessages([
+                    'modelo_id' => 'Modelo só se aplica na entrada manual (rolos).',
+                ]);
+            }
+            $mid = isset($data['modelo_id']) && $data['modelo_id'] !== null && $data['modelo_id'] !== ''
+                ? (int) $data['modelo_id']
+                : null;
+            $novo = isset($data['modelo_novo']) && trim((string) $data['modelo_novo']) !== ''
+                ? trim((string) $data['modelo_novo'])
+                : null;
+            $resolvedModelo = $this->modelosSvc->resolver($mid, $novo);
+            if ($resolvedModelo === null) {
+                $modeloIdVolume = null;
+                $modeloCodigo = null;
+                $modeloNome = null;
+            } else {
+                $modeloSkuNesteDoc = [];
+                $applied = $this->modelosSvc->aplicarAoProdutoNaEntrada(
+                    $produto,
+                    $resolvedModelo,
+                    $modeloSkuNesteDoc,
+                );
+                $produto = $applied['produto'];
+                $modeloIdVolume = (int) $resolvedModelo['modelo']->id;
+                $modeloCodigo = $resolvedModelo['modelo']->codigo;
+                $modeloNome = $resolvedModelo['modelo']->nome;
+            }
+        } else {
+            $produto->loadMissing('modelo:id,codigo,nome');
+            $modeloCodigo = $produto->modelo?->codigo;
+            $modeloNome = $produto->modelo?->nome;
         }
 
         $qtdeMov = $qtdeInformada;
@@ -265,6 +310,7 @@ class EstoqueController extends Controller
             $observacao,
             $qtdesIntVol,
             $resolvedVol,
+            $modeloIdVolume,
         ) {
             $res = $this->movimentosSvc->ajusteManual(
                 $produto,
@@ -286,12 +332,13 @@ class EstoqueController extends Controller
                     null,
                     null,
                     $user,
-                    $produto->modelo_id ? (int) $produto->modelo_id : null,
+                    $modeloIdVolume,
                 );
                 $volumesOut = array_map(static fn (EstoqueVolume $v) => [
                     'codigo' => $v->codigo,
                     'qtde' => (string) $v->qtde,
                     'status' => $v->status,
+                    'modelo_id' => $v->modelo_id ? (int) $v->modelo_id : null,
                 ], $criados);
                 $volumesQtde = count($criados);
             }
@@ -316,6 +363,8 @@ class EstoqueController extends Controller
                 'tipo' => $res['movimento']->tipo,
                 'sentido' => $sentido,
                 'produto' => $produto->codigo,
+                'modelo_id' => $modeloIdVolume,
+                'modelo' => $modeloCodigo,
                 'qtde' => (string) $res['movimento']->qtde,
                 'saldo' => (string) $res['saldo']->qtde,
                 'volumes_qtde' => $payload['volumes_qtde'],
@@ -323,6 +372,7 @@ class EstoqueController extends Controller
             meta: [
                 'motivo' => $data['motivo'],
                 'qcom_significa' => $payload['qcom_significa'],
+                'modelo_nome' => $modeloNome,
             ],
             request: $request,
         );

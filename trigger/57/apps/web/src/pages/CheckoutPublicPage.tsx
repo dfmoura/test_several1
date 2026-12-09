@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import QRCode from 'qrcode'
+import { CobrancaPrazoNota } from '../components/CobrancaPrazoNota'
 import { TriggerAttribution } from '../components/TriggerAttribution'
 import { StatusPill } from '../components/StatusPill'
 import { api } from '../lib/api'
@@ -381,7 +382,8 @@ export function CheckoutPublicPage() {
                       </h2>
                       <p className="licenca-pay-total">R$ {data.cobranca.valor}</p>
                       <p className="muted checkout-frete-hint">
-                        Bolepix (Pix ou boleto). Após o pagamento, o pedido segue no {BRAND.product.name}.
+                        Bolepix (Pix ou boleto). O pedido segue no {BRAND.product.name} após a
+                        confirmação do pagamento.
                       </p>
                     </div>
                     <StatusPill
@@ -517,6 +519,12 @@ export function CheckoutPublicPage() {
                         <p className="muted">Aguardando emissão do Pix…</p>
                       )}
 
+                      {pix || data.cobranca.linha_digitavel ? (
+                        <CobrancaPrazoNota
+                          showBoleto={Boolean(data.cobranca.linha_digitavel)}
+                        />
+                      ) : null}
+
                       <div className="licenca-pay-foot">
                         {data.pode_simular_pagamento ? (
                           <button
@@ -529,8 +537,8 @@ export function CheckoutPublicPage() {
                           </button>
                         ) : (
                           <p className="muted tiny" style={{ margin: 0 }}>
-                            Após pagar, use “Já paguei — verificar”. O sistema consulta o banco e
-                            atualiza o pedido.
+                            Após pagar, use “Já paguei — verificar”. Pix costuma liberar na hora;
+                            boleto só após a compensação.
                           </p>
                         )}
                       </div>

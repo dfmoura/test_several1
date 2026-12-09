@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
+import { COBRANCA_PRAZO_OPERADOR } from '../components/CobrancaPrazoNota'
 import { StatusPill } from '../components/StatusPill'
 import { api } from '../lib/api'
 import { listTruncated, withListQuery, type ListMeta } from '../lib/pagination'
@@ -1920,6 +1921,12 @@ export function VendasPage() {
                 {selecionada.cobranca?.status
                   ? ` Status: ${selecionada.cobranca.status}.`
                   : ''}
+                {selecionada.cobranca?.status === 'PENDENTE' ? (
+                  <>
+                    {' '}
+                    {COBRANCA_PRAZO_OPERADOR}
+                  </>
+                ) : null}
                 {integracoes &&
                 !(integracoes.cobranca?.implantado ?? integracoes.implantado) ? (
                   <>

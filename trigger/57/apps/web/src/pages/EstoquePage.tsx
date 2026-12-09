@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { CadastroTabs } from '../components/CadastroTabs'
+import { ModeloCombobox, type ModeloOpt, type ModeloSelecao } from '../components/ModeloCombobox'
 import { PageHeader } from '../components/PageHeader'
 import { api, can, type User } from '../lib/api'
 
@@ -204,6 +205,9 @@ export function EstoquePage({ user }: Props = {}) {
   const [custo, setCusto] = useState('0')
   const [motivo, setMotivo] = useState('SALDO_INICIAL')
   const [observacao, setObservacao] = useState('')
+  const [modeloId, setModeloId] = useState<ModeloSelecao>('')
+  const [modeloNovo, setModeloNovo] = useState('')
+  const [modelos, setModelos] = useState<ModeloOpt[]>([])
   const [declararRolos, setDeclararRolos] = useState(false)
   const [qcomSignifica, setQcomSignifica] = useState<QcomSignifica>('ETIQUETAS')
   const [composicao, setComposicao] = useState<ComposicaoRolo[]>([{ rolos: '1', etiquetas_por_rolo: '1000' }])
@@ -515,22 +519,58 @@ export function EstoquePage({ user }: Props = {}) {
     qtdeNum <= 0 ||
     (qcomSignifica === 'ROLOS' ? nRolos === Math.round(qtdeNum) : somaEtq === qtdeNum)
 
-  async function refresh() {
-    const [s, v, m, p] = await Promise.all([
+  const produtoSelecionado = useMemo(
+    () => produtos.find((p) => String(p.id) === String(produtoId)) ?? null,
+    [produtos, produtoId],
+  )
+
+  const modeloSuggestedId = useMemo(() => {
+    if (!produtoSelecionado) return null
+    return (
+      produtoSelecionado.modelo?.id ??
+      (produtoSelecionado.modelo_id ? Number(produtoSelecionado.modelo_id) : null)
+    )
+  }, [produtoSelecionado])
+
+  /** Modelos já presentes no estoque deste SKU — sobem no combobox (ADR_016). */
+  const modeloPriorityIds = useMemo(() => {
+    if (!produtoId) return [] as number[]
+    const pid = Number(produtoId)
+    const ids = new Set<number>()
+    for (const s of saldosModeloApi) {
+      if (s.produto_id === pid && s.modelo_id) ids.add(s.modelo_id)
+    }
+    if (modeloSuggestedId) ids.add(modeloSuggestedId)
+    return [...ids]
+  }, [produtoId, saldosModeloApi, modeloSuggestedId])
+
+  function sugerirModeloDoProduto(p: ProdutoOpt | null | undefined): void {
+    const mid = p?.modelo?.id ?? (p?.modelo_id ? Number(p.modelo_id) : null)
+    setModeloId(mid && mid > 0 ? mid : '')
+    setModeloNovo('')
+  }
+
+  async function refresh(): Promise<ProdutoOpt[]> {
+    const [s, v, m, p, mods] = await Promise.all([
       api<{ saldos: Saldo[]; saldos_por_modelo?: SaldoModelo[] }>('/api/v1/estoque/saldos'),
       api<{ volumes: Volume[] }>('/api/v1/estoque/volumes?status=DISPONIVEL').catch(() => ({
         volumes: [] as Volume[],
       })),
       api<{ movimentos: Mov[] }>('/api/v1/estoque/movimentos'),
       api<{ produtos: ProdutoOpt[] }>('/api/v1/produtos?ativos=1').catch(() => ({ produtos: [] })),
+      api<{ modelos: ModeloOpt[] }>('/api/v1/modelos?ativos=1').catch(() => ({
+        modelos: [] as ModeloOpt[],
+      })),
     ])
+    const estoqueaveis = p.produtos.filter((x) => x.estoqueavel && x.ativo)
     setSaldos(s.saldos)
     setSaldosModeloApi(s.saldos_por_modelo ?? [])
     setVolumes(v.volumes)
     setMovs(m.movimentos)
-    setProdutos(p.produtos.filter((x) => x.estoqueavel && x.ativo))
+    setProdutos(estoqueaveis)
+    setModelos(mods.modelos)
+    return estoqueaveis
   }
-
   useEffect(() => {
     refresh().catch((err) => setError(err instanceof Error ? err.message : 'Erro'))
   }, [])
@@ -549,6 +589,22 @@ export function EstoquePage({ user }: Props = {}) {
         custo_unitario: sentido === 'entrada' ? custo : undefined,
         motivo,
         observacao: observacao.trim() || null,
+      }
+      // ADR_016 — contrato espelhado do Receber NF (modelo por rolo na entrada).
+      if (sentido === 'entrada') {
+        if (modeloId === '__novo__') {
+          const nome = modeloNovo.trim()
+          if (!nome) {
+            setError('Informe o nome do novo modelo.')
+            setBusy(false)
+            return
+          }
+          body.modelo_novo = nome
+        } else if (modeloId === '') {
+          body.modelo_id = null
+        } else {
+          body.modelo_id = Number(modeloId)
+        }
       }
       if (
         sentido === 'entrada' &&
@@ -586,7 +642,10 @@ export function EstoquePage({ user }: Props = {}) {
       setDeclararRolos(false)
       setQcomSignifica('ETIQUETAS')
       setComposicao([{ rolos: '1', etiquetas_por_rolo: '1000' }])
-      await refresh()
+      setModeloNovo('')
+      const estoqueaveis = await refresh()
+      // Produto pode ter recebido default de modelo (ADR_016) — re-sugere.
+      sugerirModeloDoProduto(estoqueaveis.find((x) => String(x.id) === String(produtoId)) ?? null)
     } catch (err) {
       setError(apiErrorMessage(err, 'Falha no ajuste'))
     } finally {
@@ -972,7 +1031,8 @@ export function EstoquePage({ user }: Props = {}) {
         <section className="panel">
           <h2>Entrada / saída manual</h2>
           <p className="muted tiny" style={{ marginTop: 0 }}>
-            Ajuste pontual. Na entrada, dá para declarar rolos (opcional).
+            Ajuste pontual. Na entrada, informe o modelo (padrão Receber NF) e, se quiser, declare
+            rolos.
           </p>
           {produtos.length === 0 ? (
             <p className="muted">
@@ -987,7 +1047,12 @@ export function EstoquePage({ user }: Props = {}) {
                     required
                     value={produtoId}
                     disabled={busy}
-                    onChange={(e) => setProdutoId(e.target.value)}
+                    onChange={(e) => {
+                      const next = e.target.value
+                      setProdutoId(next)
+                      const p = produtos.find((x) => String(x.id) === next) ?? null
+                      sugerirModeloDoProduto(p)
+                    }}
                   >
                     <option value="">Selecione…</option>
                     {produtos.map((p) => (
@@ -1005,7 +1070,13 @@ export function EstoquePage({ user }: Props = {}) {
                     onChange={(e) => {
                       const next = e.target.value as 'entrada' | 'saida'
                       setSentido(next)
-                      if (next === 'saida') setDeclararRolos(false)
+                      if (next === 'saida') {
+                        setDeclararRolos(false)
+                        setModeloId('')
+                        setModeloNovo('')
+                      } else {
+                        sugerirModeloDoProduto(produtoSelecionado)
+                      }
                     }}
                   >
                     <option value="entrada">Entrada</option>
@@ -1013,6 +1084,31 @@ export function EstoquePage({ user }: Props = {}) {
                   </select>
                 </label>
               </div>
+              {sentido === 'entrada' ? (
+                <div
+                  style={{
+                    display: 'grid',
+                    gap: '0.35rem',
+                    fontSize: '0.9rem',
+                    color: 'var(--muted)',
+                    fontWeight: 600,
+                  }}
+                >
+                  Modelo
+                  <ModeloCombobox
+                    modelos={modelos}
+                    value={modeloId}
+                    modeloNovo={modeloNovo}
+                    suggestedId={modeloSuggestedId}
+                    priorityIds={modeloPriorityIds}
+                    disabled={busy || !produtoId}
+                    onChange={(next) => {
+                      setModeloId(next.modelo_id)
+                      setModeloNovo(next.modelo_novo)
+                    }}
+                  />
+                </div>
+              ) : null}
               <div className="row">
                 <label>
                   Quantidade
