@@ -29,7 +29,7 @@ import {
 } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { onAbrirFichaClick } from '../lib/fichaNav';
-import { formatDateTime, formatPhone, formatCurrency } from '../lib/format';
+import { formatDate, formatDateTime, formatPhone, formatCurrency } from '../lib/format';
 import { prazoEntregaCompleto } from '../lib/prazoEntrega';
 import {
   displaySnap,
@@ -420,6 +420,9 @@ export function OrcamentoDetailPage() {
       return 'Cancelado. Permanece no histórico, sem edição e sem novo envio.';
     }
     if (orc.status === 'APROVADO') {
+      if (orc.pedido?.status === 'CANCELADO') {
+        return 'Aprovado — pedido cancelado. Sem edição. Duplicar abre um orçamento novo em preparação para nascer outro pedido (linhagem).';
+      }
       return 'Aprovado pelo destinatário do link — pronto para seguir. Sem edição. Duplicar abre um orçamento novo em preparação, com as mesmas características.';
     }
     if (orc.status === 'REPROVADO') {
@@ -910,6 +913,46 @@ export function OrcamentoDetailPage() {
                 Pedido operacional após confirmação do sinal. Enquanto o PIX não for baixado, a
                 produção não abre.
               </p>
+            ) : orc.pedido?.status === 'CANCELADO' ? (
+              <div className="orc-continuidade-row">
+                <div>
+                  <p className="orc-share-hint" style={{ marginBottom: '0.35rem' }}>
+                    Pedido {orc.pedido.codigo} cancelado
+                    {orc.pedido.cancelado_em
+                      ? ` em ${formatDate(orc.pedido.cancelado_em)}`
+                      : ''}
+                    {orc.pedido.motivo_cancelamento
+                      ? ` — ${orc.pedido.motivo_cancelamento}`
+                      : ''}
+                    . Este orçamento permanece; o vínculo 1:1 não reabre. Para novo pedido,
+                    duplique o orçamento (linhagem).
+                  </p>
+                  <div className="orc-continuidade-meta">
+                    <span>{orc.pedido.codigo}</span>
+                    <StatusPill status={pedStatusLabel(orc.pedido.status)} />
+                  </div>
+                  <p className="field-note" style={{ margin: '0.5rem 0 0' }}>
+                    Sinal quitado neste orçamento, se houver, não migra automaticamente para a
+                    cópia — a repetição segue o fluxo financeiro de novo.
+                  </p>
+                </div>
+                <div className="btn-row" style={{ flexShrink: 0 }}>
+                  {canWrite ? (
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      disabled={pending}
+                      title="Novo orçamento em preparação, com as mesmas características. O aprovado permanece."
+                      onClick={() => void handleDuplicar()}
+                    >
+                      Duplicar para novo pedido
+                    </button>
+                  ) : null}
+                  <Link to={`/pedidos/${orc.pedido.id}`} className="btn btn-secondary">
+                    Ver pedido {orc.pedido.codigo}
+                  </Link>
+                </div>
+              </div>
             ) : orc.pedido ? (
               <div className="orc-continuidade-row">
                 <div>

@@ -45,7 +45,8 @@ OP ABERTA sem MOV
 - `POST /api/v1/pedidos/{pedido}/cancelar` com `motivo` (required, 3–255).  
 - `show` / `toOut`: `pode_cancelar`, auditoria, `cancelado_por`.  
 - Ficha do PED: card cancelar (padrão devolver OP / estornar FAT); banner quando cancelado.  
-- Lista: aba `CANCELADO` habilitada.
+- Lista: aba `CANCELADO` habilitada.  
+- Ficha do ORC (card Continuidade): com PED `CANCELADO`, texto claro + CTA **Duplicar para novo pedido** (mesmo `POST /orcamentos/{id}/duplicar` / linhagem). Sem segundo PED no mesmo ORC.
 
 ## Fora de escopo (v1)
 
