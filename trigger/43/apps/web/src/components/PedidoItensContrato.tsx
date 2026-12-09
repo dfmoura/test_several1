@@ -7,6 +7,7 @@ import type { Pedido, PedidoItem } from '../lib/api';
 import { formatCurrency, formatDecimalBr, formatUnitPrice } from '../lib/format';
 import { textoCoresInformadas } from '../lib/orcamentoForm';
 import { descricaoFromPedidoSpec } from '../lib/orcamentoPropostaItens';
+import { valorRoloDoItem } from '../lib/pedidoFichaContrato';
 import {
   faixaIndexDoItem,
   matrizQuantidadesDoItem,
@@ -92,6 +93,7 @@ export function PedidoItensContrato({
                   <th className="num">Faixa</th>
                   <th className="num">Quantidade</th>
                   <th className="num">Unitário</th>
+                  <th className="num">Valor rolo</th>
                   <th className="num">Total</th>
                   <th>Situação</th>
                   <th className="acoes" />
@@ -109,7 +111,7 @@ export function PedidoItensContrato({
               ))}
               <tfoot>
                 <tr>
-                  <td colSpan={6} className="num">
+                  <td colSpan={7} className="num">
                     Total dos itens
                   </td>
                   <td className="num">
@@ -150,6 +152,7 @@ function PedidoItemGrupo({
   const resumo = isEtiqueta ? specResumoEtiqueta(spec) : [];
   const desc = descricaoFromPedidoSpec(spec);
   const saida = isEtiqueta ? String(spec.saida_etiqueta ?? desc.saida_etiqueta ?? '') : '';
+  const valorRolo = valorRoloDoItem(pedido, item);
   const opAtiva = pedido.ordens_producao?.find(
     (o) =>
       o.status !== 'CANCELADA' &&
@@ -192,6 +195,9 @@ function PedidoItemGrupo({
         </td>
         <td className="num">
           {item.preco_unitario != null ? formatUnitPrice(item.preco_unitario) : '—'}
+        </td>
+        <td className="num">
+          {valorRolo != null ? formatCurrency(valorRolo) : '—'}
         </td>
         <td className="num">
           {item.valor_total != null ? formatCurrency(item.valor_total) : '—'}
@@ -251,7 +257,7 @@ function PedidoItemGrupo({
       </tr>
       {modelos.length > 0 ? (
         <tr className="ped-itens-modelos">
-          <td colSpan={9}>
+          <td colSpan={10}>
             <ModelosComposicaoTable
               variant="data"
               className="ped-itens-modelos-table"

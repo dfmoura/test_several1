@@ -176,6 +176,18 @@ function etiqPorRoloDoItem(pedido: Pedido, item: PedidoItem): number | null {
   );
 }
 
+/**
+ * Valor comercial do rolo — só apresentação.
+ * Grão da ficha/grade: unitário × etiq/rolo. Não persiste; REVENDA/SERVICO → null.
+ */
+export function valorRoloDoItem(pedido: Pedido, item: PedidoItem): number | null {
+  if (item.necessidade !== 'PRODUCAO') return null;
+  const unitario = numPositivo(item.preco_unitario);
+  const etiqPorRolo = etiqPorRoloDoItem(pedido, item);
+  if (unitario == null || etiqPorRolo == null) return null;
+  return money2(unitario * etiqPorRolo);
+}
+
 function valorEtiquetaDoItem(pedido: Pedido, item: PedidoItem, unitario: number | null): number {
   const faixa = faixaDoItem(pedido, item);
   const daFaixa = numPositivo(faixa?.valor_etiqueta);
@@ -245,8 +257,7 @@ export function linhasEtiquetaDoItem(
     alvoRolos != null && Math.abs(alvoRolos - Math.round(alvoRolos)) < 1e-6 ? 0 : 2;
   const rolos =
     alvoRolos != null ? rateioFechado(alvoRolos, pesos, scaleRolos) : aloc.map(() => null);
-  const valorRolo =
-    unitario != null && etiqPorRolo != null ? money2(unitario * etiqPorRolo) : null;
+  const valorRolo = valorRoloDoItem(pedido, item);
   const faixaIdx = faixaIndexDoItem(pedido, item);
   const principal = facaPrincipal(facasFromSnapshot(spec));
   const maquinaRaw = String(principal?.maquina || spec.maquina || '').trim();
