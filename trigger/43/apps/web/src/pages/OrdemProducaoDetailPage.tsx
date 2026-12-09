@@ -232,8 +232,7 @@ export function OrdemProducaoDetailPage() {
               <div className="card-body" style={{ paddingTop: 0 }}>
                 <p className="muted" style={{ margin: '0 0 0.75rem' }}>
                   Ainda não saiu material. Encerrar devolve o item ao pedido — o código desta
-                  ordem permanece e outra pode ser aberta. Se o pedido também não for mais
-                  necessário, cancele-o na ficha do pedido (comercial).
+                  ordem permanece e outra pode ser aberta.
                 </p>
                 {!devolverAberto ? (
                   <button

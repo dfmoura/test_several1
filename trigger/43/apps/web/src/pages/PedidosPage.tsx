@@ -92,6 +92,16 @@ export function PedidosPage() {
   }, []);
 
   useEffect(() => {
+    if (searchParams.get('status') === 'CANCELADO') {
+      setSearchParams(
+        (prev) => {
+          const p = new URLSearchParams(prev);
+          p.delete('status');
+          return p;
+        },
+        { replace: true },
+      );
+    }
     void load(undefined, status || undefined, de, ate);
     // Carga inicial (aba vinda da URL). Trocas de aba/busca disparam load à parte.
     // eslint-disable-next-line react-hooks/exhaustive-deps

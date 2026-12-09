@@ -2708,14 +2708,7 @@ export type Orcamento = {
   financeiro_status?: string | null;
   adiantamento_titulo_id?: number | null;
   /** PED 1:1 após LIBERADO — continuidade operacional (MAPA_FLUXO_POS_ORC). */
-  pedido?: {
-    id: number;
-    codigo: string;
-    status: string;
-    /** Presente no detalhe quando PED CANCELADO — ADR_PED_CANCELAMENTO. */
-    motivo_cancelamento?: string | null;
-    cancelado_em?: string | null;
-  } | null;
+  pedido?: { id: number; codigo: string; status: string } | null;
   link_aprovacao?: {
     ativo: boolean;
     expira_em: string | null;
@@ -2864,11 +2857,6 @@ export type Pedido = {
   } | null;
   entrega?: { id: number; codigo: string; status: string } | null;
   rastreio?: RastreioDocumento;
-  /** Presente no GET detalhe — ADR_PED_CANCELAMENTO. */
-  pode_cancelar?: boolean;
-  motivo_cancelamento?: string | null;
-  cancelado_em?: string | null;
-  cancelado_por?: { id: number; name: string } | null;
   criado_por?: { id: number; name: string } | null;
   atualizado_por?: { id: number; name: string } | null;
   created_at: string | null;

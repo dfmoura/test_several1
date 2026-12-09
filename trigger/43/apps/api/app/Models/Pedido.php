@@ -62,9 +62,6 @@ class Pedido extends Model
         'snapshot',
         'observacao',
         'pedido_cliente',
-        'motivo_cancelamento',
-        'cancelado_em',
-        'cancelado_por',
     ];
 
     protected function casts(): array
@@ -74,7 +71,6 @@ class Pedido extends Model
             'tolerancia_qtd_pct' => 'decimal:'.PadraoDecimal::SCALE_PERCENT,
             'prazo_entrega_dias' => 'integer',
             'snapshot' => 'array',
-            'cancelado_em' => 'datetime',
         ];
     }
 
@@ -131,10 +127,5 @@ class Pedido extends Model
     public function entrega(): HasOne
     {
         return $this->hasOne(Entrega::class)->whereIn('status', Entrega::STATUSES_VIGENTES);
-    }
-
-    public function canceladoPor(): BelongsTo
-    {
-        return $this->belongsTo(User::class, 'cancelado_por');
     }
 }

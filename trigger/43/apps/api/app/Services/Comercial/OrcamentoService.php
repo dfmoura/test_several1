@@ -152,7 +152,7 @@ class OrcamentoService
             'vendedor:id,codigo,razao_social,nome_fantasia,comissao_percentual,papel_vendedor',
             'origem:id,codigo',
             'linkAprovacao',
-            'pedido:id,codigo,status,orcamento_id,motivo_cancelamento,cancelado_em',
+            'pedido:id,codigo,status,orcamento_id',
             'itens',
             ...Orcamento::userStampWith(),
         ]);
@@ -1371,8 +1371,6 @@ class OrcamentoService
                     'id' => $o->pedido->id,
                     'codigo' => $o->pedido->codigo,
                     'status' => $o->pedido->status,
-                    'motivo_cancelamento' => $o->pedido->motivo_cancelamento,
-                    'cancelado_em' => optional($o->pedido->cancelado_em)?->toIso8601String(),
                 ]
                 : null,
             // Lista carrega o link só para resolver o contato. URL e token ficam no detalhe.

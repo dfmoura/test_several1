@@ -139,24 +139,6 @@ class PedidoController extends Controller
         ]);
     }
 
-    public function cancelar(Request $request, Pedido $pedido): JsonResponse
-    {
-        $this->authorizeCancelar($request);
-        $this->assertEmpresa($pedido);
-
-        $data = $request->validate([
-            'motivo' => ['required', 'string', 'min:3', 'max:255'],
-        ]);
-
-        return response()->json([
-            'data' => $this->pedidos->cancelar(
-                $this->empresa(),
-                $pedido,
-                (string) $data['motivo'],
-            ),
-        ]);
-    }
-
     private function authorizeRead(Request $request): void
     {
         if (! $request->user()->can('producao.ler') && ! $request->user()->can('orcamento.ler')) {
@@ -167,13 +149,6 @@ class PedidoController extends Controller
     private function authorizeWrite(Request $request): void
     {
         if (! $request->user()->can('producao.escrever')) {
-            abort(403);
-        }
-    }
-
-    private function authorizeCancelar(Request $request): void
-    {
-        if (! $request->user()->can('orcamento.escrever')) {
             abort(403);
         }
     }

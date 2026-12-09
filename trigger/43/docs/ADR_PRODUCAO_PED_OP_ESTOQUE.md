@@ -80,8 +80,6 @@ Não apaga a OP. Não mexe em saldo. Não cancela o PED comercial.
 
 Com qualquer saída já requisitada → bloqueio. Estorno de estoque / retrabalho permanece fora de escopo (estudo 32: primeiro encerra/estorna OP, depois o PED).
 
-**Depois o PED:** com a OP devolvida e o PED em `LIBERADO`, o cancelamento comercial do pedido é norma separada — [`ADR_PED_CANCELAMENTO.md`](ADR_PED_CANCELAMENTO.md).
-
 ### Rastreio de insumos (genealogia)
 
 Após qualquer `SAIDA_PRODUCAO`, a OP (e o PED) expõem a genealogia dos insumos: lote + NF + fornecedor + OC, composta dos MOV já gravados. Ver `ADR_RASTREIO_INSUMOS_PRODUCAO.md`. Não cria saldo, lote de PA nem RMA.
