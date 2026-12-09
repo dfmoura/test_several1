@@ -9,9 +9,53 @@ use App\Support\PadraoDecimal;
  * Sem catálogo COND- — texto canônico do snapshot.
  *
  * @phpstan-type ParcelaSpec array{parcela: int, dias: int, peso: string, rotulo: string, sinal: bool}
+ * @phpstan-type Avaliacao array{
+ *   vazia: bool,
+ *   reconhecida: bool,
+ *   parcelas: list<ParcelaSpec>,
+ *   problemas: list<string>
+ * }
  */
 final class CondicaoPagamentoParser
 {
+    /**
+     * Avalia se o texto é apto ao financeiro (gate ORC / aviso FAT).
+     * Não altera o rateio — só classifica e lista problemas humanos.
+     *
+     * @return Avaliacao
+     */
+    public function avaliar(?string $condicao): array
+    {
+        $c = trim((string) $condicao);
+        if ($c === '') {
+            return [
+                'vazia' => true,
+                'reconhecida' => false,
+                'parcelas' => [$this->spec(1, 28, '1', '28 DDL (padrão)', false)],
+                'problemas' => [
+                    'Informe a condição de pagamento da proposta (ex.: 28 DDL).',
+                ],
+            ];
+        }
+
+        $problemas = $this->problemasPercentuais($c);
+        $parcelas = $this->parse($c);
+        $naoReconhecida = $this->isFallbackNaoReconhecida($parcelas);
+
+        if ($naoReconhecida) {
+            $problemas[] = 'Condição não reconhecida pelo financeiro. Use: À vista, PIX antecipado, N DDL, N dias, 14/28/42 ou 50% sinal + 50% 28 DDL.';
+        }
+
+        $problemas = array_values(array_unique($problemas));
+
+        return [
+            'vazia' => false,
+            'reconhecida' => ! $naoReconhecida && $problemas === [],
+            'parcelas' => $parcelas,
+            'problemas' => $problemas,
+        ];
+    }
+
     /**
      * @return list<ParcelaSpec>
      */
@@ -45,7 +89,18 @@ final class CondicaoPagamentoParser
             return [$this->spec(1, 0, '1', 'À vista', false)];
         }
 
+        // Sugestão canônica da EMP: "PIX antecipado" = pagamento na fatura, 0 dias.
+        if (preg_match('/\bantecipad/', $fold) === 1) {
+            return [$this->spec(1, 0, '1', 'À vista (antecipado)', false)];
+        }
+
         if (preg_match('/(\d+)\s*ddl/i', $c, $m) === 1) {
+            $d = (int) $m[1];
+
+            return [$this->spec(1, $d, '1', $d.' DDL', false)];
+        }
+
+        if (preg_match('/(\d+)\s*dias?\b/i', $c, $m) === 1) {
             $d = (int) $m[1];
 
             return [$this->spec(1, $d, '1', $d.' DDL', false)];
@@ -122,6 +177,61 @@ final class CondicaoPagamentoParser
         }
 
         return $out;
+    }
+
+    /**
+     * @param  list<ParcelaSpec>  $parcelas
+     */
+    private function isFallbackNaoReconhecida(array $parcelas): bool
+    {
+        return count($parcelas) === 1
+            && str_contains((string) ($parcelas[0]['rotulo'] ?? ''), 'não reconhecida');
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function problemasPercentuais(string $condicao): array
+    {
+        if (preg_match('/%/', $condicao) !== 1) {
+            return [];
+        }
+
+        $parts = preg_split('/\s*\+\s*|\s+e\s+/iu', $condicao) ?: [];
+        $problemas = [];
+        $soma = '0';
+        $comPct = 0;
+
+        foreach ($parts as $part) {
+            $part = trim($part);
+            if ($part === '') {
+                continue;
+            }
+            if (preg_match('/(\d+(?:[.,]\d+)?)\s*%/u', $part, $m) === 1) {
+                $comPct++;
+                $soma = bcadd($soma, str_replace(',', '.', $m[1]), 4);
+            } else {
+                $problemas[] = 'Cada parte da condição percentual precisa ter um % (ex.: 50% sinal + 50% 28 DDL).';
+
+                break;
+            }
+        }
+
+        if ($comPct >= 1 && $problemas === []) {
+            $diff = abs((float) $soma - 100.0);
+            if ($diff > 0.05) {
+                $problemas[] = 'A soma dos percentuais da condição deve ser 100% (hoje: '.$this->formatPct($soma).'%).';
+            }
+        }
+
+        return $problemas;
+    }
+
+    private function formatPct(string $soma): string
+    {
+        $trimmed = rtrim(rtrim($soma, '0'), '.');
+
+        return $trimmed !== '' ? $trimmed : '0';
     }
 
     /**

@@ -7,6 +7,7 @@ use App\Models\OrcamentoItem;
 use App\Models\PedidoItem;
 use App\Models\Produto;
 use App\Services\Comercial\Orcamento\OrcamentoFreteEstimadoService;
+use App\Services\Financeiro\CondicaoPagamentoParser;
 use App\Support\FacasComposicao;
 use App\Support\OrcamentoCores;
 use App\Support\SaidaEtiqueta;
@@ -58,6 +59,17 @@ class OrcamentoProntidaoProposta
             $bloqueios['condicao_pagamento'] = [
                 'Informe a condição de pagamento da proposta (ex.: 28 DDL).',
             ];
+        } else {
+            // Mesmo parser do FAT: evita snapshot que depois vira "28 DDL (não reconhecida)".
+            $aval = (new CondicaoPagamentoParser)->avaliar((string) $input['condicao_pagamento']);
+            if (! $aval['reconhecida']) {
+                $pendencias[] = 'Condição de pagamento';
+                $bloqueios['condicao_pagamento'] = $aval['problemas'] !== []
+                    ? $aval['problemas']
+                    : [
+                        'Condição não reconhecida pelo financeiro. Use: À vista, PIX antecipado, N DDL, N dias, 14/28/42 ou 50% sinal + 50% 28 DDL.',
+                    ];
+            }
         }
 
         if (self::vazio($input['forma_pagamento'] ?? null)) {

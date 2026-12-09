@@ -40,7 +40,7 @@ Desconto do documento: `docs/ADR_DESCONTO_DOCUMENTO_ORC_PED_FAT.md`.
 | **Qtde real** | `CONCLUSAO_PRODUCAO` §4: faturar produzido dentro da tolerância, não o pedido “cheio”. Preço unitário travado no PED. |
 | **Unitário ≠ `valor_etiqueta`** | Motor ORC: `valor_etiqueta` é o **total** das etiquetas da faixa. Unitário = `valor_etiqueta / quantidade` (6 casas). Matriz/clichê e faca são fixos do job — não escalam com a qtde produzida. |
 | **Sinal = apropriação** | TIT de adiantamento permanece (histórico). FAT registra `valor_adiantamento`. Condição “50% sinal + …” **não** gera outra parcela de sinal. |
-| **Condição do snapshot** | PED herda `input` do ORC. Parser leve (à vista, N DDL, 14/28/42, % sinal). Sem catálogo `COND-`. |
+| **Condição do snapshot** | PED herda `input` do ORC. Parser leve (à vista, PIX antecipado, N DDL, N dias, 14/28/42, % sinal). Sem catálogo `COND-`. Texto frágil: aviso no preview; gate duro no envio do ORC (`ADR_CONDICOES_COMERCIAIS_PAR`). |
 | **COB só PIX/Boleto** | Reusa `BankProvider`. Transferência/Cartão → TIT sem COB. |
 | **Baixa PA/REV só na NF oficial** | Estudo: estoque na autorização Focus. `ENTRADA_PA` da OP permanece até lá. Stub/prévia não baixam. |
 | **1 FAT vigente : 1 PED** | Fase 1 alinhada a 1 PED : 1 item. Parcial (UC-FIS-004) fica para quando houver NF. Estorno (emenda) libera novo FAT no mesmo PED. |

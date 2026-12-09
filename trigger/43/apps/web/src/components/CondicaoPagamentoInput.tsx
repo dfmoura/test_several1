@@ -54,7 +54,8 @@ export function CondicaoPagamentoInput({
           </span>
         ) : (
           <span className="form-hint">
-            Digite uma condição ou selecione na lista ao focar o campo · máx. {maxLength} caracteres.
+            Digite ou escolha na lista · padrões do financeiro: À vista, N DDL, 14/28/42, 50% sinal + 50% 28
+            DDL · máx. {maxLength} caracteres.
           </span>
         )
       ) : null}

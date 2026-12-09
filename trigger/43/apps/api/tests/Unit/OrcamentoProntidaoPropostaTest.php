@@ -38,6 +38,35 @@ class OrcamentoProntidaoPropostaTest extends TestCase
         $this->assertContains('Forma de pagamento', $eval['pendencias']);
     }
 
+    public function test_bloqueia_condicao_nao_reconhecida_pelo_financeiro(): void
+    {
+        $orc = $this->orcamento([
+            'input_snapshot' => array_merge($this->specEtiqueta(), [
+                'condicao_pagamento' => 'conforme combinado',
+            ]),
+        ]);
+
+        $eval = OrcamentoProntidaoProposta::evaluate($orc);
+
+        $this->assertFalse($eval['apto']);
+        $this->assertArrayHasKey('condicao_pagamento', $eval['bloqueios']);
+        $this->assertNotEmpty($eval['bloqueios']['condicao_pagamento']);
+    }
+
+    public function test_bloqueia_condicao_percentual_fora_de_100(): void
+    {
+        $orc = $this->orcamento([
+            'input_snapshot' => array_merge($this->specEtiqueta(), [
+                'condicao_pagamento' => '40% sinal + 40% 28 DDL',
+            ]),
+        ]);
+
+        $eval = OrcamentoProntidaoProposta::evaluate($orc);
+
+        $this->assertFalse($eval['apto']);
+        $this->assertArrayHasKey('condicao_pagamento', $eval['bloqueios']);
+    }
+
     public function test_nao_exige_vendedor_nem_frete(): void
     {
         $orc = $this->orcamento();

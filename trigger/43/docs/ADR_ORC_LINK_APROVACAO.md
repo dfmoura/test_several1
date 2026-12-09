@@ -52,7 +52,7 @@ Gate **duro** em `POST …/enviar-aprovacao` (depois do cadastro do cliente, ant
 
 | Obrigatório | Fora deste gate |
 |-------------|-----------------|
-| Condição + forma de pagamento | Frete / transportadora (“a definir” segue ADR) |
+| Condição + forma de pagamento (condição parseável pelo financeiro) | Frete / transportadora (“a definir” segue ADR) |
 | Validade e prazo de entrega (> 0) | Vendedor (comissão é depois) |
 | Snapshot com faixa qtde > 0 e valor > 0 | Observação, URL de arte |
 | Toda posição persistida com cálculo | Completude fiscal / NF-e |

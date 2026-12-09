@@ -1146,6 +1146,13 @@ export function OrcamentoFormPage() {
                     ))}
                   </select>
                 </div>
+                <div className="form-group span-full">
+                  <p className="form-hint" style={{ margin: 0 }}>
+                    A condição define as parcelas no faturamento (ex.: 28 DDL, 14/28/42, 50% sinal + 50% 28
+                    DDL). A forma define se emite cobrança PIX/boleto. Texto fora do padrão bloqueia o envio
+                    da proposta.
+                  </p>
+                </div>
                 {parceiroSel?.politica_comercial ? (
                   <div className="form-group span-full">
                     <p className="form-hint" style={{ margin: 0 }}>

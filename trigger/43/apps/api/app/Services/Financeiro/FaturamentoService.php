@@ -748,7 +748,8 @@ class FaturamentoService
             (string) ($input['forma_pagamento'] ?? $pedido->parceiro?->forma_pagamento ?? 'PIX')
         );
 
-        $specs = $this->condicoes->parse($condicao !== '' ? $condicao : null);
+        $avalCondicao = $this->condicoes->avaliar($condicao !== '' ? $condicao : null);
+        $specs = $avalCondicao['parcelas'];
         $specs = $this->condicoes->aposAdiantamento($specs, $adiTituloId !== null);
         $parcelas = $this->condicoes->ratear($valorACobrar, $specs, now());
 
@@ -761,6 +762,12 @@ class FaturamentoService
         }
 
         $avisos = [];
+        // Legado: PED já travado com texto frágil — avisa, não bloqueia (gate duro fica no ORC).
+        if ($condicao !== '' && ! $avalCondicao['reconhecida']) {
+            foreach ($avalCondicao['problemas'] as $problema) {
+                $avisos[] = $problema;
+            }
+        }
         if ($adiTituloId !== null) {
             $avisos[] = 'Sinal/adiantamento já recebido será apropriado — não gera nova cobrança desse valor.';
         }

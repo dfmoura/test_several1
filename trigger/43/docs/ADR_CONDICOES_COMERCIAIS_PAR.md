@@ -24,17 +24,28 @@ Parceiros → Financeiro → **Condições comerciais** guarda defaults. Documen
 
 ```
 PAR (defaults)
-  → OC / ORC  [snapshot no documento]
-    → PED (futuro herda do ORC) → TIT  [parcelas pela condição do documento]
+  → OC / ORC  [snapshot no documento · gate: texto parseável]
+    → PED (herda snapshot) → FAT → TIT  [parcelas pela condição do documento]
 ```
+
+## Emenda — aptidão do texto no envio (2026-12-09)
+
+O gerador de TIT já existe (`CondicaoPagamentoParser` no FAT). Mantém-se **texto + sugestões** (sem `COND-`). Emenda:
+
+| Escolha | Motivo |
+|---------|--------|
+| **Gate no ORC** | `OrcamentoProntidaoProposta` rejeita condição vazia **ou** não reconhecida / % ≠ 100 antes do 1º envio. |
+| **Aviso no FAT** | PED legado com texto frágil: preview lista o problema; não bloqueia faturar. |
+| **Gramática canônica** | À vista · PIX antecipado · N DDL · N dias · 14/28/42 · `A% … + B% …` (soma 100). |
+| **PED intacto** | Sem coluna, sem edição, sem tipagem — continua snapshot do ORC. |
 
 ## Fora de escopo
 
-- Catálogo `COND-` + engine de parcelas  
+- Catálogo `COND-` + engine tipada de parcelas  
 - Motor CRT (exposição / atraso / liberação)  
 - Tabela de preço / desconto / comissão no PAR  
-- Colunas SQL novas em `orcamentos`  
-- Conversão ORC→PED (herda snapshot quando PED existir)
+- Colunas SQL novas em `orcamentos` / `pedidos`  
+- Edição de condição no PED
 
 ## Consequências
 

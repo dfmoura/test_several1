@@ -79,4 +79,45 @@ class CondicaoPagamentoParserTest extends TestCase
         $p = $this->parser->parse(null);
         $this->assertSame(28, $p[0]['dias']);
     }
+
+    public function test_pix_antecipado_e_n_dias(): void
+    {
+        $pix = $this->parser->parse('PIX antecipado');
+        $this->assertCount(1, $pix);
+        $this->assertSame(0, $pix[0]['dias']);
+        $this->assertStringContainsString('antecipado', $pix[0]['rotulo']);
+
+        $dias = $this->parser->parse('30 dias');
+        $this->assertCount(1, $dias);
+        $this->assertSame(30, $dias[0]['dias']);
+    }
+
+    public function test_avaliar_reconhece_canonicos(): void
+    {
+        foreach (['28 DDL', 'À vista', 'PIX antecipado', '14/28/42', '50% sinal + 50% 28 DDL', '30 dias'] as $texto) {
+            $a = $this->parser->avaliar($texto);
+            $this->assertTrue($a['reconhecida'], $texto);
+            $this->assertSame([], $a['problemas'], $texto);
+        }
+    }
+
+    public function test_avaliar_rejeita_texto_livre_e_percentual_incompleto(): void
+    {
+        $livre = $this->parser->avaliar('conforme combinado');
+        $this->assertFalse($livre['reconhecida']);
+        $this->assertNotEmpty($livre['problemas']);
+        $this->assertStringContainsString('não reconhecida', $livre['parcelas'][0]['rotulo']);
+
+        $pct = $this->parser->avaliar('30% sinal + 50% 28 DDL');
+        $this->assertFalse($pct['reconhecida']);
+        $this->assertTrue(
+            (bool) array_filter($pct['problemas'], static fn (string $p) => str_contains($p, '100%')),
+        );
+
+        $parte = $this->parser->avaliar('50% sinal + 28 DDL');
+        $this->assertFalse($parte['reconhecida']);
+        $this->assertTrue(
+            (bool) array_filter($parte['problemas'], static fn (string $p) => str_contains($p, '%')),
+        );
+    }
 }
