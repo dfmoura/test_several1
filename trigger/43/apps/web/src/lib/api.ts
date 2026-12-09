@@ -2857,6 +2857,11 @@ export type Pedido = {
   } | null;
   entrega?: { id: number; codigo: string; status: string } | null;
   rastreio?: RastreioDocumento;
+  /** Presente no GET detalhe — ADR_PED_CANCELAMENTO. */
+  pode_cancelar?: boolean;
+  motivo_cancelamento?: string | null;
+  cancelado_em?: string | null;
+  cancelado_por?: { id: number; name: string } | null;
   criado_por?: { id: number; name: string } | null;
   atualizado_por?: { id: number; name: string } | null;
   created_at: string | null;

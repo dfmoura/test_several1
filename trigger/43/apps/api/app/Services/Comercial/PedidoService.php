@@ -4,11 +4,16 @@ namespace App\Services\Comercial;
 
 use App\Models\DocumentoFiscalSaida;
 use App\Models\Empresa;
+use App\Models\Entrega;
+use App\Models\EstoqueMovimento;
 use App\Models\Faturamento;
 use App\Models\Orcamento;
+use App\Models\OrdemProducao;
+use App\Models\OrdemServico;
 use App\Models\Pedido;
 use App\Models\PedidoItem;
 use App\Models\Produto;
+use App\Models\Titulo;
 use App\Services\Codigo\CodigoGenerator;
 use App\Services\Calendario\DiasUteisService;
 use App\Services\Estoque\CaixaExpedicao;
@@ -20,6 +25,7 @@ use App\Support\ListPeriodo;
 use App\Support\OrcamentoAceiteFaixas;
 use App\Support\PadraoDecimal;
 use App\Support\TipoOperacaoSaida;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -374,10 +380,188 @@ class PedidoService
             'ordensServico',
             'faturamento.documentosFiscais',
             'entrega:id,pedido_id,codigo,status',
+            'canceladoPor:id,name',
             ...Pedido::userStampWith(),
         ]);
 
         return $this->toOut($pedido, true);
+    }
+
+    /**
+     * PED LIBERADO → CANCELADO (ADR_PED_CANCELAMENTO).
+     * Só após OP devolvida ao pedido (sem MOV). Não mexe em estoque, ORC nem sinal.
+     *
+     * @return array<string, mixed>
+     */
+    public function cancelar(Empresa $empresa, Pedido $pedido, string $motivo): array
+    {
+        if ((int) $pedido->empresa_id !== (int) $empresa->id) {
+            abort(404);
+        }
+
+        $motivo = trim($motivo);
+        if (mb_strlen($motivo) < 3) {
+            throw ValidationException::withMessages([
+                'motivo' => ['Informe o motivo do cancelamento (mínimo 3 caracteres).'],
+            ]);
+        }
+
+        $pedido = DB::transaction(function () use ($empresa, $pedido, $motivo) {
+            $pedido = Pedido::query()
+                ->with(['itens', 'orcamento.adiantamentoTitulo'])
+                ->lockForUpdate()
+                ->findOrFail($pedido->id);
+
+            if ((int) $pedido->empresa_id !== (int) $empresa->id) {
+                abort(404);
+            }
+
+            if ($pedido->status === Pedido::STATUS_CANCELADO) {
+                return $pedido;
+            }
+
+            $bloqueios = $this->bloqueiosCancelar($pedido);
+            if ($bloqueios !== []) {
+                throw ValidationException::withMessages([
+                    'pedido' => $bloqueios,
+                ]);
+            }
+
+            $pedido->status = Pedido::STATUS_CANCELADO;
+            $pedido->motivo_cancelamento = mb_substr($motivo, 0, 255);
+            $pedido->cancelado_em = now();
+            $pedido->cancelado_por = Auth::id();
+            $pedido->save();
+
+            foreach ($pedido->itens as $item) {
+                if ($item->status === PedidoItem::STATUS_CANCELADO) {
+                    continue;
+                }
+                $item->status = PedidoItem::STATUS_CANCELADO;
+                $item->save();
+            }
+
+            $snap = is_array($pedido->snapshot) ? $pedido->snapshot : [];
+            $hist = is_array($snap['historico'] ?? null) ? $snap['historico'] : [];
+            $entrada = [
+                'acao' => 'CANCELADO',
+                'motivo' => $motivo,
+                'em' => now()->toIso8601String(),
+                'por' => Auth::id(),
+            ];
+            $sinalNota = $this->notaSinalCancelamento($pedido);
+            if ($sinalNota !== null) {
+                $entrada['sinal'] = $sinalNota;
+            }
+            $hist[] = $entrada;
+            $snap['historico'] = $hist;
+            $pedido->snapshot = $snap;
+            $pedido->save();
+
+            return $pedido;
+        });
+
+        return $this->show($pedido->fresh());
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function bloqueiosCancelar(Pedido $pedido): array
+    {
+        if ($pedido->status === Pedido::STATUS_CANCELADO) {
+            return [];
+        }
+
+        $bloqueios = [];
+
+        if ($pedido->status !== Pedido::STATUS_LIBERADO) {
+            if ($pedido->status === Pedido::STATUS_EM_PRODUCAO) {
+                $bloqueios[] = 'Devolva a ordem ao pedido antes de cancelar o pedido.';
+            } else {
+                $bloqueios[] = 'Só é possível cancelar pedido liberado (após devolver a ordem, se houver).';
+            }
+        }
+
+        $opAtiva = OrdemProducao::query()
+            ->where('pedido_id', $pedido->id)
+            ->whereIn('status', [
+                OrdemProducao::STATUS_ABERTA,
+                OrdemProducao::STATUS_EM_ANDAMENTO,
+                OrdemProducao::STATUS_CONCLUIDA,
+            ])
+            ->exists();
+        if ($opAtiva) {
+            $bloqueios[] = 'Há ordem de produção aberta ou concluída neste pedido. Devolva a OP ao pedido antes.';
+        }
+
+        $osAtiva = OrdemServico::query()
+            ->where('pedido_id', $pedido->id)
+            ->whereIn('status', [
+                OrdemServico::STATUS_ABERTA,
+                OrdemServico::STATUS_EM_ANDAMENTO,
+                OrdemServico::STATUS_CONCLUIDA,
+            ])
+            ->exists();
+        if ($osAtiva) {
+            $bloqueios[] = 'Há ordem de serviço neste pedido. Cancelamento de OS permanece fora de escopo.';
+        }
+
+        if (Faturamento::query()
+            ->where('pedido_id', $pedido->id)
+            ->where('status', Faturamento::STATUS_CONFIRMADO)
+            ->exists()) {
+            $bloqueios[] = 'Há faturamento confirmado. Estorne o faturamento antes de cancelar o pedido.';
+        }
+
+        if (Entrega::query()
+            ->where('empresa_id', $pedido->empresa_id)
+            ->where('pedido_id', $pedido->id)
+            ->whereIn('status', [
+                Entrega::STATUS_AGUARDA_RETIRADA,
+                Entrega::STATUS_EM_TRANSITO,
+                Entrega::STATUS_ENTREGUE,
+            ])
+            ->exists()) {
+            $bloqueios[] = 'Há romaneio de entrega neste pedido. Cancele a expedição antes.';
+        }
+
+        $opIds = OrdemProducao::query()
+            ->where('pedido_id', $pedido->id)
+            ->pluck('id');
+        if ($opIds->isNotEmpty()
+            && EstoqueMovimento::query()->whereIn('ordem_producao_id', $opIds)->exists()) {
+            $bloqueios[] = 'Há movimento de estoque de produção neste pedido. Cancelamento com estorno permanece fora de escopo.';
+        }
+
+        return $bloqueios;
+    }
+
+    public function podeCancelar(Pedido $pedido): bool
+    {
+        if ($pedido->status === Pedido::STATUS_CANCELADO) {
+            return false;
+        }
+
+        return $this->bloqueiosCancelar($pedido) === [];
+    }
+
+    /**
+     * @return array{codigo: string, valor: string, nota: string}|null
+     */
+    private function notaSinalCancelamento(Pedido $pedido): ?array
+    {
+        $pedido->loadMissing(['orcamento.adiantamentoTitulo']);
+        $titulo = $pedido->orcamento?->adiantamentoTitulo;
+        if (! $titulo instanceof Titulo) {
+            return null;
+        }
+
+        return [
+            'codigo' => (string) $titulo->codigo,
+            'valor' => (string) $titulo->valor,
+            'nota' => 'Sinal quitado permanece como crédito do cliente; devolução ou compensação é tratada fora do PED.',
+        ];
     }
 
     /**
@@ -535,6 +719,12 @@ class PedidoService
         if ($detalhe) {
             $out['snapshot'] = $p->snapshot;
             $out['pode_editar_pedido_cliente'] = $this->podeEditarPedidoCliente($p);
+            $out['pode_cancelar'] = $this->podeCancelar($p);
+            $out['motivo_cancelamento'] = $p->motivo_cancelamento;
+            $out['cancelado_em'] = optional($p->cancelado_em)?->toIso8601String();
+            $out['cancelado_por'] = Pedido::userStampFrom(
+                $p->relationLoaded('canceladoPor') ? $p->canceladoPor : null
+            );
             $out['criado_por'] = Pedido::userStampFrom($p->criador);
             $out['atualizado_por'] = Pedido::userStampFrom($p->atualizador);
             $out['empresa'] = $this->empresaComercialOut($p);

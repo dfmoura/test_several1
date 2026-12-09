@@ -47,6 +47,8 @@ export function PedidoDetailPage() {
   const [msg, setMsg] = useState<string | null>(null);
   const [estornarAberto, setEstornarAberto] = useState(false);
   const [motivoEstorno, setMotivoEstorno] = useState('');
+  const [cancelarAberto, setCancelarAberto] = useState(false);
+  const [motivoCancelar, setMotivoCancelar] = useState('');
   const [modFrete, setModFrete] = useState(MOD_FRETE_CIF);
   const [transportador, setTransportador] = useState<Parceiro | null>(null);
   const [nfeQtdeModo, setNfeQtdeModo] = useState(NFE_QTDE_ETIQUETA);
@@ -96,6 +98,8 @@ export function PedidoDetailPage() {
   useEffect(() => {
     setEstornarAberto(false);
     setMotivoEstorno('');
+    setCancelarAberto(false);
+    setMotivoCancelar('');
     void load();
   }, [id]);
 
@@ -219,6 +223,26 @@ export function PedidoDetailPage() {
     }
   };
 
+  const cancelarPedido = async () => {
+    if (!pedido) return;
+    setBusy(true);
+    setErr(null);
+    setMsg(null);
+    try {
+      const res = await api.post<{ data: Pedido }>(`/pedidos/${pedido.id}/cancelar`, {
+        motivo: motivoCancelar.trim(),
+      });
+      setPedido(res.data);
+      setCancelarAberto(false);
+      setMotivoCancelar('');
+      setMsg('Pedido cancelado. O orçamento permanece; sinal quitado, se houver, não é estornado aqui.');
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : 'Não foi possível cancelar o pedido.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const readeq = (pedido?.snapshot as { readequacao?: Record<string, unknown> } | null)?.readequacao;
   const clienteId = pedido?.parceiro
     ? identidadeParteComercial(pedido.parceiro, pedido.parceiro.razao_social ?? '—')
@@ -299,6 +323,14 @@ export function PedidoDetailPage() {
 
       {msg && <div className="alert alert-success">{msg}</div>}
       {err && <div className="alert alert-error">{err}</div>}
+      {pedido?.status === 'CANCELADO' ? (
+        <div className="alert alert-error" style={{ marginBottom: '1rem' }}>
+          Pedido cancelado
+          {pedido.cancelado_em ? ` em ${formatDate(pedido.cancelado_em)}` : ''}
+          {pedido.cancelado_por?.name ? ` por ${pedido.cancelado_por.name}` : ''}
+          {pedido.motivo_cancelamento ? ` — ${pedido.motivo_cancelamento}` : ''}.
+        </div>
+      ) : null}
 
       {loading || !pedido ? (
         loading ? (
@@ -524,6 +556,62 @@ export function PedidoDetailPage() {
             canWriteProducao={hasPermission('producao.escrever')}
             onAbrirOrdem={(itemId, necessidade) => void abrirOrdem(itemId, necessidade)}
           />
+
+          {hasPermission('orcamento.escrever') && pedido.pode_cancelar ? (
+            <details className="card" style={{ marginBottom: '1rem' }}>
+              <summary className="op-mais-summary">Cancelar pedido</summary>
+              <div className="card-body" style={{ paddingTop: 0 }}>
+                <p className="muted" style={{ margin: '0 0 0.75rem' }}>
+                  Encerra o pedido liberado. Ordens já devolvidas permanecem no histórico. O
+                  orçamento não é reaberto; sinal quitado, se houver, permanece como crédito do
+                  cliente.
+                </p>
+                {!cancelarAberto ? (
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    disabled={busy}
+                    onClick={() => setCancelarAberto(true)}
+                  >
+                    Cancelar pedido
+                  </button>
+                ) : (
+                  <div>
+                    <div className="form-group" style={{ maxWidth: 480 }}>
+                      <label>Motivo</label>
+                      <input
+                        value={motivoCancelar}
+                        onChange={(e) => setMotivoCancelar(e.target.value)}
+                        placeholder="Ex.: cliente desistiu; aberto por engano"
+                        autoFocus
+                      />
+                    </div>
+                    <div className="btn-row" style={{ marginTop: '0.75rem' }}>
+                      <button
+                        type="button"
+                        className="btn btn-danger"
+                        disabled={busy || motivoCancelar.trim().length < 3}
+                        onClick={() => void cancelarPedido()}
+                      >
+                        Confirmar cancelamento
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        disabled={busy}
+                        onClick={() => {
+                          setCancelarAberto(false);
+                          setMotivoCancelar('');
+                        }}
+                      >
+                        Desistir
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </details>
+          ) : null}
 
           {preview ? (
             <div className="card" style={{ marginBottom: '1rem' }}>
