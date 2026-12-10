@@ -74,6 +74,46 @@ type FormState = {
 
 const TABS = ['Identificação', 'Atividades', 'Sócios'] as const
 
+const LISTA_PAGE_SIZE = 15
+
+type ListaSortKey = 'codigo' | 'nome' | 'documento' | 'municipio' | 'uf' | 'telefone' | 'situacao'
+type SituacaoFiltro = 'todos' | 'aptos' | 'incompletos'
+
+function digitsOnly(v: string): string {
+  return v.replace(/\D+/g, '')
+}
+
+function sortValueCliente(c: Cliente, key: ListaSortKey): string | number {
+  switch (key) {
+    case 'codigo':
+      return c.codigo ?? ''
+    case 'nome':
+      return c.nome ?? ''
+    case 'documento':
+      return digitsOnly(c.documento ?? '')
+    case 'municipio':
+      return c.municipio ?? ''
+    case 'uf':
+      return c.uf ?? ''
+    case 'telefone':
+      return digitsOnly(c.telefone ?? '')
+    case 'situacao':
+      return c.aptidao?.apto ? 1 : 0
+  }
+}
+
+function clienteCombinaBusca(c: Cliente, busca: string): boolean {
+  const q = busca.trim().toLowerCase()
+  if (!q) return true
+  const qDigits = digitsOnly(q)
+  const campos = [c.codigo, c.nome, c.documento, c.municipio, c.uf, c.telefone, c.email, c.email_xml]
+  if (campos.some((v) => (v ?? '').toLowerCase().includes(q))) return true
+  if (qDigits.length >= 2) {
+    return [c.documento, c.telefone, c.cep].some((v) => digitsOnly(v ?? '').includes(qDigits))
+  }
+  return false
+}
+
 const empty: FormState = {
   documento: '',
   nome: '',
@@ -163,9 +203,90 @@ export function ClientesPage() {
   const [error, setError] = useState<string | null>(null)
   const [tab, setTab] = useState<string>('Identificação')
   const [socios, setSocios] = useState<SocioQsa[]>([])
+  const [busca, setBusca] = useState('')
+  const [situacao, setSituacao] = useState<SituacaoFiltro>('todos')
+  const [ufFiltro, setUfFiltro] = useState('')
+  const [listaSort, setListaSort] = useState<{ key: ListaSortKey; dir: 'asc' | 'desc' }>({
+    key: 'nome',
+    dir: 'asc',
+  })
+  const [listaPage, setListaPage] = useState(1)
+  const [selecionadoId, setSelecionadoId] = useState<number | null>(null)
   const cepMarkRef = useRef<((cep: string) => void) | null>(null)
 
   const indDerivado = useMemo(() => deriveIndIeDest(form.ie), [form.ie])
+
+  const ufsDisponiveis = useMemo(() => {
+    const set = new Set<string>()
+    for (const c of lista) {
+      const uf = (c.uf ?? '').trim().toUpperCase()
+      if (uf) set.add(uf)
+    }
+    return [...set].sort((a, b) => a.localeCompare(b, 'pt-BR'))
+  }, [lista])
+
+  const listaFiltrada = useMemo(() => {
+    return lista.filter((c) => {
+      if (situacao === 'aptos' && !c.aptidao?.apto) return false
+      if (situacao === 'incompletos' && c.aptidao?.apto) return false
+      if (ufFiltro && (c.uf ?? '').toUpperCase() !== ufFiltro) return false
+      return clienteCombinaBusca(c, busca)
+    })
+  }, [lista, busca, situacao, ufFiltro])
+
+  const listaOrdenada = useMemo(() => {
+    const rows = [...listaFiltrada]
+    const { key, dir } = listaSort
+    const mul = dir === 'asc' ? 1 : -1
+    rows.sort((a, b) => {
+      const va = sortValueCliente(a, key)
+      const vb = sortValueCliente(b, key)
+      if (typeof va === 'number' && typeof vb === 'number') return (va - vb) * mul
+      return String(va).localeCompare(String(vb), 'pt-BR', { numeric: true }) * mul
+    })
+    return rows
+  }, [listaFiltrada, listaSort])
+
+  const listaTotalPages = Math.max(1, Math.ceil(listaOrdenada.length / LISTA_PAGE_SIZE) || 1)
+
+  const listaPagina = useMemo(() => {
+    const page = Math.min(Math.max(1, listaPage), listaTotalPages)
+    const start = (page - 1) * LISTA_PAGE_SIZE
+    return listaOrdenada.slice(start, start + LISTA_PAGE_SIZE)
+  }, [listaOrdenada, listaPage, listaTotalPages])
+
+  useEffect(() => {
+    setListaPage((p) => Math.min(p, listaTotalPages))
+  }, [listaTotalPages])
+
+  function toggleListaSort(key: ListaSortKey) {
+    setListaSort((prev) =>
+      prev.key === key
+        ? { key, dir: prev.dir === 'asc' ? 'desc' : 'asc' }
+        : { key, dir: key === 'situacao' ? 'desc' : 'asc' },
+    )
+    setListaPage(1)
+  }
+
+  function sortMark(key: ListaSortKey): string {
+    if (listaSort.key !== key) return ''
+    return listaSort.dir === 'asc' ? ' ↑' : ' ↓'
+  }
+
+  function alterarBusca(v: string) {
+    setBusca(v)
+    setListaPage(1)
+  }
+
+  function alterarSituacao(v: SituacaoFiltro) {
+    setSituacao(v)
+    setListaPage(1)
+  }
+
+  function alterarUf(v: string) {
+    setUfFiltro(v)
+    setListaPage(1)
+  }
 
   async function load() {
     const res = await api<{ clientes: Cliente[] }>('/api/v1/clientes')
@@ -270,6 +391,7 @@ export function ClientesPage() {
     setAptidao(c.aptidao)
     setSocios([])
     setTab('Identificação')
+    setSelecionadoId(c.id)
     setMsg(null)
     setError(null)
   }
@@ -279,6 +401,7 @@ export function ClientesPage() {
     setAptidao(null)
     setSocios([])
     setTab('Identificação')
+    setSelecionadoId(null)
     setMsg(null)
     setError(null)
   }
@@ -291,22 +414,144 @@ export function ClientesPage() {
       </header>
 
       <section className="panel">
-        <h2>Cadastrados</h2>
+        <div className="vendas-lista-head">
+          <h2>Cadastrados</h2>
+          {lista.length > 0 && (
+            <p className="muted vendas-lista-meta">
+              {listaOrdenada.length} de {lista.length} · página {Math.min(listaPage, listaTotalPages)} de{' '}
+              {listaTotalPages}
+            </p>
+          )}
+        </div>
         {lista.length === 0 ? (
           <p className="muted">
             Nenhum cliente. Cadastre CPF/CNPJ completo antes de faturar.
           </p>
         ) : (
-          <ul className="doc-list">
-            {lista.map((c) => (
-              <li key={c.id}>
-                <button type="button" className="linkish" onClick={() => editar(c)}>
-                  {c.codigo} · {c.nome} · {c.documento} ·{' '}
-                  {c.aptidao.apto ? 'apto NF-e' : 'incompleto'}
-                </button>
-              </li>
-            ))}
-          </ul>
+          <>
+            <div className="clientes-lista-filtros">
+              <label>
+                Buscar
+                <input
+                  value={busca}
+                  onChange={(e) => alterarBusca(e.target.value)}
+                  placeholder="Nome, documento, código, cidade…"
+                  autoComplete="off"
+                />
+              </label>
+              <label>
+                Situação
+                <select
+                  value={situacao}
+                  onChange={(e) => alterarSituacao(e.target.value as SituacaoFiltro)}
+                >
+                  <option value="todos">Todos</option>
+                  <option value="aptos">Aptos NF-e</option>
+                  <option value="incompletos">Incompletos</option>
+                </select>
+              </label>
+              <label>
+                UF
+                <select value={ufFiltro} onChange={(e) => alterarUf(e.target.value)}>
+                  <option value="">Todas</option>
+                  {ufsDisponiveis.map((uf) => (
+                    <option key={uf} value={uf}>
+                      {uf}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            {listaOrdenada.length === 0 ? (
+              <p className="muted">Nenhum cliente corresponde ao filtro.</p>
+            ) : (
+              <>
+                <div className="vendas-lista-scroll clientes-lista-scroll">
+                  <table className="itens vendas-lista-table">
+                    <thead>
+                      <tr>
+                        {(
+                          [
+                            ['codigo', 'Código'],
+                            ['nome', 'Nome'],
+                            ['documento', 'Documento'],
+                            ['municipio', 'Município'],
+                            ['uf', 'UF'],
+                            ['telefone', 'Telefone'],
+                            ['situacao', 'Situação'],
+                          ] as [ListaSortKey, string][]
+                        ).map(([key, label]) => (
+                          <th key={key}>
+                            <button
+                              type="button"
+                              className="vendas-th-btn"
+                              onClick={() => toggleListaSort(key)}
+                            >
+                              {label}
+                              {sortMark(key)}
+                            </button>
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {listaPagina.map((c) => (
+                        <tr
+                          key={c.id}
+                          className={selecionadoId === c.id ? 'is-selected' : undefined}
+                          onClick={() => editar(c)}
+                          title={[c.logradouro, c.numero, c.bairro].filter(Boolean).join(', ') || undefined}
+                        >
+                          <td className="mono">
+                            <button
+                              type="button"
+                              className="linkish"
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                editar(c)
+                              }}
+                            >
+                              {c.codigo}
+                            </button>
+                          </td>
+                          <td className="vendas-cell-clip" title={c.nome}>
+                            {c.nome}
+                          </td>
+                          <td className="mono">{c.documento}</td>
+                          <td>{c.municipio || '—'}</td>
+                          <td>{c.uf || '—'}</td>
+                          <td className="mono">{c.telefone || '—'}</td>
+                          <td>{c.aptidao.apto ? 'apto NF-e' : 'incompleto'}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <div className="vendas-lista-pager">
+                  <button
+                    type="button"
+                    className="btn secondary"
+                    disabled={listaPage <= 1}
+                    onClick={() => setListaPage((p) => Math.max(1, p - 1))}
+                  >
+                    Anterior
+                  </button>
+                  <span className="muted">
+                    {(Math.min(listaPage, listaTotalPages) - 1) * LISTA_PAGE_SIZE + 1}–
+                    {Math.min(listaPage * LISTA_PAGE_SIZE, listaOrdenada.length)} de {listaOrdenada.length}
+                  </span>
+                  <button
+                    type="button"
+                    className="btn secondary"
+                    disabled={listaPage >= listaTotalPages}
+                    onClick={() => setListaPage((p) => Math.min(listaTotalPages, p + 1))}
+                  >
+                    Próxima
+                  </button>
+                </div>
+              </>
+            )}
+          </>
         )}
         <button type="button" className="btn secondary" onClick={novo}>
           Novo cliente

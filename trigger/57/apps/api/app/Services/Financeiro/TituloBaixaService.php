@@ -29,6 +29,7 @@ final class TituloBaixaService
             $titulo->status = 'BAIXADO';
             $titulo->baixado_em = now();
             $titulo->baixa_origem = Titulo::BAIXA_MANUAL;
+            $titulo->saldo = '0';
             $titulo->save();
 
             // audit leve via observação no futuro; user reservado para audit trail BL-014

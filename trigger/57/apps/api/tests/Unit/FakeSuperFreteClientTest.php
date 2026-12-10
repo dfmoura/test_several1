@@ -24,5 +24,10 @@ class FakeSuperFreteClientTest extends TestCase
 
         $conta = $client->consultarConta();
         $this->assertGreaterThan(0, (int) $conta['shipments_available']);
+
+        $lista = $client->listarPedidos(['per_page' => 10]);
+        $this->assertNotEmpty($lista['data']);
+        $this->assertArrayHasKey('to', $lista['data'][0]);
+        $this->assertSame(1, $lista['meta']['page']);
     }
 }

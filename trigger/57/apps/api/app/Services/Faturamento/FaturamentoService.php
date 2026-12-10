@@ -97,14 +97,18 @@ final class FaturamentoService
 
             $liq = $this->liquidacaoNoFaturar($venda);
             foreach ($this->planejarTitulos((string) $venda->total, $parcelas, $diasPrimeira) as $t) {
+                $naturezaReceita = \App\Models\FinanceiroNatureza::query()->where('codigo', 'REC-VENDA')->value('id');
                 Titulo::query()->create([
                     'codigo' => $this->nextCodigo('TIT-', Titulo::class),
+                    'tipo' => 'RECEBER',
                     'faturamento_id' => $fat->id,
                     'parceiro_id' => $venda->parceiro_id,
+                    'natureza_id' => $naturezaReceita,
                     'origem' => 'FATURA',
                     'parcela' => $t['parcela'],
                     'parcelas_total' => $t['parcelas_total'],
                     'valor' => $t['valor'],
+                    'saldo' => $liq['status'] === 'ABERTO' ? $t['valor'] : '0',
                     'vencimento' => $t['vencimento'],
                     'status' => $liq['status'],
                     'baixado_em' => $liq['baixado_em'],
@@ -220,6 +224,9 @@ final class FaturamentoService
         $perPage = min(200, max(1, $perPage));
         $p = Titulo::query()
             ->with(['cliente:id,codigo,nome,documento', 'faturamento:id,codigo,status'])
+            ->where(function ($q) {
+                $q->where('tipo', 'RECEBER')->orWhereNull('tipo');
+            })
             ->orderByDesc('id')
             ->paginate($perPage, ['*'], 'page', $page);
 

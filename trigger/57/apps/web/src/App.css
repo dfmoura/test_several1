@@ -2642,6 +2642,29 @@ strong[data-ok='true'] {
   font-size: 0.82rem;
 }
 
+.clientes-lista-filtros {
+  display: grid;
+  grid-template-columns: minmax(12rem, 2fr) minmax(8rem, 1fr) minmax(6rem, 0.7fr);
+  gap: 0.65rem 0.75rem;
+  align-items: end;
+}
+
+.clientes-lista-filtros label {
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.82rem;
+}
+
+.clientes-lista-scroll {
+  max-height: 22rem;
+}
+
+@media (max-width: 720px) {
+  .clientes-lista-filtros {
+    grid-template-columns: 1fr;
+  }
+}
+
 .vendas-nova-form {
   display: grid;
   gap: 1rem;

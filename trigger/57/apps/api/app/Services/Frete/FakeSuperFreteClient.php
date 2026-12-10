@@ -143,6 +143,107 @@ final class FakeSuperFreteClient implements SuperFreteClient
         ];
     }
 
+    public function listarPedidos(array $filtros = []): array
+    {
+        $page = max(1, (int) ($filtros['page'] ?? 1));
+        $perPage = min(100, max(1, (int) ($filtros['per_page'] ?? 20)));
+        $statusFiltro = isset($filtros['status']) ? strtolower(trim((string) $filtros['status'])) : '';
+
+        $todos = [
+            [
+                'order_id' => 'fake-ord-001',
+                'status' => 'posted',
+                'carrier' => 'correios',
+                'tracking' => 'FAKEABC123BR',
+                'price' => ['total' => 18.61, 'discount' => 2.0, 'without_discount' => 20.61],
+                'delivery' => ['min' => 5, 'max' => 8],
+                'from' => [
+                    'name' => 'LITERP Lab',
+                    'document' => '11222333000181',
+                    'phone' => '34999990000',
+                    'postal_code' => '38400000',
+                    'address' => 'Rua Lab',
+                    'number' => '100',
+                    'complement' => null,
+                    'district' => 'Centro',
+                    'city' => 'Uberlandia',
+                    'state' => 'MG',
+                ],
+                'to' => [
+                    'name' => 'Cliente Fake',
+                    'document' => '52998224725',
+                    'email' => 'cliente.fake@example.com',
+                    'phone' => '11988887777',
+                    'postal_code' => '01310100',
+                    'address' => 'Av Paulista',
+                    'number' => '1000',
+                    'complement' => 'Sala 1',
+                    'district' => 'Bela Vista',
+                    'city' => 'Sao Paulo',
+                    'state' => 'SP',
+                ],
+                'created_at' => '2026-01-10T12:00:00.000Z',
+                'updated_at' => '2026-01-11T09:00:00.000Z',
+            ],
+            [
+                'order_id' => 'fake-ord-002',
+                'status' => 'released',
+                'carrier' => 'jadlog',
+                'tracking' => null,
+                'price' => ['total' => 22.40, 'discount' => 0, 'without_discount' => 22.40],
+                'delivery' => ['min' => 3, 'max' => 5],
+                'from' => [
+                    'name' => 'LITERP Lab',
+                    'document' => '11222333000181',
+                    'phone' => '34999990000',
+                    'postal_code' => '38400000',
+                    'address' => 'Rua Lab',
+                    'number' => '100',
+                    'complement' => null,
+                    'district' => 'Centro',
+                    'city' => 'Uberlandia',
+                    'state' => 'MG',
+                ],
+                'to' => [
+                    'name' => 'Maria Destino',
+                    'document' => '39053344705',
+                    'email' => 'maria@example.com',
+                    'phone' => '21977776666',
+                    'postal_code' => '20040002',
+                    'address' => 'Av Rio Branco',
+                    'number' => '50',
+                    'complement' => null,
+                    'district' => 'Centro',
+                    'city' => 'Rio de Janeiro',
+                    'state' => 'RJ',
+                ],
+                'created_at' => '2026-02-01T15:30:00.000Z',
+                'updated_at' => '2026-02-01T15:35:00.000Z',
+            ],
+        ];
+
+        if ($statusFiltro !== '') {
+            $todos = array_values(array_filter(
+                $todos,
+                static fn (array $row) => ($row['status'] ?? '') === $statusFiltro,
+            ));
+        }
+
+        $total = count($todos);
+        $lastPage = max(1, (int) ceil($total / $perPage));
+        $slice = array_slice($todos, ($page - 1) * $perPage, $perPage);
+
+        return [
+            'data' => $slice,
+            'meta' => [
+                'page' => $page,
+                'per_page' => $perPage,
+                'total' => $total,
+                'last_page' => $lastPage,
+            ],
+        ];
+    }
+
     /**
      * PDF servido pelo próprio ERP (rota pública lab) — evita abrir o calculador do SuperFrete.
      */

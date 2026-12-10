@@ -273,27 +273,36 @@ final class ParceiroService
     }
 
     /**
-     * @return list<Parceiro>
+     * Lista completa de clientes. O corte antigo em 100 escondia cadastros
+     * depois da importação; o formato da resposta permanece o mesmo.
+     *
+     * @return \Illuminate\Database\Eloquent\Collection<int, Parceiro>
      */
-    public function listarClientes(int $limit = 100)
+    public function listarClientes()
     {
         return Parceiro::query()
             ->whereIn('papel', ['CLIENTE', 'AMBOS'])
             ->orderBy('nome')
-            ->limit($limit)
             ->get();
     }
 
     /**
-     * @return list<Parceiro>
+     * Lista de fornecedores. Sem limite, devolve o cadastro completo para a tela.
+     * Chamadas com limite explícito, como a preparação de entrada, permanecem limitadas.
+     *
+     * @return \Illuminate\Database\Eloquent\Collection<int, Parceiro>
      */
-    public function listarFornecedores(int $limit = 100)
+    public function listarFornecedores(?int $limit = null)
     {
-        return Parceiro::query()
+        $query = Parceiro::query()
             ->whereIn('papel', ['FORNECEDOR', 'AMBOS'])
-            ->orderBy('nome')
-            ->limit($limit)
-            ->get();
+            ->orderBy('nome');
+
+        if ($limit !== null) {
+            $query->limit($limit);
+        }
+
+        return $query->get();
     }
 
     public function obterCliente(int $id): Parceiro

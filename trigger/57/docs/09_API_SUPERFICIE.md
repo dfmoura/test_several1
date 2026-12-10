@@ -57,6 +57,7 @@
 | Método | Path | Nota |
 |--------|------|------|
 | GET | `/empresa/integracoes` | metadados SuperFrete + Cobrança (sem secrets) |
+| GET | `/empresa/integracoes/superfrete/pedidos.txt` | export TXT TSV da conta SuperFrete (`?status=` opcional) |
 | PUT | `/empresa/integracoes/superfrete` | driver · tokens write-only · `implantado` |
 | PUT | `/empresa/integracoes/cobranca` | driver · client_id/secret · conta · PEM · `implantado` |
 

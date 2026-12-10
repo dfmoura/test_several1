@@ -82,6 +82,14 @@ class FreteEtiquetaServiceTest extends TestCase
                     'shipments_available' => 50,
                 ];
             }
+
+            public function listarPedidos(array $filtros = []): array
+            {
+                return [
+                    'data' => [],
+                    'meta' => ['page' => 1, 'per_page' => 20, 'total' => 0, 'last_page' => 1],
+                ];
+            }
         };
 
         (new FreteEtiquetaService($client))->emitirParaFaturamento($fat->fresh(['venda.cliente', 'venda.itens.produto', 'dfs']));
@@ -139,6 +147,14 @@ class FreteEtiquetaServiceTest extends TestCase
                     'balance' => 100.0,
                     'shipments' => 0,
                     'shipments_available' => 50,
+                ];
+            }
+
+            public function listarPedidos(array $filtros = []): array
+            {
+                return [
+                    'data' => [],
+                    'meta' => ['page' => 1, 'per_page' => 20, 'total' => 0, 'last_page' => 1],
                 ];
             }
 
@@ -262,6 +278,14 @@ class FreteEtiquetaServiceTest extends TestCase
                 ];
             }
 
+            public function listarPedidos(array $filtros = []): array
+            {
+                return [
+                    'data' => [],
+                    'meta' => ['page' => 1, 'per_page' => 20, 'total' => 0, 'last_page' => 1],
+                ];
+            }
+
         };
 
         $this->expectException(ValidationException::class);
@@ -314,6 +338,14 @@ class FreteEtiquetaServiceTest extends TestCase
                     'balance' => 50.0,
                     'shipments' => 5,
                     'shipments_available' => 0,
+                ];
+            }
+
+            public function listarPedidos(array $filtros = []): array
+            {
+                return [
+                    'data' => [],
+                    'meta' => ['page' => 1, 'per_page' => 20, 'total' => 0, 'last_page' => 1],
                 ];
             }
         };
@@ -382,6 +414,14 @@ class FreteEtiquetaServiceTest extends TestCase
                     'shipments_available' => 0,
                 ];
             }
+
+            public function listarPedidos(array $filtros = []): array
+            {
+                return [
+                    'data' => [],
+                    'meta' => ['page' => 1, 'per_page' => 20, 'total' => 0, 'last_page' => 1],
+                ];
+            }
         };
 
         try {
@@ -447,6 +487,14 @@ class FreteEtiquetaServiceTest extends TestCase
                     'balance' => 100.0,
                     'shipments' => 0,
                     'shipments_available' => 50,
+                ];
+            }
+
+            public function listarPedidos(array $filtros = []): array
+            {
+                return [
+                    'data' => [],
+                    'meta' => ['page' => 1, 'per_page' => 20, 'total' => 0, 'last_page' => 1],
                 ];
             }
 

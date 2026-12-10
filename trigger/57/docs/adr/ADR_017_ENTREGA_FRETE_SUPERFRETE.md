@@ -193,3 +193,16 @@ Default permanece `literp.frete.rolo` (15×15×15 cm · 1 kg).
 Override **opcional** só no `POST /frete/cotar` (`rolo_*_cm` / `rolo_peso_kg`) e campos na UI de Vendas.  
 Omitir = comportamento byte-a-byte. Não altera SKU, peso NF (`NfePesoExpedicao`) nem frete manual.  
 A caixa devolvida pela SuperFrete segue no snapshot/etiqueta como hoje.
+
+### Emenda 2026-12-09 — export TXT dos pedidos da conta
+
+Operação precisa da listagem histórica da conta SuperFrete (inclui fretes feitos fora do ERP) com dados do destinatário.
+
+Decisão (aditiva, só leitura):
+
+1. Porta `listarPedidos()` → `GET /api/v0/me/orders` (paginação até esgotar).
+2. `GET /empresa/integracoes/superfrete/pedidos.txt` gera TXT TSV sob demanda (UTF-8) — **não** persiste dump.
+3. UI em Integrações: filtro de status + download.
+4. Token/driver ativos do cofre (mesmo das etiquetas).
+
+Proibido: scrape do painel · gravar massa de pedidos no MySQL · token no front.

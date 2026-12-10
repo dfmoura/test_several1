@@ -37,6 +37,18 @@ const NAV: NavGroup[] = [
         perms: ['entradas.ler'],
       },
       {
+        to: '/nfse',
+        label: 'Receber NFS-e',
+        hint: 'XML de serviço → contas a pagar',
+        perms: ['entradas.ler', 'financeiro.ler'],
+      },
+      {
+        to: '/financeiro',
+        label: 'Financeiro',
+        hint: 'Receber, pagar, bancos e resultado',
+        perms: ['financeiro.ler'],
+      },
+      {
         to: '/estoque',
         label: 'Estoque',
         hint: 'Saldos, NF e ajuste manual',

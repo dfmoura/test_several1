@@ -12,6 +12,7 @@ use App\Http\Controllers\EmpresaController;
 use App\Http\Controllers\EntradaController;
 use App\Http\Controllers\EstoqueController;
 use App\Http\Controllers\FaturamentoController;
+use App\Http\Controllers\FinanceiroController;
 use App\Http\Controllers\FreteController;
 use App\Http\Controllers\FornecedorController;
 use App\Http\Controllers\HealthController;
@@ -126,6 +127,8 @@ Route::prefix('v1')->group(function (): void {
         // BL-043 — setup Integrações (cofre; GET só metadados)
         Route::get('/empresa/integracoes', [IntegracaoController::class, 'show'])
             ->middleware('perm:empresa.gerir,vendas.ler,faturamento.escrever');
+        Route::get('/empresa/integracoes/superfrete/pedidos.txt', [IntegracaoController::class, 'exportarPedidosSuperfrete'])
+            ->middleware(['perm:empresa.gerir,vendas.ler', 'throttle:5,1']);
         Route::put('/empresa/integracoes/superfrete', [IntegracaoController::class, 'updateSuperfrete'])
             ->middleware(['perm:empresa.gerir', 'throttle:10,1']);
         Route::put('/empresa/integracoes/cobranca', [IntegracaoController::class, 'updateCobranca'])
@@ -232,6 +235,31 @@ Route::prefix('v1')->group(function (): void {
         Route::get('/fiscal/status', [FaturamentoController::class, 'fiscalStatus'])->middleware('perm:faturamento.escrever,vendas.ler,empresa.gerir');
         Route::get('/titulos', [FaturamentoController::class, 'titulos'])->middleware('perm:financeiro.ler');
         Route::post('/titulos/{id}/baixar', [FaturamentoController::class, 'baixarTitulo'])->whereNumber('id')->middleware('perm:financeiro.escrever');
+
+        Route::get('/financeiro/naturezas', [FinanceiroController::class, 'naturezas'])->middleware('perm:financeiro.ler,entradas.ler');
+        Route::post('/financeiro/naturezas', [FinanceiroController::class, 'criarNatureza'])->middleware('perm:financeiro.escrever');
+        Route::get('/financeiro/titulos', [FinanceiroController::class, 'titulos'])->middleware('perm:financeiro.ler');
+        Route::post('/financeiro/titulos', [FinanceiroController::class, 'criarTitulo'])->middleware('perm:financeiro.escrever');
+        Route::post('/financeiro/titulos/{id}/cancelar', [FinanceiroController::class, 'cancelarTitulo'])->whereNumber('id')->middleware('perm:financeiro.escrever');
+        Route::post('/financeiro/titulos/{id}/baixar', [FinanceiroController::class, 'baixar'])->whereNumber('id')->middleware('perm:financeiro.escrever');
+        Route::get('/financeiro/nfe-pendentes', [FinanceiroController::class, 'nfePendentes'])->middleware('perm:financeiro.ler');
+        Route::post('/financeiro/nfe/{id}/pagar', [FinanceiroController::class, 'pagarNfe'])->whereNumber('id')->middleware('perm:financeiro.escrever');
+        Route::get('/financeiro/contas', [FinanceiroController::class, 'contas'])->middleware('perm:financeiro.ler');
+        Route::post('/financeiro/contas', [FinanceiroController::class, 'criarConta'])->middleware('perm:financeiro.escrever');
+        Route::get('/financeiro/movimentos', [FinanceiroController::class, 'movimentos'])->middleware('perm:financeiro.ler');
+        Route::post('/financeiro/movimentos', [FinanceiroController::class, 'movimentoManual'])->middleware('perm:financeiro.escrever');
+        Route::post('/financeiro/contas/{id}/ofx', [FinanceiroController::class, 'importarOfx'])->whereNumber('id')->middleware('perm:financeiro.escrever');
+        Route::post('/financeiro/contas/{id}/extrato-inter', [FinanceiroController::class, 'extratoInter'])->whereNumber('id')->middleware(['perm:financeiro.escrever', 'throttle:consulta-externa']);
+        Route::get('/financeiro/movimentos/{id}/sugestoes', [FinanceiroController::class, 'sugestoes'])->whereNumber('id')->middleware('perm:financeiro.ler');
+        Route::post('/financeiro/movimentos/{id}/conciliar', [FinanceiroController::class, 'conciliar'])->whereNumber('id')->middleware('perm:financeiro.escrever');
+        Route::post('/financeiro/movimentos/{id}/ignorar', [FinanceiroController::class, 'ignorarMovimento'])->whereNumber('id')->middleware('perm:financeiro.escrever');
+        Route::get('/financeiro/resultado', [FinanceiroController::class, 'resultado'])->middleware('perm:financeiro.ler');
+
+        Route::get('/nfse-tomadas', [FinanceiroController::class, 'nfseIndex'])->middleware('perm:entradas.ler,financeiro.ler');
+        Route::post('/nfse-tomadas/upload', [FinanceiroController::class, 'nfseUpload'])->middleware('perm:entradas.conferir,financeiro.escrever');
+        Route::post('/nfse-tomadas/{id}/lancar', [FinanceiroController::class, 'nfseLancar'])->whereNumber('id')->middleware('perm:entradas.conferir,financeiro.escrever');
+        Route::post('/nfse-tomadas/{id}/ignorar', [FinanceiroController::class, 'nfseIgnorar'])->whereNumber('id')->middleware('perm:entradas.conferir,financeiro.escrever');
+        Route::post('/nfse-tomadas/{id}/desfazer', [FinanceiroController::class, 'nfseDesfazer'])->whereNumber('id')->middleware('perm:entradas.conferir,financeiro.escrever');
 
         Route::get('/auditoria', [AuditoriaController::class, 'index'])->middleware('perm:auditoria.ler');
     });

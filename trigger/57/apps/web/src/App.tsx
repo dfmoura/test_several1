@@ -16,6 +16,8 @@ import { EmpresaPage } from './pages/EmpresaPage'
 import { IntegracoesPage } from './pages/IntegracoesPage'
 import { EntradasPage } from './pages/EntradasPage'
 import { EstoquePage } from './pages/EstoquePage'
+import { FinanceiroPage } from './pages/FinanceiroPage'
+import { NfsePage } from './pages/NfsePage'
 import { FornecedoresPage } from './pages/FornecedoresPage'
 import { LoginPage } from './pages/LoginPage'
 import { PainelPage } from './pages/PainelPage'
@@ -155,6 +157,8 @@ export default function App() {
             <Route path="certificado-a1" element={<CertificadoA1Page />} />
             <Route path="integracoes" element={<IntegracoesPage />} />
             <Route path="entradas" element={<EntradasPage />} />
+            <Route path="nfse" element={<NfsePage user={user} />} />
+            <Route path="financeiro" element={<FinanceiroPage user={user} />} />
             <Route path="estoque" element={<EstoquePage user={user} />} />
             <Route path="produtos" element={<ProdutosPage user={user} />} />
             <Route path="clientes" element={<ClientesPage />} />

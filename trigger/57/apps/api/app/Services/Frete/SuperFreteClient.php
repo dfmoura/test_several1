@@ -62,4 +62,22 @@ interface SuperFreteClient
      * }
      */
     public function consultarConta(): array;
+
+    /**
+     * Lista pedidos/etiquetas da conta (GET /api/v0/me/orders).
+     *
+     * @param  array{
+     *   status?: string|null,
+     *   q?: string|null,
+     *   page?: int,
+     *   per_page?: int,
+     *   sort_by?: string,
+     *   order?: string
+     * }  $filtros
+     * @return array{
+     *   data: list<array<string, mixed>>,
+     *   meta: array{page: int, per_page: int, total: int, last_page: int}
+     * }
+     */
+    public function listarPedidos(array $filtros = []): array;
 }

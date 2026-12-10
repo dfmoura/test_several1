@@ -154,6 +154,50 @@ final class HttpSuperFreteClient implements SuperFreteClient
         ];
     }
 
+    public function listarPedidos(array $filtros = []): array
+    {
+        $query = array_filter([
+            'status' => isset($filtros['status']) && $filtros['status'] !== ''
+                ? (string) $filtros['status']
+                : null,
+            'q' => isset($filtros['q']) && $filtros['q'] !== ''
+                ? (string) $filtros['q']
+                : null,
+            'page' => max(1, (int) ($filtros['page'] ?? 1)),
+            'per_page' => min(100, max(1, (int) ($filtros['per_page'] ?? 20))),
+            'sort_by' => in_array(($filtros['sort_by'] ?? 'created_at'), ['created_at', 'updated_at'], true)
+                ? (string) ($filtros['sort_by'] ?? 'created_at')
+                : 'created_at',
+            'order' => in_array(($filtros['order'] ?? 'desc'), ['asc', 'desc'], true)
+                ? (string) ($filtros['order'] ?? 'desc')
+                : 'desc',
+        ], static fn ($v) => $v !== null && $v !== '');
+
+        $res = $this->request(
+            'listar pedidos',
+            fn (PendingRequest $http) => $http->get('/api/v0/me/orders', $query),
+        );
+        $this->assertOk($res->status(), $res->json(), 'listar pedidos');
+        $json = (array) $res->json();
+        $data = [];
+        foreach ((array) ($json['data'] ?? []) as $row) {
+            if (is_array($row)) {
+                $data[] = $row;
+            }
+        }
+        $meta = (array) ($json['meta'] ?? []);
+
+        return [
+            'data' => $data,
+            'meta' => [
+                'page' => max(1, (int) ($meta['page'] ?? $query['page'] ?? 1)),
+                'per_page' => max(1, (int) ($meta['per_page'] ?? $query['per_page'] ?? 20)),
+                'total' => max(0, (int) ($meta['total'] ?? count($data))),
+                'last_page' => max(1, (int) ($meta['last_page'] ?? 1)),
+            ],
+        ];
+    }
+
     /**
      * @param  callable(PendingRequest): \Illuminate\Http\Client\Response  $call
      */

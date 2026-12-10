@@ -71,6 +71,8 @@ export function IntegracoesPage() {
   const [sfTokenSandbox, setSfTokenSandbox] = useState('')
   const [sfTokenProd, setSfTokenProd] = useState('')
   const [sfImplantado, setSfImplantado] = useState(false)
+  const [sfExportStatus, setSfExportStatus] = useState('')
+  const [busySfExport, setBusySfExport] = useState(false)
 
   const [cbDriver, setCbDriver] = useState('fake')
   const [cbClientId, setCbClientId] = useState('')
@@ -123,6 +125,52 @@ export function IntegracoesPage() {
       }
     } finally {
       setBusySf(false)
+    }
+  }
+
+  async function exportarPedidosTxt() {
+    setBusySfExport(true)
+    setSfError(null)
+    setSfMsg(null)
+    try {
+      const qs = sfExportStatus ? `?status=${encodeURIComponent(sfExportStatus)}` : ''
+      const res = await fetch(`/api/v1/empresa/integracoes/superfrete/pedidos.txt${qs}`, {
+        method: 'GET',
+        credentials: 'same-origin',
+        headers: { Accept: 'text/plain' },
+      })
+      if (!res.ok) {
+        let msg = `Falha ao exportar pedidos (HTTP ${res.status}).`
+        try {
+          const j = (await res.json()) as { message?: string; frete?: string[] }
+          msg = j.message || j.frete?.[0] || msg
+        } catch {
+          /* ignore */
+        }
+        throw new Error(msg)
+      }
+      const blob = await res.blob()
+      const cd = res.headers.get('Content-Disposition') || ''
+      const match = /filename="([^"]+)"/i.exec(cd)
+      const filename = match?.[1] ?? 'superfrete-pedidos.txt'
+      const total = res.headers.get('X-Total-Count')
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = filename
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      URL.revokeObjectURL(url)
+      setSfMsg(
+        total
+          ? `TXT baixado (${total} pedido${total === '1' ? '' : 's'}).`
+          : 'TXT baixado.',
+      )
+    } catch (err) {
+      setSfError(err instanceof Error ? err.message : 'Falha ao exportar pedidos')
+    } finally {
+      setBusySfExport(false)
     }
   }
 
@@ -277,10 +325,44 @@ export function IntegracoesPage() {
             </label>
             {sfMsg && <p className="ok">{sfMsg}</p>}
             {sfError && <p className="err">{sfError}</p>}
-            <button type="submit" className="btn" disabled={busySf}>
-              {busySf ? 'Salvando…' : 'Salvar SuperFrete'}
-            </button>
+            <div className="fat-actions">
+              <button type="submit" className="btn" disabled={busySf}>
+                {busySf ? 'Salvando…' : 'Salvar SuperFrete'}
+              </button>
+            </div>
           </form>
+
+          <div className="integracoes-export" style={{ marginTop: '1rem' }}>
+            <p className="muted form-hint">
+              Exporta a listagem oficial da conta SuperFrete (API <code>/me/orders</code>) em TXT —
+              destinatário completo, sem gravar no banco. Usa o token/driver ativos acima.
+            </p>
+            <div className="fat-actions">
+              <label>
+                Status
+                <select
+                  value={sfExportStatus}
+                  onChange={(e) => setSfExportStatus(e.target.value)}
+                  disabled={busySfExport}
+                >
+                  <option value="">Todos</option>
+                  <option value="pending">pending</option>
+                  <option value="released">released</option>
+                  <option value="posted">posted</option>
+                  <option value="delivered">delivered</option>
+                  <option value="canceled">canceled</option>
+                </select>
+              </label>
+              <button
+                type="button"
+                className="btn secondary"
+                disabled={busySfExport || !sf?.configurado}
+                onClick={() => void exportarPedidosTxt()}
+              >
+                {busySfExport ? 'Gerando…' : 'Baixar pedidos TXT'}
+              </button>
+            </div>
+          </div>
         </section>
 
         <section className="panel">

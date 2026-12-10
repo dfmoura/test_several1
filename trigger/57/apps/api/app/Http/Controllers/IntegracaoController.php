@@ -3,9 +3,11 @@
 namespace App\Http\Controllers;
 
 use App\Services\Auditoria\AuditoriaService;
+use App\Services\Frete\SuperFretePedidosExportService;
 use App\Services\Integracao\IntegracaoCredencialService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Validation\Rule;
 
 class IntegracaoController extends Controller
@@ -13,11 +15,49 @@ class IntegracaoController extends Controller
     public function __construct(
         private readonly IntegracaoCredencialService $integracoes,
         private readonly AuditoriaService $auditoria,
+        private readonly SuperFretePedidosExportService $superfreteExport,
     ) {}
 
     public function show(): JsonResponse
     {
         return response()->json($this->integracoes->statusPublico());
+    }
+
+    /**
+     * Download TXT dos pedidos SuperFrete da conta (listOrders) — só leitura remota.
+     */
+    public function exportarPedidosSuperfrete(Request $request): Response
+    {
+        $data = $request->validate([
+            'status' => ['nullable', 'string', Rule::in([
+                'pending', 'released', 'posted', 'delivered', 'canceled',
+            ])],
+            'q' => ['nullable', 'string', 'max:120'],
+        ]);
+
+        $export = $this->superfreteExport->exportarTxt([
+            'status' => $data['status'] ?? null,
+            'q' => $data['q'] ?? null,
+        ]);
+
+        $this->auditoria->registrar(
+            'integracao.superfrete.exportar_pedidos',
+            $request->user(),
+            'integracao_credencial',
+            after: [
+                'total' => $export['total'],
+                'status' => $data['status'] ?? null,
+                'filename' => $export['filename'],
+            ],
+            request: $request,
+        );
+
+        return response($export['conteudo'], 200, [
+            'Content-Type' => 'text/plain; charset=UTF-8',
+            'Content-Disposition' => 'attachment; filename="'.$export['filename'].'"',
+            'X-Total-Count' => (string) $export['total'],
+            'Cache-Control' => 'no-store',
+        ]);
     }
 
     public function updateSuperfrete(Request $request): JsonResponse
