@@ -17799,8 +17799,13 @@ a.linkish.linkish--meta:hover {
   gap: 0.35rem;
 }
 
-.forma-pagamento-field select {
+.forma-pagamento-field .forma-pagamento-tabs {
+  max-width: 16rem;
   width: 100%;
+}
+
+.forma-pagamento-field .forma-pagamento-tabs button {
+  flex: 1 1 0;
 }
 
 .condicao-pagamento-toggle {

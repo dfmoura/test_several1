@@ -3,9 +3,14 @@
  * ADR: docs/ADR_CONDICOES_COMERCIAIS_PAR.md · estudo 32 CADASTRO_PARCEIROS / FATURAMENTO.
  */
 
+/** Formas oferecidas na UI (ORC/PAR) — só as que emitem COB. */
 export const FORMAS_PAGAMENTO = [
   { value: 'PIX', label: 'PIX' },
   { value: 'Boleto', label: 'Boleto' },
+] as const;
+
+/** Valores antigos ainda presentes em snapshot/PAR — exibidos como legado, não oferecidos. */
+export const FORMAS_PAGAMENTO_LEGADO = [
   { value: 'Transferência', label: 'Transferência' },
   { value: 'Cartão', label: 'Cartão' },
 ] as const;
@@ -34,7 +39,10 @@ const FORMAS_SET = new Set<string>(FORMAS_PAGAMENTO.map((f) => f.value));
 
 export function formaPagamentoLabel(value: string | null | undefined): string {
   if (!value) return '—';
-  const hit = FORMAS_PAGAMENTO.find((f) => f.value.toLowerCase() === value.trim().toLowerCase());
+  const v = value.trim().toLowerCase();
+  const hit =
+    FORMAS_PAGAMENTO.find((f) => f.value.toLowerCase() === v) ??
+    FORMAS_PAGAMENTO_LEGADO.find((f) => f.value.toLowerCase() === v);
   return hit?.label ?? value;
 }
 

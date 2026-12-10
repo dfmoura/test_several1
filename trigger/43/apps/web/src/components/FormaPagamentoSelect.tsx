@@ -1,54 +1,63 @@
-import type { SelectHTMLAttributes } from 'react';
 import { FORMAS_PAGAMENTO, isFormaPagamentoCanonica } from '../lib/condicoesComerciais';
 
-type Props = Omit<SelectHTMLAttributes<HTMLSelectElement>, 'value' | 'onChange'> & {
+type Props = {
   value: string;
   onChange: (value: string) => void;
-  /** Hint curto abaixo do select (default true). */
+  disabled?: boolean;
+  /** Hint curto abaixo do controle (default true). */
   showHint?: boolean;
+  className?: string;
+  id?: string;
+  'aria-label'?: string;
 };
 
 /**
- * Select canônico curto — PIX · Boleto · Transferência · Cartão.
- * Lista fixa (não precisa de typeahead). Legado preservado na edição.
+ * Forma de pagamento — só PIX · Boleto (emitem COB).
+ * Duas opções: segmented control (mesmo padrão de Entrega no ORC).
+ * Transferência/Cartão: não oferecidos; se já gravados, aviso legado + troca limpa.
  * ADR: docs/ADR_CONDICOES_COMERCIAIS_PAR.md · docs/ADR_FATURAMENTO_COBRANCA.md
  */
 export function FormaPagamentoSelect({
   value,
   onChange,
-  disabled,
+  disabled = false,
   showHint = true,
   className,
   id,
-  name,
-  required,
-  ...rest
+  'aria-label': ariaLabel = 'Forma de pagamento',
 }: Props) {
+  const legado = Boolean(value && !isFormaPagamentoCanonica(value));
+
   return (
     <div className={`forma-pagamento-field${className ? ` ${className}` : ''}`}>
-      <select
-        {...rest}
+      <div
         id={id}
-        name={name}
-        required={required}
-        value={value}
-        disabled={disabled}
-        onChange={(e) => onChange(e.target.value)}
+        className="orc-modo-tabs orc-modo-tabs-sub forma-pagamento-tabs"
+        role="radiogroup"
+        aria-label={ariaLabel}
+        style={{ margin: 0 }}
       >
-        <option value="">Selecione…</option>
-        {value && !isFormaPagamentoCanonica(value) ? (
-          <option value={value}>{value} (legado)</option>
-        ) : null}
         {FORMAS_PAGAMENTO.map((f) => (
-          <option key={f.value} value={f.value}>
+          <button
+            key={f.value}
+            type="button"
+            role="radio"
+            aria-checked={value === f.value}
+            className={value === f.value ? 'active' : ''}
+            disabled={disabled}
+            onClick={() => onChange(f.value)}
+          >
             {f.label}
-          </option>
+          </button>
         ))}
-      </select>
-      {showHint ? (
+      </div>
+      {legado ? (
         <span className="form-hint">
-          PIX e boleto emitem cobrança bancária · transferência e cartão geram título sem COB.
+          Atual: <strong>{value}</strong> (legado) — escolha PIX ou Boleto para atualizar.
         </span>
+      ) : null}
+      {showHint && !legado ? (
+        <span className="form-hint">PIX ou boleto — cobrança bancária no faturamento.</span>
       ) : null}
     </div>
   );

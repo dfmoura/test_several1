@@ -16,7 +16,7 @@ Parceiros → Financeiro → **Condições comerciais** guarda defaults. Documen
 | **PAR = defaults** | Preferência do cadastro; sugere documentos novos. |
 | **Documento = snapshot** | OC e ORC travam a condição efetiva; títulos não “relêem” o PAR. |
 | **ORC: só `input_snapshot`** | Sem coluna nova em `orcamentos`; mesmo padrão de faca/prazo no JSON. Motor R1–R20 intacto. |
-| **Forma canônica curta** | PIX · Boleto · Transferência · Cartão (UI); string no banco; legado preservado. |
+| **Forma canônica curta** | UI: **PIX · Boleto** (segmented, emitem COB). Transferência/Cartão = legado (aviso + troca; FAT ainda normaliza/sem COB). String no banco. |
 | **Condição = texto + sugestões** | Sem catálogo `COND-` até existir gerador de TIT. Sugestões **configuráveis por EMP** (`condicao_pagamento_sugestoes`) — autocomplete apenas; documento guarda texto livre. |
 | **Limite SoD, não gate único de sinal** | Só `credito.escrever` edita; referência futura de CRT. Sinal no aceite = histórico (novo/pendência) — ver `ADR_ORC_ADIANTAMENTO_PIX.md`. |
 | **OC = prefill editável** | Ao escolher fornecedor, copia condição do PAR. |
@@ -27,6 +27,10 @@ PAR (defaults)
   → OC / ORC  [snapshot no documento · gate: texto parseável]
     → PED (herda snapshot) → FAT → TIT  [parcelas pela condição do documento]
 ```
+
+## Emenda — forma na UI só PIX/Boleto (2026-12-09)
+
+Produto: oferecer só formas que emitem COB. Motor FAT (`formaEmiteCobranca` / `normalizarForma`) preserva Transferência/Cartão em documentos legados (TIT sem COB). UI não remove o valor antigo à força — mostra aviso e deixa trocar para PIX/Boleto.
 
 ## Emenda — aptidão do texto no envio (2026-12-09)
 
