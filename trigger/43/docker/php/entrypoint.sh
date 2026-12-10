@@ -107,6 +107,14 @@ if [ "$ERP_STAGE" = "production" ] && [ "${APP_DEBUG:-false}" = "true" ]; then
   exit 1
 fi
 
+# Trust store do sistema para cURL/OpenSSL (DF-e AN). Não sobrescreve override explícito.
+if [ -z "${CURL_CA_BUNDLE:-}" ] && [ -f /etc/ssl/certs/ca-certificates.crt ]; then
+  export CURL_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt
+fi
+if [ -z "${SSL_CERT_FILE:-}" ] && [ -f /etc/ssl/certs/ca-certificates.crt ]; then
+  export SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
+fi
+
 echo "erp-entrypoint: migrate (ERP_STAGE=${ERP_STAGE})…"
 php artisan config:clear || true
 php artisan migrate --force --no-interaction

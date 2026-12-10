@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { CnaeAtividadesPanel } from '../components/CnaeAtividadesPanel';
 import { CondicaoPagamentoInput } from '../components/CondicaoPagamentoInput';
+import { FormaPagamentoSelect } from '../components/FormaPagamentoSelect';
 import { CnpjConsultaMetaStrip } from '../components/CnpjConsultaMetaStrip';
 import { PageHeader } from '../components/PageHeader';
 import { ParceiroCombobox } from '../components/ParceiroCombobox';
@@ -28,9 +29,7 @@ import {
 import { useAuth } from '../lib/auth';
 import { DECIMAL_SCALE, decimalStep, formatCep, formatCnpjCpf, formatKmCarro, formatKmCarroDaEmpresa, formatLatLng, formatPhone, kmCarroEhZero, onlyDigits } from '../lib/format';
 import {
-  FORMAS_PAGAMENTO,
   hintPoliticaComercial,
-  isFormaPagamentoCanonica,
   type PoliticaComercialParceiro,
 } from '../lib/condicoesComerciais';
 import { aplicarCnpjNoParceiro } from '../lib/parceiroCnpj';
@@ -2664,22 +2663,11 @@ export function ParceiroFormPage() {
                 </div>
                 <div className="form-group">
                   <label>Forma de pagamento preferida</label>
-                  <select
+                  <FormaPagamentoSelect
                     value={form.forma_pagamento}
                     disabled={fieldDisabled('write')}
-                    onChange={(e) => update({ forma_pagamento: e.target.value })}
-                  >
-                    <option value="">Selecione…</option>
-                    {form.forma_pagamento && !isFormaPagamentoCanonica(form.forma_pagamento) ? (
-                      <option value={form.forma_pagamento}>{form.forma_pagamento} (legado)</option>
-                    ) : null}
-                    {FORMAS_PAGAMENTO.map((f) => (
-                      <option key={f.value} value={f.value}>
-                        {f.label}
-                      </option>
-                    ))}
-                  </select>
-                  <span className="form-hint">PIX · boleto · transferência · cartão.</span>
+                    onChange={(v) => update({ forma_pagamento: v })}
+                  />
                 </div>
                 {form.papel_cliente || form.is_prospect ? (
                   <div className="form-group span-full">

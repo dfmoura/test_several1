@@ -17777,10 +17777,29 @@ a.linkish.linkish--meta:hover {
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
+  position: relative;
 }
 
 .condicao-pagamento-field select,
 .condicao-pagamento-field input {
+  width: 100%;
+}
+
+.condicao-pagamento-field.fiscal-combo .fiscal-combo-control {
+  width: 100%;
+}
+
+.condicao-pagamento-field .fiscal-combo-list {
+  z-index: 40;
+}
+
+.forma-pagamento-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.forma-pagamento-field select {
   width: 100%;
 }
 

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { CondicaoPagamentoInput } from '../components/CondicaoPagamentoInput';
 import { CondicaoPagamentoPreview } from '../components/CondicaoPagamentoPreview';
+import { FormaPagamentoSelect } from '../components/FormaPagamentoSelect';
 import { FacasComposicaoEditor } from '../components/FacasComposicaoEditor';
 import type { FacaRecord } from '../components/FacaPicker';
 import type { FacaPosicaoCodigo } from '../lib/facaPosicao';
@@ -30,9 +31,7 @@ import { useAuth } from '../lib/auth';
 import {
   CONDICAO_SINAL_NOVO,
   FORMA_SINAL_NOVO,
-  FORMAS_PAGAMENTO,
   hintPoliticaComercial,
-  isFormaPagamentoCanonica,
 } from '../lib/condicoesComerciais';
 import { ModelosComposicaoEditor } from '../components/ModelosComposicaoEditor';
 import { limparDecisaoModelo } from '../lib/modeloDecisao';
@@ -1129,23 +1128,12 @@ export function OrcamentoFormPage() {
                 </div>
                 <div className="form-group">
                   <label>Forma pgto.</label>
-                  <select
+                  <FormaPagamentoSelect
                     value={form.forma_pagamento}
                     disabled={!canWrite}
-                    onChange={(e) => setField('forma_pagamento', e.target.value)}
-                  >
-                    <option value="">Selecione…</option>
-                    {form.forma_pagamento && !isFormaPagamentoCanonica(form.forma_pagamento) ? (
-                      <option value={form.forma_pagamento}>
-                        {form.forma_pagamento} (legado)
-                      </option>
-                    ) : null}
-                    {FORMAS_PAGAMENTO.map((f) => (
-                      <option key={f.value} value={f.value}>
-                        {f.label}
-                      </option>
-                    ))}
-                  </select>
+                    showHint={false}
+                    onChange={(v) => setField('forma_pagamento', v)}
+                  />
                 </div>
                 <div className="form-group span-full">
                   <p className="form-hint" style={{ margin: 0 }}>

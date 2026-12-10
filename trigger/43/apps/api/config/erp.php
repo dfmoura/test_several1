@@ -339,6 +339,19 @@ return [
     |
     */
 
+    /*
+    |--------------------------------------------------------------------------
+    | TLS outbound (cURL → AN / ADN)
+    |--------------------------------------------------------------------------
+    |
+    | Bundle CA do sistema (ou override). Nunca desligar SSL_VERIFYPEER.
+    | Vazio = detectar /etc/ssl/certs/ca-certificates.crt · CURL_CA_BUNDLE · SSL_CERT_FILE.
+    |
+    */
+    'tls' => [
+        'ca_bundle' => env('ERP_TLS_CA_BUNDLE', env('CURL_CA_BUNDLE', '')),
+    ],
+
     'dfe' => [
         'driver' => env('DFE_DRIVER', 'sefaz'), // sefaz | fake
         'stages_permitidos' => ['homolog', 'production'],

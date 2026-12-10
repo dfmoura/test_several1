@@ -3,6 +3,7 @@
 namespace App\Services\Fiscal\Dfe;
 
 use App\Services\Cadastros\EmpresaCertificadoA1Tls;
+use App\Support\OutboundTlsCa;
 use RuntimeException;
 
 /**
@@ -46,16 +47,20 @@ final class SefazNfeDistribuicaoClient implements DfeDistribuicaoClient
             throw new RuntimeException('Falha ao iniciar HTTP para DF-e.');
         }
 
-        curl_setopt_array($ch, array_replace([
-            CURLOPT_POST => true,
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_HTTPHEADER => [
-                'Content-Type: application/soap+xml; charset=utf-8; action="'.self::SOAP_ACTION.'"',
+        curl_setopt_array($ch, array_replace(
+            [
+                CURLOPT_POST => true,
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_HTTPHEADER => [
+                    'Content-Type: application/soap+xml; charset=utf-8; action="'.self::SOAP_ACTION.'"',
+                ],
+                CURLOPT_POSTFIELDS => $soap,
+                CURLOPT_TIMEOUT => $timeout,
+                CURLOPT_CONNECTTIMEOUT => min(15, $timeout),
             ],
-            CURLOPT_POSTFIELDS => $soap,
-            CURLOPT_TIMEOUT => $timeout,
-            CURLOPT_CONNECTTIMEOUT => min(15, $timeout),
-        ], EmpresaCertificadoA1Tls::opcoesCurl($pfxPath, $senhaPfx)));
+            OutboundTlsCa::opcoesCurl(),
+            EmpresaCertificadoA1Tls::opcoesCurl($pfxPath, $senhaPfx),
+        ));
 
         $body = curl_exec($ch);
         $errno = curl_errno($ch);
@@ -112,16 +117,20 @@ final class SefazNfeDistribuicaoClient implements DfeDistribuicaoClient
             throw new RuntimeException('Falha ao iniciar HTTP para DF-e (consChNFe).');
         }
 
-        curl_setopt_array($ch, array_replace([
-            CURLOPT_POST => true,
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_HTTPHEADER => [
-                'Content-Type: application/soap+xml; charset=utf-8; action="'.self::SOAP_ACTION.'"',
+        curl_setopt_array($ch, array_replace(
+            [
+                CURLOPT_POST => true,
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_HTTPHEADER => [
+                    'Content-Type: application/soap+xml; charset=utf-8; action="'.self::SOAP_ACTION.'"',
+                ],
+                CURLOPT_POSTFIELDS => $soap,
+                CURLOPT_TIMEOUT => $timeout,
+                CURLOPT_CONNECTTIMEOUT => min(15, $timeout),
             ],
-            CURLOPT_POSTFIELDS => $soap,
-            CURLOPT_TIMEOUT => $timeout,
-            CURLOPT_CONNECTTIMEOUT => min(15, $timeout),
-        ], EmpresaCertificadoA1Tls::opcoesCurl($pfxPath, $senhaPfx)));
+            OutboundTlsCa::opcoesCurl(),
+            EmpresaCertificadoA1Tls::opcoesCurl($pfxPath, $senhaPfx),
+        ));
 
         $body = curl_exec($ch);
         $errno = curl_errno($ch);
