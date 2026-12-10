@@ -11,6 +11,7 @@ import {
 import { createPortal } from 'react-dom';
 import { api, type Parceiro, type ParceiroVinculo } from '../lib/api';
 import { formatCnpjCpf } from '../lib/format';
+import { FormHelp } from './FormHelp';
 
 export type ParceiroPapelFiltro =
   | 'cliente'
@@ -33,6 +34,8 @@ type Props = {
   required?: boolean;
   placeholder?: string;
   hint?: string;
+  /** Texto didático no ? ao lado do rótulo (não substitui validação). */
+  help?: string;
   className?: string;
   emptyMessage?: string;
   /** Resumo abaixo do campo (padrão). Desligar em linhas densas. */
@@ -128,6 +131,7 @@ export function ParceiroCombobox({
   required = false,
   placeholder = 'Buscar por nome, código ou CNPJ…',
   hint,
+  help,
   className,
   emptyMessage = 'Nenhum cadastro encontrado. Ajuste o termo ou cadastre o parceiro.',
   showSummary = true,
@@ -311,10 +315,22 @@ export function ParceiroCombobox({
 
   return (
     <div className={`form-group fiscal-combo ${className ?? ''}`} ref={rootRef}>
-      <label>
-        {label}
-        {required ? ' *' : ''}
-      </label>
+      {help ? (
+        <div className="form-group__label-row">
+          <label>
+            {label}
+            {required ? ' *' : ''}
+          </label>
+          <FormHelp label={`Sobre ${label}`}>
+            <p>{help}</p>
+          </FormHelp>
+        </div>
+      ) : (
+        <label>
+          {label}
+          {required ? ' *' : ''}
+        </label>
+      )}
       <div
         ref={controlRef}
         className={`fiscal-combo-control${open ? ' is-open' : ''}${disabled ? ' is-disabled' : ''}`}
@@ -404,7 +420,7 @@ export function ParceiroCombobox({
         <SelectedSummary parceiro={value} />
       ) : null}
 
-      {hint && <span className="form-hint">{hint}</span>}
+      {hint && !help ? <span className="form-hint">{hint}</span> : null}
     </div>
   );
 }

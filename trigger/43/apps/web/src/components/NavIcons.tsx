@@ -429,6 +429,17 @@ export function IconAlertCircle({ className }: IconProps) {
   );
 }
 
+/** Ajuda de campo — abre o texto ao clicar. */
+export function IconHelp({ className }: IconProps) {
+  return (
+    <IconBase className={className}>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 2.4-3 4" />
+      <path d="M12 17h.01" />
+    </IconBase>
+  );
+}
+
 /** Traço — ausente / N/A. */
 export function IconMinus({ className }: IconProps) {
   return (

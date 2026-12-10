@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
+import { FormHelp } from '../components/FormHelp';
 import { PageHeader } from '../components/PageHeader';
 import { EstoqueModuleNav } from '../components/EstoqueModuleNav';
 import { EstoqueQrFilaPanel } from '../components/EstoqueQrFilaPanel';
@@ -248,6 +249,38 @@ function ajuResumoVolumesLinha(a: EstoqueAjuste): string | null {
   return null;
 }
 
+type EcoComercialProps = {
+  qtde: string;
+  unidadeDaQtde?: string | null;
+  unidadeComercial?: string | null;
+  fatorConversao?: string | null;
+  unidadeDoFator?: string | null;
+  block?: boolean;
+  /** No formulário: número comercial só no ? — a qtde de estoque permanece visível. */
+  asHelp?: boolean;
+};
+
+function textoEcoComercial(input: {
+  qtde: string;
+  unidadeDaQtde?: string | null;
+  unidadeComercial?: string | null;
+  fatorConversao?: string | null;
+  unidadeDoFator?: string | null;
+}): string | null {
+  const leitura = leituraUnidadeComercial({
+    qtdeInterna: input.qtde,
+    unidadeDaQtde: input.unidadeDaQtde,
+    unidadeComercial: input.unidadeComercial,
+    fatorConversao: input.fatorConversao,
+    unidadeDoFator: input.unidadeDoFator,
+  });
+  if (leitura.kind === 'oculta') return null;
+  if (leitura.kind === 'incompleta') {
+    return `cadastro sem fator para ${leitura.unidadeNome}`;
+  }
+  return `equivale a ${formatQty(leitura.qtde)} ${leitura.unidadeNome}`;
+}
+
 /** Equivalente comercial — só leitura. A quantidade lançada continua na unidade de estoque. */
 function EcoComercial({
   qtde,
@@ -256,26 +289,24 @@ function EcoComercial({
   fatorConversao,
   unidadeDoFator,
   block = false,
-}: {
-  qtde: string;
-  unidadeDaQtde?: string | null;
-  unidadeComercial?: string | null;
-  fatorConversao?: string | null;
-  unidadeDoFator?: string | null;
-  block?: boolean;
-}) {
-  const leitura = leituraUnidadeComercial({
-    qtdeInterna: qtde,
+  asHelp = false,
+}: EcoComercialProps) {
+  const texto = textoEcoComercial({
+    qtde,
     unidadeDaQtde,
     unidadeComercial,
     fatorConversao,
     unidadeDoFator,
   });
-  if (leitura.kind === 'oculta') return null;
-  const texto =
-    leitura.kind === 'incompleta'
-      ? `cadastro sem fator para ${leitura.unidadeNome}`
-      : `equivale a ${formatQty(leitura.qtde)} ${leitura.unidadeNome}`;
+  if (!texto) return null;
+  if (asHelp) {
+    return (
+      <FormHelp label="Equivalente comercial">
+        <p>{texto}</p>
+        <p>Leitura da unidade comercial. O saldo oficial permanece na unidade de estoque.</p>
+      </FormHelp>
+    );
+  }
   if (block) {
     return (
       <div
@@ -292,6 +323,61 @@ function EcoComercial({
     );
   }
   return <span className="muted"> · {texto}</span>;
+}
+
+function AjudaSaldoContado({
+  nomeSaldo,
+  qtdeContada,
+  qtdeSistema,
+  deltaEntrada,
+  deltaBaixa,
+  modo,
+  eco,
+}: {
+  nomeSaldo: string;
+  qtdeContada: string;
+  qtdeSistema: string;
+  deltaEntrada: string | null;
+  deltaBaixa: string | null;
+  modo: 'entrada' | 'baixa' | 'qr' | 'manual';
+  eco: Omit<EcoComercialProps, 'qtde' | 'block' | 'asHelp'>;
+}) {
+  const eqContada = textoEcoComercial({ qtde: qtdeContada, ...eco });
+  const eqSistema = textoEcoComercial({ qtde: qtdeSistema, ...eco });
+  const eqDeltaEntrada = deltaEntrada
+    ? textoEcoComercial({ qtde: deltaEntrada, ...eco })
+    : null;
+  const eqDeltaBaixa = deltaBaixa ? textoEcoComercial({ qtde: deltaBaixa, ...eco }) : null;
+  return (
+    <FormHelp label="Sobre o saldo contado">
+      <p>
+        Quantidade na unidade de estoque
+        {nomeSaldo ? ` (${nomeSaldo})` : ''}.
+      </p>
+      {modo === 'entrada' ? (
+        <p>Calculada: saldo sistema + soma dos volumes de entrada.</p>
+      ) : modo === 'baixa' ? (
+        <p>Calculada: saldo sistema − soma das baixas.</p>
+      ) : modo === 'qr' ? (
+        <p>Preenchida pela soma dos volumes da fila QR.</p>
+      ) : null}
+      {eqContada ? <p>Quantidade contada {eqContada}.</p> : null}
+      {eqSistema ? <p>Saldo sistema {eqSistema}.</p> : null}
+      {deltaEntrada && eqDeltaEntrada ? (
+        <p>
+          Δ +{formatQty(deltaEntrada)} {eqDeltaEntrada}.
+        </p>
+      ) : null}
+      {deltaBaixa && eqDeltaBaixa ? (
+        <p>
+          Δ −{formatQty(deltaBaixa)} {eqDeltaBaixa}.
+        </p>
+      ) : null}
+      {eqContada || eqSistema || eqDeltaEntrada || eqDeltaBaixa ? (
+        <p>Leitura da unidade comercial. O saldo oficial permanece na unidade de estoque.</p>
+      ) : null}
+    </FormHelp>
+  );
 }
 
 function QtyAjuste({ qtde, ajuste }: { qtde: string; ajuste: EstoqueAjuste }) {
@@ -1240,7 +1326,12 @@ export function EstoqueAjustesPage() {
                 )}
                 {!usaQr && (
                   <div className="form-group">
-                    <label htmlFor="aju_local">Local padrão</label>
+                    <div className="form-group__label-row">
+                      <label htmlFor="aju_local">Local padrão</label>
+                      <FormHelp label="Sobre o local padrão">
+                        <p>Aplica-se aos volumes abaixo; cada linha pode ter local próprio.</p>
+                      </FormHelp>
+                    </div>
                     <select
                       id="aju_local"
                       required
@@ -1267,9 +1358,6 @@ export function EstoqueAjustesPage() {
                         </option>
                       ))}
                     </select>
-                    <p className="muted" style={{ margin: '0.35rem 0 0', fontSize: '0.85rem' }}>
-                      Aplica-se aos volumes abaixo; cada linha pode ter local próprio.
-                    </p>
                     {enderecos.length === 0 && (
                       <p className="muted" style={{ margin: '0.35rem 0 0', fontSize: '0.85rem' }}>
                         Nenhum local ativo.{' '}
@@ -1289,7 +1377,7 @@ export function EstoqueAjustesPage() {
                     showSummary={false}
                     placeholder="Buscar fornecedor…"
                     emptyMessage="Nenhum fornecedor. Cadastre em Parceiros com classificação Fornecedor."
-                    hint="Atribuição operacional (sem NF). Na entrada por OC o fornecedor já vem documentado. Limpe para deixar sem fornecedor."
+                    help="Atribuição operacional (sem NF). Na entrada por OC o fornecedor já vem documentado. Limpe para deixar sem fornecedor."
                     onChange={(p) => {
                       const next: number | '' = p ? p.id : '';
                       setVolumes((prev) =>
@@ -1305,10 +1393,29 @@ export function EstoqueAjustesPage() {
                   />
                 )}
                 <div className="form-group">
-                  <label>
-                    Saldo contado
-                    {nomeSaldo ? ` (${nomeSaldo})` : ''}
-                  </label>
+                  <div className="form-group__label-row">
+                    <label>
+                      Saldo contado
+                      {nomeSaldo ? ` (${nomeSaldo})` : ''}
+                    </label>
+                    <AjudaSaldoContado
+                      nomeSaldo={nomeSaldo}
+                      qtdeContada={qtdeContada}
+                      qtdeSistema={qtdeSistema}
+                      deltaEntrada={usaVolumesEntrada ? somaVolumes(volumes) : null}
+                      deltaBaixa={usaVolumesBaixa ? somaBaixas(baixas) : null}
+                      modo={
+                        usaVolumesEntrada
+                          ? 'entrada'
+                          : usaVolumesBaixa
+                            ? 'baixa'
+                            : usaQr
+                              ? 'qr'
+                              : 'manual'
+                      }
+                      eco={ecoProduto}
+                    />
+                  </div>
                   <input
                     required
                     inputMode="decimal"
@@ -1326,24 +1433,20 @@ export function EstoqueAjustesPage() {
                             : undefined
                     }
                   />
-                  <EcoComercial block qtde={qtdeContada} {...ecoProduto} />
                   {produto && (
                     <p className="muted" style={{ margin: '0.35rem 0 0', fontSize: '0.85rem' }}>
                       Saldo sistema: {formatQty(qtdeSistema)}{' '}
                       {nomeSaldo || selectedProduto?.unidade_interna || ''}
-                      <EcoComercial qtde={qtdeSistema} {...ecoProduto} />
                       {usaVolumesEntrada && (
                         <>
                           {' · Δ +'}
                           {formatQty(somaVolumes(volumes))}
-                          <EcoComercial qtde={somaVolumes(volumes)} {...ecoProduto} />
                         </>
                       )}
                       {usaVolumesBaixa && (
                         <>
                           {' · Δ −'}
                           {formatQty(somaBaixas(baixas))}
-                          <EcoComercial qtde={somaBaixas(baixas)} {...ecoProduto} />
                         </>
                       )}
                     </p>
@@ -1377,17 +1480,22 @@ export function EstoqueAjustesPage() {
                         <strong>
                           {isSaldoInicial ? 'Volumes de abertura' : 'Volumes a registrar'}
                         </strong>
-                        <span className="muted">
-                          {saldoArea
-                            ? 'Uma bobina por linha. Informe a largura e o comprimento. A quantidade do saldo é a área em m² — 210 mm × 1.000 m = 210 m².'
-                            : saldoLinear
-                              ? 'Uma bobina por linha. O saldo é metro linear: a quantidade é o comprimento do rolo. A largura não entra na conta.'
-                              : 'Uma bobina por linha. A quantidade é na unidade de estoque do produto.'}{' '}
-                          Código / nLote: Automático no padrão {prefixoCodigoVolume}-{skuCodigoVolume}-n
-                          (seguro do sistema); Manual só se já houver etiqueta ou nLote. Entrada:
-                          Automático = hoje; Manual se a data real for outra. Duplicar copia a bobina e
-                          avança a sequência.
-                        </span>
+                        <FormHelp label="Como registrar volumes">
+                          <p>
+                            {saldoArea
+                              ? 'Uma bobina por linha. Informe a largura e o comprimento. A quantidade do saldo é a área em m² — 210 mm × 1.000 m = 210 m².'
+                              : saldoLinear
+                                ? 'Uma bobina por linha. O saldo é metro linear: a quantidade é o comprimento do rolo. A largura não entra na conta.'
+                                : 'Uma bobina por linha. A quantidade é na unidade de estoque do produto.'}
+                          </p>
+                          <p>
+                            Código / nLote: Automático no padrão {prefixoCodigoVolume}-
+                            {skuCodigoVolume}-n (seguro do sistema); Manual só se já houver etiqueta
+                            ou nLote.
+                          </p>
+                          <p>Entrada: Automático = hoje; Manual se a data real for outra.</p>
+                          <p>Duplicar copia a bobina e avança a sequência.</p>
+                        </FormHelp>
                       </div>
                       {baixas.length > 0 && (
                         <div className="oc-volumes-scroll" style={{ marginTop: '0.45rem' }}>
@@ -1560,7 +1668,7 @@ export function EstoqueAjustesPage() {
                                           : 'Quantidade na unidade de estoque do produto'
                                     }
                                   />
-                                  <EcoComercial block qtde={v.qtde} {...ecoProduto} />
+                                  <EcoComercial asHelp qtde={v.qtde} {...ecoProduto} />
                                 </td>
                                 <td className="col-date">
                                   <div className="aju-vol-campo aju-vol-campo--row">

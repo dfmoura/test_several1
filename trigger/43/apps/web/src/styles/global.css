@@ -1225,6 +1225,64 @@ button.par-geo--faltando:hover:not(:disabled) {
   color: var(--text-muted);
 }
 
+.form-group__label-row {
+  display: flex;
+  align-items: center;
+  gap: 0.15rem;
+  min-height: 1.15rem;
+}
+
+.form-group__label-row > label {
+  margin: 0;
+}
+
+.form-help {
+  display: inline-flex;
+  flex-shrink: 0;
+  vertical-align: middle;
+}
+
+.form-help__btn {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.form-help__btn svg {
+  width: 0.85rem;
+  height: 0.85rem;
+}
+
+.form-help__btn.is-open {
+  color: var(--navy);
+  background: rgba(26, 53, 104, 0.08);
+}
+
+.form-help__panel {
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--border, #d7dde8);
+  border-radius: var(--radius-sm);
+  background: var(--surface, #fff);
+  box-shadow: 0 8px 24px rgba(16, 28, 52, 0.12);
+  color: var(--text, #1a2438);
+  font-size: 0.82rem;
+  font-weight: 400;
+  line-height: 1.45;
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+.form-help__panel p {
+  margin: 0;
+}
+
+.form-help__panel p + p {
+  margin-top: 0.45rem;
+}
+
+.oc-volumes-panel__bar .form-help {
+  margin-left: auto;
+}
+
 .form-error {
   font-size: 0.82rem;
   color: var(--danger);
@@ -2324,6 +2382,10 @@ table.data-table.ordens-producao-table td.op-lista-maquina {
 .oc-volumes-panel--compact .oc-volumes-panel__bar strong {
   font-size: 0.78rem;
   font-weight: 600;
+}
+
+.oc-volumes-table .col-num .form-help {
+  margin-top: 0.2rem;
 }
 
 .oc-volumes-panel--compact .oc-volumes-scroll {
