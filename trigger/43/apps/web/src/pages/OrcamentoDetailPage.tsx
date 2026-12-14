@@ -30,7 +30,12 @@ import {
 } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { onAbrirFichaClick } from '../lib/fichaNav';
-import { formatDateTime, formatPhone, formatCurrency } from '../lib/format';
+import {
+  formatDateTime,
+  formatPhone,
+  formatCurrency,
+  formatDecimalBr,
+} from '../lib/format';
 import { prazoEntregaCompleto } from '../lib/prazoEntrega';
 import {
   displaySnap,
@@ -65,6 +70,14 @@ type ItemFichaSnap = {
   input: Record<string, unknown>;
   result: OrcamentoResult | null;
 };
+
+/** Eco de geometria do motor (não da faca) — mesmo trio do form / ficha A4. */
+function geoCmTile(value: unknown, scale: number): string | null {
+  if (value == null || value === '') return null;
+  if (typeof value !== 'number' && typeof value !== 'string') return null;
+  const formatted = formatDecimalBr(value, scale);
+  return formatted === '—' ? null : formatted;
+}
 
 function buildOrcSpecTiles(
   snap: Record<string, unknown>,
@@ -105,6 +118,10 @@ function buildOrcSpecTiles(
   }
   return (
     [
+      // Geometria do motor — topo, como no form (Medida · Largura papel · Puxada).
+      ['Medida', snap.medida],
+      ['Largura papel (cm)', geoCmTile(snap.largura_cm, 2)],
+      ['Puxada (cm)', geoCmTile(snap.puxada_cm, 4)],
       ['Cores', snap.cores],
       ['Papel', snap.papel],
       ['Acabamento', snap.acabamento],
