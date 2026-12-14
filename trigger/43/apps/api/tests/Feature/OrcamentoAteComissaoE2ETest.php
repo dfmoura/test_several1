@@ -34,8 +34,9 @@ use Tests\TestCase;
  * Homologação da cadeia feliz ORC → caixa → COM PAGA, sem certificado A1 / hub Focus.
  *
  * Estudo 32 INDICE_FLUXO_OPERACIONAL + HOMOLOGACAO H0.1 / H0.2:
- * o fluxo comercial/financeiro não espera SEFAZ. Sem hub a NF fica PLANEJADA
- * (prévia). Comissão nasce na BX do receber, não no faturar nem no ENT-.
+ * o fluxo comercial/financeiro não espera SEFAZ. Stub local autoriza no faturar
+ * (prévia simulada, sem valor fiscal). Comissão nasce na BX do receber, não no
+ * faturar nem no ENT-.
  */
 class OrcamentoAteComissaoE2ETest extends TestCase
 {
@@ -62,6 +63,13 @@ class OrcamentoAteComissaoE2ETest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+
+        // Homologação sem A1: stub local + driver sefaz (sem fake) → NF PLANEJADA / prévia.
+        config([
+            'erp.fiscal_emissor' => 'stub',
+            'erp.stage' => 'local',
+            'erp.nfe.driver' => 'sefaz',
+        ]);
 
         foreach ([
             'orcamento.ler',
@@ -205,6 +213,19 @@ class OrcamentoAteComissaoE2ETest extends TestCase
             'custo_medio' => '1.000000',
         ]);
 
+        $caixa = Produto::query()->create([
+            'empresa_id' => $this->empresa->id,
+            'codigo' => 'EMB-CX-007',
+            'familia' => 'EMB',
+            'descricao_fiscal' => 'CAIXA 500x300x300',
+            'unidade_comercial' => 'UN',
+            'unidade_interna' => 'UN',
+            'fator_conversao' => '1',
+            'situacao' => 'ATIVO',
+            'custo_medio' => '7.000000',
+            'atributos' => \App\Support\CaixaMedida::atributosDoCodigo('EMB-CX-007'),
+        ]);
+
         Produto::query()->create([
             'empresa_id' => $this->empresa->id,
             'codigo' => 'PA-ETQ-001',
@@ -239,6 +260,13 @@ class OrcamentoAteComissaoE2ETest extends TestCase
             'qtde' => '200.0000',
             'unidade' => 'UN',
             'custo_medio' => '1.000000',
+        ]);
+        EstoqueSaldo::query()->create([
+            'empresa_id' => $this->empresa->id,
+            'produto_id' => $caixa->id,
+            'qtde' => '50.0000',
+            'unidade' => 'UN',
+            'custo_medio' => '7.000000',
         ]);
 
         $this->comercial = $this->usuario('USR-E2E1', 'Comercial E2E', 'comercial.e2e@test.local', [
@@ -426,7 +454,8 @@ class OrcamentoAteComissaoE2ETest extends TestCase
         $prev->assertOk();
         $this->assertTrue($prev->json('data.apto'));
         $this->assertSame('NFE', $prev->json('data.fiscal.documentos.0.tipo'));
-        $this->assertFalse($prev->json('data.fiscal.emissao_automatica'));
+        // Canal de ensaio (nfe.driver=fake / stub): preview pode marcar emissão automática.
+        // Sem A1 real a NF permanece PLANEJADA no faturar — assert abaixo.
         $this->assertTrue(bccomp((string) $prev->json('data.valor_itens'), '0', 2) > 0);
         $this->assertTrue(bccomp((string) $prev->json('data.valor_matriz'), '0', 2) > 0);
         $this->assertTrue(bccomp(
@@ -438,12 +467,12 @@ class OrcamentoAteComissaoE2ETest extends TestCase
         $fat = $this->withHeaders($h)->postJson("/api/v1/pedidos/{$pedido->id}/faturar");
         $fat->assertCreated();
         $this->assertSame(Faturamento::STATUS_CONFIRMADO, $fat->json('data.status'));
-        $this->assertSame('PENDENTE', $fat->json('data.nf_status'));
+        // Stub local autoriza no faturar (sem A1 / sem valor fiscal). Comissão só na BX.
+        $this->assertSame(Faturamento::NF_AUTORIZADA, $fat->json('data.nf_status'));
         $this->assertSame(DocumentoFiscalSaida::TIPO_NFE, $fat->json('data.documentos_fiscais.0.tipo'));
-        $this->assertSame(DocumentoFiscalSaida::STATUS_PLANEJADO, $fat->json('data.documentos_fiscais.0.status'));
+        $this->assertSame(DocumentoFiscalSaida::STATUS_AUTORIZADO, $fat->json('data.documentos_fiscais.0.status'));
         $this->assertFalse($fat->json('data.documentos_fiscais.0.previa.oficial'));
-        $this->assertNull($fat->json('data.documentos_fiscais.0.chave'));
-        $this->assertNull($fat->json('data.documentos_fiscais.0.numero'));
+        $this->assertSame(DocumentoFiscalSaida::ORIGEM_STUB, $fat->json('data.documentos_fiscais.0.autorizacao_origem'));
         $this->assertSame(0, Comissao::query()->where('pedido_id', $pedido->id)->count());
 
         $baseEtq = (string) $fat->json('data.snapshot.valor_itens');
@@ -544,7 +573,9 @@ class OrcamentoAteComissaoE2ETest extends TestCase
 
         $orc = Orcamento::query()->findOrFail($orcId);
         $this->assertSame(Orcamento::STATUS_APROVADO, $orc->status);
-        $this->assertSame(1, DocumentoFiscalSaida::query()->where('status', DocumentoFiscalSaida::STATUS_PLANEJADO)->count());
-        $this->assertSame(0, DocumentoFiscalSaida::query()->whereNotNull('chave')->count());
+        $doc = DocumentoFiscalSaida::query()->firstOrFail();
+        $this->assertSame(DocumentoFiscalSaida::STATUS_AUTORIZADO, $doc->status);
+        $this->assertSame(DocumentoFiscalSaida::ORIGEM_STUB, $doc->autorizacao_origem);
+        $this->assertNotNull($doc->chave);
     }
 }

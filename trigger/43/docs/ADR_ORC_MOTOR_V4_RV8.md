@@ -58,7 +58,7 @@ Seleção de faixa MTS inalterada (≤20…≤300 / >300).
 
 | Item | Motivo |
 |------|--------|
-| `valor_caixa = 0` | Caixa escolhida na OP — fora do preço da etiqueta |
+| ~~`valor_caixa = 0`~~ | **Superseded** por `ADR_ORC_MOTOR_V5_CAIXA.md` (R9 no preço; SKU físico continua na OP) |
 | PRETO INTEIRO = `(modelos−1)×(cromia÷4)` | Motor v3 / ADR-014 — manter |
 | Gordura / frete / faca / artes | Pós-motor |
 | Snapshot imutável de ORCs já calculados | Recalcular só sob ação explícita |
@@ -84,7 +84,7 @@ Seleção de faixa MTS inalterada (≤20…≤300 / >300).
 
 ## Não faça
 
-- Recolocar caixa no preço.
+- ~~Recolocar caixa no preço~~ — ver `ADR_ORC_MOTOR_V5_CAIXA.md`.
 - Estender cromia/4 a `PRETO INTEIRO+BORDA*` sem ADR.
 - Force-update de preços de papel da EMP.
 - DSL / fórmula digitada pelo usuário.

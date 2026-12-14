@@ -20,7 +20,7 @@ class OrcamentoMotorTest extends TestCase
         $this->assertTrue($result['cobra_matriz']);
         $this->assertSame(536.0, $result['valor_matriz']);
         $this->assertSame(536.0, $result['cromia_referencia']);
-        $this->assertSame(4, $result['motor_version']);
+        $this->assertSame(5, $result['motor_version']);
         $this->assertCount(3, $result['faixas']);
 
         foreach ($fx['faixas'] as $i => $faixaFx) {
@@ -88,7 +88,7 @@ class OrcamentoMotorTest extends TestCase
         $this->assertEqualsWithDelta(0.0, $umModelo['faixas'][0]['valor_troca_produto'], 0.01);
     }
 
-    public function test_rv4_amostra_recalculada_motor_v4(): void
+    public function test_rv4_amostra_recalculada_motor_v5(): void
     {
         $fixturePath = dirname(__DIR__).'/fixtures/orcamento_rv4_sample.json';
         $fx = json_decode((string) file_get_contents($fixturePath), true, 512, JSON_THROW_ON_ERROR);
@@ -97,10 +97,10 @@ class OrcamentoMotorTest extends TestCase
         $cat = OrcamentoCatalogo::loadFromJson();
         $result = $this->calcularComFixture($motor, $cat, $fx);
 
-        $this->assertSame(4, $result['motor_version']);
+        $this->assertSame(5, $result['motor_version']);
         $this->assertFalse($result['cobra_matriz']);
         $got = $result['faixas'][0];
-        $ref = $fx['faixas'][0]['motor_v4'];
+        $ref = $fx['faixas'][0]['motor_v5'];
         $this->assertEqualsWithDelta($ref['etiqueta'], $got['valor_etiqueta'], 0.01);
         $this->assertEqualsWithDelta($ref['m2'], $got['m2'], 0.05);
         $this->assertEqualsWithDelta($ref['perda_papel_troca_produto'], $got['perda_papel_troca_produto'], 0.01);
@@ -116,7 +116,7 @@ class OrcamentoMotorTest extends TestCase
 
         $motor = new OrcamentoMotor;
         $cat = OrcamentoCatalogo::loadFromJson();
-        $this->assertSame(4, $fx['motor_version']);
+        $this->assertSame(5, $fx['motor_version']);
 
         foreach ($fx['casos'] as $caso) {
             $result = $motor->calcular([
@@ -140,7 +140,7 @@ class OrcamentoMotorTest extends TestCase
                 'faixas' => [['quantidade' => $caso['quantidade'], 'comissao_pct' => 0]],
             ], $cat);
 
-            $this->assertSame(4, $result['motor_version'], $caso['id']);
+            $this->assertSame(5, $result['motor_version'], $caso['id']);
             $got = $result['faixas'][0];
             $exp = $caso['esperado'];
             $this->assertEqualsWithDelta($exp['m2'], $got['m2'], 0.05, $caso['id'].' m2');
@@ -279,12 +279,12 @@ class OrcamentoMotorTest extends TestCase
             'faixas' => [['quantidade' => $fx['faixas'][0]['quantidade'], 'comissao_pct' => 0]],
         ], $cat);
 
-        $this->assertSame(4, $result['motor_version']);
+        $this->assertSame(5, $result['motor_version']);
         $this->assertArrayHasKey('setup_horas', $result['catalog_snapshot']);
         $this->assertArrayHasKey('ceiling_etiqueta', $result['catalog_snapshot']);
         $this->assertArrayHasKey('minutos_troca_bobina', $result['catalog_snapshot']);
         $this->assertArrayHasKey('perda_papel_acerto_ml', $result['catalog_snapshot']);
-        $this->assertSame(4, $result['catalog_snapshot']['motor_version']);
+        $this->assertSame(5, $result['catalog_snapshot']['motor_version']);
         $this->assertArrayHasKey('cromia_referencia', $result['catalog_snapshot']);
         $this->assertSame(536.0, $result['catalog_snapshot']['cromia_referencia']);
         $this->assertArrayHasKey('tarifas_resolvidas', $result['catalog_snapshot']);
@@ -357,8 +357,9 @@ class OrcamentoMotorTest extends TestCase
             (float) $adj['faixas'][0]['valor_maquina'],
         );
         $this->assertEqualsWithDelta(99.0, (float) $adj['catalog_snapshot']['tarifas_resolvidas']['preco_caixa'], 0.001);
-        $this->assertEquals(0.0, (float) $base['faixas'][0]['valor_caixa']);
-        $this->assertEquals(0.0, (float) $adj['faixas'][0]['valor_caixa']);
+        $this->assertGreaterThan(0.0, (float) $base['faixas'][0]['valor_caixa']);
+        $this->assertEqualsWithDelta(99.0, (float) $adj['faixas'][0]['valor_caixa'], 0.01);
+        $this->assertSame(1, (int) $adj['faixas'][0]['qtde_caixas']);
     }
 
     public function test_cores_lisa_sem_tinta_nem_matriz(): void

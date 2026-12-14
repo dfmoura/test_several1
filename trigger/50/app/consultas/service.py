@@ -1358,6 +1358,7 @@ def comparativos(
     escopo_modo: str | None = None,
     limit: int = 10,
     periodo: PeriodoAplicado | None = None,
+    porte: str | None = None,
 ) -> dict[str, Any]:
     """Agregações nativas — sem Power BI nem módulos 03/04.
 
@@ -1365,10 +1366,21 @@ def comparativos(
     Lente unidade: foco em UASG / modalidade / situação / porte.
     Dimensões de contratação: total/homologadas + valor/valor_homologado.
     ``por_porte`` = homologadas do KPI; 1 porte predominante (ou Não informado).
+    ``porte`` (opcional) = restringe ao porte predominante das homologadas
+    (mapa da rede e barras); omitido = comportamento histórico.
     """
+    from app.consultas.porte import normalizar_filtro_porte, restringir_ids_por_porte
+
     periodo = periodo or periodo_tudo()
+    porte_f = normalizar_filtro_porte(porte)
     ids_periodo = _ids_compra_no_periodo(
         db, escopo_uasgs=escopo_uasgs, periodo=periodo
+    )
+    ids_periodo = restringir_ids_por_porte(
+        db,
+        escopo_uasgs=escopo_uasgs,
+        ids_periodo=ids_periodo,
+        porte=porte_f,
     )
     lente = lente_de_modo(escopo_modo)
     empty = {
@@ -1380,6 +1392,7 @@ def comparativos(
         "lente": lente,
         "escopo_modo": escopo_modo,
         "periodo_aplicado": periodo.to_dict(),
+        "porte_filtro": porte_f,
         "power_bi": False,
         "fonte": "sqlite_nativo",
     }
@@ -1429,6 +1442,7 @@ def comparativos(
         "lente": lente,
         "escopo_modo": escopo_modo,
         "periodo_aplicado": periodo.to_dict(),
+        "porte_filtro": porte_f,
         "power_bi": False,
         "fonte": "sqlite_nativo",
     }

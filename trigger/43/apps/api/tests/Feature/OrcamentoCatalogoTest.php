@@ -314,7 +314,7 @@ class OrcamentoCatalogoTest extends TestCase
         $this->asComercial()
             ->getJson('/api/v1/orcamento-catalogo/regras')
             ->assertOk()
-            ->assertJsonPath('data.motor_version', 4)
+            ->assertJsonPath('data.motor_version', 5)
             ->assertJsonFragment(['id' => 'R1_metragem'])
             ->assertJsonFragment(['id' => 'FECHAMENTO']);
 

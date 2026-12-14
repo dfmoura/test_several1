@@ -2633,9 +2633,19 @@
     return n === 1 || n === 2 || n === 3 ? n : indQuadCorrente();
   })();
   let indCompCache = null;
+  let indEvoCache = null;
   const IND_ANALISE_KEY = "osb50_ind_analise";
-  let indAnalise =
-    sessionStorage.getItem(IND_ANALISE_KEY) === "geo" ? "geo" : "comparativos";
+  const IND_PORTE_KEY = "osb50_ind_porte";
+  const IND_ANALISES_OK = new Set(["comparativos", "geo", "evolucao"]);
+  let indAnalise = (() => {
+    const raw = sessionStorage.getItem(IND_ANALISE_KEY) || "comparativos";
+    return IND_ANALISES_OK.has(raw) ? raw : "comparativos";
+  })();
+  let indPorteFiltro = (() => {
+    const raw = (sessionStorage.getItem(IND_PORTE_KEY) || "").trim();
+    const ok = new Set(["", "ME", "EPP", "Demais", "Não informado"]);
+    return ok.has(raw) ? raw : "";
+  })();
   let indLenteUnidade = false;
 
   const IND_GEO = {
@@ -2682,41 +2692,62 @@
     });
   }
 
+  function syncIndPorteFiltroUi() {
+    const sel = $("ind-filtro-porte");
+    if (sel && sel.value !== indPorteFiltro) sel.value = indPorteFiltro;
+  }
+
+  function indPorteParams(base) {
+    const params = base || indPeriodoParams();
+    if (indPorteFiltro) params.set("porte", indPorteFiltro);
+    else params.delete("porte");
+    return params;
+  }
+
   function syncIndAnaliseToggle() {
     const toggle = $("ind-analise-toggle");
-    if (toggle) toggle.hidden = !indLenteUnidade;
-    const pane = indLenteUnidade ? indAnalise : "comparativos";
+    if (toggle) toggle.hidden = false;
+    const geoBtn = $("ind-analise-geo");
+    if (geoBtn) geoBtn.hidden = !indLenteUnidade;
+
+    let pane = IND_ANALISES_OK.has(indAnalise) ? indAnalise : "comparativos";
+    if (pane === "geo" && !indLenteUnidade) pane = "comparativos";
+
     document.querySelectorAll("#ind-analise-toggle .ind-analise-btn").forEach((btn) => {
+      if (btn.dataset.analise === "geo" && !indLenteUnidade) {
+        btn.classList.remove("active");
+        btn.setAttribute("aria-selected", "false");
+        return;
+      }
       const on = btn.dataset.analise === pane;
       btn.classList.toggle("active", on);
       btn.setAttribute("aria-selected", on ? "true" : "false");
     });
     const paneComp = $("ind-pane-comparativos");
     const paneGeo = $("ind-pane-geo");
+    const paneEvo = $("ind-pane-evolucao");
     if (paneComp) paneComp.hidden = pane !== "comparativos";
     if (paneGeo) paneGeo.hidden = pane !== "geo";
+    if (paneEvo) paneEvo.hidden = pane !== "evolucao";
     if (pane === "geo") {
       setTimeout(() => IND_GEO.map?.invalidateSize(), 80);
     }
   }
 
   function setIndAnalise(next) {
-    const ok = next === "geo" ? "geo" : "comparativos";
-    if (!indLenteUnidade) {
-      indAnalise = "comparativos";
-      sessionStorage.setItem(IND_ANALISE_KEY, indAnalise);
-      syncIndAnaliseToggle();
-      return;
-    }
+    let ok = IND_ANALISES_OK.has(next) ? next : "comparativos";
+    if (ok === "geo" && !indLenteUnidade) ok = "comparativos";
     if (ok === indAnalise) {
       syncIndAnaliseToggle();
       if (ok === "geo") ensureIndGeoLoaded();
+      if (ok === "evolucao") ensureIndEvolucaoLoaded();
       return;
     }
     indAnalise = ok;
     sessionStorage.setItem(IND_ANALISE_KEY, indAnalise);
     syncIndAnaliseToggle();
     if (indAnalise === "geo") ensureIndGeoLoaded();
+    if (indAnalise === "evolucao") ensureIndEvolucaoLoaded();
   }
 
   function indGeoFmtNum(n) {
@@ -3117,10 +3148,17 @@
       foot.textContent =
         `Hom. ${indGeoFmtNum(resumo.contratacoes)} · ${fmtMoedaCompact(resumo.valor)}` +
         ` · ${modo}${foco} · ${indGeoFmtNum(resumo.ufs)} UF${sem}`;
+      const porteTxt = indPorteFiltro ? ` · porte ${indPorteFiltro}` : "";
       foot.title =
         `Mapa = contratações homologadas com sede do vencedor na UF/município` +
-        ` (${indGeoFmtNum(resumo.contratacoes)} contr. · ${fmtMoedaBr(resumo.valor)}).` +
+        ` (${indGeoFmtNum(resumo.contratacoes)} contr. · ${fmtMoedaBr(resumo.valor)}${porteTxt}).` +
         ` KPI Empresas no topo = CNPJ distintos (local × fora).`;
+    }
+    const geoHint = $("ind-geo-hint");
+    if (geoHint) {
+      geoHint.textContent = indPorteFiltro
+        ? `Mapa = homologadas porte ${indPorteFiltro} por sede · KPI Empresas = CNPJ distintos (período do Início)`
+        : "Mapa = contratações homologadas por sede · KPI Empresas = CNPJ distintos";
     }
     indGeoRenderRanking();
   }
@@ -3128,14 +3166,14 @@
   async function ensureIndGeoLoaded(force = false) {
     if (!indLenteUnidade) return;
     if (indAnalise !== "geo" && !force) return;
-    const periodoQs = indPeriodoParams();
+    const periodoQs = indPorteParams();
     if (
       indPeriodo === "intervalo" &&
       (!periodoQs.get("data_inicio") || !periodoQs.get("data_fim"))
     ) {
       return;
     }
-    const key = periodoQs.toString();
+    const key = `${periodoQs.toString()}|${indMetrica}`;
     if (!force && IND_GEO.data && IND_GEO.periodoKey === key && IND_GEO.map) {
       indGeoRedraw();
       setTimeout(() => IND_GEO.map?.invalidateSize(), 80);
@@ -3149,8 +3187,10 @@
       await ensureLeaflet();
       await indGeoEnsureAssets();
       await indGeoInitMap();
+      const qs = new URLSearchParams(periodoQs);
+      qs.set("metrica", indMetrica);
       const { res, body } = await api(
-        `/api/consultas/distribuicao-geografica?${periodoQs}&metrica=${encodeURIComponent(indMetrica)}`
+        `/api/consultas/distribuicao-geografica?${qs}`
       );
       if (!res.ok) {
         if (foot) {
@@ -3853,6 +3893,147 @@
     });
   }
 
+  const IND_EVO_CORES = {
+    ME: "ind-evo-seg--me",
+    EPP: "ind-evo-seg--epp",
+    Demais: "ind-evo-seg--demais",
+    "Não informado": "ind-evo-seg--ni",
+  };
+
+  function indEvoValorDe(cell) {
+    if (!cell) return 0;
+    return indMetrica === "valor"
+      ? Number(cell.valor) || 0
+      : Number(cell.total) || 0;
+  }
+
+  function renderIndEvolucaoLegend(portes) {
+    const el = $("ind-evo-legend");
+    if (!el) return;
+    const list = portes?.length ? portes : ["ME", "EPP", "Demais", "Não informado"];
+    el.innerHTML = list
+      .map((p) => {
+        const cls = IND_EVO_CORES[p] || "ind-evo-seg--outro";
+        return `<span class="ind-evo-legend-item"><i class="ind-evo-swatch ${cls}" aria-hidden="true"></i>${escHtml(p)}</span>`;
+      })
+      .join("");
+  }
+
+  function renderIndEvolucaoPorte(data) {
+    const chart = $("ind-evo-chart");
+    const foot = $("ind-evo-footer");
+    const hint = $("ind-evo-hint");
+    if (!chart) return;
+    indEvoCache = data || null;
+    if (!data) {
+      chart.innerHTML = '<p class="ind-bars-empty">Sem dados para o escopo.</p>';
+      if (foot) foot.textContent = "";
+      return;
+    }
+    const portes = data.portes || [];
+    renderIndEvolucaoLegend(portes);
+    if (hint) {
+      const gran = data.granularidade === "ano" ? "ano" : "mês";
+      const filtro = data.porte_filtro
+        ? ` · filtro ${data.porte_filtro}`
+        : "";
+      const lenteTxt = indLenteUnidade
+        ? "visão filial"
+        : "visão rede (matriz)";
+      hint.textContent =
+        `Homologadas por porte · eixo ${gran} (publicação PNCP)${filtro} · ${lenteTxt} · ` +
+        (indMetrica === "valor"
+          ? "métrica valor homologado"
+          : "métrica quantidade de contratações");
+    }
+    const pontos = data.pontos || [];
+    let max = 1;
+    for (const pt of pontos) {
+      let soma = 0;
+      for (const p of portes) soma += indEvoValorDe(pt.series?.[p]);
+      if (soma > max) max = soma;
+    }
+    if (!pontos.length) {
+      chart.innerHTML = '<p class="ind-bars-empty">Sem homologadas no período.</p>';
+      if (foot) foot.textContent = "";
+      return;
+    }
+    chart.innerHTML = pontos
+      .map((pt) => {
+        const segs = [];
+        let soma = 0;
+        for (const p of portes) {
+          const n = indEvoValorDe(pt.series?.[p]);
+          if (n <= 0) continue;
+          soma += n;
+          const pct = Math.max(0.4, Math.round((n / max) * 1000) / 10);
+          const cls = IND_EVO_CORES[p] || "ind-evo-seg--outro";
+          const full = fmtIndMetricaFull(n, indMetrica);
+          segs.push(
+            `<div class="ind-evo-seg ${cls}" style="width:${pct}%" title="${escHtml(p)}: ${escHtml(full)}"></div>`
+          );
+        }
+        const shown = fmtIndMetricaChart(soma, indMetrica);
+        const full = fmtIndMetricaFull(soma, indMetrica);
+        return `<div class="ind-evo-row">
+          <span class="ind-evo-label" title="${escHtml(pt.chave || "")}">${escHtml(pt.rotulo || pt.chave || "—")}</span>
+          <div class="ind-evo-track">${segs.join("") || '<span class="ind-evo-empty"></span>'}</div>
+          <span class="ind-evo-total" title="${escHtml(full)}">${escHtml(shown)}</span>
+        </div>`;
+      })
+      .join("");
+    if (foot) {
+      const totais = data.totais || {};
+      const parts = portes.map((p) => {
+        const t = totais[p] || {};
+        const n = indEvoValorDe(t);
+        return `${p} ${fmtIndMetricaChart(n, indMetrica)}`;
+      });
+      foot.textContent = parts.length
+        ? `Totais no período · ${parts.join(" · ")}`
+        : "";
+    }
+  }
+
+  async function ensureIndEvolucaoLoaded(force = false) {
+    if (indAnalise !== "evolucao" && !force) return;
+    const qs = indPorteParams();
+    if (
+      indPeriodo === "intervalo" &&
+      (!qs.get("data_inicio") || !qs.get("data_fim"))
+    ) {
+      return;
+    }
+    const key = qs.toString();
+    if (!force && indEvoCache && indEvoCache._cacheKey === key) {
+      renderIndEvolucaoPorte(indEvoCache);
+      return;
+    }
+    const chart = $("ind-evo-chart");
+    if (chart) chart.innerHTML = '<p class="muted">Carregando evolução…</p>';
+    try {
+      const { res, body } = await api(`/api/consultas/evolucao-porte?${qs}`);
+      if (!res.ok) {
+        if (chart) {
+          chart.innerHTML = `<p class="ind-bars-empty">${escHtml(
+            typeof body?.detail === "string"
+              ? body.detail
+              : "Falha ao carregar evolução por porte."
+          )}</p>`;
+        }
+        return;
+      }
+      body._cacheKey = key;
+      renderIndEvolucaoPorte(body);
+    } catch (err) {
+      if (chart) {
+        chart.innerHTML = `<p class="ind-bars-empty">${escHtml(
+          err?.message || "Não foi possível montar a evolução."
+        )}</p>`;
+      }
+    }
+  }
+
   function aplicarLenteIndicadores(lente, modo) {
     const isRede = lente === "rede" || modo === "consolidado";
     const isUnidade = lente === "unidade" || modo === "filial";
@@ -3871,13 +4052,13 @@
     if ($("ind-comp-titulo")) {
       $("ind-comp-titulo").textContent = isUnidade
         ? "Análise da filial"
-        : "Comparativos da rede";
+        : "Análise da rede";
     }
     if ($("ind-comp-desc")) {
       $("ind-comp-desc").textContent = isUnidade
-        ? "Comparativos e distribuição geográfica dos vencedores — mesmo período e métrica do Início."
+        ? "Comparativos, mapa dos vencedores e evolução por porte — período, porte e métrica do Início."
         : isRede
-          ? "Comparativos da rede — Contratado × Homologado por modalidade e situação; porte = 1 predominante por contratação."
+          ? "Comparativos e evolução por porte — mapa amplo na Rede geográfica acima; porte = homologadas (predominante)."
           : "Agregações nativas no escopo — Compras.gov / PNCP.";
     }
     if (painelRede) painelRede.hidden = !showRede;
@@ -3995,7 +4176,14 @@
       indAnalise = "comparativos";
       sessionStorage.setItem(IND_ANALISE_KEY, indAnalise);
     }
+    syncIndPorteFiltroUi();
     syncIndAnaliseToggle();
+    // Matriz: mapa amplo = Rede geográfica (card acima). Filial: aba Mapa.
+    if ($("ind-rede-desc")) {
+      $("ind-rede-desc").textContent = indPorteFiltro
+        ? `Totais por filial no mapa — período do Início · porte ${indPorteFiltro} (homologadas).`
+        : "Totais por filial no mapa — mesmo período e métrica do Início.";
+    }
   }
 
   /** KPI Responsável (filial) → Compras.gov com cobertura «Com responsável». */
@@ -4120,7 +4308,9 @@
 
   async function loadIndicadores() {
     syncIndPeriodoUi();
+    syncIndPorteFiltroUi();
     const periodoQs = indPeriodoParams();
+    const analiseQs = indPorteParams();
 
     // Intervalo sem datas: slot já mostra De/Até — não chama API ainda.
     if (
@@ -4130,6 +4320,7 @@
       return;
     }
 
+    // KPIs permanecem no período (sem filtro de porte) — porte restringe mapa/análise.
     const ind = await api(`/api/consultas/indicadores?${periodoQs}`);
     let lente = "plataforma";
     let modo = null;
@@ -4214,7 +4405,7 @@
       }
     }
 
-    const comp = await api(`/api/consultas/comparativos?${periodoQs}`);
+    const comp = await api(`/api/consultas/comparativos?${analiseQs}`);
     if (comp.res.ok) {
       const c = comp.body;
       indCompCache = c;
@@ -4224,6 +4415,12 @@
       if (c.periodo_aplicado) aplicarPeriodoRotulo(c.periodo_aplicado);
       syncIndMetricaToggle();
       renderIndComparativosCharts(c);
+      const hintPorte = $("ind-comp-legend-hint");
+      if (hintPorte) {
+        hintPorte.textContent = indPorteFiltro
+          ? `Filtro porte ${indPorteFiltro} · homologadas (predominante; sem 07.3 → Não informado)`
+          : "Por porte = homologadas (predominante; sem 07.3 → Não informado)";
+      }
 
       // Mapa da rede (matriz): mesmos dados de por_filial — isolado do mapa de vencedores.
       // Tabela consolidada: menu Análise → Consolidado (não no Início).
@@ -4238,6 +4435,9 @@
     // Listagem analítica: exclusiva de Compras.gov (não no Início).
     if (indLenteUnidade && indAnalise === "geo") {
       ensureIndGeoLoaded(true);
+    }
+    if (indAnalise === "evolucao") {
+      ensureIndEvolucaoLoaded(true);
     }
   }
 
@@ -4721,6 +4921,20 @@
     if (!indLenteUnidade && IND_REDE.ready) {
       indRedeRedraw({ skipFit: true });
     }
+    if (indAnalise === "evolucao" && indEvoCache) {
+      renderIndEvolucaoPorte(indEvoCache);
+    }
+  });
+
+  $("ind-filtro-porte")?.addEventListener("change", () => {
+    const sel = $("ind-filtro-porte");
+    const next = (sel?.value || "").trim();
+    const ok = new Set(["", "ME", "EPP", "Demais", "Não informado"]);
+    indPorteFiltro = ok.has(next) ? next : "";
+    sessionStorage.setItem(IND_PORTE_KEY, indPorteFiltro);
+    indEvoCache = null;
+    IND_GEO.periodoKey = "";
+    loadIndicadores();
   });
 
   $("btn-ind-rede-brasil")?.addEventListener("click", () => indRedeFocarUf(null));

@@ -12,6 +12,7 @@ from app.auth.deps import require_login
 from app.consultas.deps import periodo_query
 from app.consultas.periodo import PeriodoAplicado
 from app.consultas.distribuicao import distribuicao_geografica
+from app.consultas.porte import evolucao_porte, normalizar_filtro_porte
 from app.consultas.service import (
     comparativos,
     indicadores,
@@ -97,6 +98,11 @@ def get_comparativos(
     user: Annotated[Usuario, Depends(require_login)] = None,  # type: ignore[assignment]
     limit: int = Query(10, ge=1, le=50),
     periodo_aplicado=Depends(periodo_query),
+    porte: str | None = Query(
+        None,
+        max_length=80,
+        description="Filtro opcional de porte predominante (ME|EPP|Demais|Não informado).",
+    ),
 ) -> dict[str, Any]:
     ctx, escopo = codigos_uasg_escopo_usuario(request, db, user)
     return comparativos(
@@ -106,6 +112,7 @@ def get_comparativos(
         escopo_modo=ctx.modo,
         limit=limit,
         periodo=periodo_aplicado,
+        porte=porte,
     )
 
 
@@ -116,6 +123,11 @@ def get_distribuicao_geografica(
     user: Annotated[Usuario, Depends(require_login)] = None,  # type: ignore[assignment]
     metrica: str = Query("quantidade", pattern="^(quantidade|valor)$"),
     periodo_aplicado: PeriodoAplicado = Depends(periodo_query),
+    porte: str | None = Query(
+        None,
+        max_length=80,
+        description="Filtro opcional de porte predominante das homologadas.",
+    ),
 ) -> dict[str, Any]:
     """Mapa do Início — sede dos vencedores no escopo da filial."""
     ctx, escopo = codigos_uasg_escopo_usuario(request, db, user)
@@ -125,9 +137,40 @@ def get_distribuicao_geografica(
         escopo_uasgs=escopo,
         periodo=periodo_aplicado,
         metrica="valor" if metrica == "valor" else "quantidade",
+        porte=porte,
     )
     out["escopo_modo"] = ctx.modo
     out["escopo_rotulo"] = ctx.rotulo
+    return out
+
+
+@router.get("/evolucao-porte")
+def get_evolucao_porte(
+    request: Request,
+    db: Session = Depends(get_db),
+    user: Annotated[Usuario, Depends(require_login)] = None,  # type: ignore[assignment]
+    periodo_aplicado: PeriodoAplicado = Depends(periodo_query),
+    porte: str | None = Query(
+        None,
+        max_length=80,
+        description="Filtro opcional de porte (ME|EPP|Demais|Não informado).",
+    ),
+) -> dict[str, Any]:
+    """Evolução temporal de homologadas por porte — matriz e filial."""
+    ctx, escopo = codigos_uasg_escopo_usuario(request, db, user)
+    out = evolucao_porte(
+        db,
+        escopo_uasgs=escopo,
+        periodo=periodo_aplicado,
+        porte=normalizar_filtro_porte(porte),
+    )
+    out["escopo_modo"] = ctx.modo
+    out["escopo_rotulo"] = ctx.rotulo
+    out["lente"] = (
+        "unidade"
+        if eh_visao_filial(ctx)
+        else ("rede" if ctx.modo == "consolidado" else "plataforma")
+    )
     return out
 
 

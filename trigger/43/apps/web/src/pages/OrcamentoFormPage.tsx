@@ -1918,8 +1918,8 @@ export function OrcamentoFormPage() {
                   })()}
                 </select>
                 <p className="field-note">
-                  Núcleo comercial por polegada. A peça física e a baixa ficam fora do orçamento; a
-                  caixa é escolhida na ordem, antes de faturar.
+                  Núcleo comercial por polegada: tubete e estimativa de caixas no preço. A peça física
+                  e o SKU da caixa são confirmados na ordem, antes de faturar.
                 </p>
               </div>
               <div className="form-group">

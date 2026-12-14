@@ -10,7 +10,7 @@ use App\Models\OrcCatalogoParametro;
  */
 final class OrcamentoMotorRegras
 {
-    public const MOTOR_VERSION = 4;
+    public const MOTOR_VERSION = 5;
 
     /**
      * @return array{
@@ -186,9 +186,9 @@ final class OrcamentoMotorRegras
             [
                 'id' => 'R9_embalagem',
                 'grupo' => 'embalagem',
-                'titulo' => 'Rolos',
-                'resumo' => 'Rolos derivados de etiq/rolo. A caixa é escolhida na OP, antes da nota.',
-                'formula' => 'rolos = qtd ÷ etiq_por_rolo',
+                'titulo' => 'Rolos e caixas',
+                'resumo' => 'Rolos e qtde de caixas pelo tubete (catálogo). SKU físico na OP.',
+                'formula' => 'rolos = qtd ÷ etiq_por_rolo · caixas = ceil(rolos ÷ rolos_por_caixa)',
                 'parametrizado' => true,
                 'parametros' => [OrcCatalogoParametro::CHAVE_PRECO_CAIXA],
                 'catalogo_tab' => 'embalagem',
@@ -236,9 +236,9 @@ final class OrcamentoMotorRegras
             [
                 'id' => 'CUSTO_tubete_caixa',
                 'grupo' => 'custos',
-                'titulo' => 'Tubete',
-                'resumo' => 'Um tubete por rolo. A caixa não entra no preço da etiqueta.',
-                'formula' => 'rolos × preco_tubete',
+                'titulo' => 'Tubete e caixa',
+                'resumo' => 'Um tubete por rolo; caixas × preco_caixa no serviço (estimativa comercial).',
+                'formula' => 'rolos × preco_tubete · caixas × preco_caixa',
                 'parametrizado' => true,
                 'parametros' => [
                     OrcCatalogoParametro::CHAVE_TUBETE_1,

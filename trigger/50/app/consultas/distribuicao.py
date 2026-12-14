@@ -123,13 +123,22 @@ def distribuicao_geografica(
     escopo_uasgs: list[str] | None,
     periodo: PeriodoAplicado | None = None,
     metrica: Metrica = "quantidade",
+    porte: str | None = None,
 ) -> dict[str, Any]:
-    """Agrega itens homologados pela localidade do fornecedor vencedor."""
+    """Agrega itens homologados pela localidade do fornecedor vencedor.
+
+    ``porte`` opcional restringe às contratações cujo porte predominante
+    (mesma regra do Início) coincide com o filtro.
+    """
+    from app.consultas.porte import normalizar_filtro_porte, restringir_ids_por_porte
+
     periodo = periodo or periodo_tudo()
     metrica_ok: Metrica = "valor" if metrica == "valor" else "quantidade"
+    porte_f = normalizar_filtro_porte(porte)
 
     empty = {
         "periodo_aplicado": periodo.to_dict(),
+        "porte_filtro": porte_f,
         "metrica": metrica_ok,
         "resumo": {
             "quantidade": 0,
@@ -171,6 +180,12 @@ def distribuicao_geografica(
 
     ids_ok = _ids_compra_no_recorte(
         db, escopo_uasgs=escopo_uasgs, periodo=periodo
+    )
+    ids_ok = restringir_ids_por_porte(
+        db,
+        escopo_uasgs=escopo_uasgs,
+        ids_periodo=ids_ok,
+        porte=porte_f,
     )
     escopo_total, escopo_hom = _contagens_escopo(
         db, escopo_uasgs=escopo_uasgs, ids_periodo=ids_ok
@@ -337,6 +352,7 @@ def distribuicao_geografica(
     total_closed = _fecha(total)
     return {
         "periodo_aplicado": periodo.to_dict(),
+        "porte_filtro": porte_f,
         "metrica": metrica_ok,
         "resumo": {
             **total_closed,

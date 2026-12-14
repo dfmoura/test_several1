@@ -6,7 +6,8 @@ namespace App\Support;
  * Medida nominal da caixa de papelão (EMB-CX).
  *
  * Três lados em mm no JSON do SKU — a mesma identidade do nome
- * (250×200×200). Não é cubagem, peso nem escolha de caixa no orçamento.
+ * (250×200×200). Não é cubagem nem peso. No ORC só rotula a sugestão de
+ * medida (preço usa qtde × preco_caixa); o SKU físico fica na OP.
  */
 final class CaixaMedida
 {

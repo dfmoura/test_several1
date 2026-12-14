@@ -11,7 +11,7 @@
     href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600;8..60,700&display=swap"
     rel="stylesheet"
   />
-    <link rel="stylesheet" href="/static/style.css?v=osb50-133" />
+    <link rel="stylesheet" href="/static/style.css?v=osb50-134" />
 </head>
 <body>
   <!-- ===== AUTH (layout UX trigger/23 — sem Power BI) ===== -->
@@ -702,7 +702,6 @@
                       role="tablist"
                       aria-label="Grupo de análise"
                       id="ind-analise-toggle"
-                      hidden
                     >
                       <button
                         type="button"
@@ -723,10 +722,36 @@
                         aria-controls="ind-pane-geo"
                         data-analise="geo"
                         id="ind-analise-geo"
+                        hidden
                       >
-                        Distribuição geográfica
+                        Mapa
+                      </button>
+                      <button
+                        type="button"
+                        class="ind-analise-btn"
+                        role="tab"
+                        aria-selected="false"
+                        aria-controls="ind-pane-evolucao"
+                        data-analise="evolucao"
+                        id="ind-analise-evolucao"
+                      >
+                        Evolução por porte
                       </button>
                     </div>
+                    <label class="ind-porte-filtro" for="ind-filtro-porte">
+                      <span class="ind-porte-filtro-label">Porte</span>
+                      <select
+                        id="ind-filtro-porte"
+                        title="Porte predominante das homologadas (PNCP). Aplica-se ao mapa e à análise."
+                        aria-label="Filtro de porte das homologadas"
+                      >
+                        <option value="">Todos</option>
+                        <option value="ME">ME</option>
+                        <option value="EPP">EPP</option>
+                        <option value="Demais">Demais</option>
+                        <option value="Não informado">Não informado</option>
+                      </select>
+                    </label>
                     <div
                       class="ind-metrica-toggle"
                       role="tablist"
@@ -799,6 +824,34 @@
                       <div id="ind-bars-porte" class="ind-bars"></div>
                     </div>
                   </div>
+                </div>
+
+                <div
+                  class="ind-analise-pane"
+                  id="ind-pane-evolucao"
+                  role="tabpanel"
+                  aria-labelledby="ind-analise-evolucao"
+                  data-analise-pane="evolucao"
+                  hidden
+                >
+                  <div class="ind-evo-toolbar">
+                    <p class="ind-evo-hint muted" id="ind-evo-hint">
+                      Homologadas por porte no período · eixo = publicação PNCP ·
+                      quantidade = contratações · valor = homologado da contratação
+                    </p>
+                    <div
+                      class="ind-evo-legend"
+                      id="ind-evo-legend"
+                      aria-label="Legenda de portes"
+                    ></div>
+                  </div>
+                  <div
+                    id="ind-evo-chart"
+                    class="ind-evo-chart"
+                    aria-live="polite"
+                    aria-label="Evolução de homologadas por porte"
+                  ></div>
+                  <p class="ind-evo-footer muted" id="ind-evo-footer"></p>
                 </div>
 
                 <div
@@ -3234,6 +3287,6 @@
     </div>
   </dialog>
 
-  <script src="/static/app.js?v=osb50-133" defer></script>
+  <script src="/static/app.js?v=osb50-134" defer></script>
 </body>
 </html>

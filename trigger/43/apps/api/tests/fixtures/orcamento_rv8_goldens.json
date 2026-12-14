@@ -1,7 +1,7 @@
 {
   "arquivo": "orca_oficial_v8.xlsm",
-  "nota": "Casos controlados motor_version 4 (ADR_ORC_MOTOR_V4_RV8). Goldens gerados pela álgebra rv8 (caixa fora; PRETO INTEIRO cromia/4).",
-  "motor_version": 4,
+  "nota": "Casos controlados motor_version 5 (ADR_ORC_MOTOR_V5_CAIXA). Álgebra rv8 + caixa no serviço (estudo 32).",
+  "motor_version": 5,
   "casos": [
     {
       "id": "lisa_1mod",
@@ -24,10 +24,10 @@
         "perda_papel_troca_produto": 0.0,
         "perda_bobina_m2": 0.0,
         "valor_tinta": 0.0,
-        "valor_etiqueta": 540.0,
+        "valor_etiqueta": 550.0,
         "valor_troca_produto": 0.0,
         "valor_matriz": 0.0,
-        "valor_total": 540.0
+        "valor_total": 550.0
       }
     },
     {
@@ -51,10 +51,10 @@
         "perda_papel_troca_produto": 0.0,
         "perda_bobina_m2": 1.2781145000000003,
         "valor_tinta": 152.00015152500004,
-        "valor_etiqueta": 3560.0,
+        "valor_etiqueta": 3600.0,
         "valor_troca_produto": 0.0,
         "valor_matriz": 0.0,
-        "valor_total": 3560.0
+        "valor_total": 3600.0
       }
     },
     {
@@ -78,10 +78,10 @@
         "perda_papel_troca_produto": 1.7850000000000001,
         "perda_bobina_m2": 1.2781145000000003,
         "valor_tinta": 152.80340152500006,
-        "valor_etiqueta": 3750.0,
+        "valor_etiqueta": 3780.0,
         "valor_troca_produto": 146.66666666666666,
         "valor_matriz": 0.0,
-        "valor_total": 3750.0
+        "valor_total": 3780.0
       }
     },
     {
@@ -105,10 +105,10 @@
         "perda_papel_troca_produto": 0.385,
         "perda_bobina_m2": 0.0,
         "valor_tinta": 53.108000000000004,
-        "valor_etiqueta": 790.0,
+        "valor_etiqueta": 800.0,
         "valor_troca_produto": 0.0,
         "valor_matriz": 0.0,
-        "valor_total": 790.0
+        "valor_total": 800.0
       }
     },
     {
@@ -132,10 +132,10 @@
         "perda_papel_troca_produto": 1.26,
         "perda_bobina_m2": 10.20430125,
         "valor_tinta": 1015.5439355625001,
-        "valor_etiqueta": 31950.0,
+        "valor_etiqueta": 32080.0,
         "valor_troca_produto": 268.0,
-        "valor_matriz": 536,
-        "valor_total": 32486.0
+        "valor_matriz": 536.0,
+        "valor_total": 32616.0
       }
     }
   ]

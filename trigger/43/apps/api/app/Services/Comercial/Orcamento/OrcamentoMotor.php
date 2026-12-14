@@ -2,6 +2,7 @@
 
 namespace App\Services\Comercial\Orcamento;
 
+use App\Support\CaixaMedida;
 use App\Support\OrcamentoCores;
 
 /**
@@ -10,6 +11,7 @@ use App\Support\OrcamentoCores;
  *
  * R5 especial: PRETO INTEIRO → (modelos−1)×(cromia_ceil÷4) — ADR_ORC_TROCA_PRETO_INTEIRO_CROMIA.
  * v4: perdas/tinta rv8 — ADR_ORC_MOTOR_V4_RV8.
+ * v5: R9 caixa no preço (estudo 32) — ADR_ORC_MOTOR_V5_CAIXA.
  */
 final class OrcamentoMotor
 {
@@ -241,12 +243,13 @@ final class OrcamentoMotor
         } else {
             $perdaBobinaM2 = (5 * ($largura - 0.75) * $colunas / 100.0) * ($metragem / 1000.0);
         }
-        // R9 — rolos e preço seguem o tubete. A caixa (qual SKU e quantas) é escolhida
-        // na OP concluída, antes do faturamento. Cálculo novo não inventa plano nem valor.
+        // R9 — rolos + estimativa comercial de caixas (estudo 32).
+        // SKU físico e qtde reais: OP concluída (ADR_PA_EMBALAGEM_BOBINA_CAIXA).
         $rolos = $q / $etiq;
-        $rolosPorCaixa = null;
-        $caixaMedida = null;
-        $qtdeCaixas = 0;
+        $rolosPorCaixa = $cat->rolosPorCaixa((string) $inp['tubete']);
+        $escolhida = CaixaMedida::rotuloCanonico(trim((string) ($inp['caixa_medida'] ?? '')));
+        $caixaMedida = $escolhida ?? $cat->medidaCaixaPreferida((string) $inp['tubete']);
+        $qtdeCaixas = $cat->qtdeCaixas((string) $inp['tubete'], $rolos);
 
         $taxa = $cat->taxaHoraMaquina((string) $inp['maquina'], $inp['cores']);
         $precoPapel = $cat->precoPapelEfetivo($inp);
@@ -283,7 +286,7 @@ final class OrcamentoMotor
             : $precoAcabamento * ($m2 + $perdaAcerto + $perdaAcab);
         $valorRebob = (($metragem * $colunas) / $colReb / 1000.0) * $cat->precoRebobinacao();
         $valorTubete = ($q / $etiq) * $cat->precoTubete((string) $inp['tubete']);
-        $valorCaixa = 0.0;
+        $valorCaixa = $qtdeCaixas * $cat->precoCaixa;
 
         $valorServico = $valorPapel
             + $valorMaquina
