@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
+import { FormHelp } from '../components/FormHelp';
 import { ProductLogo } from '../components/ProductLogo';
 import { TriggerAttribution, TriggerByline } from '../components/TriggerAttribution';
 import { ApiError, AUTH_EXPIRED_MSG_KEY } from '../lib/api';
@@ -11,7 +12,6 @@ export function LoginPage() {
   const { login, user, initialized, loading, consolePlataforma } = useAuth();
   const navigate = useNavigate();
   const [email, setEmail] = useState('');
-  const [conta, setConta] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [errorTone, setErrorTone] = useState<'error' | 'warning'>('error');
@@ -37,12 +37,12 @@ export function LoginPage() {
   const entrar = async (encerrarSessaoAnterior: boolean) => {
     setError('');
     setErrorTone('error');
-    if (!email.trim() && !conta.trim()) {
-      setError('Informe o e-mail, o ID da conta, ou os dois.');
+    if (!email.trim()) {
+      setError('Informe o e-mail.');
       return;
     }
     try {
-      const me = await login(email, password, conta, { encerrarSessaoAnterior });
+      const me = await login(email, password, undefined, { encerrarSessaoAnterior });
       setTakeover(false);
       if (me.console_plataforma) {
         navigate('/plataforma');
@@ -64,7 +64,7 @@ export function LoginPage() {
           return;
         }
         setTakeover(false);
-        const fieldError = err.details?.email?.[0] ?? err.details?.conta?.[0];
+        const fieldError = err.details?.email?.[0];
         setError(fieldError ?? err.message);
         setErrorTone(err.code === 'SESSOES_LIMITE' ? 'warning' : 'error');
       } else {
@@ -98,10 +98,7 @@ export function LoginPage() {
           <p className="login-product-eyebrow">{BRAND.product.label}</p>
           <h1>{BRAND.product.name}</h1>
           <TriggerByline className="login-product-byline" />
-          <p className="subtitle">
-            Entre com o acesso provisionado pelo administrador master. Empresas e usuários
-            ficam organizados na conta — cada empresa opera isolada.
-          </p>
+          <p className="subtitle">Entre com e-mail e senha.</p>
 
           {error && (
             <div className={`alert ${errorTone === 'warning' ? 'alert-warning' : 'alert-error'}`}>
@@ -122,22 +119,8 @@ export function LoginPage() {
                 }}
                 placeholder="emma.t@example.net"
                 autoComplete="username"
+                required
               />
-            </div>
-            <div className="form-group">
-              <label htmlFor="conta">ID da conta</label>
-              <input
-                id="conta"
-                value={conta}
-                onChange={(e) => {
-                  setConta(e.target.value);
-                  setTakeover(false);
-                }}
-                placeholder="USR-00012"
-                autoComplete="off"
-                spellCheck={false}
-              />
-              <span className="hint-inline">Opcional se o e-mail basta. Obrigatório se você entrar só com o ID.</span>
             </div>
             <div className="form-group">
               <label htmlFor="password">Senha</label>
@@ -174,11 +157,16 @@ export function LoginPage() {
             </div>
           )}
 
-          <p className="login-idle-hint">{sessaoAcessoLoginHint()}</p>
-          <p className="subtitle" style={{ marginTop: '1.25rem' }}>
-            Ainda não tem acesso? Peça ao administrador master para criar seu usuário e
-            enviar o e-mail e a senha. O login é só para entrar — não há cadastro público.
-          </p>
+          <div className="login-help-bar">
+            <span>Sobre o acesso</span>
+            <FormHelp label="Sobre o acesso">
+              <p>
+                O administrador master cria o usuário e envia o e-mail e a senha. Não há
+                cadastro público — o login é só para entrar.
+              </p>
+              <p>{sessaoAcessoLoginHint()}</p>
+            </FormHelp>
+          </div>
         </div>
       </div>
     </div>

@@ -1,4 +1,4 @@
-"""Seed idempotente — lançamentos das melhorias 21–22/10/2026 (exclui sono 23:10–05:30)."""
+"""Seed idempotente — lançamentos das melhorias até 14/12/2026 (exclui sono 23:10–05:30)."""
 
 from __future__ import annotations
 
@@ -499,6 +499,189 @@ _SEED_ITENS: list[dict[str, str]] = [
         ),
         "observacao_conclusao": (
             "Caminho de permissões por vínculo/papel confirmado; BLG-00031…00041 lançados."
+        ),
+    },
+    # —— 28/10/2026 (local · mapa / pós-coleta) ——
+    {
+        "codigo": "BLG-00042",
+        "inicio_em": "2026-10-28 09:45",
+        "fim_em": "2026-10-28 11:40",
+        "tarefa": (
+            "Distribuição geográfica (local): tooltips matriz/filial, calor por município "
+            "só com homologadas e cards/valores alinhados à visão."
+        ),
+        "observacao_conclusao": (
+            "Mapa e dicas de tela corrigidos; filial foca homologados; métricas sem balão vertical."
+        ),
+    },
+    {
+        "codigo": "BLG-00043",
+        "inicio_em": "2026-10-28 10:15",
+        "fim_em": "2026-10-28 11:00",
+        "tarefa": (
+            "Pós-coleta CNPJ (local): lotes sucessivos com descanso até ~06:00 BRT, "
+            "sem impactar a coleta Compras.gov/PNCP."
+        ),
+        "observacao_conclusao": (
+            "Hook pós-coleta com LIMIT/ATE_HORA documentado; enriquecimento em ondas na madrugada."
+        ),
+    },
+    # —— 12/11/2026 (local · questionamento / distribuição) ——
+    {
+        "codigo": "BLG-00044",
+        "inicio_em": "2026-11-12 11:10",
+        "fim_em": "2026-11-12 15:00",
+        "tarefa": (
+            "Módulo Questionamento (local): API/UI de registro vinculado à contratação; "
+            "correção do 404 em «Registrar questionamento»."
+        ),
+        "observacao_conclusao": (
+            "Router/service questionamento no ar; registro pela UI sem Not Found."
+        ),
+    },
+    {
+        "codigo": "BLG-00045",
+        "inicio_em": "2026-11-12 18:15",
+        "fim_em": "2026-11-12 20:10",
+        "tarefa": (
+            "Menu Distribuição geográfica (local): tabela com estimadas/homologadas e "
+            "vencedores locais × de fora no padrão do sistema."
+        ),
+        "observacao_conclusao": (
+            "Opção de menu com colunas de valor e derivação emp. local/fora a partir das homologadas."
+        ),
+    },
+    # —— 11–13/12/2026 (local · usuários, QSA, mail, MFA, IA) ——
+    {
+        "codigo": "BLG-00046",
+        "inicio_em": "2026-12-11 10:50",
+        "fim_em": "2026-12-11 13:00",
+        "tarefa": (
+            "Usuários locais: cristina.gomes e marco.santos com e-mail/telefone/CPF/nasc; "
+            "fix do Editar usuário que não persistia CPF e data de nascimento."
+        ),
+        "observacao_conclusao": (
+            "Contas criadas; PATCH de perfil salva CPF e nascimento; pronto para teste local."
+        ),
+    },
+    {
+        "codigo": "BLG-00047",
+        "inicio_em": "2026-12-11 15:30",
+        "fim_em": "2026-12-12 19:20",
+        "tarefa": (
+            "QSA → CNPJ (local): resolução de raiz (8 dig.) + nome, fila Enriquecimento, "
+            "job isolado e estudo de APIs free / desdobramento sem quebrar a coleta."
+        ),
+        "observacao_conclusao": (
+            "Fila QSA→CNPJ operacional; LIMIT auto=0 no D0; resolução manual/job sem impactar fase 07."
+        ),
+    },
+    {
+        "codigo": "BLG-00048",
+        "inicio_em": "2026-12-13 11:20",
+        "fim_em": "2026-12-13 21:30",
+        "tarefa": (
+            "Local: e-mail de acesso (SMTP), MFA TOTP (segno/QR), provedores de IA e "
+            "preço de mercado em Propostas abertas (job auto off)."
+        ),
+        "observacao_conclusao": (
+            "Mail/MFA/IA no código; MERCADO_IA_JOB_LIMIT=0; roteiro TESTAR-AGORA atualizado (osb50-129+)."
+        ),
+    },
+    {
+        "codigo": "BLG-00049",
+        "inicio_em": "2026-12-13 16:00",
+        "fim_em": "2026-12-13 21:45",
+        "tarefa": (
+            "Prep go-live: textos de acesso (compras públicas / PNCP + URL), sizing Lightsail "
+            "2 GB e nome/tags da instância; auditoria de prontidão (jobs/auth/ops)."
+        ),
+        "observacao_conclusao": (
+            "Produto Fase 9 pronto para soft-launch; QSA/IA auto desligados no D0; checklist VM aberto."
+        ),
+    },
+    # —— 14/12/2026 (nuvem · soft-launch + estabilização) ——
+    {
+        "codigo": "BLG-00050",
+        "inicio_em": "2026-12-14 08:45",
+        "fim_em": "2026-12-14 10:35",
+        "tarefa": (
+            "Nuvem: soft-launch trigger/50 no Lightsail (18.228.153.43) substituindo o 23; "
+            "DNS Wix A, Caddy HTTPS/LE, app só em 127.0.0.1:8096."
+        ),
+        "observacao_conclusao": (
+            "https://licitacoes.osbrasiluberlandia.org/ no ar (health ok, cert LE, firewall 22/80/443)."
+        ),
+    },
+    {
+        "codigo": "BLG-00051",
+        "inicio_em": "2026-12-14 10:32",
+        "fim_em": "2026-12-14 10:45",
+        "tarefa": (
+            "Nuvem: réplica do SQLite local → produção (parada controlada) e sync das chaves "
+            "Fernet MFA/IA."
+        ),
+        "observacao_conclusao": (
+            "Base espelhada (~2496 contratações); chaves alinhadas; app recreado healthy."
+        ),
+    },
+    {
+        "codigo": "BLG-00052",
+        "inicio_em": "2026-12-14 10:37",
+        "fim_em": "2026-12-14 11:25",
+        "tarefa": (
+            "Nuvem: estabilização pós-sync — senha admin bootstrap, CARTO_BASEMAP, atribuição "
+            "do mapa, SMTP mail e MFA obrigatório para todos."
+        ),
+        "observacao_conclusao": (
+            "Login admin ok; mapa Rede geográfica ok; e-mail operacional; AUTH_MFA_REQUIRED=true."
+        ),
+    },
+    {
+        "codigo": "BLG-00053",
+        "inicio_em": "2026-12-14 11:03",
+        "fim_em": "2026-12-14 11:20",
+        "tarefa": (
+            "Local + nuvem: Compras.gov com data de Publicação PNCP; Propostas abertas com "
+            "Encerramento só data (assets osb50-131)."
+        ),
+        "observacao_conclusao": (
+            "Colunas/ordenação ajustadas sem quebrar layout; refletido em ambos os ambientes."
+        ),
+    },
+    {
+        "codigo": "BLG-00054",
+        "inicio_em": "2026-12-14 11:17",
+        "fim_em": "2026-12-14 13:50",
+        "tarefa": (
+            "Nuvem: diagnóstico diogo.osbudi (enrollment MFA); listagem Lucas/Emy no 23 antigo; "
+            "criação lucas.cardoso e emy.santos (padrão diogo) com AUTH_MAX_CONSULTA=8."
+        ),
+        "observacao_conclusao": (
+            "Usuários consulta+analista_filial@68 criados; e-mails enviados; compose passa MAX."
+        ),
+    },
+    {
+        "codigo": "BLG-00055",
+        "inicio_em": "2026-12-14 13:50",
+        "fim_em": "2026-12-14 15:00",
+        "tarefa": (
+            "Nuvem: auditoria RO dos jobs (coleta #69, pós-coleta 34/34, QSA/IA LIMIT=0) e "
+            "sync git local↔nuvem; alerta do disparador in-process após recreate."
+        ),
+        "observacao_conclusao": (
+            "Cadeia noturna isolada ok; exe 69 com 429 pontuais; risco thread_scheduler pós-recreate registrado."
+        ),
+    },
+    {
+        "codigo": "BLG-00056",
+        "inicio_em": "2026-12-14 15:40",
+        "fim_em": "2026-12-14 15:55",
+        "tarefa": (
+            "Registro no Backlog das ações locais e de nuvem até 14/12/2026 (pós BLG-00041)."
+        ),
+        "observacao_conclusao": (
+            "BLG-00042…00056 lançados e concluídos; seed idempotente aplicado em local e produção."
         ),
     },
 ]
