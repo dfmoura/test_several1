@@ -54,7 +54,7 @@ make up
 ## Fluxo feliz
 
 1. TRIGGER (ou lab) provisiona a conta master; o administrador cria usuários em **Usuários** e entrega e-mail/senha. Login só acessa. Mensalidade FLEXORC no ASAAS (pode autenticar depois; o **envio** da proposta espera isto).
-2. Entra no sistema. Em **Administração → Mensalidade** acompanha status, dias até a próxima cobrança e meio (cartão no ASAAS). O administrador cadastra até **3 empresas** (CNPJ) no menu Empresas. Cada uma nasce **vazia**: sem clientes e sem orçamentos.
+2. Entra no sistema. Em **Administração → Mensalidade** acompanha status, dias até a próxima cobrança e meio (cartão no ASAAS). O administrador cadastra até **3 empresas** (CNPJ) em **Administração → Empresas**. Cada uma nasce **vazia**: sem clientes e sem orçamentos.
 3. Informa o PIX da empresa para receber o sinal, confere o catálogo de preços e cadastra o primeiro cliente (ou prospect mínimo).
 4. Gera o orçamento (motor parametrizado do 39).
 5. Envia o link. Cliente vê só a proposta comercial.

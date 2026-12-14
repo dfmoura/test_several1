@@ -62,7 +62,7 @@
 
 ## UX
 
-- **Cadastros → Feriados**: manutenção por EMP, filtro por ano, seed nacionais.
+- **Administração → Feriados**: manutenção por EMP, filtro por ano, seed nacionais.
 - **ORC / fichas / proposta / PED**: exibir dias úteis **e** data prevista (`DD/MM/AAAA`).
 
 ---

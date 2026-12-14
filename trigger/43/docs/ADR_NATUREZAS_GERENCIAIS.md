@@ -48,7 +48,7 @@ Grupos (estudo 32):
 ## Consequências (agora)
 
 - CRUD leve + consulta de folhas ativas para picker futuro.  
-- UI de catálogo sob Cadastros, rótulo **Natureza gerencial**.  
+- UI de catálogo sob Administração, rótulo **Natureza gerencial**.  
 - Teste de fronteira: NAT ≠ `produto_grupos.natureza` ≠ CFIN ≠ CoA.
 
 ## Consequências (futuro — permitido, não nesta entrega)

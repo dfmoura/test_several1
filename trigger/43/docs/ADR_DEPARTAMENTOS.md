@@ -40,7 +40,7 @@ Comercial · Produção · Expedição · Financeiro · Fiscal · Administrativo
 ## Consequências (agora)
 
 - CRUD + `GET /consulta/departamentos` (ativos da EMP) para picker.  
-- UI Cadastros → Departamentos; select no colaborador **e** no patrimônio (campo Local).  
+- UI Administração → Departamentos; select no colaborador **e** no patrimônio (campo Local).  
 - Permissões `departamento.ler` / `departamento.escrever`.
 
 ## Consequências (futuro — permitido, não nesta entrega)

@@ -60,16 +60,6 @@ const NAV_GROUPS: NavGroup[] = [
   {
     label: 'Cadastros',
     items: [
-      { to: '/empresas', label: 'Empresas', icon: IconBuilding, permission: null },
-      { to: '/departamentos', label: 'Departamentos', icon: IconDepartamentos, permission: 'departamento.ler' },
-      { to: '/feriados', label: 'Feriados', icon: IconCalendario, permission: 'feriado.ler' },
-      {
-        to: '/condicoes-pagamento',
-        label: 'Condições de pagamento',
-        icon: IconFinanceiro,
-        permission: 'condicao_pagamento.ler',
-        permissionsAny: ['parceiro.ler', 'compras.ler', 'orcamento.ler'],
-      },
       { to: '/parceiros', label: 'Parceiros', icon: IconPartners, permission: 'parceiro.ler' },
       {
         to: '/produtos',
@@ -78,13 +68,6 @@ const NAV_GROUPS: NavGroup[] = [
         permission: 'produto.ler',
         isActivePath: (pathname) =>
           pathname === '/produtos' || pathname.startsWith('/produtos/'),
-      },
-      { to: '/patrimonio', label: 'Patrimônio', icon: IconPatrimonio, permission: 'patrimonio.ler' },
-      {
-        to: '/naturezas-gerenciais',
-        label: 'Naturezas gerenciais',
-        icon: IconNatureza,
-        permission: 'natureza_gerencial.ler',
       },
     ],
   },
@@ -271,6 +254,7 @@ const NAV_GROUPS: NavGroup[] = [
     label: 'Administração',
     items: [
       { to: '/conta/mensalidade', label: 'Mensalidade', icon: IconMensalidade, permission: null },
+      { to: '/empresas', label: 'Empresas', icon: IconBuilding, permission: null },
       { to: '/usuarios', label: 'Usuários', icon: IconUsers, permission: 'usuarios.gerir' },
       {
         to: '/backlog',
@@ -278,6 +262,22 @@ const NAV_GROUPS: NavGroup[] = [
         icon: IconBacklog,
         permission: 'backlog.ler',
         title: 'Tarefas operacionais da empresa ativa',
+      },
+      { to: '/departamentos', label: 'Departamentos', icon: IconDepartamentos, permission: 'departamento.ler' },
+      { to: '/feriados', label: 'Feriados', icon: IconCalendario, permission: 'feriado.ler' },
+      { to: '/patrimonio', label: 'Patrimônio', icon: IconPatrimonio, permission: 'patrimonio.ler' },
+      {
+        to: '/condicoes-pagamento',
+        label: 'Condições de pagamento',
+        icon: IconFinanceiro,
+        permission: 'condicao_pagamento.ler',
+        permissionsAny: ['parceiro.ler', 'compras.ler', 'orcamento.ler'],
+      },
+      {
+        to: '/naturezas-gerenciais',
+        label: 'Naturezas gerenciais',
+        icon: IconNatureza,
+        permission: 'natureza_gerencial.ler',
       },
       { to: '/parametros', label: 'Parâmetros', icon: IconSettings, permission: 'parametros.gerir' },
       {

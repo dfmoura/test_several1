@@ -56,7 +56,7 @@ O gerador de TIT já existe (`CondicaoPagamentoParser` no FAT). Mantém-se **tex
 ## Consequências
 
 - Lib `apps/web/src/lib/condicoesComerciais.ts` — seed/fallback estático; runtime via `GET /consulta/condicoes-pagamento-sugestoes`.  
-- Cadastro admin: **Cadastros → Condições de pagamento** (por EMP).  
+- Cadastro admin: **Administração → Condições de pagamento** (por EMP).  
 - Validação API: `condicao_pagamento` / `forma_pagamento` opcionais no payload do ORC.  
 - Proposta pública: seção **Condições** inclui pagamento quando informado.  
 - Multi-EMP: PAR e ORC já escopados por `empresa_id`.  
