@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { CnaeAtividadesPanel } from '../components/CnaeAtividadesPanel';
 import { CnpjConsultaMetaStrip } from '../components/CnpjConsultaMetaStrip';
+import { FormHelp } from '../components/FormHelp';
 import { PageHeader } from '../components/PageHeader';
 import { RegistroMetaStrip } from '../components/RegistroMetaStrip';
 import { QsaSociosPanel } from '../components/QsaSociosPanel';
@@ -835,7 +836,17 @@ export function EmpresasPage() {
     <div className="empresas-page">
       <PageHeader
         title="Empresas"
-        description={`Empresas desta conta — até ${maxEmpresas} CNPJs. Cadastro com consulta à Receita Federal.`}
+        description={
+          <span className="page-header-desc__with-help">
+            Até {maxEmpresas} CNPJs nesta conta.
+            <FormHelp label="Sobre empresas">
+              <p>
+                Cadastro com consulta à Receita Federal. Parceiros, preços e documentos ficam
+                isolados por empresa.
+              </p>
+            </FormHelp>
+          </span>
+        }
         actions={
           canEdit && empresas.length < maxEmpresas ? (
             <Link to="/empresas/nova" className="btn btn-primary">
@@ -1086,14 +1097,18 @@ export function EmpresasPage() {
                     />
                   </div>
                   <div className="form-group">
-                    <label>Inscrição estadual (IE)</label>
+                    <div className="form-group__label-row">
+                      <label>Inscrição estadual (IE)</label>
+                      <FormHelp label="Sobre a inscrição estadual">
+                        <p>Informe manualmente — a consulta à Receita não devolve IE.</p>
+                      </FormHelp>
+                    </div>
                     <input
                       value={form.ie}
                       disabled={!canEdit}
                       onChange={(e) => update({ ie: e.target.value })}
                       placeholder="Informar manualmente"
                     />
-                    <span className="form-hint">Informe manualmente — a consulta à Receita não devolve IE</span>
                   </div>
                   <div className="form-group">
                     <label>Status da IE</label>
@@ -1115,17 +1130,21 @@ export function EmpresasPage() {
                     ) : null}
                   </div>
                   <div className="form-group">
-                    <label>Inscrição municipal (IM)</label>
+                    <div className="form-group__label-row">
+                      <label>Inscrição municipal (IM)</label>
+                      <FormHelp label="Sobre a inscrição municipal">
+                        <p>
+                          Opcional na maioria dos municípios. Marque abaixo se o seu município
+                          exigir IM para nota de serviço.
+                        </p>
+                      </FormHelp>
+                    </div>
                     <input
                       value={form.im}
                       disabled={!canEdit}
                       onChange={(e) => update({ im: e.target.value })}
                       placeholder="Opcional"
                     />
-                    <span className="form-hint">
-                      Opcional na maioria dos municípios. Marque abaixo se o seu município exigir IM
-                      para nota de serviço.
-                    </span>
                   </div>
                   <div className="form-group">
                     <label htmlFor="emp-im-obrigatoria">Município exige IM</label>
@@ -1179,7 +1198,15 @@ export function EmpresasPage() {
                     )}
                   </div>
                   <div className="form-group">
-                    <label>Código de regime (CRT)</label>
+                    <div className="form-group__label-row">
+                      <label>Código de regime (CRT)</label>
+                      <FormHelp label="Sobre o CRT">
+                        <p>
+                          Código do regime tributário. No Simples, use 2 se a empresa ultrapassar
+                          o sublimite.
+                        </p>
+                      </FormHelp>
+                    </div>
                     <select
                       value={form.crt}
                       disabled={!canEdit || allowedCrtsForRegime(form.regime).length === 1}
@@ -1191,20 +1218,20 @@ export function EmpresasPage() {
                         </option>
                       ))}
                     </select>
-                    <span className="form-hint">
-                      Código do regime tributário. No Simples, use 2 se a empresa ultrapassar o
-                      sublimite.
-                    </span>
                   </div>
                   <div className="form-group">
-                    <label>Regime desde</label>
+                    <div className="form-group__label-row">
+                      <label>Regime desde</label>
+                      <FormHelp label="Sobre a data do regime">
+                        <p>Data-corte para virada Simples → Lucro Real.</p>
+                      </FormHelp>
+                    </div>
                     <input
                       type="date"
                       value={form.regime_desde}
                       disabled={!canEdit}
                       onChange={(e) => update({ regime_desde: e.target.value })}
                     />
-                    <span className="form-hint">Data-corte para virada Simples → Lucro Real</span>
                   </div>
                   <div className="form-group">
                     <label>Situação no ERP</label>
@@ -1269,7 +1296,12 @@ export function EmpresasPage() {
                     />
                   </div>
                   <div className="form-group">
-                    <label>Código IBGE</label>
+                    <div className="form-group__label-row">
+                      <label>Código IBGE</label>
+                      <FormHelp label="Sobre o código IBGE">
+                        <p>Código do município na tabela IBGE — usado em NF-e e NFS-e.</p>
+                      </FormHelp>
+                    </div>
                     <input
                       value={form.ibge}
                       disabled={!canEdit}
@@ -1277,7 +1309,6 @@ export function EmpresasPage() {
                         update({ ibge: onlyDigits(e.target.value).slice(0, 7) })
                       }
                     />
-                    <span className="form-hint">Código do município (IBGE)</span>
                   </div>
                   <div className="form-group span-2">
                     <label>Logradouro</label>
@@ -1338,7 +1369,16 @@ export function EmpresasPage() {
               <div className="form-section">
                 <div className="form-grid">
                   <div className="form-group">
-                    <label>E-mail comercial</label>
+                    <div className="form-group__label-row">
+                      <label>E-mail comercial</label>
+                      <FormHelp label="Sobre o e-mail comercial">
+                        <p>
+                          Usado como resposta (Reply-To) quando o sistema envia a proposta por
+                          e-mail ao cliente. O envio em si é da instalação — você não configura
+                          SMTP aqui.
+                        </p>
+                      </FormHelp>
+                    </div>
                     <input
                       type="email"
                       value={form.email}
@@ -1346,10 +1386,6 @@ export function EmpresasPage() {
                       onChange={(e) => update({ email: e.target.value })}
                       placeholder="orcamentos@suaempresa.com.br"
                     />
-                    <p className="form-hint" style={{ marginTop: '0.35rem', marginBottom: 0 }}>
-                      Usado como resposta (Reply-To) quando o sistema envia a proposta por e-mail
-                      ao cliente. O envio em si é da instalação — você não configura SMTP aqui.
-                    </p>
                   </div>
                   <div className="form-group">
                     <label>Telefone</label>
@@ -1379,26 +1415,32 @@ export function EmpresasPage() {
             {tab === 'Contas' && form && (
               <div className="form-section">
                 <div className="panel-title">
-                  <h3>Contas financeiras</h3>
+                  <div className="form-group__label-row">
+                    <h3>Contas financeiras</h3>
+                    <FormHelp label="Sobre contas financeiras">
+                      <p>
+                        Tesouraria desta EMP — uma ou mais (banco, caixa ou aplicação). Destino
+                        futuro de Contas da empresa para recebimentos e saldo inicial. Bancos
+                        consultados automaticamente
+                        {bancosLoading
+                          ? ' (carregando catálogo…)'
+                          : bancos.length
+                            ? ` (${bancos.length} bancos)`
+                            : ''}
+                        .
+                      </p>
+                      <p>
+                        Saldo de abertura é posição na virada (estratégia de implantação). O saldo
+                        corrido virá do ledger no módulo financeiro — não edite “saldo atual” aqui.
+                      </p>
+                    </FormHelp>
+                  </div>
                   {canEdit && (
                     <button type="button" className="btn btn-secondary btn-sm" onClick={addConta}>
                       Adicionar conta
                     </button>
                   )}
                 </div>
-                <p className="form-hint" style={{ marginBottom: '0.75rem' }}>
-                  Tesouraria desta EMP · uma ou mais (banco, caixa ou aplicação) · destino futuro de
-                  Contas da empresa para recebimentos e saldo inicial · bancos consultados automaticamente
-                  {bancosLoading
-                    ? ' · carregando catálogo…'
-                    : bancos.length
-                      ? ` · ${bancos.length} bancos`
-                      : ''}
-                </p>
-                <p className="form-hint" style={{ marginBottom: '0.75rem' }}>
-                  Saldo de abertura é posição na virada (estratégia de implantação). O saldo corrido
-                  virá do ledger no módulo financeiro — não edite “saldo atual” aqui.
-                </p>
 
                 <div className="repeatable-list">
                   {form.contas.map((conta, index) => (
@@ -1623,11 +1665,22 @@ export function EmpresasPage() {
 
             {tab === 'Operação' && (
               <div className="form-section">
-                <p className="form-hint" style={{ marginBottom: '1rem' }}>
-                  Origem da planta = ponto de partida para estimar km até o cliente. Sem este ponto
-                  a distância no cadastro do parceiro fica em branco. Não substitui o endereço
-                  fiscal da empresa.
-                </p>
+                <div className="panel-title">
+                  <div className="form-group__label-row">
+                    <h3>Origem da planta</h3>
+                    <FormHelp label="Sobre a origem da planta">
+                      <p>
+                        Ponto de partida para estimar km até o cliente. Sem este ponto a distância
+                        no cadastro do parceiro fica em branco. Não substitui o endereço fiscal da
+                        empresa.
+                      </p>
+                      <p>
+                        Prefira rua e número. Se usar só o CEP, o ponto pode cair no centro da
+                        cidade e a distância ficar imprecisa.
+                      </p>
+                    </FormHelp>
+                  </div>
+                </div>
                 {!(form.origem_latitude && form.origem_longitude) ? (
                   <p className="form-hint" style={{ marginBottom: '1rem' }}>
                     Ainda sem origem. Localize pelo endereço da ficha e salve.
@@ -1655,12 +1708,12 @@ export function EmpresasPage() {
                     />
                   </div>
                   <div className="form-group span-2">
-                    <label>Origem da planta</label>
+                    <label>Coordenadas</label>
                     <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
                       <input
                         readOnly
                         value={formatLatLng(form.origem_latitude, form.origem_longitude) || '—'}
-                        aria-label="Origem da planta"
+                        aria-label="Coordenadas da origem da planta"
                         style={{ flex: 1 }}
                       />
                       {canEdit ? (
@@ -1674,10 +1727,6 @@ export function EmpresasPage() {
                         </button>
                       ) : null}
                     </div>
-                    <p className="form-hint" style={{ margin: '0.35rem 0 0' }}>
-                      Prefira rua e número. Se usar só o CEP, o ponto pode cair no centro da cidade
-                      e a distância ficar imprecisa.
-                    </p>
                   </div>
                 </div>
               </div>
@@ -1685,12 +1734,22 @@ export function EmpresasPage() {
 
             {tab === 'Certificado A1' && (
               <div className="form-section">
-                <p className="form-hint" style={{ marginBottom: '1rem' }}>
-                  Certificado digital A1 (.pfx/.p12). Arquivo e senha ficam protegidos no servidor —
-                  o sistema não devolve o conteúdo depois do envio. O envio da proposta desta
-                  empresa só libera com certificado válido (mesmo CNPJ do cadastro e dentro da
-                  validade). A validade é lida do arquivo e acompanhada automaticamente.
-                </p>
+                <div className="panel-title">
+                  <div className="form-group__label-row">
+                    <h3>Certificado digital A1</h3>
+                    <FormHelp label="Sobre o certificado A1">
+                      <p>
+                        Arquivo A1 (.pfx/.p12) e senha ficam protegidos no servidor — o sistema não
+                        devolve o conteúdo depois do envio.
+                      </p>
+                      <p>
+                        O envio da proposta desta empresa só libera com certificado válido (mesmo
+                        CNPJ do cadastro e dentro da validade). A validade é lida do arquivo e
+                        acompanhada automaticamente.
+                      </p>
+                    </FormHelp>
+                  </div>
+                </div>
 
                 {certPendencias.length > 0 ? (
                   <div className="alert alert-warning fiscal-pendencias" style={{ marginBottom: '1rem' }}>
@@ -1810,7 +1869,16 @@ export function EmpresasPage() {
                     </h3>
                     <div className="form-grid">
                       <div className="form-group span-2">
-                        <label htmlFor="empresa-a1-arquivo">Arquivo A1 (.pfx / .p12)</label>
+                        <div className="form-group__label-row">
+                          <label htmlFor="empresa-a1-arquivo">Arquivo A1 (.pfx / .p12)</label>
+                          <FormHelp label="Sobre o arquivo A1">
+                            <p>Máximo 2 MB. Só modelo A1 (arquivo).</p>
+                            <p>
+                              Na exportação, inclua o caminho de certificação — a SEFAZ recusa a
+                              NF-e se o arquivo vier só com o certificado da empresa.
+                            </p>
+                          </FormHelp>
+                        </div>
                         <input
                           id="empresa-a1-arquivo"
                           ref={certFileRef}
@@ -1823,11 +1891,6 @@ export function EmpresasPage() {
                             setError('');
                           }}
                         />
-                        <span className="form-hint">
-                          Máximo 2 MB. Só modelo A1 (arquivo). Na exportação, inclua o caminho de
-                          certificação — a SEFAZ recusa a NF-e se o arquivo vier só com o certificado
-                          da empresa.
-                        </span>
                       </div>
                       <div className="form-group">
                         <label htmlFor="empresa-a1-senha">Senha do certificado</label>

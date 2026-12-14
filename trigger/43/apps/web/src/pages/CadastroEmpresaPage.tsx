@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
+import { FormHelp } from '../components/FormHelp';
 import { PageHeader } from '../components/PageHeader';
 import { ApiError, api, setEmpresaId } from '../lib/api';
 import { useAuth } from '../lib/auth';
@@ -117,7 +118,21 @@ export function CadastroEmpresaPage() {
     <>
       <PageHeader
         title={empresas.length === 0 ? 'Cadastrar empresa' : 'Nova empresa'}
-        description={`CNPJ desta operação. Parceiros, preços e orçamentos ficam isolados. Até ${maxEmpresas} empresas nesta conta. Depois do cadastro, envie o certificado A1 desta empresa.`}
+        description={
+          <span className="page-header-desc__with-help">
+            Até {maxEmpresas} empresas nesta conta.
+            <FormHelp label="Sobre o cadastro de empresa">
+              <p>
+                CNPJ desta operação. Parceiros, preços e orçamentos ficam isolados por empresa.
+              </p>
+              <p>
+                A origem operacional (ponto A da rota) é localizada pelo endereço — confira
+                logradouro e número; o centroide do CEP só entra se a rua não resolver.
+              </p>
+              <p>Depois do cadastro, envie o certificado A1 desta empresa.</p>
+            </FormHelp>
+          </span>
+        }
       />
 
       {error && <div className="alert alert-error">{error}</div>}
@@ -222,10 +237,6 @@ export function CadastroEmpresaPage() {
                   onChange={(e) => set('complemento', e.target.value)}
                   disabled={noLimite}
                 />
-                <p className="form-hint" style={{ margin: '0.35rem 0 0' }}>
-                  Ao cadastrar, a origem operacional (ponto A da rota) é localizada por este endereço. Confira
-                  logradouro e número — o centroide do CEP só entra se a rua não resolver.
-                </p>
               </div>
             </div>
             <div className="btn-row" style={{ marginTop: '1rem' }}>

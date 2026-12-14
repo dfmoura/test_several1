@@ -1236,6 +1236,20 @@ button.par-geo--faltando:hover:not(:disabled) {
   margin: 0;
 }
 
+.form-group__label-row > h3 {
+  margin: 0;
+}
+
+.page-header-desc__with-help {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.panel-title .form-group__label-row {
+  min-width: 0;
+}
+
 .form-help {
   display: inline-flex;
   flex-shrink: 0;
