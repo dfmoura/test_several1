@@ -94,6 +94,10 @@ class Usuario(Base):
     cpf: Mapped[str | None] = mapped_column(String(11))
     data_nascimento: Mapped[date | None] = mapped_column(Date)
     ativo: Mapped[bool] = mapped_column(Boolean, default=True)
+    # MFA TOTP (Authenticator) — colunas nullable: usuários existentes intactos.
+    mfa_secret_cipher: Mapped[str | None] = mapped_column(Text)
+    mfa_enabled_at: Mapped[datetime | None] = mapped_column(DateTime)
+    mfa_recovery_hashes: Mapped[str | None] = mapped_column(Text)
     criado_em: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
     atualizado_em: Mapped[datetime] = mapped_column(
         DateTime, server_default=func.now(), onupdate=func.now()
@@ -139,6 +143,31 @@ class Sessao(Base):
     unidade_ativa: Mapped["Unidade | None"] = relationship()
 
     __table_args__ = (Index("uq_sessoes_token", "token", unique=True),)
+
+
+class MfaPendente(Base):
+    """Desafio / enrollment MFA — NÃO é sessão autenticada.
+
+    Cookie separado (osb_mfa_pending). O middleware de auth ignora esta tabela:
+    só challenge/enroll consomem o token até criar Sessao + osb_session.
+    """
+
+    __tablename__ = "mfa_pendentes"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    token: Mapped[str] = mapped_column(String(64), nullable=False)
+    usuario_id: Mapped[int] = mapped_column(
+        ForeignKey("usuarios.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    # challenge | enroll
+    modo: Mapped[str] = mapped_column(String(20), nullable=False)
+    substituir_ativa: Mapped[bool] = mapped_column(Boolean, default=False)
+    expira_em: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    criado_em: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+    __table_args__ = (Index("uq_mfa_pendentes_token", "token", unique=True),)
 
 
 class Organizacao(Base):
@@ -503,9 +532,215 @@ class Fornecedor(Base):
     cep_enriquecido_em: Mapped[datetime | None] = mapped_column(DateTime)
     coletado_em: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
+    cnaes: Mapped[list["FornecedorCnae"]] = relationship(
+        back_populates="fornecedor",
+        cascade="all, delete-orphan",
+        order_by="FornecedorCnae.ordem",
+    )
+    qsa: Mapped[list["FornecedorQsa"]] = relationship(
+        back_populates="fornecedor",
+        cascade="all, delete-orphan",
+        order_by="FornecedorQsa.ordem",
+    )
+
     __table_args__ = (
         Index("uq_fornecedores_ni", "ni", unique=True),
         Index("ix_fornecedores_cnpj_pendente", "cnpj_pendente"),
+    )
+
+
+class FornecedorCnae(Base):
+    """Desdobramento CNAE do CNPJ — principal + secundários (1:N)."""
+
+    __tablename__ = "fornecedor_cnae"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    fornecedor_id: Mapped[int] = mapped_column(
+        ForeignKey("fornecedores.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    codigo: Mapped[int] = mapped_column(Integer, nullable=False)
+    descricao: Mapped[str | None] = mapped_column(String(300))
+    tipo: Mapped[str] = mapped_column(String(20), nullable=False, default="secundario")
+    ordem: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+
+    fornecedor: Mapped[Fornecedor] = relationship(back_populates="cnaes")
+
+    __table_args__ = (
+        Index("uq_fornecedor_cnae_tipo_codigo", "fornecedor_id", "tipo", "codigo", unique=True),
+        Index("ix_fornecedor_cnae_codigo", "codigo"),
+    )
+
+
+class FornecedorQsa(Base):
+    """Desdobramento QSA do CNPJ — sócios/administradores (1:N)."""
+
+    __tablename__ = "fornecedor_qsa"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    fornecedor_id: Mapped[int] = mapped_column(
+        ForeignKey("fornecedores.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    nome: Mapped[str] = mapped_column(String(200), nullable=False)
+    qualificacao: Mapped[str | None] = mapped_column(String(120))
+    documento: Mapped[str | None] = mapped_column(String(20))
+    data_entrada: Mapped[str | None] = mapped_column(String(40))
+    faixa_etaria: Mapped[str | None] = mapped_column(String(80))
+    pais: Mapped[str | None] = mapped_column(String(80))
+    identificador_socio: Mapped[int | None] = mapped_column(Integer)
+    representante_nome: Mapped[str | None] = mapped_column(String(200))
+    representante_documento: Mapped[str | None] = mapped_column(String(20))
+    representante_qualificacao: Mapped[str | None] = mapped_column(String(120))
+    ordem: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+
+    fornecedor: Mapped[Fornecedor] = relationship(back_populates="qsa")
+
+    __table_args__ = (Index("ix_fornecedor_qsa_nome", "fornecedor_id", "nome"),)
+
+
+PROVEDORES_IA = frozenset(
+    {
+        "openai",
+        "gemini",
+        "anthropic",
+        "deepseek",
+        "groq",
+        "mistral",
+        "xai",
+        "openrouter",
+        "together",
+        "perplexity",
+        "openai_compatible",
+    }
+)
+
+
+class IaProvedor(Base):
+    """Credencial de provedor de IA — key criptografada; nunca exposta na API."""
+
+    __tablename__ = "ia_provedor"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    nome: Mapped[str] = mapped_column(String(120), nullable=False)
+    provedor: Mapped[str] = mapped_column(String(40), nullable=False, default="openai")
+    base_url: Mapped[str | None] = mapped_column(String(500))
+    modelo: Mapped[str | None] = mapped_column(String(120))
+    api_key_criptografada: Mapped[str] = mapped_column(Text, nullable=False)
+    api_key_mascara: Mapped[str] = mapped_column(String(40), nullable=False, default="")
+    prioridade: Mapped[int] = mapped_column(Integer, default=100)
+    ativo: Mapped[bool] = mapped_column(Boolean, default=True)
+    ultimo_teste_em: Mapped[datetime | None] = mapped_column(DateTime)
+    ultimo_teste_ok: Mapped[bool | None] = mapped_column(Boolean)
+    ultimo_teste_msg: Mapped[str | None] = mapped_column(String(300))
+    criado_em: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    atualizado_em: Mapped[datetime] = mapped_column(
+        DateTime, server_default=func.now(), onupdate=func.now()
+    )
+
+    __table_args__ = (Index("ix_ia_provedor_ativo_prio", "ativo", "prioridade"),)
+
+
+class PropostaAnalisePreco(Base):
+    """Análise de preço de mercado via IA — isolada das tabelas oficiais PNCP.
+
+    Append-only: cada tentativa (ok/erro/pendente) gera uma linha.
+    ``id_compra_item`` sobrevive à recoleta (``item_id`` interno pode mudar).
+    """
+
+    __tablename__ = "proposta_analise_preco"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    item_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
+    id_compra_item: Mapped[str | None] = mapped_column(String(80))
+    prompt_versao: Mapped[str] = mapped_column(String(40), nullable=False, default="v1")
+    prompt_enviado: Mapped[str] = mapped_column(Text, nullable=False)
+    provedor_id: Mapped[int | None] = mapped_column(Integer)
+    provedor_nome: Mapped[str | None] = mapped_column(String(120))
+    provedor_tipo: Mapped[str | None] = mapped_column(String(40))
+    modelo: Mapped[str | None] = mapped_column(String(120))
+    resposta_texto: Mapped[str | None] = mapped_column(Text)
+    resposta_json: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="pendente")
+    erro: Mapped[str | None] = mapped_column(Text)
+    usuario_id: Mapped[int | None] = mapped_column(Integer)
+    criado_em: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    finalizado_em: Mapped[datetime | None] = mapped_column(DateTime)
+
+    __table_args__ = (
+        Index("ix_proposta_analise_preco_item_criado", "item_id", "criado_em"),
+    )
+
+
+class CnpjResolucaoQsa(Base):
+    """Fila raiz(8)+nome → CNPJ 14 (IA) → validação API free → enrich."""
+
+    __tablename__ = "cnpj_resolucao_qsa"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    raiz: Mapped[str] = mapped_column(String(8), nullable=False)
+    nome: Mapped[str] = mapped_column(String(200), nullable=False)
+    nome_normalizado: Mapped[str] = mapped_column(String(200), nullable=False)
+    qualificacao: Mapped[str | None] = mapped_column(String(120))
+    ni_14: Mapped[str | None] = mapped_column(String(14))
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="pendente")
+    metodo: Mapped[str | None] = mapped_column(String(20))
+    fonte_validacao: Mapped[str | None] = mapped_column(String(40))
+    provedor_ia_id: Mapped[int | None] = mapped_column(Integer)
+    provedor_ia_nome: Mapped[str | None] = mapped_column(String(120))
+    ultimo_erro: Mapped[str | None] = mapped_column(Text)
+    resolvido_em: Mapped[datetime | None] = mapped_column(DateTime)
+    validado_em: Mapped[datetime | None] = mapped_column(DateTime)
+    enriquecido_em: Mapped[datetime | None] = mapped_column(DateTime)
+    criado_em: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    atualizado_em: Mapped[datetime] = mapped_column(
+        DateTime, server_default=func.now(), onupdate=func.now()
+    )
+
+    origens: Mapped[list["CnpjResolucaoQsaOrigem"]] = relationship(
+        back_populates="resolucao",
+        cascade="all, delete-orphan",
+    )
+
+    __table_args__ = (
+        Index(
+            "uq_cnpj_resolucao_qsa_raiz_nome",
+            "raiz",
+            "nome_normalizado",
+            unique=True,
+        ),
+        Index("ix_cnpj_resolucao_qsa_status", "status"),
+    )
+
+
+class CnpjResolucaoQsaOrigem(Base):
+    """Vínculo resolução ↔ CNPJ vencedor (sobrevive replace-set do QSA)."""
+
+    __tablename__ = "cnpj_resolucao_qsa_origem"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    resolucao_id: Mapped[int] = mapped_column(
+        ForeignKey("cnpj_resolucao_qsa.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    fornecedor_id: Mapped[int] = mapped_column(
+        ForeignKey("fornecedores.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+
+    resolucao: Mapped[CnpjResolucaoQsa] = relationship(back_populates="origens")
+
+    __table_args__ = (
+        Index(
+            "uq_cnpj_resolucao_origem",
+            "resolucao_id",
+            "fornecedor_id",
+            unique=True,
+        ),
     )
 
 
@@ -955,6 +1190,12 @@ def _migrate_columns() -> None:
             conn.execute(text("ALTER TABLE usuarios ADD COLUMN cpf VARCHAR(11)"))
         if user_cols and "data_nascimento" not in user_cols:
             conn.execute(text("ALTER TABLE usuarios ADD COLUMN data_nascimento DATE"))
+        if user_cols and "mfa_secret_cipher" not in user_cols:
+            conn.execute(text("ALTER TABLE usuarios ADD COLUMN mfa_secret_cipher TEXT"))
+        if user_cols and "mfa_enabled_at" not in user_cols:
+            conn.execute(text("ALTER TABLE usuarios ADD COLUMN mfa_enabled_at DATETIME"))
+        if user_cols and "mfa_recovery_hashes" not in user_cols:
+            conn.execute(text("ALTER TABLE usuarios ADD COLUMN mfa_recovery_hashes TEXT"))
         if user_cols:
             conn.execute(
                 text(
@@ -1154,6 +1395,7 @@ def init_db() -> None:
         from app.ops.acesso import garantir_modo_acesso
 
         from app.enriquecimento.service import (
+            backfill_desdobramento_ausente,
             garantir_pos_coleta_status,
             sanear_pendentes_nao_cnpj,
         )
@@ -1166,6 +1408,11 @@ def init_db() -> None:
         garantir_seed_alertas(db)
         garantir_seed_backlog(db)
         sanear_pendentes_nao_cnpj(db, commit=False)
+        # Desdobramento CNAE/QSA a partir do JSON já persistido (sem API).
+        try:
+            backfill_desdobramento_ausente(db, limit=None)
+        except Exception:  # noqa: BLE001 — boot nunca falha por backfill
+            db.rollback()
         db.execute(text("PRAGMA journal_mode=WAL"))
         db.commit()
     finally:

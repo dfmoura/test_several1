@@ -59,6 +59,11 @@
 
   function setAuthMsg(text, kind = "error") {
     const el = $("auth-msg");
+    const ok = $("auth-ok");
+    if (ok) {
+      ok.hidden = true;
+      ok.textContent = "";
+    }
     if (!text) {
       el.hidden = true;
       el.textContent = "";
@@ -67,6 +72,60 @@
     el.hidden = false;
     el.className = `alert alert-${kind === "warning" ? "warning" : "error"}`;
     el.textContent = typeof text === "string" ? text : text.detail || "Erro";
+  }
+
+  function setAuthOk(text) {
+    const el = $("auth-ok");
+    if (!el) return;
+    setAuthMsg("");
+    if (!text) {
+      el.hidden = true;
+      el.textContent = "";
+      return;
+    }
+    el.hidden = false;
+    el.textContent = text;
+  }
+
+  function setLoginStep(step) {
+    const title = $("login-title");
+    const titles = {
+      credentials: "Acesso",
+      mfa: "Authenticator",
+      enroll: "Ativar Authenticator",
+      recovery: "Códigos de recuperação",
+      bootstrap: "Acesso",
+    };
+    if (title) title.textContent = titles[step] || "Acesso";
+    const login = $("auth-login-panel");
+    const mfa = $("auth-mfa-panel");
+    const enroll = $("auth-mfa-enroll-panel");
+    const recovery = $("auth-mfa-recovery-panel");
+    const boot = $("auth-bootstrap-panel");
+    if (login) login.hidden = step !== "credentials";
+    if (mfa) mfa.hidden = step !== "mfa";
+    if (enroll) enroll.hidden = step !== "enroll";
+    if (recovery) recovery.hidden = step !== "recovery";
+    if (boot) boot.hidden = step !== "bootstrap";
+  }
+
+  function groupSecret(secret) {
+    return String(secret || "")
+      .replace(/(.{4})/g, "$1 ")
+      .trim();
+  }
+
+  function showQr(imgId, wrapId, dataUri) {
+    const img = $(imgId);
+    const wrap = $(wrapId);
+    if (!img || !wrap) return;
+    if (dataUri) {
+      img.src = dataUri;
+      wrap.hidden = false;
+    } else {
+      img.removeAttribute("src");
+      wrap.hidden = true;
+    }
   }
 
   function formatDetail(detail) {
@@ -165,9 +224,10 @@
   function showLogin({ bootstrap }) {
     $("app-shell").hidden = true;
     $("login-page").hidden = false;
-    $("auth-login-panel").hidden = bootstrap;
-    $("auth-bootstrap-panel").hidden = !bootstrap;
     $("auth-takeover").hidden = true;
+    const mfaTakeover = $("auth-mfa-takeover");
+    if (mfaTakeover) mfaTakeover.hidden = true;
+    setLoginStep(bootstrap ? "bootstrap" : "credentials");
     refreshAcessoRestritoBanner(true);
   }
 
@@ -409,6 +469,7 @@
     });
     const view = $(`view-${name}`);
     if (view) view.hidden = false;
+    $("app-shell")?.classList.toggle("is-view-fill", name === "consolidado");
     if (name === "inicio") loadIndicadores();
     if (name === "consolidado") loadConsolidadoFiliais();
     if (name === "alertas") loadAlertas();
@@ -422,6 +483,7 @@
     if (name === "territorio") loadTerritorio();
     if (name === "configuracao") loadConfiguracao();
     if (name === "usuarios") loadUsuarios();
+    if (name === "seguranca") loadSeguranca();
     if (name === "backlog") loadBacklog();
   }
 
@@ -444,8 +506,11 @@
     showLogin({ bootstrap: false });
   }
 
+  let _pendingMfaMe = null;
+
   async function doLogin({ takeover }) {
     setAuthMsg("");
+    setAuthOk("");
     $("auth-takeover").hidden = true;
     const username = $("auth-login-user").value.trim();
     const password = $("auth-login-pass").value;
@@ -466,14 +531,160 @@
       setAuthMsg(body?.detail || "Falha no login.");
       return;
     }
+    if (body?.mfa_required) {
+      setLoginStep("mfa");
+      const codeEl = $("auth-mfa-code");
+      if (codeEl) {
+        codeEl.value = "";
+        codeEl.focus();
+      }
+      return;
+    }
+    if (body?.mfa_enrollment_required) {
+      setLoginStep("enroll");
+      await startEnrollSetup();
+      return;
+    }
     await showApp(body);
   }
+
+  async function doMfaChallenge({ takeover, recovery }) {
+    setAuthMsg("");
+    const mfaTakeover = $("auth-mfa-takeover");
+    if (mfaTakeover) mfaTakeover.hidden = true;
+    const payload = {
+      encerrar_sessao_anterior: !!takeover,
+    };
+    if (recovery) {
+      payload.recovery_code = ($("auth-mfa-recovery")?.value || "").trim();
+    } else {
+      payload.code = ($("auth-mfa-code")?.value || "").trim();
+    }
+    const { res, body } = await api("/api/auth/mfa/challenge", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+    if (res.status === 409) {
+      setAuthMsg(body?.detail || "Sessão já ativa.", "warning");
+      if (mfaTakeover) mfaTakeover.hidden = false;
+      return;
+    }
+    if (!res.ok) {
+      setAuthMsg(body?.detail || "Código inválido.");
+      return;
+    }
+    await showApp(body);
+  }
+
+  async function startEnrollSetup() {
+    setAuthMsg("");
+    const { res, body } = await api("/api/auth/mfa/enroll/setup", { method: "POST" });
+    if (!res.ok) {
+      setAuthMsg(body?.detail || "Não foi possível iniciar o Authenticator.");
+      setLoginStep("credentials");
+      return;
+    }
+    const secretEl = $("auth-mfa-enroll-secret");
+    if (secretEl) secretEl.textContent = groupSecret(body.secret);
+    showQr("auth-mfa-enroll-qr", "auth-mfa-enroll-qr-wrap", body.qr_svg);
+    const codeEl = $("auth-mfa-enroll-code");
+    if (codeEl) {
+      codeEl.value = "";
+      codeEl.focus();
+    }
+  }
+
+  async function doEnrollConfirm() {
+    setAuthMsg("");
+    const code = ($("auth-mfa-enroll-code")?.value || "").trim();
+    const { res, body } = await api("/api/auth/mfa/enroll/confirm", {
+      method: "POST",
+      body: JSON.stringify({ code }),
+    });
+    if (res.status === 409) {
+      setAuthMsg(body?.detail || "Sessão já ativa.", "warning");
+      return;
+    }
+    if (!res.ok) {
+      setAuthMsg(body?.detail || "Código inválido.");
+      return;
+    }
+    if (Array.isArray(body.recovery_codes) && body.recovery_codes.length) {
+      _pendingMfaMe = body;
+      const list = $("auth-mfa-recovery-list");
+      if (list) {
+        list.innerHTML = body.recovery_codes
+          .map((c) => `<li><code>${escapeHtml(c)}</code></li>`)
+          .join("");
+      }
+      setAuthOk(body.message || "Authenticator ativado.");
+      setLoginStep("recovery");
+      return;
+    }
+    await showApp(body);
+  }
+
+  (function initLoginAbout() {
+    const btn = $("login-about-hint");
+    const panel = $("login-about-panel");
+    if (!btn || !panel) return;
+    const fechar = () => {
+      if (panel.hidden) return;
+      panel.hidden = true;
+      btn.setAttribute("aria-expanded", "false");
+    };
+    btn.addEventListener("click", (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      const abrir = panel.hidden;
+      panel.hidden = !abrir;
+      btn.setAttribute("aria-expanded", abrir ? "true" : "false");
+    });
+    document.addEventListener("click", (ev) => {
+      if (panel.hidden) return;
+      const alvo = ev.target;
+      if (alvo instanceof Node && (btn.contains(alvo) || panel.contains(alvo))) return;
+      fechar();
+    });
+    document.addEventListener("keydown", (ev) => {
+      if (ev.key === "Escape") fechar();
+    });
+  })();
 
   $("form-auth-login").addEventListener("submit", (ev) => {
     ev.preventDefault();
     doLogin({ takeover: false });
   });
   $("btn-auth-takeover").addEventListener("click", () => doLogin({ takeover: true }));
+
+  $("form-auth-mfa")?.addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    doMfaChallenge({ takeover: false, recovery: false });
+  });
+  $("form-auth-mfa-recovery")?.addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    doMfaChallenge({ takeover: false, recovery: true });
+  });
+  $("btn-auth-mfa-takeover")?.addEventListener("click", () =>
+    doMfaChallenge({ takeover: true, recovery: false }),
+  );
+  $("btn-auth-mfa-voltar")?.addEventListener("click", () => {
+    setAuthMsg("");
+    setLoginStep("credentials");
+  });
+  $("form-auth-mfa-enroll")?.addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    doEnrollConfirm();
+  });
+  $("btn-auth-enroll-voltar")?.addEventListener("click", () => {
+    setAuthMsg("");
+    setLoginStep("credentials");
+  });
+  $("btn-auth-recovery-continuar")?.addEventListener("click", async () => {
+    const me = _pendingMfaMe;
+    _pendingMfaMe = null;
+    if (me) await showApp(me);
+  });
 
   $("form-auth-bootstrap").addEventListener("submit", async (ev) => {
     ev.preventDefault();
@@ -498,6 +709,7 @@
   $("btn-logout").addEventListener("click", async () => {
     await api("/api/auth/logout", { method: "POST", body: "{}" });
     setAuthMsg("");
+    setAuthOk("");
     showLogin({ bootstrap: false });
   });
 
@@ -1030,6 +1242,32 @@
     return papel;
   }
 
+  function cpfDigitosValidos(digits) {
+    const d = onlyDigits(digits);
+    if (d.length !== 11 || d === d[0].repeat(11)) return false;
+    const dv = (base, start) => {
+      let total = 0;
+      for (let i = 0; i < base.length; i += 1) total += Number(base[i]) * (start - i);
+      const resto = total % 11;
+      return resto < 2 ? 0 : 11 - resto;
+    };
+    const d1 = dv(d.slice(0, 9), 10);
+    const d2 = dv(d.slice(0, 9) + String(d1), 11);
+    return d.slice(9) === `${d1}${d2}`;
+  }
+
+  function mostrarMsgUsuario(msg, kind = "error") {
+    const text = formatDetail(msg) || String(msg || "");
+    const el = $("usuario-form-msg");
+    if (el) {
+      el.textContent = text;
+      el.hidden = !text;
+      el.className = `alert ${kind === "ok" ? "alert-ok" : "alert-error"}`;
+      if (text) el.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+    flashUnidade(text);
+  }
+
   function formatCpfMask(digits) {
     const d = onlyDigits(digits).slice(0, 11);
     if (d.length <= 3) return d;
@@ -1053,6 +1291,37 @@
     return String(val).slice(0, 10);
   }
 
+  function textoEnvioAcesso(envio) {
+    if (!envio || !envio.solicitado) return "";
+    if (envio.enviado) {
+      return ` E-mail de acesso enviado para ${envio.destino || "o destinatário"}.`;
+    }
+    const motivo = envio.motivo ? ` (${envio.motivo})` : "";
+    return ` E-mail de acesso não enviado${motivo}.`;
+  }
+
+  function syncHintEnviarAcesso({ editando } = {}) {
+    const cb = $("usr-enviar-acesso");
+    const label = $("label-usr-enviar-acesso");
+    const hint = $("hint-usr-enviar-acesso");
+    if (!cb || !label) return;
+    if (editando) {
+      label.textContent = "Enviar a nova senha ao e-mail cadastrado";
+      if (hint) {
+        hint.textContent =
+          "Só envia se você informar uma nova senha neste formulário. Sem nova senha, use «Enviar acesso» na lista.";
+      }
+      cb.checked = false;
+    } else {
+      label.textContent = "Enviar usuário e senha ao e-mail cadastrado";
+      if (hint) {
+        hint.textContent =
+          "A senha só pode ser enviada no momento em que é definida. Depois, use «Enviar acesso» na lista (gera nova senha temporária).";
+      }
+      cb.checked = true;
+    }
+  }
+
   function resetUsuarioForm() {
     state.usuarioEdit = null;
     $("titulo-usuario").textContent = "Novo usuário";
@@ -1068,6 +1337,12 @@
     $("label-usr-password").textContent = "Senha";
     $("form-usuario").reset();
     $("usr-papel").value = "consulta";
+    syncHintEnviarAcesso({ editando: false });
+    const msg = $("usuario-form-msg");
+    if (msg && msg.classList.contains("alert-error")) {
+      msg.hidden = true;
+      msg.textContent = "";
+    }
   }
 
   function entrarEdicaoUsuario(u) {
@@ -1094,9 +1369,170 @@
     $("label-usr-password").textContent = "Nova senha (opcional)";
     $("btn-usuario-submit").textContent = "Salvar alterações";
     $("btn-usuario-cancelar").hidden = false;
+    syncHintEnviarAcesso({ editando: true });
     $("form-usuario").scrollIntoView({ behavior: "smooth", block: "nearest" });
+    const msg = $("usuario-form-msg");
+    if (msg) {
+      msg.hidden = true;
+      msg.textContent = "";
+    }
     $("usr-nome").focus();
   }
+
+  function setMfaPageMsg(text, kind = "error") {
+    const err = $("mfa-msg");
+    const ok = $("mfa-ok");
+    if (ok) {
+      ok.hidden = true;
+      ok.textContent = "";
+    }
+    if (!err) return;
+    if (!text) {
+      err.hidden = true;
+      err.textContent = "";
+      return;
+    }
+    if (kind === "ok") {
+      err.hidden = true;
+      if (ok) {
+        ok.hidden = false;
+        ok.textContent = text;
+      }
+      return;
+    }
+    err.hidden = false;
+    err.textContent = text;
+  }
+
+  function renderMfaPanels({ enabled, mfaRequired, recoveryRemaining }) {
+    const status = $("mfa-status-text");
+    if (status) {
+      let txt = enabled ? "Status: Ativo" : "Status: Desligado";
+      if (enabled) txt += ` · ${recoveryRemaining} código(s) de recuperação restantes`;
+      if (mfaRequired) txt += " · obrigatório neste ambiente";
+      status.textContent = txt;
+    }
+    const setup = $("mfa-setup-panel");
+    const setupActive = !!setup?.dataset.active;
+    const idle = $("mfa-idle");
+    const enabledPanel = $("mfa-enabled-panel");
+    if (setup && !setupActive) setup.hidden = true;
+    if (idle) idle.hidden = !!enabled || setupActive;
+    if (enabledPanel) enabledPanel.hidden = !enabled || !!mfaRequired;
+  }
+
+  async function loadSeguranca() {
+    setMfaPageMsg("");
+    const recoveryOnce = $("mfa-recovery-once");
+    if (recoveryOnce && !recoveryOnce.dataset.keep) recoveryOnce.hidden = true;
+    const setup = $("mfa-setup-panel");
+    if (setup) {
+      setup.hidden = true;
+      delete setup.dataset.active;
+    }
+    const { res, body } = await api("/api/auth/mfa");
+    if (!res.ok) {
+      setMfaPageMsg(body?.detail || "Não foi possível carregar o status MFA.");
+      return;
+    }
+    if (state.me) state.me.mfa_enabled = !!body.mfa_enabled;
+    renderMfaPanels({
+      enabled: !!body.mfa_enabled,
+      mfaRequired: !!body.mfa_required,
+      recoveryRemaining: body.recovery_remaining || 0,
+    });
+  }
+
+  $("btn-mfa-setup")?.addEventListener("click", async () => {
+    setMfaPageMsg("");
+    const { res, body } = await api("/api/auth/mfa/setup", { method: "POST" });
+    if (!res.ok) {
+      setMfaPageMsg(body?.detail || "Falha ao iniciar o Authenticator.");
+      return;
+    }
+    const setup = $("mfa-setup-panel");
+    const idle = $("mfa-idle");
+    if (idle) idle.hidden = true;
+    if (setup) {
+      setup.hidden = false;
+      setup.dataset.active = "1";
+    }
+    const secretEl = $("mfa-setup-secret");
+    if (secretEl) secretEl.textContent = groupSecret(body.secret);
+    showQr("mfa-setup-qr", "mfa-setup-qr-wrap", body.qr_svg);
+    const codeEl = $("mfa-confirm-code");
+    if (codeEl) {
+      codeEl.value = "";
+      codeEl.focus();
+    }
+  });
+
+  $("btn-mfa-setup-cancel")?.addEventListener("click", () => {
+    const setup = $("mfa-setup-panel");
+    if (setup) {
+      setup.hidden = true;
+      delete setup.dataset.active;
+    }
+    loadSeguranca();
+  });
+
+  $("form-mfa-confirm")?.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    setMfaPageMsg("");
+    const code = ($("mfa-confirm-code")?.value || "").trim();
+    const { res, body } = await api("/api/auth/mfa/confirm", {
+      method: "POST",
+      body: JSON.stringify({ code }),
+    });
+    if (!res.ok) {
+      setMfaPageMsg(body?.detail || "Código inválido.");
+      return;
+    }
+    const list = $("mfa-recovery-once-list");
+    const wrap = $("mfa-recovery-once");
+    if (list && Array.isArray(body.recovery_codes)) {
+      list.innerHTML = body.recovery_codes
+        .map((c) => `<li><code>${escapeHtml(c)}</code></li>`)
+        .join("");
+    }
+    if (wrap) {
+      wrap.hidden = false;
+      wrap.dataset.keep = "1";
+    }
+    const setup = $("mfa-setup-panel");
+    if (setup) {
+      setup.hidden = true;
+      delete setup.dataset.active;
+    }
+    setMfaPageMsg(body.message || "Authenticator ativado.", "ok");
+    if (state.me) state.me.mfa_enabled = true;
+    await loadSeguranca();
+  });
+
+  $("form-mfa-disable")?.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    setMfaPageMsg("");
+    const password = ($("mfa-disable-pass")?.value || "").trim();
+    const code = ($("mfa-disable-code")?.value || "").trim();
+    const { res, body } = await api("/api/auth/mfa/disable", {
+      method: "POST",
+      body: JSON.stringify({ password, code }),
+    });
+    if (!res.ok) {
+      setMfaPageMsg(body?.detail || "Não foi possível desativar.");
+      return;
+    }
+    if ($("mfa-disable-pass")) $("mfa-disable-pass").value = "";
+    if ($("mfa-disable-code")) $("mfa-disable-code").value = "";
+    const wrap = $("mfa-recovery-once");
+    if (wrap) {
+      wrap.hidden = true;
+      delete wrap.dataset.keep;
+    }
+    setMfaPageMsg("Authenticator desativado. O login volta a ser só usuário e senha.", "ok");
+    if (state.me) state.me.mfa_enabled = false;
+    await loadSeguranca();
+  });
 
   async function loadUsuarios() {
     if (!state.me?.permissoes?.admin) return;
@@ -1109,12 +1545,18 @@
       body
         .map((u) => {
           const isSelf = meId != null && u.id === meId;
+          const temEmail = !!(u.email || "").trim();
           const acoes = [
             `<button type="button" class="btn btn-secondary btn-sm" data-edit-usr="${u.id}">Editar</button>`,
             u.ativo
               ? `<button type="button" class="btn btn-danger btn-sm" data-desativar-usr="${u.id}" data-username="${escapeHtml(u.username)}"${isSelf ? " disabled title=\"Não desative a própria sessão por aqui\"" : ""}>Desativar</button>`
               : `<button type="button" class="btn btn-secondary btn-sm" data-ativar-usr="${u.id}" data-username="${escapeHtml(u.username)}">Ativar</button>`,
           ];
+          if (u.ativo && temEmail) {
+            acoes.push(
+              `<button type="button" class="btn btn-secondary btn-sm" data-enviar-acesso="${u.id}" data-username="${escapeHtml(u.username)}" data-email="${escapeHtml(u.email)}">Enviar acesso</button>`,
+            );
+          }
           if (u.sessao_ativa) {
             acoes.push(
               `<button type="button" class="btn btn-secondary btn-sm" data-liberar-sessao="${u.id}" data-username="${escapeHtml(u.username)}">Liberar sessão</button>`,
@@ -1143,6 +1585,9 @@
     });
     $("tbody-usuarios").querySelectorAll("[data-ativar-usr]").forEach((btn) => {
       btn.addEventListener("click", () => ativarUsuario(btn));
+    });
+    $("tbody-usuarios").querySelectorAll("[data-enviar-acesso]").forEach((btn) => {
+      btn.addEventListener("click", () => enviarAcessoUsuario(btn));
     });
     $("tbody-usuarios").querySelectorAll("[data-liberar-sessao]").forEach((btn) => {
       btn.addEventListener("click", () => liberarSessaoUsuario(btn));
@@ -1227,6 +1672,48 @@
     await loadUsuarios();
   }
 
+  async function enviarAcessoUsuario(btn) {
+    const id = Number(btn.dataset.enviarAcesso);
+    const username = btn.dataset.username || String(id);
+    const email = btn.dataset.email || "";
+    const ok = window.confirm(
+      [
+        `Enviar acesso de «${username}» para ${email}?`,
+        "",
+        "Será gerada uma nova senha temporária e enviada por e-mail.",
+        "A senha atual deixa de valer e sessões ativas serão encerradas.",
+      ].join("\n"),
+    );
+    if (!ok) return;
+    btn.disabled = true;
+    const { res, body } = await api(`/api/auth/usuarios/${id}/enviar-acesso`, {
+      method: "POST",
+      body: "{}",
+    });
+    btn.disabled = false;
+    if (!res.ok) {
+      flashUnidade(body?.detail || "Falha ao enviar acesso.");
+      return;
+    }
+    const envio = body?.envio_acesso;
+    if (envio?.enviado) {
+      flashUnidade(
+        `Acesso de «${username}» enviado para ${envio.destino || email}.`,
+      );
+    } else {
+      flashUnidade(
+        `Senha de «${username}» redefinida, mas o e-mail não foi enviado${
+          envio?.motivo ? ` (${envio.motivo})` : ""
+        }.`,
+      );
+    }
+    if (state.me?.id === id) {
+      location.reload();
+      return;
+    }
+    await loadUsuarios();
+  }
+
   $("btn-usuario-cancelar").addEventListener("click", () => {
     resetUsuarioForm();
   });
@@ -1245,16 +1732,27 @@
     const edit = state.usuarioEdit;
     const papel = $("usr-papel").value;
     const password = $("usr-password").value;
+    const enviarAcesso = !!$("usr-enviar-acesso")?.checked;
     const cpfDigits = onlyDigits($("usr-cpf").value);
     const telDigits = onlyDigits($("usr-telefone").value);
     if (cpfDigits.length !== 11) {
-      flashUnidade("CPF deve ter 11 dígitos.");
+      mostrarMsgUsuario("CPF deve ter 11 dígitos.");
+      $("usr-cpf").focus();
+      return;
+    }
+    if (!cpfDigitosValidos(cpfDigits)) {
+      mostrarMsgUsuario("CPF inválido. Confira os números e o dígito verificador.");
       $("usr-cpf").focus();
       return;
     }
     if (telDigits.length !== 10 && telDigits.length !== 11) {
-      flashUnidade("Telefone deve ter DDD + número (10 ou 11 dígitos).");
+      mostrarMsgUsuario("Telefone deve ter DDD + número (10 ou 11 dígitos).");
       $("usr-telefone").focus();
+      return;
+    }
+    if (edit && enviarAcesso && !password) {
+      mostrarMsgUsuario("Informe a nova senha para enviá-la por e-mail.");
+      $("usr-password").focus();
       return;
     }
     const perfil = {
@@ -1267,19 +1765,23 @@
 
     if (edit) {
       const payload = { papel, ...perfil };
-      if (password) payload.password = password;
+      if (password) {
+        payload.password = password;
+        payload.enviar_acesso = enviarAcesso;
+      }
       const { res, body } = await api(`/api/auth/usuarios/${edit.id}`, {
         method: "PATCH",
         body: JSON.stringify(payload),
       });
       if (!res.ok) {
-        flashUnidade(body?.detail || "Falha ao atualizar usuário.");
+        mostrarMsgUsuario(body?.detail || "Falha ao atualizar usuário.");
         return;
       }
-      flashUnidade(
+      mostrarMsgUsuario(
         `Usuário «${edit.username}» atualizado (${labelPapelPlataforma(papel)}${
           password ? " · senha redefinida" : ""
-        }).`,
+        }).${textoEnvioAcesso(body?.envio_acesso)}`,
+        "ok",
       );
       resetUsuarioForm();
       await loadUsuarios();
@@ -1292,14 +1794,20 @@
         username: $("usr-username").value.trim(),
         password,
         papel,
+        enviar_acesso: enviarAcesso,
         ...perfil,
       }),
     });
     if (!res.ok) {
-      flashUnidade(body?.detail || "Falha ao criar usuário.");
+      mostrarMsgUsuario(body?.detail || "Falha ao criar usuário.");
       return;
     }
-    flashUnidade(`Usuário «${body.username || $("usr-username").value.trim()}» criado.`);
+    mostrarMsgUsuario(
+      `Usuário «${body.username || $("usr-username").value.trim()}» criado.${textoEnvioAcesso(
+        body?.envio_acesso,
+      )}`,
+      "ok",
+    );
     resetUsuarioForm();
     await loadUsuarios();
   });
@@ -2354,13 +2862,11 @@
       maxZoom: 18,
       opacity: 0.55,
       attribution:
-        '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>, &copy; <a href="https://carto.com/attributions">CARTO</a>',
+        '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · &copy; <a href="https://carto.com/attributions">CARTO</a>',
     }).addTo(IND_GEO.map);
+    // prefix = rótulo; créditos legais vêm só do tileLayer (evita OSM/CARTO duplicados)
     L.control
-      .attribution({ position: "bottomright", prefix: false })
-      .addAttribution(
-        'Malha UF · Observatório · © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · © <a href="https://carto.com/attributions">CARTO</a>'
-      )
+      .attribution({ position: "bottomright", prefix: "Malha UF · Observatório" })
       .addTo(IND_GEO.map);
     setTimeout(() => IND_GEO.map?.invalidateSize(), 80);
   }
@@ -2838,15 +3344,15 @@
       .map((r) => {
         const met = indRedeMetricaDe(r);
         const uf = indRedeUfDe(r) || "—";
-        const sede = r.municipio_sede
-          ? `${escHtml(r.municipio_sede)}/${escHtml(uf)}`
-          : escHtml(uf);
+        const sedeTxt = r.municipio_sede
+          ? `${r.municipio_sede}/${uf}`
+          : uf;
         const active =
           IND_REDE.filialFocus === r.filial_id ? " is-active" : "";
         const metaDual =
           indMetrica === "valor"
-            ? `${sede} · Est. ${escHtml(fmtMoedaCompact(r.valor || 0))} · Hom. ${escHtml(fmtMoedaCompact(r.valor_homologado || 0))}`
-            : `${sede} · Contr. ${indGeoFmtNum(r.total || 0)} · Hom. ${indGeoFmtNum(r.homologadas || 0)}`;
+            ? `${sedeTxt} · Est. ${fmtMoedaCompact(r.valor || 0)} · Hom. ${fmtMoedaCompact(r.valor_homologado || 0)}`
+            : `${sedeTxt} · Contr. ${indGeoFmtNum(r.total || 0)} · Hom. ${indGeoFmtNum(r.homologadas || 0)}`;
         const metricTitle =
           indMetrica === "valor"
             ? `Estimado ${fmtMoedaBr(r.valor || 0)} · Homologado ${fmtMoedaBr(r.valor_homologado || 0)}`
@@ -2854,11 +3360,13 @@
         return `<div class="ind-rede-rank-item${active}" data-filial-id="${r.filial_id}" data-uf="${escHtml(uf)}">
           <div class="ind-rede-rank-main">
             <span class="ind-rede-rank-name" title="${escHtml(r.filial_nome || "")}">${escHtml(r.filial_nome || "—")}</span>
-            <span class="ind-rede-rank-meta">${metaDual}</span>
+            <span class="ind-rede-rank-meta" title="${escHtml(metaDual)}">${escHtml(metaDual)}</span>
           </div>
-          <span class="ind-rede-rank-metric" title="${escHtml(metricTitle)}">${escHtml(indRedeFmtMetrica(met))}</span>
-          <div class="ind-rede-rank-actions">
-            <button type="button" class="btn btn-secondary btn-sm" data-abrir-filial="${r.filial_id}">Abrir visão</button>
+          <div class="ind-rede-rank-side">
+            <span class="ind-rede-rank-metric" title="${escHtml(metricTitle)}">${escHtml(indRedeFmtMetrica(met))}</span>
+            <div class="ind-rede-rank-actions">
+              <button type="button" class="btn btn-secondary btn-sm" data-abrir-filial="${r.filial_id}">Abrir visão</button>
+            </div>
           </div>
         </div>`;
       })
@@ -3046,13 +3554,11 @@
       maxZoom: 18,
       opacity: 0.55,
       attribution:
-        '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>, &copy; <a href="https://carto.com/attributions">CARTO</a>',
+        '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · &copy; <a href="https://carto.com/attributions">CARTO</a>',
     }).addTo(IND_REDE.map);
+    // prefix = rótulo; créditos legais vêm só do tileLayer (evita OSM/CARTO duplicados)
     L.control
-      .attribution({ position: "bottomright", prefix: false })
-      .addAttribution(
-        'Rede de filiais · © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · © <a href="https://carto.com/attributions">CARTO</a>'
-      )
+      .attribution({ position: "bottomright", prefix: "Rede de filiais" })
       .addTo(IND_REDE.map);
     setTimeout(() => IND_REDE.map?.invalidateSize(), 80);
   }
@@ -3375,7 +3881,38 @@
           : "Agregações nativas no escopo — Compras.gov / PNCP.";
     }
     if (painelRede) painelRede.hidden = !showRede;
+    // Filiais só na lente rede; Municípios permanece (mesmo card dual).
     if (kpiFiliais) kpiFiliais.hidden = !showRede;
+    const kpiEscopo = $("ind-kpi-escopo");
+    if (kpiEscopo) {
+      const escopoTitulo = $("ind-escopo-titulo");
+      const escopoHint = $("ind-escopo-hint");
+      const escopoGroup = $("ind-escopo-group");
+      kpiEscopo.classList.toggle("ind-kpi--dual", !!showRede);
+      if (showRede) {
+        if (escopoTitulo) escopoTitulo.textContent = "Escopo";
+        if (escopoHint) escopoHint.textContent = "Filiais · municípios";
+        if (escopoGroup) {
+          escopoGroup.setAttribute(
+            "aria-label",
+            "Filiais no escopo e municípios monitorados",
+          );
+        }
+        kpiEscopo.title =
+          "Filiais cobertas pelo login e municípios IBGE associados ao monitoramento no escopo.";
+      } else {
+        if (escopoTitulo) escopoTitulo.textContent = "Municípios";
+        if (escopoHint) escopoHint.textContent = "Localidades monitoradas (IBGE)";
+        if (escopoGroup) {
+          escopoGroup.setAttribute(
+            "aria-label",
+            "Municípios IBGE associados ao monitoramento no escopo",
+          );
+        }
+        kpiEscopo.title =
+          "Municípios IBGE associados ao monitoramento no escopo.";
+      }
+    }
     // Cobertura (com × sem responsável): rede e filial — sinal operacional primário.
     if (kpiCobertura) {
       kpiCobertura.hidden = !(showRede || isUnidade);
@@ -3824,11 +4361,99 @@
     el.textContent = `Período: ${labels[consolPeriodo] || consolPeriodo}`;
   }
 
+  /* Ordem inicial = a da API (contratações desc, nome). Métrica abre em desc; nome em asc. */
+  const CONSOL_SORT_KEYS = new Set([
+    "filial",
+    "total",
+    "homologadas",
+    "vencedores_total",
+    "vencedores_local",
+    "vencedores_fora",
+    "valor",
+    "valor_homologado",
+    "com_acompanhamento",
+    "com_questionamento",
+    "questionamento_respondido",
+  ]);
+  let consolRowsCache = [];
+  let consolSortKey = "total";
+  let consolSortDir = "desc";
+
+  function consolSortMissing(row, key) {
+    return (
+      (key === "vencedores_local" || key === "vencedores_fora") &&
+      !row.vencedores_tem_referencia
+    );
+  }
+
+  function consolCompare(a, b) {
+    const dir = consolSortDir === "asc" ? 1 : -1;
+    if (consolSortKey === "filial") {
+      const cmp = String(a.filial_nome || "").localeCompare(
+        String(b.filial_nome || ""),
+        "pt-BR",
+        { sensitivity: "base", numeric: true },
+      );
+      if (cmp) return cmp * dir;
+    } else {
+      const aMiss = consolSortMissing(a, consolSortKey);
+      const bMiss = consolSortMissing(b, consolSortKey);
+      if (aMiss !== bMiss) return aMiss ? 1 : -1;
+      if (!aMiss) {
+        const va = Number(a[consolSortKey]);
+        const vb = Number(b[consolSortKey]);
+        const na = Number.isFinite(va) ? va : 0;
+        const nb = Number.isFinite(vb) ? vb : 0;
+        if (na !== nb) return (na - nb) * dir;
+      }
+    }
+    const byName = String(a.filial_nome || "").localeCompare(
+      String(b.filial_nome || ""),
+      "pt-BR",
+      { sensitivity: "base", numeric: true },
+    );
+    if (byName) return byName;
+    return String(a.filial_codigo || "").localeCompare(
+      String(b.filial_codigo || ""),
+      "pt-BR",
+      { numeric: true },
+    );
+  }
+
+  function markConsolSortHeaders() {
+    document.querySelectorAll("#consol-tabela-head th.sortable").forEach((th) => {
+      const on = th.dataset.sort === consolSortKey;
+      th.classList.toggle("sort-asc", on && consolSortDir === "asc");
+      th.classList.toggle("sort-desc", on && consolSortDir === "desc");
+      th.setAttribute(
+        "aria-sort",
+        on ? (consolSortDir === "asc" ? "ascending" : "descending") : "none",
+      );
+    });
+  }
+
+  function ativarConsolSort(key) {
+    if (!CONSOL_SORT_KEYS.has(key)) return;
+    if (consolSortKey === key) {
+      consolSortDir = consolSortDir === "asc" ? "desc" : "asc";
+    } else {
+      consolSortKey = key;
+      consolSortDir = key === "filial" ? "asc" : "desc";
+    }
+    paintConsolidadoFiliais();
+  }
+
   function renderConsolidadoFiliais(rows) {
+    consolRowsCache = Array.isArray(rows) ? rows.slice() : [];
+    paintConsolidadoFiliais();
+  }
+
+  function paintConsolidadoFiliais() {
+    markConsolSortHeaders();
     const tf = $("tbody-consolidado-filial");
     if (!tf) return;
     const fmtQtd = (n) => Number(n || 0).toLocaleString("pt-BR");
-    const list = Array.isArray(rows) ? rows : [];
+    const list = consolRowsCache.slice().sort(consolCompare);
     tf.innerHTML = list.length
       ? list
           .map((r) => {
@@ -4000,6 +4625,15 @@
     consolQuadQ = v;
     aplicarConsolQuadERecarregar();
   });
+  function onConsolSortPointer(ev) {
+    const th = ev.target.closest("th.sortable");
+    if (!th?.dataset.sort) return;
+    if (ev.type === "keydown" && ev.key !== "Enter" && ev.key !== " ") return;
+    if (ev.type === "keydown") ev.preventDefault();
+    ativarConsolSort(th.dataset.sort);
+  }
+  $("consol-tabela-head")?.addEventListener("click", onConsolSortPointer);
+  $("consol-tabela-head")?.addEventListener("keydown", onConsolSortPointer);
 
   $("ind-analise-toggle")?.addEventListener("click", (ev) => {
     const btn = ev.target.closest(".ind-analise-btn");
@@ -4796,9 +5430,9 @@
           }</td>
           <td class="col-num col-money">${escHtml(c.valor_total_estimado || "—")}</td>
           <td class="col-num col-money">${escHtml(c.valor_total_homologado || "—")}</td>
-          <td class="col-pncp" title="${escHtml(c.numero_controle_pncp || "")}">${escHtml(
-            c.numero_controle_pncp || "—",
-          )}</td>
+          <td class="col-pncp" title="${escHtml(
+            [c.data_publicacao_pncp, c.numero_controle_pncp].filter(Boolean).join(" · ") || "",
+          )}">${escHtml(fmtDataPncpDia(c.data_publicacao_pncp) || "—")}</td>
           <td class="col-tipo">${escHtml(comprasTipoLabel(c.tipos_item))}</td>
         </tr>`;
       })
@@ -5556,17 +6190,71 @@
       ` · ${u.motivo_parada || "—"} · ${quando}${exe}${rest}`;
   }
 
+  function renderEnriqJobQsaStatus(job, orcamento, iaPronta) {
+    const el = $("enriq-job-qsa-status");
+    if (!el) return;
+    const orc = orcamento || {};
+    const orcTxt = orc.habilitado
+      ? `Fase 3 auto: lotes de ${orc.limit || 0} após a fase 2` +
+        ` (${Math.round(orc.max_sec || 0)}s máx. · intervalo ${Math.round(orc.intervalo_sec || 0)}s)`
+      : "Fase 3 auto: desligada (QSA_CNPJ_JOB_LIMIT=0) · use o botão para lote manual";
+    const iaTxt = iaPronta ? "IA ok" : "IA indisponível";
+    if (!job) {
+      el.textContent = `${orcTxt} · ${iaTxt}`;
+      return;
+    }
+    if (job.running) {
+      el.textContent =
+        `Fase 3 QSA em andamento · ${job.processados || 0}/${job.total || "?"} · ` +
+        `atual ${job.atual || "…"} · ${iaTxt}`;
+      return;
+    }
+    const r = job.resultado;
+    if (r && typeof r.total === "number") {
+      const motivo = r.motivo_parada ? ` · ${r.motivo_parada}` : "";
+      el.textContent =
+        `${orcTxt} · Último lote: ${r.ok_count || 0} ok / ${r.erros || 0} erro(s) de ${r.total}` +
+        `${motivo}` +
+        (job.iniciado_em ? ` · ${String(job.iniciado_em).slice(0, 19)}` : "") +
+        ` · ${iaTxt}`;
+      return;
+    }
+    el.textContent =
+      `${orcTxt} · job: ${job.fase && job.fase !== "idle" ? job.fase : "ocioso"} · ${iaTxt}`;
+  }
+
   async function loadEnriquecimento() {
     const resumo = await api("/api/enriquecimento/resumo");
     if (resumo.res.ok) {
       $("kpi-cnpj-pendentes").textContent = String(resumo.body.cnpj_pendentes);
       $("kpi-cnpj-ok").textContent = String(resumo.body.cnpj_enriquecidos);
       $("kpi-ceps").textContent = String(resumo.body.ceps_cache);
+      const qr = resumo.body.qsa_resolucao || {};
+      const por = qr.por_status || {};
+      if ($("kpi-qsa-resolucao")) {
+        $("kpi-qsa-resolucao").textContent = String(qr.total || 0);
+      }
+      if ($("enriq-qsa-resolucao-status")) {
+        $("enriq-qsa-resolucao-status").textContent =
+          `Fila QSA→CNPJ: ${qr.total || 0} · pendente ${por.pendente || 0}` +
+          ` · enriquecido ${por.enriquecido || 0}` +
+          ` · falha ${por.falha || 0}` +
+          ` · ambíguo ${por.ambiguo || 0}`;
+      }
       renderEnriqJobStatus(resumo.body.job);
       renderEnriqPosColeta(
         resumo.body.orcamento_pos_coleta,
         resumo.body.ultimo_pos_coleta,
       );
+      renderEnriqJobQsaStatus(
+        resumo.body.job_qsa,
+        resumo.body.orcamento_qsa,
+        !!resumo.body.ia_pronta_qsa,
+      );
+      const btnQsa = $("btn-enriq-job-qsa");
+      if (btnQsa) {
+        btnQsa.disabled = !resumo.body.ia_pronta_qsa || !!resumo.body.job_qsa?.running;
+      }
     }
     const pend = await api("/api/enriquecimento/pendentes?limit=50");
     const tbody = $("tbody-pendentes-cnpj");
@@ -5650,6 +6338,37 @@
       await loadEnriquecimento();
     }
   });
+  $("btn-enriq-job-qsa")?.addEventListener("click", async () => {
+    const btn = $("btn-enriq-job-qsa");
+    if (btn?.disabled) return;
+    if (btn) btn.disabled = true;
+    flashUnidade("Processando fila QSA→CNPJ…");
+    renderEnriqJobQsaStatus(
+      { running: true, processados: 0, total: "…", atual: "…" },
+      null,
+      true,
+    );
+    try {
+      const { res, body } = await api("/api/enriquecimento/job/qsa", {
+        method: "POST",
+      });
+      if (!res.ok) {
+        flashUnidade(body?.detail || "Falha no job QSA.");
+        return;
+      }
+      if (body.motivo_parada === "sem_ia") {
+        flashUnidade(body.erro || "Configure um provedor de IA em Operação/Setup.");
+        return;
+      }
+      flashUnidade(
+        `QSA: ${body.ok_count || 0} ok / ${body.erros || 0} erro(s) de ${body.total || 0}` +
+          (body.motivo_parada ? ` · ${body.motivo_parada}` : ""),
+      );
+    } finally {
+      if (btn) btn.disabled = false;
+      await loadEnriquecimento();
+    }
+  });
   $("form-enriq-cnpj")?.addEventListener("submit", async (ev) => {
     ev.preventDefault();
     const { res, body } = await api("/api/enriquecimento/cnpj", {
@@ -5709,7 +6428,172 @@
     await refreshAcessoRestritoBanner();
   }
 
+  async function loadMailStatus() {
+    const el = $("ops-mail-status");
+    if (!el) return;
+    const { res, body } = await api("/api/mail/status");
+    if (!res.ok) {
+      el.textContent = body?.detail || "Não foi possível ler o envio de e-mail.";
+      return;
+    }
+    el.textContent = body.pronto
+      ? `Pronto · ${body.mailer} · remetente ${body.remetente_nome} <${body.remetente}>`
+      : `Não configurado · remetente ${body.remetente || "—"}`;
+  }
+
+  const IA_MODELO_SUGESTAO = {
+    openai: "gpt-4o-mini",
+    deepseek: "deepseek-chat",
+    gemini: "gemini-2.0-flash",
+    anthropic: "claude-3-5-haiku-latest",
+    groq: "llama-3.3-70b-versatile",
+    mistral: "mistral-small-latest",
+    xai: "grok-2-latest",
+    openrouter: "openai/gpt-4o-mini",
+    together: "meta-llama/Meta-Llama-3.1-8B-Instruct-Turbo",
+    perplexity: "sonar",
+    openai_compatible: "gpt-4o-mini",
+  };
+
+  async function loadOpsIa() {
+    const tb = $("tbody-ops-ia");
+    const msg = $("ops-ia-msg");
+    if (!tb) return;
+    const { res, body } = await api("/api/sistema/ia-provedores");
+    if (!res.ok) {
+      tb.innerHTML = `<tr><td colspan="7" class="muted">${escHtml(
+        body?.detail || "Falha ao carregar provedores.",
+      )}</td></tr>`;
+      return;
+    }
+    const items = body.items || [];
+    if (msg && body.aviso_custo) msg.textContent = body.aviso_custo;
+    if (!items.length) {
+      tb.innerHTML =
+        '<tr><td colspan="7" class="muted">Nenhum provedor cadastrado.</td></tr>';
+      return;
+    }
+    tb.innerHTML = items
+      .map(
+        (r) => `<tr>
+        <td class="mono">${escHtml(String(r.prioridade ?? ""))}</td>
+        <td>${escHtml(r.nome || "—")}</td>
+        <td>${escHtml(r.provedor || "—")}</td>
+        <td class="mono">${escHtml(r.modelo || "—")}</td>
+        <td class="mono">${escHtml(r.api_key_mascara || "—")}</td>
+        <td>${r.ativo ? "Ativo" : "Inativo"}${
+          r.ultimo_teste_ok === true
+            ? " · teste OK"
+            : r.ultimo_teste_ok === false
+              ? " · teste falhou"
+              : ""
+        }</td>
+        <td>
+          <button type="button" class="btn btn-secondary btn-sm" data-ia-edit="${r.id}">Editar</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-ia-test="${r.id}">Testar</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-ia-del="${r.id}">Excluir</button>
+        </td>
+      </tr>`,
+      )
+      .join("");
+    tb.querySelectorAll("[data-ia-edit]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const id = btn.dataset.iaEdit;
+        const row = items.find((x) => String(x.id) === String(id));
+        if (!row) return;
+        $("ops-ia-id").value = String(row.id);
+        $("ops-ia-nome").value = row.nome || "";
+        $("ops-ia-provedor").value = row.provedor || "openai";
+        $("ops-ia-modelo").value = row.modelo || "";
+        $("ops-ia-prioridade").value = String(row.prioridade ?? 100);
+        $("ops-ia-base-url").value = row.base_url || "";
+        $("ops-ia-api-key").value = "";
+        $("ops-ia-key-label").textContent = "API key (deixe vazio p/ manter)";
+        $("btn-ops-ia-salvar").textContent = "Salvar";
+        $("btn-ops-ia-cancelar").hidden = false;
+      });
+    });
+    tb.querySelectorAll("[data-ia-test]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const id = btn.dataset.iaTest;
+        btn.disabled = true;
+        const r = await api(`/api/sistema/ia-provedores/${id}/testar`, {
+          method: "POST",
+          body: "{}",
+        });
+        btn.disabled = false;
+        flashUnidade(r.body?.mensagem || (r.res.ok ? "Teste OK" : "Falha no teste"));
+        await loadOpsIa();
+      });
+    });
+    tb.querySelectorAll("[data-ia-del]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        if (!window.confirm("Excluir este provedor de IA?")) return;
+        const id = btn.dataset.iaDel;
+        await api(`/api/sistema/ia-provedores/${id}`, { method: "DELETE" });
+        await loadOpsIa();
+      });
+    });
+  }
+
+  function resetOpsIaForm() {
+    $("ops-ia-id").value = "";
+    $("ops-ia-nome").value = "";
+    $("ops-ia-provedor").value = "openai";
+    $("ops-ia-modelo").value = IA_MODELO_SUGESTAO.openai || "";
+    $("ops-ia-prioridade").value = "100";
+    $("ops-ia-base-url").value = "";
+    $("ops-ia-api-key").value = "";
+    $("ops-ia-key-label").textContent = "API key *";
+    $("btn-ops-ia-salvar").textContent = "Adicionar";
+    $("btn-ops-ia-cancelar").hidden = true;
+  }
+
+  $("ops-ia-provedor")?.addEventListener("change", () => {
+    const sug = IA_MODELO_SUGESTAO[$("ops-ia-provedor").value];
+    if (sug && !$("ops-ia-modelo").value) $("ops-ia-modelo").value = sug;
+  });
+
+  $("btn-ops-ia-cancelar")?.addEventListener("click", () => resetOpsIaForm());
+
+  $("form-ops-ia")?.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const id = $("ops-ia-id").value.trim();
+    const payload = {
+      nome: $("ops-ia-nome").value.trim(),
+      provedor: $("ops-ia-provedor").value,
+      modelo: $("ops-ia-modelo").value.trim() || null,
+      prioridade: Number($("ops-ia-prioridade").value || 100),
+      base_url: $("ops-ia-base-url").value.trim() || null,
+      ativo: true,
+    };
+    const key = $("ops-ia-api-key").value.trim();
+    if (!id && !key) {
+      flashUnidade("Informe a API key.");
+      return;
+    }
+    if (key) payload.api_key = key;
+    const { res, body } = id
+      ? await api(`/api/sistema/ia-provedores/${id}`, {
+          method: "PATCH",
+          body: JSON.stringify(payload),
+        })
+      : await api("/api/sistema/ia-provedores", {
+          method: "POST",
+          body: JSON.stringify(payload),
+        });
+    if (!res.ok) {
+      flashUnidade(body?.detail || "Falha ao salvar provedor.");
+      return;
+    }
+    resetOpsIaForm();
+    await loadOpsIa();
+    flashUnidade("Provedor de IA salvo.");
+  });
+
   async function loadOperacao() {
+    await loadMailStatus();
+    await loadOpsIa();
     const info = await api("/api/ops/info");
     if (info.res.ok) {
       const b = info.body;
@@ -5848,6 +6732,38 @@
   }
 
   $("btn-alertas-refresh")?.addEventListener("click", () => loadAlertas());
+
+  $("form-mail-teste")?.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const destino = $("mail-teste-destino").value.trim();
+    const resultado = $("ops-mail-resultado");
+    const btn = $("btn-mail-teste");
+    if (btn) btn.disabled = true;
+    const { res, body } = await api("/api/mail/teste", {
+      method: "POST",
+      body: JSON.stringify({ destino }),
+    });
+    if (btn) btn.disabled = false;
+    if (resultado) {
+      resultado.hidden = false;
+      if (!res.ok) {
+        resultado.textContent = body?.detail || "Falha ao enviar o teste.";
+      } else if (body.enviado) {
+        resultado.textContent = `Teste enviado para ${body.destino} · remetente ${body.remetente}.`;
+      } else {
+        resultado.textContent = `Teste não enviado (${body.motivo || "falha_envio"}).`;
+      }
+    }
+    if (!res.ok) {
+      flashUnidade(body?.detail || "Falha ao enviar o teste de e-mail.");
+      return;
+    }
+    flashUnidade(
+      body.enviado
+        ? `E-mail de teste enviado para ${body.destino}.`
+        : `E-mail de teste não enviado (${body.motivo || "falha_envio"}).`,
+    );
+  });
 
   $("btn-ops-refresh")?.addEventListener("click", () => loadOperacao());
   $("btn-ops-backup")?.addEventListener("click", async () => {
@@ -6385,14 +7301,16 @@
           )}" ${busy ? "disabled" : ""}>${VENCEDORES_SVG_REFRESH}</button>`;
         }
         return `<tr data-ni="${escHtml(ni)}">
-          <td>
+          <td class="col-fornecedor">
             <button type="button" class="link-vencedor btn-vencedor-detalhe" data-ni="${escHtml(
               ni,
-            )}" data-nome="${escHtml(nome)}" title="Ver cadastro e QSA">${escHtml(
+            )}" data-nome="${escHtml(nome)}" title="${escHtml(
               nome,
-            )}</button>
+            )}">${escHtml(nome)}</button>
           </td>
-          <td class="mono">${escHtml(fmtCnpjCpf(ni))}</td>
+          <td class="col-ni mono" title="${escHtml(fmtCnpjCpf(ni))}">${escHtml(
+            fmtCnpjCpf(ni),
+          )}</td>
           <td class="col-num">
             <button type="button" class="link-vencedor btn-vencedor-homolog" data-ni="${escHtml(
               ni,
@@ -6437,6 +7355,8 @@
     const dl = $("modal-vencedor-empresa");
     const qsaWrap = $("modal-vencedor-qsa-wrap");
     const qsaTb = $("modal-vencedor-qsa");
+    const cnaesWrap = $("modal-vencedor-cnaes-wrap");
+    const cnaesTb = $("modal-vencedor-cnaes");
     if (!dl) return;
     if (!empresa) {
       dl.innerHTML = `<dt>Cadastro</dt><dd class="muted">${
@@ -6446,6 +7366,8 @@
       }</dd>`;
       if (qsaWrap) qsaWrap.hidden = true;
       if (qsaTb) qsaTb.innerHTML = "";
+      if (cnaesWrap) cnaesWrap.hidden = true;
+      if (cnaesTb) cnaesTb.innerHTML = "";
       return;
     }
     const mun = empresa.municipio
@@ -6467,11 +7389,32 @@
       ["Porte", empresa.porte],
       ["Natureza jurídica", empresa.natureza_juridica],
       ["Situação", empresa.situacao_cadastral],
-      ["CNAE", cnae],
+      ["CNAE principal", cnae],
       ["Município", mun],
       ["Endereço", endParts.length ? endParts.join(", ") : null],
       ["Fonte CNPJ", empresa.fonte_cnpj],
     ]);
+    const secundarios = Array.isArray(empresa.cnaes_secundarios)
+      ? empresa.cnaes_secundarios
+      : Array.isArray(empresa.cnaes)
+        ? empresa.cnaes.filter((c) => c && c.tipo === "secundario")
+        : [];
+    if (cnaesWrap && cnaesTb) {
+      if (!secundarios.length) {
+        cnaesWrap.hidden = true;
+        cnaesTb.innerHTML = "";
+      } else {
+        cnaesWrap.hidden = false;
+        cnaesTb.innerHTML = secundarios
+          .map(
+            (c) =>
+              `<tr><td class="mono">${escHtml(
+                c.codigo != null ? String(c.codigo) : "—",
+              )}</td><td>${escHtml(c.descricao || "—")}</td></tr>`,
+          )
+          .join("");
+      }
+    }
     const qsa = Array.isArray(empresa.qsa) ? empresa.qsa : [];
     if (qsaWrap && qsaTb) {
       if (!qsa.length) {
@@ -6480,14 +7423,133 @@
       } else {
         qsaWrap.hidden = false;
         qsaTb.innerHTML = qsa
-          .map(
-            (s) =>
-              `<tr><td>${escHtml(s.nome || "—")}</td><td>${escHtml(
-                s.qualificacao || "—",
-              )}</td></tr>`,
-          )
+          .map((s, idx) => {
+            const pj = s.tipo_pessoa === "pj" && s.raiz_cnpj;
+            const res = s.resolucao || {};
+            const niRes = res.ni || "";
+            const st = res.status || "";
+            let acao = "";
+            if (pj) {
+              const label =
+                st === "enriquecido" && niRes
+                  ? "Ver cadastro"
+                  : st === "falha" || st === "ambiguo"
+                    ? "Tentar de novo"
+                    : "Resolver CNPJ";
+              const erroHint = res.ultimo_erro
+                ? `<div class="muted" style="font-size:0.72rem;margin-top:0.2rem" title="${escHtml(
+                    res.ultimo_erro,
+                  )}">${escHtml(String(res.ultimo_erro).slice(0, 90))}</div>`
+                : "";
+              acao = `<button type="button" class="btn btn-secondary btn-sm" data-qsa-resolve="${idx}" data-raiz="${escHtml(
+                s.raiz_cnpj || "",
+              )}" data-nome="${escHtml(s.nome || "")}" data-qual="${escHtml(
+                s.qualificacao || "",
+              )}" data-ni-res="${escHtml(niRes)}" data-status="${escHtml(
+                st,
+              )}">${escHtml(label)}</button>${erroHint}`;
+            }
+            return `<tr>
+              <td>${escHtml(s.nome || "—")}${
+                pj
+                  ? ` <span class="muted" style="font-size:0.75rem">(empresa)</span>`
+                  : ""
+              }</td>
+              <td>${escHtml(s.qualificacao || "—")}</td>
+              <td class="mono">${escHtml(s.documento || "—")}</td>
+              <td class="mono">${escHtml(s.data_entrada || "—")}</td>
+              <td>${escHtml(s.faixa_etaria || "—")}${
+                acao ? `<div style="margin-top:0.35rem">${acao}</div>` : ""
+              }</td>
+            </tr>`;
+          })
           .join("");
+        qsaTb.querySelectorAll("[data-qsa-resolve]").forEach((btn) => {
+          btn.addEventListener("click", () => onQsaResolveClick(btn));
+        });
       }
+    }
+  }
+
+  const _vencedorStack = [];
+
+  function atualizarBreadcrumbVencedor() {
+    const bc = $("modal-vencedor-breadcrumb");
+    const voltar = $("modal-vencedor-voltar");
+    if (!bc || !voltar) return;
+    if (_vencedorStack.length <= 1) {
+      bc.hidden = true;
+      bc.textContent = "";
+      voltar.hidden = true;
+      return;
+    }
+    bc.hidden = false;
+    bc.textContent = _vencedorStack.map((x) => x.nome || x.ni).join(" → ");
+    voltar.hidden = false;
+  }
+
+  async function onQsaResolveClick(btn) {
+    const raiz = btn.dataset.raiz || "";
+    const nome = btn.dataset.nome || "";
+    const qual = btn.dataset.qual || "";
+    const niRes = btn.dataset.niRes || "";
+    const st = btn.dataset.status || "";
+    const origem =
+      _vencedorStack.length > 0
+        ? _vencedorStack[_vencedorStack.length - 1].ni
+        : "";
+    if (st === "enriquecido" && niRes) {
+      await abrirModalVencedor(niRes, nome, {
+        modo: "cadastro",
+        pushStack: true,
+      });
+      return;
+    }
+    btn.disabled = true;
+    const prev = btn.textContent;
+    btn.textContent = "Resolvendo…";
+    const forcar = st === "falha" || st === "ambiguo" || st === "pendente";
+    const { res, body } = await api(
+      "/api/consultas/vencedores-cnpj/qsa-resolucao/resolver",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          raiz,
+          nome,
+          qualificacao: qual || null,
+          fornecedor_origem_ni: origem || null,
+          forcar: !!forcar,
+        }),
+      },
+    );
+    btn.disabled = false;
+    btn.textContent = prev;
+    if (!res.ok || !body?.ok) {
+      const msg =
+        body?.erro ||
+        body?.detail ||
+        "Não foi possível resolver o CNPJ do sócio.";
+      flashUnidade(msg);
+      // Atualiza o modal para mostrar último erro / botão "Tentar de novo".
+      if (origem) {
+        const origemNome =
+          _vencedorStack.length > 0
+            ? _vencedorStack[_vencedorStack.length - 1].nome
+            : origem;
+        await abrirModalVencedor(origem, origemNome, {
+          modo: "cadastro",
+          pushStack: false,
+          resetStack: false,
+        });
+      }
+      return;
+    }
+    const ni = body.ni;
+    if (ni) {
+      await abrirModalVencedor(ni, body.razao_social || nome, {
+        modo: "cadastro",
+        pushStack: true,
+      });
     }
   }
 
@@ -6537,15 +7599,27 @@
     });
   }
 
-  async function abrirModalVencedor(ni, nomeHint, { modo = "cadastro" } = {}) {
+  async function abrirModalVencedor(
+    ni,
+    nomeHint,
+    { modo = "cadastro", pushStack = false, resetStack = true } = {},
+  ) {
     if (!ni) return;
     const dlg = $("modal-vencedor");
     if (!dlg) return;
+    if (pushStack) {
+      _vencedorStack.push({ ni: String(ni), nome: nomeHint || String(ni) });
+    } else if (resetStack) {
+      _vencedorStack.length = 0;
+      _vencedorStack.push({ ni: String(ni), nome: nomeHint || String(ni) });
+    }
+    atualizarBreadcrumbVencedor();
     $("modal-vencedor-titulo").textContent = nomeHint || "Fornecedor";
     $("modal-vencedor-meta").textContent = fmtCnpjCpf(ni);
     $("modal-vencedor-empresa").innerHTML =
       '<dt></dt><dd class="muted">Carregando…</dd>';
     $("modal-vencedor-qsa-wrap").hidden = true;
+    if ($("modal-vencedor-cnaes-wrap")) $("modal-vencedor-cnaes-wrap").hidden = true;
     $("modal-vencedor-homolog-wrap").hidden = modo !== "homologacoes";
     if ($("modal-vencedor-homolog")) {
       $("modal-vencedor-homolog").innerHTML =
@@ -6560,11 +7634,15 @@
       `/api/consultas/vencedores-cnpj/${encodeURIComponent(ni)}`,
     );
     if (det.res.ok) {
-      $("modal-vencedor-titulo").textContent =
-        det.body.nome_fornecedor || nomeHint || "Fornecedor";
+      const nomeOk = det.body.nome_fornecedor || nomeHint || "Fornecedor";
+      $("modal-vencedor-titulo").textContent = nomeOk;
       $("modal-vencedor-meta").textContent = `${fmtCnpjCpf(ni)} · ${
         det.body.status_cache || "—"
       }`;
+      if (_vencedorStack.length) {
+        _vencedorStack[_vencedorStack.length - 1].nome = nomeOk;
+        atualizarBreadcrumbVencedor();
+      }
       renderEmpresaVencedor(det.body.empresa, { tipo: det.body.tipo });
     } else {
       renderEmpresaVencedor(null, {});
@@ -6604,9 +7682,23 @@
   function fecharModalVencedor() {
     const dlg = $("modal-vencedor");
     if (!dlg) return;
+    _vencedorStack.length = 0;
+    atualizarBreadcrumbVencedor();
     if (typeof dlg.close === "function") dlg.close();
     else dlg.removeAttribute("open");
   }
+
+  $("modal-vencedor-voltar")?.addEventListener("click", async () => {
+    if (_vencedorStack.length <= 1) return;
+    _vencedorStack.pop();
+    const prev = _vencedorStack[_vencedorStack.length - 1];
+    if (!prev) return;
+    await abrirModalVencedor(prev.ni, prev.nome, {
+      modo: "cadastro",
+      pushStack: false,
+      resetStack: false,
+    });
+  });
 
   async function atualizarVencedorIndividual(ni, nome) {
     if (!ni || vencedoresAtualizando.has(ni)) return;
@@ -6784,9 +7876,15 @@
     if (ev.target === $("modal-vencedor")) fecharModalVencedor();
   });
 
-  /* ========== Propostas abertas (visão filial · sem IA) ========== */
+  /* ========== Propostas abertas (visão filial · mediana local + mercado IA) ========== */
   const PROP_PAGE_SIZE = 50;
-  const PROP_COLS = 11;
+  const PROP_COLS = 12;
+  const PROP_COMP_LABEL = {
+    mais_barato: "Processo mais barato que o mercado",
+    alinhado: "Processo alinhado ao mercado",
+    mais_caro: "Processo mais caro que o mercado",
+    indeterminado: "Comparativo indeterminado",
+  };
   let propFiltrosCarregados = false;
   /** Filial cujo cadastro UASG está no select — invalida ao trocar a visão. */
   let propFiltrosFilialId = null;
@@ -6797,6 +7895,9 @@
   let propSortKey = "horas_restantes";
   let propSortDir = "asc";
   let propItemAtual = null;
+  let propItemAtualId = null;
+  let propMercadoBusy = false;
+  let propMercadoPrompt = "";
 
   function propFilialIdAtual(me = state.me) {
     const id =
@@ -6836,6 +7937,35 @@
     return fmtMoedaBr(Number(n));
   }
 
+  /** Data PNCP na grade (só dia) — hora/controle ficam no tooltip. */
+  function fmtDataPncpDia(raw) {
+    if (raw == null) return "";
+    const s = String(raw).trim();
+    if (!s) return "";
+    const br = s.match(/^(\d{2}\/\d{2}\/\d{4})/);
+    if (br) return br[1];
+    const iso = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (iso) return `${iso[3]}/${iso[2]}/${iso[1]}`;
+    return s.length > 10 ? s.slice(0, 10) : s;
+  }
+
+  function propFmtEncerramento(r) {
+    const raw = r?.data_encerramento_proposta_pncp;
+    if (raw != null && String(raw).trim()) return fmtDataPncpDia(raw);
+    if (r?.encerramento_iso) {
+      const d = new Date(r.encerramento_iso);
+      if (!Number.isNaN(d.getTime())) {
+        return d.toLocaleDateString("pt-BR", {
+          day: "2-digit",
+          month: "2-digit",
+          year: "numeric",
+        });
+      }
+      return fmtDataPncpDia(r.encerramento_iso);
+    }
+    return "";
+  }
+
   async function carregarPropostasFiltros() {
     const { res, body } = await api("/api/propostas-abertas/filtros");
     if (!res.ok) return;
@@ -6865,6 +7995,10 @@
       body.filial_id != null ? Number(body.filial_id) : propFilialIdAtual();
   }
 
+  function propEhAdmin() {
+    return !!state.me?.permissoes?.admin;
+  }
+
   function propFiltroParams() {
     const params = new URLSearchParams();
     const horizonte = $("prop-filtro-horizonte")?.value?.trim() || "todos";
@@ -6872,10 +8006,12 @@
     const tipo = $("prop-filtro-tipo")?.value?.trim();
     const q = $("prop-filtro-q")?.value?.trim();
     const acompanhamento = $("prop-filtro-acompanhamento")?.value?.trim();
+    const ia = $("prop-filtro-ia")?.value?.trim() || "todos";
     params.set("horizonte", horizonte);
     if (uasg) params.set("codigo_uasg", uasg);
     if (tipo) params.set("material_ou_servico", tipo);
     if (q) params.set("q", q);
+    if (ia && ia !== "todos") params.set("ia_desvio", ia);
     if (
       acompanhamento === "minhas" ||
       acompanhamento === "sem" ||
@@ -6901,10 +8037,75 @@
     if (form) form.reset();
     const h = $("prop-filtro-horizonte");
     if (h) h.value = "todos";
+    const ia = $("prop-filtro-ia");
+    if (ia) ia.value = "todos";
     multiSelectOf("#prop-filtro-modalidade")?.clear({ silent: true });
     propSortKey = "horas_restantes";
     propSortDir = "asc";
     propPage = 1;
+  }
+
+  function tituloAnaliseIa(analise) {
+    if (!analise) return "Sem análise de mercado IA";
+    if (analise.status === "pendente") return "Análise IA em andamento";
+    if (analise.status !== "ok") return "Análise IA com erro";
+    const base = PROP_COMP_LABEL[analise.comparativo] || "Análise concluída";
+    const d = analise.desvio_percentual_aprox;
+    if (d == null || !Number.isFinite(Number(d))) return base;
+    const n = Number(d);
+    const sign = n > 0 ? "+" : "";
+    return `${base} · ${sign}${n}%`;
+  }
+
+  function fmtDesvioIaPct(analise) {
+    const desvioNum = Number(analise?.desvio_percentual_aprox);
+    if (analise?.desvio_percentual_aprox == null || !Number.isFinite(desvioNum)) return "";
+    const abs = Math.abs(desvioNum).toLocaleString("pt-BR", {
+      maximumFractionDigits: Math.abs(desvioNum) >= 10 ? 0 : 1,
+    });
+    const sign = desvioNum > 0 ? "+" : desvioNum < 0 ? "−" : "";
+    return `${sign}${abs}%`;
+  }
+
+  function pillAnaliseIa(analise) {
+    const title = tituloAnaliseIa(analise);
+    if (!analise || analise.status === "pendente") {
+      return (
+        `<span class="prop-ia-cell prop-ia-table-pendente" role="img" ` +
+        `aria-label="Sem análise de IA" title="${escHtml(title)}">` +
+        `<span class="prop-ia-mark" aria-hidden="true"></span></span>`
+      );
+    }
+    if (analise.status !== "ok") {
+      return (
+        `<span class="prop-ia-cell prop-ia-table-erro" role="img" ` +
+        `aria-label="Análise de IA indisponível" title="${escHtml(title)}">` +
+        `<span class="prop-ia-mark" aria-hidden="true"></span></span>`
+      );
+    }
+    const comparativo = analise.comparativo || "indeterminado";
+    const pct = fmtDesvioIaPct(analise);
+    const ariaBase = PROP_COMP_LABEL[comparativo] || "Análise concluída";
+    const aria = pct ? `${ariaBase} · ${pct}` : ariaBase;
+    const pctHtml = pct ? `<span class="prop-ia-pct">${escHtml(pct)}</span>` : "";
+    return (
+      `<span class="prop-ia-cell prop-ia-table-${escHtml(comparativo)}" role="img" ` +
+      `aria-label="${escHtml(aria)}" title="${escHtml(title)}">` +
+      `<span class="prop-ia-mark" aria-hidden="true"></span>${pctHtml}</span>`
+    );
+  }
+
+  function atualizarAnaliseIaTabela(itemId, analise) {
+    const item = propLastItems.find((r) => String(r.item_id) === String(itemId));
+    if (!item || !analise) return;
+    const estruturado = analise.resposta_estruturada || {};
+    item.analise_ia = {
+      status: analise.status,
+      comparativo: estruturado.comparativo || null,
+      desvio_percentual_aprox: estruturado.desvio_percentual_aprox ?? null,
+      criado_em: analise.criado_em || null,
+    };
+    renderPropostasTabela();
   }
 
   function propMaxPage() {
@@ -6989,24 +8190,32 @@
       .map((r) => {
         const temResp = !!r.responsavel;
         const mark = pillResponsavel(r);
-        const desc = (r.descricao_resumida || "—").slice(0, 90);
+        const desc = r.descricao_resumida || "—";
         const uasgLabel = r.unidade_nome
           ? `${r.unidade_compradora} · ${r.unidade_nome}`
           : r.unidade_compradora || "—";
         const mod = r.modalidade_descricao || "";
+        const encRaw = String(
+          r?.data_encerramento_proposta_pncp || r?.encerramento_iso || "",
+        ).trim();
+        const enc = propFmtEncerramento(r);
+        const encCell = enc
+          ? `<td class="col-encerramento" title="${escHtml(encRaw || enc)}">${escHtml(enc)}</td>`
+          : `<td class="col-encerramento muted">—</td>`;
         return `<tr data-item-id="${r.item_id}" class="${temResp ? "compras-row--acomp" : ""}" title="Ver detalhe do item">
+          <td class="col-analise-ia">${pillAnaliseIa(r.analise_ia)}</td>
           <td class="col-prazo">${propPillUrgencia(r.urgencia, r.horas_restantes)}</td>
+          ${encCell}
           <td class="col-num-compra" title="${escHtml(mod ? `${r.numero_compra} · ${mod}` : r.numero_compra || "")}"><strong>${escHtml(
             r.numero_compra || "—",
           )}</strong>${mark}</td>
-          <td class="col-processo">${escHtml(r.processo || "—")}</td>
-          <td class="col-num">${escHtml(r.numero_item ?? "—")}</td>
-          <td title="${escHtml(r.descricao_resumida || "")}">${escHtml(desc)}</td>
-          <td class="col-num">${escHtml(r.codigo_ncm || "—")}</td>
-          <td class="col-num">${escHtml(r.quantidade || "—")}</td>
+          <td class="col-processo" title="${escHtml(r.processo || "")}">${escHtml(r.processo || "—")}</td>
+          <td class="col-num col-item">${escHtml(r.numero_item ?? "—")}</td>
+          <td class="col-descricao" title="${escHtml(r.descricao_resumida || "")}">${escHtml(desc)}</td>
+          <td class="col-num col-qtd">${escHtml(r.quantidade || "—")}</td>
           <td class="col-num col-money">${escHtml(propFmtMoney(r.valor_unitario_estimado_num))}</td>
           <td class="col-num col-money">${escHtml(propFmtMoney(r.valor_total_num))}</td>
-          <td class="col-num">${propPillDesvio(r.desvio_preco)}</td>
+          <td class="col-num col-desvio">${propPillDesvio(r.desvio_preco)}</td>
           <td class="col-uasg" title="${escHtml(uasgLabel)}">${escHtml(r.unidade_compradora || "—")}</td>
         </tr>`;
       })
@@ -7081,6 +8290,251 @@
       .join("");
   }
 
+  function fmtFaixaMoedaProp(n) {
+    if (n == null || n === "") return "—";
+    return propFmtMoney(n);
+  }
+
+  function renderPropIaResultado(analise) {
+    const box = $("modal-prop-ia-resultado");
+    if (!box) return;
+    if (!analise) {
+      box.hidden = true;
+      box.innerHTML = "";
+      box.classList.remove("err");
+      return;
+    }
+    box.hidden = false;
+    const ok = analise.status === "ok";
+    box.classList.toggle("err", !ok);
+    if (!ok) {
+      box.innerHTML =
+        `<p class="prop-ia-resultado-meta"><span class="prop-ia-status-erro">Erro</span>` +
+        `${analise.criado_em ? ` · ${escHtml(analise.criado_em)}` : ""}` +
+        `${analise.provedor_nome ? ` · ${escHtml(analise.provedor_nome)}` : ""}</p>` +
+        `<p class="prop-ia-texto">${escHtml(analise.erro || "Falha na busca de preços de mercado.")}</p>`;
+      return;
+    }
+    const est = analise.resposta_estruturada || {};
+    const faixa = est.faixa_unitario || {};
+    const comp = est.comparativo || "";
+    const compLabel = PROP_COMP_LABEL[comp] || "";
+    const metaParts = [analise.criado_em, analise.provedor_nome, analise.modelo].filter(Boolean);
+    let faixaHtml = "";
+    if (faixa.minimo != null || faixa.tipico != null || faixa.maximo != null) {
+      faixaHtml =
+        `<div class="prop-ia-faixa">` +
+        `<div class="prop-ia-faixa-chip"><span>Mín.</span><strong>${escHtml(fmtFaixaMoedaProp(faixa.minimo))}</strong></div>` +
+        `<div class="prop-ia-faixa-chip"><span>Típico</span><strong>${escHtml(fmtFaixaMoedaProp(faixa.tipico))}</strong></div>` +
+        `<div class="prop-ia-faixa-chip"><span>Máx.</span><strong>${escHtml(fmtFaixaMoedaProp(faixa.maximo))}</strong></div>` +
+        `</div>`;
+    }
+    const desvio = est.desvio_percentual_aprox;
+    const desvioHtml =
+      desvio != null && Number.isFinite(Number(desvio))
+        ? `<p class="prop-ia-desvio">Desvio aproximado vs. processo: <strong>${Number(desvio) > 0 ? "+" : ""}${escHtml(String(Number(desvio)))}%</strong></p>`
+        : "";
+    const achados = Array.isArray(est.achados) ? est.achados : [];
+    let achadosHtml = "";
+    if (achados.length) {
+      const tipoLabel = {
+        marketplace: "Marketplace",
+        varejo: "Varejo",
+        atacado_b2b: "Atacado / B2B",
+        painel_publico: "Painel público",
+        catalogo: "Catálogo",
+        fabricante: "Fabricante",
+        outro: "Outro",
+      };
+      const rows = achados
+        .map((a) => {
+          const site = a?.site || "—";
+          const tipo = tipoLabel[a?.tipo] || a?.tipo || "—";
+          const preco = a?.preco_unitario != null ? fmtFaixaMoedaProp(a.preco_unitario) : "—";
+          const produto = a?.produto || "—";
+          const ref = a?.referencia_data || "";
+          const nota = a?.nota || "";
+          const url = (a?.url && String(a.url).trim()) || "";
+          const urlCell =
+            url && /^https?:\/\//i.test(url)
+              ? `<a href="${escHtml(url)}" target="_blank" rel="noopener noreferrer" class="prop-ia-achado-link">Abrir</a>`
+              : `<span class="muted">${escHtml(url || "—")}</span>`;
+          const detalhe = [ref, nota].filter(Boolean).join(" · ");
+          return (
+            `<tr><td><strong>${escHtml(site)}</strong><br><span class="prop-ia-achado-tipo">${escHtml(tipo)}</span></td>` +
+            `<td class="col-num">${escHtml(preco)}</td>` +
+            `<td>${escHtml(produto)}${detalhe ? `<br><span class="muted">${escHtml(detalhe)}</span>` : ""}</td>` +
+            `<td>${urlCell}</td></tr>`
+          );
+        })
+        .join("");
+      achadosHtml =
+        `<div class="prop-ia-achados"><h5 class="prop-ia-achados-titulo">Sites e preços encontrados</h5>` +
+        `<div class="table-wrap prop-ia-achados-scroll"><table class="data-table prop-ia-achados-table">` +
+        `<thead><tr><th>Site / fonte</th><th class="col-num">Preço unit.</th><th>Produto / oferta</th><th>Referência</th></tr></thead>` +
+        `<tbody>${rows}</tbody></table></div></div>`;
+    }
+    const textoVisivel = est.resumo_item
+      ? [
+          est.resumo_item,
+          est.observacoes ? `\n\nObservações: ${est.observacoes}` : "",
+          Array.isArray(est.fontes) && est.fontes.length
+            ? `\n\nFontes: ${est.fontes.join("; ")}`
+            : "",
+        ].join("")
+      : analise.resposta_texto || "—";
+    const bruto =
+      analise.resposta_texto && est.resumo_item
+        ? `<details class="prop-prompt-wrap"><summary>Resposta completa da IA</summary><pre class="prop-ia-texto">${escHtml(analise.resposta_texto)}</pre></details>`
+        : "";
+    box.innerHTML =
+      `<p class="prop-ia-resultado-meta"><span class="prop-ia-status-ok">Concluída</span>` +
+      `${metaParts.length ? ` · ${escHtml(metaParts.join(" · "))}` : ""}</p>` +
+      `${compLabel ? `<span class="prop-ia-comparativo prop-ia-comp-${escHtml(comp)}">${escHtml(compLabel)}</span>` : ""}` +
+      `${faixaHtml}${desvioHtml}${achadosHtml}` +
+      `<pre class="prop-ia-texto">${escHtml(textoVisivel)}</pre>${bruto}`;
+  }
+
+  function renderPropIaHistorico(historico) {
+    const wrap = $("modal-prop-ia-historico-wrap");
+    const ul = $("modal-prop-ia-historico");
+    if (!wrap || !ul) return;
+    const lista = Array.isArray(historico) ? historico : [];
+    if (!lista.length) {
+      wrap.hidden = true;
+      ul.innerHTML = "";
+      return;
+    }
+    wrap.hidden = false;
+    ul.innerHTML = lista
+      .map((a) => {
+        const stCls =
+          a.status === "ok"
+            ? "prop-ia-status-ok"
+            : a.status === "erro"
+              ? "prop-ia-status-erro"
+              : "prop-ia-status-pendente";
+        const stLabel = a.status === "ok" ? "ok" : a.status === "erro" ? "erro" : a.status || "—";
+        return (
+          `<li data-analise-id="${a.id}">` +
+          `<span class="${stCls}">${escHtml(stLabel)}</span>` +
+          `<span>${escHtml(a.criado_em || "—")}</span>` +
+          `<span class="muted">${escHtml(a.provedor_nome || a.modelo || "—")}</span>` +
+          `<button type="button" class="btn btn-secondary btn-sm btn-prop-ver-analise">Ver</button></li>`
+        );
+      })
+      .join("");
+    ul.querySelectorAll(".btn-prop-ver-analise").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = Number(btn.closest("li")?.dataset.analiseId);
+        const found = lista.find((x) => x.id === id);
+        if (found) renderPropIaResultado(found);
+      });
+    });
+  }
+
+  function resetPropIaPainel() {
+    propMercadoPrompt = "";
+    const promptEl = $("modal-prop-prompt");
+    if (promptEl) promptEl.textContent = "";
+    const wrap = $("modal-prop-prompt-wrap");
+    if (wrap) wrap.open = false;
+    const meta = $("modal-prop-ia-meta");
+    if (meta) meta.textContent = "";
+    renderPropIaResultado(null);
+    renderPropIaHistorico([]);
+    const btn = $("btn-prop-buscar-mercado");
+    if (btn) {
+      const admin = propEhAdmin();
+      btn.hidden = false;
+      btn.disabled = !admin || propMercadoBusy;
+      btn.title = admin
+        ? "Consulta preços de mercado via tokens ativos"
+        : "Somente administradores podem disparar a busca";
+      btn.textContent = "Buscar preços de mercado";
+    }
+  }
+
+  async function carregarPropMercadoIa(itemId) {
+    const meta = $("modal-prop-ia-meta");
+    const { res, body } = await api(`/api/propostas-abertas/itens/${itemId}/mercado-ia`);
+    if (!res.ok) {
+      if (meta) meta.textContent = body?.detail || "Falha ao carregar análises de IA.";
+      return;
+    }
+    propMercadoPrompt = body.prompt_previsto || "";
+    const promptEl = $("modal-prop-prompt");
+    if (promptEl) promptEl.textContent = propMercadoPrompt;
+    if (body.aviso && $("modal-prop-ia-aviso")) {
+      $("modal-prop-ia-aviso").textContent =
+        `${body.aviso} Utiliza os tokens ativos cadastrados em Operação → Provedores de IA.`;
+    }
+    renderPropIaHistorico(body.historico || []);
+    if (body.ultima) {
+      renderPropIaResultado(body.ultima);
+      if (meta) {
+        meta.textContent = body.historico?.length
+          ? `${body.historico.length} análise(s) registrada(s)`
+          : "";
+      }
+    } else if (meta) {
+      meta.textContent = propEhAdmin()
+        ? "Nenhuma busca ainda — use o botão para consultar o mercado via IA."
+        : "Nenhuma análise registrada para este item.";
+    }
+  }
+
+  async function buscarPrecoMercadoIa() {
+    if (!propItemAtualId || propMercadoBusy) return;
+    if (!propEhAdmin()) {
+      const meta = $("modal-prop-ia-meta");
+      if (meta) meta.textContent = "Somente administradores podem disparar a busca.";
+      return;
+    }
+    propMercadoBusy = true;
+    const btn = $("btn-prop-buscar-mercado");
+    const meta = $("modal-prop-ia-meta");
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = "Consultando IA…";
+    }
+    if (meta) {
+      meta.textContent =
+        "Enviando prompt com Descrição, NCM, Qtd, Unitário e Total est.…";
+    }
+    try {
+      const { res, body } = await api(
+        `/api/propostas-abertas/itens/${propItemAtualId}/mercado-ia`,
+        { method: "POST", body: "{}" },
+      );
+      if (!res.ok) {
+        throw new Error(body?.detail || "Falha na busca.");
+      }
+      renderPropIaResultado(body);
+      atualizarAnaliseIaTabela(propItemAtualId, body);
+      await carregarPropMercadoIa(propItemAtualId);
+      if (meta) {
+        meta.textContent =
+          body.status === "ok"
+            ? `Busca concluída via ${body.provedor_nome || "IA"}${body.modelo ? ` · ${body.modelo}` : ""}.`
+            : body.erro || "Busca finalizada com erro — item original intacto.";
+      }
+    } catch (err) {
+      if (meta) meta.textContent = err.message || "Falha na busca.";
+      renderPropIaResultado({
+        status: "erro",
+        erro: err.message || "Falha na busca de preços de mercado.",
+        criado_em: new Date().toISOString().slice(0, 19),
+      });
+    } finally {
+      propMercadoBusy = false;
+      if (btn) {
+        btn.disabled = !propEhAdmin();
+        btn.textContent = "Buscar preços de mercado";
+      }
+    }
+  }
+
   async function abrirDetalheProposta(itemId) {
     const { res, body } = await api(`/api/propostas-abertas/itens/${itemId}`);
     if (!res.ok) {
@@ -7088,6 +8542,8 @@
       return;
     }
     propItemAtual = body;
+    propItemAtualId = itemId;
+    resetPropIaPainel();
     const dlg = $("modal-prop-item");
     const it = body.item || {};
     const c = body.contratacao || {};
@@ -7183,11 +8639,13 @@
     }
     if (dlg && typeof dlg.showModal === "function") dlg.showModal();
     else if (dlg) dlg.setAttribute("open", "");
+    await carregarPropMercadoIa(itemId);
   }
 
   function fecharModalProposta() {
     const dlg = $("modal-prop-item");
     propItemAtual = null;
+    propItemAtualId = null;
     if (!dlg) return;
     if (typeof dlg.close === "function") dlg.close();
     else dlg.removeAttribute("open");
@@ -7235,6 +8693,192 @@
     fecharModalProposta();
     abrirDetalheCompra(cid);
   });
+  $("btn-prop-buscar-mercado")?.addEventListener("click", () => {
+    buscarPrecoMercadoIa();
+  });
+
+  const ICONE_ACAO_PATH = {
+    refresh:
+      "M8 1.5a6.5 6.5 0 0 0-5.7 3.4V3.25a.75.75 0 0 0-1.5 0v3.5c0 .41.34.75.75.75h3.5a.75.75 0 0 0 0-1.5H3.48A5 5 0 1 1 3 8a.75.75 0 0 0-1.5 0A6.5 6.5 0 1 0 8 1.5z",
+    sync: "M8 1.5a6.5 6.5 0 0 0-5.7 3.4V3.25a.75.75 0 0 0-1.5 0v3.5c0 .41.34.75.75.75h3.5a.75.75 0 0 0 0-1.5H3.48A5 5 0 1 1 3 8a.75.75 0 0 0-1.5 0A6.5 6.5 0 1 0 8 1.5z",
+    edit: "M11.7 1.8a1.4 1.4 0 0 1 2 0l.5.5a1.4 1.4 0 0 1 0 2L6.4 12.1 3 13l.9-3.4 7.8-7.8zM10.6 3.4 5 9l-.3 1.2L5.9 9.9l5.6-5.6-.9-.9z",
+    code: "M5.7 4.2 2.4 8l3.3 3.8.9-.8L3.9 8l2.7-3-.9-.8zm4.6 0-.9.8L12.1 8l-2.7 3 .9.8L13.6 8l-3.3-3.8zM8.7 3.2 6.4 12.8l1 .3 2.3-9.6-1-.3z",
+    id: "M2.5 3.2h11c.7 0 1.2.5 1.2 1.2v7.2c0 .7-.5 1.2-1.2 1.2h-11c-.7 0-1.2-.5-1.2-1.2V4.4c0-.7.5-1.2 1.2-1.2zm.4 1.5v1.4h2.2V4.7H2.9zm3.4 0v1.4h6.8V4.7H6.3zM2.9 8v3h10.2V8H2.9z",
+    trash:
+      "M6.2 2.2h3.6l.4.8H13v1.2H3V3h2.8l.4-.8zM4.1 5.2h7.8l-.5 8.1c0 .5-.4.9-.9.9H5.5c-.5 0-.9-.4-.9-.9L4.1 5.2zm2 1.4v5.4h1V6.6h-1zm2.4 0v5.4h1V6.6h-1z",
+    pause: "M4.4 3.2h2.2v9.6H4.4V3.2zm5 0h2.2v9.6H9.4V3.2z",
+    play: "M5 3.2v9.6L12.4 8 5 3.2z",
+    unlock:
+      "M8 1.8a3 3 0 0 0-3 3V6.2H4.2c-.6 0-1 .4-1 1v5.4c0 .6.4 1 1 1h7.6c.6 0 1-.4 1-1V7.2c0-.6-.4-1-1-1H6.4V4.8A1.6 1.6 0 0 1 9.4 4a.75.75 0 0 0 1.4-.5A3.1 3.1 0 0 0 8 1.8z",
+    lock: "M8 1.8a3 3 0 0 0-3 3V6.2H4.2c-.6 0-1 .4-1 1v5.4c0 .6.4 1 1 1h7.6c.6 0 1-.4 1-1V7.2c0-.6-.4-1-1-1H11V4.8a3 3 0 0 0-3-3zm0 1.5a1.5 1.5 0 0 1 1.5 1.5V6.2h-3V4.8A1.5 1.5 0 0 1 8 3.3z",
+    open: "M3.2 3.2h4.1v1.3H4.5v7h7V8.8h1.3v3.5c0 .4-.3.7-.7.7H3.9c-.4 0-.7-.3-.7-.7V3.9c0-.4.3-.7.7-.7zm6.2 0h3.4v3.4h-1.3V5.5L8.2 8.8 7.3 7.9l3.3-3.3H9.4V3.2z",
+    eye: "M8 3.4c3.2 0 5.6 2.3 6.5 4.6C13.6 10.3 11.2 12.6 8 12.6S2.4 10.3 1.5 8C2.4 5.7 4.8 3.4 8 3.4zm0 1.4A3.2 3.2 0 1 0 8 11.2 3.2 3.2 0 0 0 8 4.8zm0 1.4A1.8 1.8 0 1 1 8 9.8 1.8 1.8 0 0 1 8 6.2z",
+    map: "M2.4 3.4 6 2.2l4 1.4 3.6-1.2v10.2L10 13.8 6 12.4 2.4 13.6V3.4zm4.3.5v7.3l2.6.9V5.3L6.7 3.9z",
+    undo: "M7.2 3.1 3.4 6.4l3.8 3.3V7.6h2.4a3.2 3.2 0 1 1 0 6.4H6.2v-1.4h3.4a1.8 1.8 0 1 0 0-3.6H7.2v-1.9z",
+    check: "M6.4 11.3 2.8 7.7l1.1-1.1 2.5 2.5 5.7-5.7 1.1 1.1-6.8 6.8z",
+    save: "M3.2 2.4h7.4L13.6 5v8.2c0 .4-.3.8-.8.8H3.2c-.4 0-.8-.4-.8-.8V3.2c0-.4.4-.8.8-.8zm1.4 1.3v3.2h5.2V3.7H4.6zm0 9h6.8V8.4H4.6v4.3z",
+    close:
+      "M4.2 3.1a.75.75 0 0 1 1.06 0L8 5.84l2.74-2.74a.75.75 0 1 1 1.06 1.06L9.06 6.9l2.74 2.74a.75.75 0 1 1-1.06 1.06L8 7.96l-2.74 2.74a.75.75 0 0 1-1.06-1.06L6.94 6.9 4.2 4.16a.75.75 0 0 1 0-1.06z",
+    filter: "M2.4 3.2h11.2l-4.2 5v4.2l-2.8 1.2V8.2L2.4 3.2z",
+    plus: "M7.25 2.6h1.5v4.65H13.4v1.5H8.75V13.4h-1.5V8.75H2.6v-1.5h4.65V2.6z",
+    link: "M6.4 9.6 5.3 10.7a2.2 2.2 0 0 1-3.1-3.1L4.4 5.4a2.2 2.2 0 0 1 3.1 0l.4.4-1 1-.4-.4a.8.8 0 0 0-1.1 0L3.2 8.6a.8.8 0 0 0 1.1 1.1l1.1-1.1 1 1zm3.2-3.2 1.1-1.1a2.2 2.2 0 0 1 3.1 3.1L11.6 10.6a2.2 2.2 0 0 1-3.1 0l-.4-.4 1-1 .4.4a.8.8 0 0 0 1.1 0l2.2-2.2a.8.8 0 0 0-1.1-1.1L10.6 7.4l-1-1z",
+    search:
+      "M11.7 10.3a5.5 5.5 0 1 0-1.4 1.4l3.3 3.3a1 1 0 0 0 1.4-1.4l-3.3-3.3zM6.5 10a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z",
+    spark: "M8 1.6 9.1 6 13.6 7.2 9.1 8.4 8 12.8 6.9 8.4 2.4 7.2 6.9 6 8 1.6zM12.2 10.4l.5 1.6 1.6.5-1.6.5-.5 1.6-.5-1.6-1.6-.5 1.6-.5.5-1.6z",
+    archive:
+      "M2.6 3.2h10.8v2.2H2.6V3.2zm.6 3.2h9.6v6.2c0 .5-.4.9-.9.9H4.1c-.5 0-.9-.4-.9-.9V6.4zm3 1.6v1.3h3.6V8H6.2z",
+    mail: "M2.4 3.6h11.2c.4 0 .8.3.8.8v7.2c0 .4-.4.8-.8.8H2.4c-.4 0-.8-.4-.8-.8V4.4c0-.5.4-.8.8-.8zm.4 1.5v.3L8 8.7l5.2-3.3v-.3H2.8zm0 1.8v4.3h10.4V6.9L8 10.2 2.8 6.9z",
+    shield: "M8 1.7 13 3.4v4.1c0 3-2.1 5.4-5 6.3-2.9-.9-5-3.3-5-6.3V3.4L8 1.7zm0 2.1L4.6 4.8v2.7c0 2.1 1.4 3.9 3.4 4.7 2-.8 3.4-2.6 3.4-4.7V4.8L8 3.8z",
+    shieldoff:
+      "M8 1.7 13 3.4v4.1c0 3-2.1 5.4-5 6.3-2.9-.9-5-3.3-5-6.3V3.4L8 1.7zM4.4 4.2l7.4 7.4-.9.9-1.2-1.2A6 6 0 0 1 8 12.6c-2-.8-3.4-2.6-3.4-4.7V5.6l-.2-.2v-1.2z",
+    logout: "M6.2 2.6h-3c-.4 0-.8.3-.8.8v9.2c0 .4.4.8.8.8h3v-1.3H3.8V3.9h2.4V2.6zm3.1 2.2-.9.9 1.5 1.5H6.4v1.3h3.5l-1.5 1.5.9.9L13 7.7 9.3 4.8z",
+    user: "M8 2.2a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zM3.4 12.8c0-2.2 1.9-3.6 4.6-3.6s4.6 1.4 4.6 3.6v.6H3.4v-.6z",
+    useroff:
+      "M8 2.2a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zM3.4 12.8c0-2.2 1.9-3.6 4.6-3.6.6 0 1.2.1 1.7.3l-5.4 2.7c-.6.1-.9.4-.9.6zm8.3-1.2 1.4 1.4-.9.9-1.4-1.4-1.4 1.4-.9-.9 1.4-1.4-1.4-1.4.9-.9 1.4 1.4 1.4-1.4.9.9-1.4 1.4z",
+    message:
+      "M2.6 2.8h10.8c.5 0 .9.4.9.9v6.2c0 .5-.4.9-.9.9H7.1L4.2 13.2V10.8H2.6c-.5 0-.9-.4-.9-.9V3.7c0-.5.4-.9.9-.9z",
+    login: "M9.4 2.6h3.4c.4 0 .8.3.8.8v9.2c0 .4-.4.8-.8.8H9.4v-1.3h2.6V3.9H9.4V2.6zM3 7.1h4.2L5.8 5.7l.9-.9L9.8 7.8 6.7 10.9l-.9-.9 1.4-1.4H3V7.1z",
+  };
+
+  const ICONE_POR_ROTULO = {
+    Editar: "edit",
+    "Alterar nome": "edit",
+    "Alterar código": "code",
+    "Alterar CNPJ": "id",
+    "Informar CNPJ": "id",
+    Excluir: "trash",
+    Desativar: "pause",
+    Ativar: "play",
+    Reativar: "play",
+    "Liberar sessão": "unlock",
+    Abrir: "open",
+    "Abrir visão": "open",
+    "Abrir contratação": "open",
+    Ver: "eye",
+    "Ver Brasil": "map",
+    Monitorar: "eye",
+    "Herdar de novo": "undo",
+    Concluir: "check",
+    Reabrir: "undo",
+    Atualizar: "refresh",
+    "Avaliar agora": "refresh",
+    "Recalcular plano": "refresh",
+    "Reprocessar falhas": "refresh",
+    "Executar agora": "play",
+    "Processar pendentes": "play",
+    Salvar: "save",
+    "Salvar alterações": "save",
+    Cancelar: "close",
+    Fechar: "close",
+    Aplicar: "check",
+    Filtrar: "filter",
+    Lançar: "plus",
+    Criar: "plus",
+    "Criar organização": "plus",
+    "Adicionar unidade": "plus",
+    Vincular: "link",
+    "Associar município": "plus",
+    "Sincronizar catálogo": "sync",
+    Enriquecer: "spark",
+    Consultar: "search",
+    "Backup agora": "archive",
+    "Enviar teste": "mail",
+    "Enviar acesso": "mail",
+    "Ativar restrição": "lock",
+    "Liberar acesso": "unlock",
+    "Autorizar exceções nesta filial": "shield",
+    "Autorizar / gerenciar exceções da filial": "shield",
+    "Revogar autorização de exceções": "shieldoff",
+    Sair: "logout",
+    Assumir: "user",
+    "Deixar de acompanhar": "useroff",
+    "Registrar questionamento": "message",
+    "Marcar respondido": "check",
+    "Retirar questionamento": "undo",
+    "Marcar todas": "check",
+    Limpar: "close",
+    Entrar: "login",
+    "Criar administrador": "plus",
+    "Encerrar sessão anterior e entrar": "login",
+  };
+
+  const SELETOR_BOTAO_TEXTO =
+    ".ind-periodo-btn, .ind-analise-btn, .ind-metrica-btn, .ind-geo-mode-btn, .ind-geo-rank-item, .ind-quad-ano-btn, .ind-geo-fs, .ms-trigger, .link-vencedor, .nav-btn";
+
+  function svgAcao(nome) {
+    const d = ICONE_ACAO_PATH[nome] || ICONE_ACAO_PATH.check;
+    return `<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path fill="currentColor" d="${d}"/></svg>`;
+  }
+
+  function rotuloBotao(btn) {
+    return (btn.textContent || "").replace(/\s+/g, " ").trim();
+  }
+
+  function decorarBotaoAcao(btn) {
+    if (!(btn instanceof HTMLButtonElement)) return;
+    if (btn.matches(SELETOR_BOTAO_TEXTO)) return;
+    if (btn.querySelector("svg") && !rotuloBotao(btn)) {
+      btn.classList.add("btn-icon");
+      return;
+    }
+    const rotulo = rotuloBotao(btn);
+    if (!rotulo) return;
+    const icone = ICONE_POR_ROTULO[rotulo];
+    if (!icone) return;
+    const manterTexto =
+      btn.closest("#form-auth-login") ||
+      btn.closest("#form-auth-bootstrap") ||
+      btn.id === "btn-auth-takeover";
+    if (manterTexto) {
+      if (btn.querySelector("svg")) return;
+      btn.classList.add("btn-com-icone");
+      btn.insertAdjacentHTML("afterbegin", svgAcao(icone));
+      return;
+    }
+    const anterior = btn.dataset.iconeRotulo || "";
+    if (!anterior) {
+      if (!btn.getAttribute("title")) btn.setAttribute("title", rotulo);
+      if (!btn.getAttribute("aria-label")) btn.setAttribute("aria-label", rotulo);
+    } else if (anterior !== rotulo) {
+      if (!btn.getAttribute("title") || btn.getAttribute("title") === anterior) {
+        btn.setAttribute("title", rotulo);
+      }
+      btn.setAttribute("aria-label", rotulo);
+    }
+    btn.classList.add("btn-icon");
+    btn.dataset.iconeRotulo = rotulo;
+    btn.innerHTML = svgAcao(icone);
+  }
+
+  function decorarBotoesAcao(raiz) {
+    const escopo = raiz && raiz.querySelectorAll ? raiz : document;
+    if (escopo instanceof HTMLButtonElement) decorarBotaoAcao(escopo);
+    escopo.querySelectorAll?.("button").forEach(decorarBotaoAcao);
+  }
+
+  const obsBotoesAcao = new MutationObserver((mutacoes) => {
+    for (const m of mutacoes) {
+      if (m.type === "characterData") {
+        const btn = m.target.parentElement?.closest?.("button");
+        if (btn) decorarBotaoAcao(btn);
+        continue;
+      }
+      m.addedNodes.forEach((no) => {
+        if (no.nodeType !== 1) {
+          const btn = no.parentElement?.closest?.("button");
+          if (btn && !btn.querySelector("svg")) decorarBotaoAcao(btn);
+          return;
+        }
+        if (no.matches?.("button")) decorarBotaoAcao(no);
+        no.querySelectorAll?.("button").forEach(decorarBotaoAcao);
+        const dono = no.closest?.("button") || no.parentElement?.closest?.("button");
+        if (dono && !dono.querySelector("svg")) decorarBotaoAcao(dono);
+      });
+    }
+  });
+
+  decorarBotoesAcao(document);
+  obsBotoesAcao.observe(document.body, { childList: true, subtree: true, characterData: true });
 
   refreshMe();
 })();

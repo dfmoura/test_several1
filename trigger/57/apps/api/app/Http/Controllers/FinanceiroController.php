@@ -9,6 +9,9 @@ use App\Models\NfseTomada;
 use App\Models\Titulo;
 use App\Services\Auditoria\AuditoriaService;
 use App\Services\Financeiro\FinanceiroService;
+use App\Services\Financeiro\NfseAdnService;
+use App\Services\Financeiro\NfseDanfseService;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 use App\Services\Financeiro\TituloBaixaService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -19,6 +22,8 @@ class FinanceiroController extends Controller
         private readonly FinanceiroService $fin,
         private readonly TituloBaixaService $baixas,
         private readonly AuditoriaService $auditoria,
+        private readonly NfseAdnService $nfseAdn,
+        private readonly NfseDanfseService $nfseDanfse,
     ) {}
 
     public function naturezas(): JsonResponse
@@ -97,6 +102,16 @@ class FinanceiroController extends Controller
         return response()->json(['notas' => $this->fin->nfseLista($request->query('status'))]);
     }
 
+    public function nfseSincronizar(Request $request): JsonResponse
+    {
+        $out = $this->nfseAdn->sincronizar($request->user());
+        $this->auditoria->registrar('nfse.sincronizar', $request->user(), 'nfse_tomada', null, after: [
+            'importadas' => $out['importadas'],
+        ], request: $request);
+
+        return response()->json($out + ['notas' => $this->fin->nfseLista(null)]);
+    }
+
     public function nfseUpload(Request $request): JsonResponse
     {
         $request->validate(['arquivo' => ['required', 'file', 'max:5120']]);
@@ -104,6 +119,32 @@ class FinanceiroController extends Controller
         $this->auditoria->registrar('nfse.upload', $request->user(), 'nfse_tomada', $nota->id, after: ['codigo' => $nota->codigo], request: $request);
 
         return response()->json(['nota' => $this->fin->nfseOut($nota)], 201);
+    }
+
+    public function nfseXml(int $id): StreamedResponse
+    {
+        $nota = NfseTomada::query()->findOrFail($id);
+        $xml = $this->nfseDanfse->xml($nota);
+        $nome = ($nota->numero ?: $nota->codigo).'.xml';
+
+        return response()->streamDownload(function () use ($xml) {
+            echo $xml;
+        }, $nome, [
+            'Content-Type' => 'application/xml; charset=UTF-8',
+        ]);
+    }
+
+    public function nfseDanfe(int $id): StreamedResponse
+    {
+        $nota = NfseTomada::query()->findOrFail($id);
+        $html = $this->nfseDanfse->html($nota);
+        $nome = 'DANFSe-'.($nota->numero ?: $nota->codigo).'.html';
+
+        return response()->streamDownload(function () use ($html) {
+            echo $html;
+        }, $nome, [
+            'Content-Type' => 'text/html; charset=UTF-8',
+        ]);
     }
 
     public function nfseLancar(Request $request, int $id): JsonResponse
@@ -131,7 +172,10 @@ class FinanceiroController extends Controller
 
     public function contas(): JsonResponse
     {
-        return response()->json(['contas' => $this->fin->contas()]);
+        return response()->json([
+            'contas' => $this->fin->contas(),
+            'inter' => $this->fin->interDaEmpresa(),
+        ]);
     }
 
     public function criarConta(Request $request): JsonResponse
@@ -208,6 +252,14 @@ class FinanceiroController extends Controller
             $request->user(),
             isset($data['natureza_id']) ? (int) $data['natureza_id'] : null,
         );
+
+        return response()->json(['movimento' => $this->fin->movOut($mov)]);
+    }
+
+    public function desfazerMovimento(Request $request, int $id): JsonResponse
+    {
+        $mov = $this->fin->desfazerMovimento(FinanceiroMovimento::query()->findOrFail($id));
+        $this->auditoria->registrar('financeiro.movimento_desfazer', $request->user(), 'financeiro_movimento', $mov->id, after: ['status' => $mov->status], request: $request);
 
         return response()->json(['movimento' => $this->fin->movOut($mov)]);
     }

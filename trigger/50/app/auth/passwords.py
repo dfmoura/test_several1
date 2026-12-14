@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import secrets
+
 import bcrypt
 
 _MAX_SENHA_BYTES = 72
+# Sem I/l/1/O/0 — legível em e-mail e suporte.
+_ALFABETO_TEMP = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789"
 
 
 def _senha_bytes(senha: str) -> bytes:
@@ -28,3 +32,9 @@ def verificar_senha(senha: str, senha_hash: str) -> bool:
         return bcrypt.checkpw(_senha_bytes(senha), senha_hash.encode("ascii"))
     except (ValueError, TypeError):
         return False
+
+
+def gerar_senha_temporaria(tamanho: int = 12) -> str:
+    """Senha aleatória para redefinição com envio por e-mail."""
+    n = max(8, min(int(tamanho), 64))
+    return "".join(secrets.choice(_ALFABETO_TEMP) for _ in range(n))

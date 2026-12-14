@@ -45,6 +45,17 @@ def iniciar_e_executar(*, limit: int = 50) -> dict[str, Any]:
     with _lock:
         if status.get("running"):
             raise RuntimeError("Já existe um job de enriquecimento em andamento.")
+        from app.enriquecimento import job_qsa
+        from app.propostas_abertas import job_mercado_ia
+
+        if job_qsa.status.get("running"):
+            raise RuntimeError(
+                "Job QSA→CNPJ em andamento — aguarde antes de processar pendentes CNPJ."
+            )
+        if job_mercado_ia.status.get("running"):
+            raise RuntimeError(
+                "Job de preços de mercado (IA) em andamento — aguarde antes de processar CNPJ."
+            )
         status.update(
             running=True,
             fase="enriquecendo",

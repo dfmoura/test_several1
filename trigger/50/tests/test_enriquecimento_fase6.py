@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 from unittest.mock import patch
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.coleta.motor import planejar_e_executar
 from app.compras.repository import upsert_fornecedor
@@ -657,3 +657,139 @@ def test_api_job_pendentes(client, db):
     assert body["ok"] is True
     assert body["ok_count"] >= 1
     assert "status" in body
+
+
+def test_mapear_cnpj_extrai_cnaes_secundarios_e_qsa():
+    from app.enriquecimento.cnpj import mapear_payload_cnpj
+
+    raw = {
+        "cnpj": "12345678000195",
+        "razao_social": "EMPRESA X",
+        "cnae_fiscal": 6201501,
+        "cnae_fiscal_descricao": "Principal",
+        "cnaes_secundarios": [
+            {"codigo": 6202300, "descricao": "Sec A"},
+            {"codigo": 6201501, "descricao": "dup principal ignorada"},
+        ],
+        "qsa": [
+            {
+                "nome_socio": "Maria",
+                "qualificacao_socio": "Sócia-Administradora",
+                "cnpj_cpf_do_socio": "***999888**",
+                "data_entrada_sociedade": "2019-05-01",
+                "faixa_etaria": "Entre 31 a 40 anos",
+            }
+        ],
+    }
+    mapped = mapear_payload_cnpj(raw, fonte="brasilapi")
+    assert mapped["codigo_cnae"] == 6201501
+    assert len(mapped["cnaes"]) == 2
+    assert mapped["cnaes"][0]["tipo"] == "principal"
+    assert mapped["cnaes"][1]["codigo"] == 6202300
+    assert mapped["qsa"][0]["nome"] == "Maria"
+    assert mapped["qsa"][0]["documento"] == "***999888**"
+    assert mapped["qsa"][0]["data_entrada"] == "2019-05-01"
+
+
+def test_enriquecer_persiste_desdobramento_cnae_qsa(client, db):
+    _bootstrap_admin(client)
+    ni = "12345678000195"
+
+    def ok_fetch(n: str) -> dict:
+        return {
+            "cnpj": n,
+            "razao_social": "COM DESDOBRAMENTO LTDA",
+            "cnae_fiscal": 4711301,
+            "cnae_fiscal_descricao": "Comércio varejista",
+            "cnaes_secundarios": [{"codigo": 4721102, "descricao": "Padaria"}],
+            "qsa": [
+                {
+                    "nome_socio": "João",
+                    "qualificacao_socio": "Administrador",
+                    "cnpj_cpf_do_socio": "***111222**",
+                    "data_entrada_sociedade": "2018-03-10",
+                }
+            ],
+            "uf": "MG",
+            "municipio": "Uberlândia",
+        }
+
+    from app.database import FornecedorCnae, FornecedorQsa
+    from app.enriquecimento.cnpj import TIPO_CNAE_SECUNDARIO
+
+    r = enriquecer_cnpj(db, ni, fetchers=[("brasilapi", ok_fetch)])
+    assert r["ok"] and not r["cache"]
+
+    row = db.scalar(select(Fornecedor).where(Fornecedor.ni == ni))
+    assert row is not None
+    assert row.codigo_cnae == 4711301
+
+    cnaes = db.scalars(
+        select(FornecedorCnae).where(FornecedorCnae.fornecedor_id == row.id)
+    ).all()
+    assert len(cnaes) == 2
+    secs = [c for c in cnaes if c.tipo == TIPO_CNAE_SECUNDARIO]
+    assert len(secs) == 1 and secs[0].codigo == 4721102
+
+    socios = db.scalars(
+        select(FornecedorQsa).where(FornecedorQsa.fornecedor_id == row.id)
+    ).all()
+    assert len(socios) == 1
+    assert socios[0].nome == "João"
+    assert socios[0].documento == "***111222**"
+
+    # Re-enrich idempotente (replace-set)
+    r2 = enriquecer_cnpj(db, ni, forcar=True, fetchers=[("brasilapi", ok_fetch)])
+    assert r2["ok"] and not r2["cache"]
+    assert (
+        db.scalar(
+            select(func.count())
+            .select_from(FornecedorCnae)
+            .where(FornecedorCnae.fornecedor_id == row.id)
+        )
+        == 2
+    )
+
+
+def test_backfill_desdobramento_do_json_sem_api(client, db):
+    _bootstrap_admin(client)
+    from app.database import FornecedorCnae, FornecedorQsa
+    from app.enriquecimento.service import materializar_desdobramento_do_json
+
+    ni = "99887766000155"
+    row = Fornecedor(
+        ni=ni,
+        razao_social="LEGADO SA",
+        codigo_cnae=6201501,
+        nome_cnae="Dev",
+        fonte_cnpj="brasilapi",
+        cnpj_pendente=False,
+        cnpj_dados_json=(
+            '{"fonte":"brasilapi","payload":{'
+            '"cnaes_secundarios":[{"codigo":6311900,"descricao":"Hospedagem"}],'
+            '"qsa":[{"nome_socio":"Ana","qualificacao_socio":"Diretora"}]}}'
+        ),
+    )
+    db.add(row)
+    db.commit()
+    db.refresh(row)
+
+    data = materializar_desdobramento_do_json(db, row, commit=True)
+    assert any(c["codigo"] == 6311900 for c in data["cnaes"])
+    assert data["qsa"][0]["nome"] == "Ana"
+    assert (
+        db.scalar(
+            select(func.count())
+            .select_from(FornecedorCnae)
+            .where(FornecedorCnae.fornecedor_id == row.id)
+        )
+        >= 2
+    )
+    assert (
+        db.scalar(
+            select(func.count())
+            .select_from(FornecedorQsa)
+            .where(FornecedorQsa.fornecedor_id == row.id)
+        )
+        == 1
+    )

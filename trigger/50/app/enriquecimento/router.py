@@ -11,7 +11,14 @@ from sqlalchemy.orm import Session
 
 from app.auth.deps import require_login
 from app.database import CacheCep, Fornecedor, Usuario, get_db
+from app import config as app_config
 from app.enriquecimento import job as job_cnpj
+from app.enriquecimento import job_qsa
+from app.enriquecimento.qsa_resolucao import (
+    ia_pronta_para_qsa,
+    orcamento_job_qsa,
+    resumo_fila_resolucao,
+)
 from app.enriquecimento.service import (
     contar_pendentes_cnpj,
     enriquecer_cep,
@@ -59,8 +66,12 @@ def resumo(
         "cnpj_enriquecidos": enriquecidos,
         "ceps_cache": ceps,
         "job": job_cnpj.status_publico(),
+        "job_qsa": job_qsa.status_publico(),
         "orcamento_pos_coleta": orcamento_pos_coleta(db),
+        "orcamento_qsa": orcamento_job_qsa(),
+        "ia_pronta_qsa": ia_pronta_para_qsa(db),
         "ultimo_pos_coleta": obter_pos_coleta_status(db),
+        "qsa_resolucao": resumo_fila_resolucao(db),
     }
 
 
@@ -134,6 +145,36 @@ def get_job_status(
 ) -> dict[str, Any]:
     _ = user
     return job_cnpj.status_publico()
+
+
+@router.post("/job/qsa")
+def post_job_qsa(
+    db: Session = Depends(get_db),
+    user: Annotated[Usuario, Depends(require_login)] = None,  # type: ignore[assignment]
+    limit: int | None = Query(None, ge=1, le=100),
+) -> dict[str, Any]:
+    """Fase 3 manual: lote QSA→CNPJ (só pendente; não compete com coleta 07)."""
+    _ = user
+    _ = db
+    lim = limit
+    if lim is None:
+        lim = max(
+            1,
+            int(getattr(app_config, "QSA_CNPJ_JOB_MANUAL_DEFAULT_LIMIT", 20) or 20),
+        )
+    try:
+        result = job_qsa.iniciar_e_executar(limit=lim)
+        return {"ok": True, **result, "status": job_qsa.status_publico()}
+    except RuntimeError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@router.get("/job/qsa/status")
+def get_job_qsa_status(
+    user: Annotated[Usuario, Depends(require_login)] = None,  # type: ignore[assignment]
+) -> dict[str, Any]:
+    _ = user
+    return job_qsa.status_publico()
 
 
 @router.get("/fornecedores/{ni}")

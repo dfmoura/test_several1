@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import uuid
 
-from app.auth.passwords import hash_senha, verificar_senha
+from app.auth.passwords import gerar_senha_temporaria, hash_senha, verificar_senha
+from app.mail.envio import CAIXA_MEMORIA
 from tests.conftest import cpf_valido_de, usuario_create_payload
 
 
@@ -338,3 +339,204 @@ def test_cadastro_usuario_exige_perfil_e_rejeita_cpf_email_duplicados(client):
     assert patch.status_code == 200, patch.text
     assert patch.json()["nome"] == "Nome Atualizado Completo"
     assert patch.json()["telefone"] == "2133334444"
+
+
+def test_edicao_usuario_salva_perfil_e_recusa_cpf_invalido(client):
+    """PATCH de perfil grava CPF/nascimento; CPF inválido não altera o cadastro."""
+    admin = _uid("adm")
+    assert (
+        client.post(
+            "/api/auth/bootstrap",
+            json={"username": admin, "password": "admin123"},
+        ).status_code
+        == 200
+    )
+    username = _uid("edit")
+    criado = client.post("/api/auth/usuarios", json=usuario_create_payload(username))
+    assert criado.status_code == 201, criado.text
+    uid = criado.json()["id"]
+    novo_cpf = cpf_valido_de(username + "-novo")
+
+    invalido = client.patch(
+        f"/api/auth/usuarios/{uid}",
+        json={
+            "nome": "Nome Que Nao Deve Gravar",
+            "cpf": "12312151515",
+            "data_nascimento": "1981-01-01",
+            "email": criado.json()["email"],
+            "telefone": "4199886946",
+        },
+    )
+    assert invalido.status_code == 400
+    assert invalido.json()["detail"] == "CPF inválido."
+
+    lista = client.get("/api/auth/usuarios").json()
+    atual = next(u for u in lista if u["id"] == uid)
+    assert atual["nome"] == criado.json()["nome"]
+    assert atual["cpf"] == criado.json()["cpf"]
+    assert atual["data_nascimento"] == criado.json()["data_nascimento"]
+
+    salvo = client.patch(
+        f"/api/auth/usuarios/{uid}",
+        json={
+            "nome": "Nome Perfil Atualizado",
+            "cpf": novo_cpf,
+            "data_nascimento": "1981-01-01",
+            "email": criado.json()["email"],
+            "telefone": "4199886946",
+        },
+    )
+    assert salvo.status_code == 200, salvo.text
+    assert salvo.json()["nome"] == "Nome Perfil Atualizado"
+    assert salvo.json()["cpf"] == novo_cpf
+    assert salvo.json()["data_nascimento"] == "1981-01-01"
+    assert salvo.json()["telefone"] == "4199886946"
+
+
+def test_gerar_senha_temporaria_atende_minimo():
+    senha = gerar_senha_temporaria()
+    assert len(senha) >= 8
+    assert hash_senha(senha).startswith("$2")
+
+
+def test_criar_usuario_com_enviar_acesso_dispara_email(client):
+    admin = _uid("adm")
+    assert (
+        client.post(
+            "/api/auth/bootstrap",
+            json={"username": admin, "password": "admin123"},
+        ).status_code
+        == 200
+    )
+    consulta = _uid("mail")
+    CAIXA_MEMORIA.clear()
+    payload = usuario_create_payload(consulta, password="senhaIni1", enviar_acesso=True)
+    criado = client.post("/api/auth/usuarios", json=payload)
+    assert criado.status_code == 201, criado.text
+    envio = criado.json()["envio_acesso"]
+    assert envio["solicitado"] is True
+    assert envio["enviado"] is True
+    assert envio["destino"] == payload["email"].lower()
+    assert consulta in CAIXA_MEMORIA[-1]["texto"]
+    assert "senhaIni1" in CAIXA_MEMORIA[-1]["texto"]
+    # senha nunca volta no JSON da API
+    assert "senhaIni1" not in criado.text
+
+
+def test_criar_usuario_sem_enviar_acesso_nao_dispara_email(client):
+    admin = _uid("adm")
+    assert (
+        client.post(
+            "/api/auth/bootstrap",
+            json={"username": admin, "password": "admin123"},
+        ).status_code
+        == 200
+    )
+    CAIXA_MEMORIA.clear()
+    criado = client.post(
+        "/api/auth/usuarios",
+        json=usuario_create_payload(_uid("quiet"), enviar_acesso=False),
+    )
+    assert criado.status_code == 201
+    assert criado.json().get("envio_acesso") is None
+    assert CAIXA_MEMORIA == []
+
+
+def test_patch_enviar_acesso_exige_nova_senha(client):
+    admin = _uid("adm")
+    assert (
+        client.post(
+            "/api/auth/bootstrap",
+            json={"username": admin, "password": "admin123"},
+        ).status_code
+        == 200
+    )
+    uid = client.post(
+        "/api/auth/usuarios",
+        json=usuario_create_payload(_uid("need")),
+    ).json()["id"]
+    sem = client.patch(
+        f"/api/auth/usuarios/{uid}",
+        json={"enviar_acesso": True},
+    )
+    assert sem.status_code == 400
+
+    CAIXA_MEMORIA.clear()
+    ok = client.patch(
+        f"/api/auth/usuarios/{uid}",
+        json={"password": "novaSenha9", "enviar_acesso": True},
+    )
+    assert ok.status_code == 200, ok.text
+    assert ok.json()["envio_acesso"]["enviado"] is True
+    assert "novaSenha9" in CAIXA_MEMORIA[-1]["texto"]
+
+
+def test_enviar_acesso_redefine_senha_e_permite_login(client):
+    admin = _uid("adm")
+    assert (
+        client.post(
+            "/api/auth/bootstrap",
+            json={"username": admin, "password": "admin123"},
+        ).status_code
+        == 200
+    )
+    consulta = _uid("reset")
+    criado = client.post(
+        "/api/auth/usuarios",
+        json=usuario_create_payload(consulta, password="antiga99"),
+    )
+    assert criado.status_code == 201
+    uid = criado.json()["id"]
+    email = criado.json()["email"]
+
+    CAIXA_MEMORIA.clear()
+    env = client.post(f"/api/auth/usuarios/{uid}/enviar-acesso")
+    assert env.status_code == 200, env.text
+    body = env.json()
+    assert body["ok"] is True
+    assert body["username"] == consulta
+    assert body["envio_acesso"]["enviado"] is True
+    assert body["envio_acesso"]["destino"] == email
+    assert "senha" not in body
+    assert "password" not in body
+
+    texto = CAIXA_MEMORIA[-1]["texto"]
+    assert consulta in texto
+    # extrai a senha do corpo do e-mail (linha "Senha: …")
+    senha_linha = next(line for line in texto.splitlines() if line.startswith("Senha: "))
+    senha_nova = senha_linha.split(":", 1)[1].strip()
+    assert len(senha_nova) >= 8
+
+    client.post("/api/auth/logout")
+    assert (
+        client.post(
+            "/api/auth/login",
+            json={"username": consulta, "password": "antiga99"},
+        ).status_code
+        == 401
+    )
+    assert (
+        client.post(
+            "/api/auth/login",
+            json={"username": consulta, "password": senha_nova},
+        ).status_code
+        == 200
+    )
+
+
+def test_enviar_acesso_recusa_conta_inativa(client):
+    admin = _uid("adm")
+    assert (
+        client.post(
+            "/api/auth/bootstrap",
+            json={"username": admin, "password": "admin123"},
+        ).status_code
+        == 200
+    )
+    uid = client.post(
+        "/api/auth/usuarios",
+        json=usuario_create_payload(_uid("off")),
+    ).json()["id"]
+    assert client.patch(f"/api/auth/usuarios/{uid}", json={"ativo": False}).status_code == 200
+    negado = client.post(f"/api/auth/usuarios/{uid}/enviar-acesso")
+    assert negado.status_code == 409

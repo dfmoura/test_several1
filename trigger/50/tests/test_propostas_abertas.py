@@ -1,4 +1,4 @@
-"""Propostas abertas — itens com prazo PNCP vigente (visão filial · sem IA)."""
+"""Propostas abertas — itens com prazo PNCP vigente (visão filial)."""
 
 from __future__ import annotations
 
@@ -164,7 +164,10 @@ def test_propostas_lista_item_aberto_e_exclui_encerrado(client, db):
     assert item["id_compra"] == "compra-prop-aberta"
     assert item["urgencia"] in {"critica", "alta", "media", "normal"}
     assert item["horas_restantes"] > 0
-    assert "analise_ia" not in item
+    assert item["data_encerramento_proposta_pncp"]
+    assert item["encerramento_iso"]
+    # Sem busca de mercado ainda: chave presente, valor nulo.
+    assert item.get("analise_ia") is None
 
 
 def test_propostas_horizonte_24h_filtra(client, db):
@@ -205,7 +208,7 @@ def test_propostas_resumo_e_detalhe(client, db):
     assert body["item"]["item_id"] == it.id
     assert body["contratacao"]["id"]
     assert "leitura" in body
-    assert "analise_ia" not in body
+    assert body.get("analise_ia") is None
     assert "pesquisa_preco" not in body or body.get("pesquisa_preco") in (None, [])
 
 
@@ -248,3 +251,25 @@ def test_propostas_sort_valor_e_pagina(client, db):
     assert body["page_size"] == 1
     assert len(body["items"]) == 1
     assert body["items"][0]["id_compra"] == "compra-prop-b"
+
+
+def test_propostas_sort_encerramento_iso(client, db):
+    _bootstrap_admin(client)
+    _filial_com_uasg(client, db)
+    _seed_aberta(
+        db,
+        id_compra="compra-prop-tarde",
+        encerramento=datetime.now() + timedelta(days=5),
+    )
+    _seed_aberta(
+        db,
+        id_compra="compra-prop-cedo",
+        encerramento=datetime.now() + timedelta(days=1),
+    )
+
+    r = client.get(
+        "/api/propostas-abertas/itens?sort=encerramento_iso&sort_dir=asc"
+    )
+    assert r.status_code == 200
+    ids = [x["id_compra"] for x in r.json()["items"]]
+    assert ids == ["compra-prop-cedo", "compra-prop-tarde"]

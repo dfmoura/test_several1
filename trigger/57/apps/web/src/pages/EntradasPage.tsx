@@ -1,10 +1,12 @@
-import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { ModeloCombobox, type ModeloOpt } from '../components/ModeloCombobox'
 import { PageHeader } from '../components/PageHeader'
 import { StatusPill } from '../components/StatusPill'
 import { api } from '../lib/api'
 import { listTruncated, withListQuery, type ListMeta } from '../lib/pagination'
+
+const ESTOQUE_PAGE_SIZE = 10
 
 function IconHelp() {
   return (
@@ -117,6 +119,69 @@ type CaixaStatus = {
   }
   caixa: { na_caixa: number; origem_dfe: number; origem_upload: number }
   avisos: string[]
+}
+
+function IconDownload() {
+  return (
+    <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden>
+      <path fill="currentColor" d="M12 3v10.2l3.6-3.6L17 11l-5 5-5-5 1.4-1.4 3.6 3.6V3zM5 19h14v2H5z" />
+    </svg>
+  )
+}
+
+function IconDanfe() {
+  return (
+    <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden>
+      <path
+        fill="currentColor"
+        d="M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm1 4v2h6V6zm0 4v2h6v-2zm0 4v2h4v-2z"
+      />
+    </svg>
+  )
+}
+
+function IconStatusOk() {
+  return (
+    <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden>
+      <path fill="currentColor" d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm-1.1 14.2-3.6-3.6 1.4-1.4 2.2 2.2 4.8-4.8 1.4 1.4-6.2 6.2z" />
+    </svg>
+  )
+}
+
+function StatusEstoque() {
+  return (
+    <span className="fin-status-ico is-ok" title="No estoque" aria-label="No estoque" role="img">
+      <IconStatusOk />
+    </span>
+  )
+}
+
+function ActionIcon({
+  label,
+  onClick,
+  disabled,
+  children,
+}: {
+  label: string
+  onClick?: () => void
+  disabled?: boolean
+  children: ReactNode
+}) {
+  return (
+    <button
+      type="button"
+      className="nf-icon-btn"
+      title={label}
+      aria-label={label}
+      disabled={disabled}
+      onClick={(e) => {
+        e.stopPropagation()
+        onClick?.()
+      }}
+    >
+      {children}
+    </button>
+  )
 }
 
 function formatEmitidoEm(iso?: string | null): string {
@@ -335,6 +400,11 @@ export function EntradasPage() {
     key: 'emissao',
     dir: 'desc',
   })
+  const [estoqueSort, setEstoqueSort] = useState<{ key: EntradaListaSortKey; dir: 'asc' | 'desc' }>({
+    key: 'emissao',
+    dir: 'desc',
+  })
+  const [estoquePage, setEstoquePage] = useState(1)
   const [confirmResult, setConfirmResult] = useState<{
     fornecedor?: { codigo: string; nome: string; documento: string }
     itens?: Array<{
@@ -504,11 +574,11 @@ export function EntradasPage() {
     setError(null)
     setMsg(null)
     try {
-      await api<{ mensagem: string }>(`/api/v1/entradas/${selected.documento.id}/buscar-xml`, {
+      const res = await api<{ mensagem: string }>(`/api/v1/entradas/${selected.documento.id}/buscar-xml`, {
         method: 'POST',
         body: JSON.stringify({}),
       })
-      setMsg('XML completo gravado — pode conferir.')
+      setMsg(res.mensagem || 'XML completo gravado — pode conferir.')
       await openDoc(selected.documento.id)
       await loadList()
     } catch (err) {
@@ -665,6 +735,68 @@ export function EntradasPage() {
   const preview = selected?.preview
   const ignorados = docs.filter((d) => d.status === 'IGNORADO')
   const lancados = docs.filter((d) => d.status === 'LANCADO')
+  const lancadosOrdenados = useMemo(() => {
+    const rows = docs.filter((d) => d.status === 'LANCADO')
+    const { key, dir } = estoqueSort
+    const mul = dir === 'asc' ? 1 : -1
+    rows.sort((a, b) => {
+      const va = sortValueEntrada(a, key)
+      const vb = sortValueEntrada(b, key)
+      if (typeof va === 'number' && typeof vb === 'number') return (va - vb) * mul
+      return String(va).localeCompare(String(vb), 'pt-BR', { numeric: true }) * mul
+    })
+    return rows
+  }, [docs, estoqueSort])
+  const estoqueTotalPages = Math.max(1, Math.ceil(lancadosOrdenados.length / ESTOQUE_PAGE_SIZE) || 1)
+  const estoquePaginaAtual = Math.min(Math.max(1, estoquePage), estoqueTotalPages)
+  const lancadosPagina = useMemo(() => {
+    const start = (estoquePaginaAtual - 1) * ESTOQUE_PAGE_SIZE
+    return lancadosOrdenados.slice(start, start + ESTOQUE_PAGE_SIZE)
+  }, [lancadosOrdenados, estoquePaginaAtual])
+
+  useEffect(() => {
+    setEstoquePage((p) => Math.min(p, estoqueTotalPages))
+  }, [estoqueTotalPages])
+
+  function toggleEstoqueSort(key: EntradaListaSortKey) {
+    setEstoqueSort((prev) =>
+      prev.key === key
+        ? { key, dir: prev.dir === 'asc' ? 'desc' : 'asc' }
+        : { key, dir: key === 'emissao' || key === 'total' ? 'desc' : 'asc' },
+    )
+    setEstoquePage(1)
+  }
+
+  function estoqueSortMark(key: EntradaListaSortKey): string {
+    if (estoqueSort.key !== key) return ''
+    return estoqueSort.dir === 'asc' ? ' ↑' : ' ↓'
+  }
+
+  async function baixarXmlEntrada(d: DocResumo) {
+    setError(null)
+    try {
+      const res = await fetch(`/api/v1/entradas/${d.id}/xml`, {
+        credentials: 'same-origin',
+        headers: { Accept: 'application/xml' },
+      })
+      if (!res.ok) throw new Error('Não foi possível baixar o XML.')
+      const blob = await res.blob()
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `${d.chave || d.codigo || d.numero || 'nfe'}.xml`
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      URL.revokeObjectURL(url)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Falha ao baixar o XML')
+    }
+  }
+
+  function abrirDanfeEntrada(d: DocResumo) {
+    window.open(`/entradas/${d.id}/danfe`, '_blank', 'noopener')
+  }
   const local = caixa?.stage === 'local'
 
   const naCaixaOrdenada = useMemo(() => {
@@ -957,20 +1089,44 @@ export function EntradasPage() {
 
         {lancados.length > 0 && (
           <>
-            <h3 className="subhead">Já no estoque ({lancados.length})</h3>
+            <div className="nf-lista-head entrada-estoque-head">
+              <h3 className="subhead">Já no estoque ({lancados.length})</h3>
+            </div>
             <div className="nf-lista-scroll entrada-lista-scroll entrada-lista-scroll--sec">
               <table className="itens nf-lista-table">
                 <thead>
                   <tr>
-                    <th>NF</th>
-                    <th>Emissão</th>
-                    <th>Fornecedor</th>
-                    <th className="num">Total</th>
-                    <th>Status</th>
+                    {(
+                      [
+                        ['nf', 'NF'],
+                        ['emissao', 'Emissão'],
+                        ['fornecedor', 'Fornecedor'],
+                        ['total', 'Total'],
+                        ['status', 'Status'],
+                      ] as [EntradaListaSortKey, string][]
+                    ).map(([key, label]) => (
+                      <th
+                        key={key}
+                        className={key === 'total' ? 'num' : undefined}
+                        aria-sort={
+                          estoqueSort.key === key
+                            ? estoqueSort.dir === 'asc'
+                              ? 'ascending'
+                              : 'descending'
+                            : 'none'
+                        }
+                      >
+                        <button type="button" className="nf-th-btn" onClick={() => toggleEstoqueSort(key)}>
+                          {label}
+                          {estoqueSortMark(key)}
+                        </button>
+                      </th>
+                    ))}
+                    <th className="nf-col-acoes">Ações</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {lancados.map((d) => (
+                  {lancadosPagina.map((d) => (
                     <tr
                       key={d.id}
                       className={selected?.documento.id === d.id ? 'is-selected' : undefined}
@@ -991,17 +1147,67 @@ export function EntradasPage() {
                       <td className="mono nf-cell-data" title={formatEmitidoEmTitle(d.emitido_em)}>
                         {formatEmitidoEm(d.emitido_em)}
                       </td>
-                      <td className="nf-cell-clip" title={d.emitente_nome || undefined}>
-                        {d.emitente_nome || '—'}
+                      <td className="nf-cell-clip" title={d.emitente_nome || d.emitente_cnpj || undefined}>
+                        {d.emitente_nome || d.emitente_cnpj || '—'}
                       </td>
-                      <td className="num mono">R$ {d.valor_total ?? '—'}</td>
+                      <td className="num mono">
+                        {d.valor_total == null || d.valor_total === ''
+                          ? '—'
+                          : Number(d.valor_total).toLocaleString('pt-BR', {
+                              style: 'currency',
+                              currency: 'BRL',
+                            })}
+                      </td>
                       <td>
-                        <StatusPill status={d.status} />
+                        <StatusEstoque />
+                      </td>
+                      <td className="nf-col-acoes">
+                        <div className="nf-icon-actions">
+                          <ActionIcon
+                            label="Baixar XML"
+                            disabled={busy || !d.tem_xml}
+                            onClick={() => {
+                              void baixarXmlEntrada(d)
+                            }}
+                          >
+                            <IconDownload />
+                          </ActionIcon>
+                          <ActionIcon
+                            label="Baixar DANFE"
+                            disabled={busy || !d.tem_xml}
+                            onClick={() => abrirDanfeEntrada(d)}
+                          >
+                            <IconDanfe />
+                          </ActionIcon>
+                        </div>
                       </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
+            </div>
+            <div className="nf-lista-pager entrada-estoque-pager">
+              <button
+                type="button"
+                className="btn secondary"
+                disabled={estoquePaginaAtual <= 1}
+                onClick={() => setEstoquePage((p) => Math.max(1, p - 1))}
+              >
+                Anterior
+              </button>
+              <span className="muted">
+                {(estoquePaginaAtual - 1) * ESTOQUE_PAGE_SIZE + 1}–
+                {Math.min(estoquePaginaAtual * ESTOQUE_PAGE_SIZE, lancadosOrdenados.length)} de{' '}
+                {lancadosOrdenados.length}
+              </span>
+              <button
+                type="button"
+                className="btn secondary"
+                disabled={estoquePaginaAtual >= estoqueTotalPages}
+                onClick={() => setEstoquePage((p) => Math.min(estoqueTotalPages, p + 1))}
+              >
+                Próxima
+              </button>
             </div>
           </>
         )}
@@ -1063,7 +1269,13 @@ export function EntradasPage() {
             ) : null}
             {(selected.documento.resumo_an || (preview.itens?.length ?? 0) === 0) &&
             selected.documento.status === 'NA_CAIXA' ? (
-              <button type="button" className="btn" disabled={busy} onClick={buscarXmlCompleto}>
+              <button
+                type="button"
+                className="btn"
+                disabled={busy}
+                title="Registra ciência da operação (se preciso) e baixa o XML completo no Ambiente Nacional"
+                onClick={buscarXmlCompleto}
+              >
                 Buscar XML completo no fisco
               </button>
             ) : null}

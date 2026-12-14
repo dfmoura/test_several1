@@ -87,6 +87,26 @@ final class EntradaXmlService
                         'criado' => false,
                     ];
                 }
+
+                // Upload do XML completo sobre resumo AN já na caixa (mesma chave).
+                $previewExist = is_array($existente->preview) ? $existente->preview : [];
+                $itensExist = is_array($previewExist['itens'] ?? null) ? $previewExist['itens'] : [];
+                $ehResumo = ! empty($previewExist['resumo']) || $itensExist === [];
+                if ($origem === 'UPLOAD'
+                    && $existente->status === 'NA_CAIXA'
+                    && $ehResumo
+                    && empty($parsed['resumo'])
+                ) {
+                    $up = $this->substituirXmlCompleto($existente, $xml, $schemaDfe, $user);
+
+                    return [
+                        'documento' => $up['documento'],
+                        'preview' => $up['preview'],
+                        'warnings' => $up['warnings'],
+                        'criado' => false,
+                    ];
+                }
+
                 throw ValidationException::withMessages([
                     'arquivo' => 'Já existe documento de entrada com esta chave ('.$chave.').',
                 ]);
@@ -201,6 +221,7 @@ final class EntradaXmlService
         Storage::disk('local')->put($path, $xml);
 
         $destCnpj = Cnpj::onlyDigits((string) ($parsed['destinatario']['documento'] ?? '')) ?: Cnpj::onlyDigits($empresa->cnpj);
+        $previewAnterior = is_array($doc->preview) ? $doc->preview : [];
         $preview = [
             'tipo' => $parsed['tipo'],
             'chave' => $parsed['chave'] ?: $doc->chave,
@@ -217,6 +238,12 @@ final class EntradaXmlService
                 'mensagem' => 'XML completo — confirme para gerar fornecedor/produto/estoque.',
             ],
         ];
+        if (! empty($previewAnterior['manifestacao']) && is_array($previewAnterior['manifestacao'])) {
+            $preview['manifestacao'] = $previewAnterior['manifestacao'];
+        }
+        if (! empty($previewAnterior['preparacao']) && is_array($previewAnterior['preparacao'])) {
+            $preview['preparacao'] = $previewAnterior['preparacao'];
+        }
 
         $doc->fill([
             'chave' => $parsed['chave'] ?: $doc->chave,

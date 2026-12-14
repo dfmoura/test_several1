@@ -1,4 +1,4 @@
-"""API Propostas abertas — visão filial · sem IA."""
+"""API Propostas abertas — visão filial · mediana local + mercado IA (leitura)."""
 
 from __future__ import annotations
 
@@ -7,10 +7,11 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy.orm import Session
 
-from app.auth.deps import require_login
+from app.auth.deps import require_admin, require_login
 from app.consultas.service import facetas_contratacoes_escopo
 from app.database import Usuario, get_db
 from app.escopo import ContextoEscopo, codigos_uasg_escopo_usuario, eh_visao_filial
+from app.propostas_abertas import job_mercado_ia
 from app.propostas_abertas import service as svc
 
 router = APIRouter(prefix="/api/propostas-abertas", tags=["propostas-abertas"])
@@ -21,6 +22,7 @@ _MSG_SO_FILIAL = (
 )
 
 HorizonteQ = Literal["24h", "72h", "7d", "30d", "todos"]
+IaDesvioQ = Literal["todos", "acima_30"]
 
 
 def _exigir_visao_filial(ctx: ContextoEscopo) -> None:
@@ -130,6 +132,7 @@ def listar_itens(
     material_ou_servico: str | None = Query(None, max_length=1),
     q: str | None = Query(None, max_length=200),
     acompanhamento: str | None = Query(None, max_length=12),
+    ia_desvio: IaDesvioQ = Query("todos"),
     page: int = Query(1, ge=1),
     page_size: int = Query(50, ge=1, le=100),
     sort: str | None = Query(None, max_length=40),
@@ -153,6 +156,7 @@ def listar_itens(
         modalidade_codigos=modalidade_codigo,
         material_ou_servico=material_ou_servico,
         q=q,
+        ia_desvio=ia_desvio,
         sort=sort,
         sort_dir=sort_dir,
         page=page,
@@ -184,3 +188,42 @@ def detalhe_item(
             raise HTTPException(status_code=404, detail="Item não encontrado.")
         raise HTTPException(status_code=403, detail="Fora do escopo do seu usuário.")
     return data
+
+
+@router.get("/job/mercado-ia")
+def get_job_mercado_ia(
+    _: Usuario = Depends(require_admin),
+) -> dict[str, Any]:
+    return {
+        **job_mercado_ia.status_publico(),
+        "orcamento": job_mercado_ia.orcamento_job_mercado_ia(),
+        "pendentes": None,
+    }
+
+
+@router.post("/job/mercado-ia")
+def post_job_mercado_ia(
+    db: Session = Depends(get_db),
+    _: Usuario = Depends(require_admin),
+    limit: int | None = Query(None, ge=1, le=500),
+) -> dict[str, Any]:
+    """Lote manual de Materiais pendentes (admin). Opt-in; não altera PNCP."""
+    orc = job_mercado_ia.orcamento_job_mercado_ia()
+    lim = int(limit) if limit is not None else int(orc["manual_default_limit"])
+    try:
+        result = job_mercado_ia.iniciar_e_executar(limit=lim)
+        return {
+            "ok": True,
+            **result,
+            "status": job_mercado_ia.status_publico(),
+            "pendentes_restantes": svc.contar_materiais_pendentes_mercado_ia(db),
+        }
+    except RuntimeError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@router.post("/job/mercado-ia/cancelar")
+def post_job_mercado_ia_cancelar(
+    _: Usuario = Depends(require_admin),
+) -> dict[str, Any]:
+    return job_mercado_ia.pedir_cancelamento()

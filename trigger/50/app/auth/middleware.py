@@ -17,6 +17,10 @@ _PUBLIC_EXACT = frozenset(
         "/api/auth/logout",
         "/api/auth/bootstrap",
         "/api/auth/bootstrap-status",
+        # MFA: pending cookie ≠ sessão autenticada (ADR-019).
+        "/api/auth/mfa/challenge",
+        "/api/auth/mfa/enroll/setup",
+        "/api/auth/mfa/enroll/confirm",
         "/api/ops/acesso-publico",
     }
 )
@@ -32,6 +36,8 @@ _ADMIN_PREFIXES = (
     "/api/backlog",
     "/api/config",
     "/api/territorial",
+    "/api/mail",
+    "/api/sistema",
 )
 
 

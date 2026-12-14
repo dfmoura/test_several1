@@ -286,7 +286,8 @@ function DanfeChaveBlock({
 }
 
 export function DanfePage() {
-  const { fatId } = useParams()
+  const { fatId, entradaId } = useParams()
+  const daEntrada = Boolean(entradaId)
   const [danfe, setDanfe] = useState<Danfe | null>(null)
   const [meta, setMeta] = useState<{ codigo?: string; tem_xml?: boolean } | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -303,6 +304,19 @@ export function DanfePage() {
   }, [])
 
   useEffect(() => {
+    if (entradaId) {
+      api<{
+        documento: { codigo: string; tem_xml?: boolean }
+        danfe: Danfe
+      }>(`/api/v1/entradas/${entradaId}/danfe`)
+        .then((res) => {
+          setDanfe(res.danfe)
+          setMeta({ codigo: res.documento.codigo, tem_xml: res.documento.tem_xml })
+          document.title = `DANFE ${res.documento.codigo}`
+        })
+        .catch((err) => setError(err instanceof Error ? err.message : 'Erro'))
+      return
+    }
     if (!fatId) return
     api<{
       faturamento: { codigo: string }
@@ -315,7 +329,7 @@ export function DanfePage() {
         document.title = `DANFE ${res.faturamento.codigo}`
       })
       .catch((err) => setError(err instanceof Error ? err.message : 'Erro'))
-  }, [fatId])
+  }, [fatId, entradaId])
 
   async function consultarSefaz() {
     if (!fatId) return
@@ -353,7 +367,7 @@ export function DanfePage() {
     return (
       <div className="page danfe-page">
         <p className="err">{error}</p>
-        <Link to="/titulos">Voltar</Link>
+        <Link to={entradaId ? '/entradas' : '/titulos'}>Voltar</Link>
       </div>
     )
   }
@@ -398,18 +412,23 @@ export function DanfePage() {
   return (
     <div className="page danfe-page">
       <div className="danfe-toolbar no-print">
-        <Link className="btn secondary" to="/titulos">
+        <Link className="btn secondary" to={daEntrada ? '/entradas' : '/titulos'}>
           Voltar
         </Link>
         <button type="button" className="btn" onClick={() => window.print()}>
           Imprimir / PDF
         </button>
-        {meta?.tem_xml && fatId ? (
+        {meta?.tem_xml && daEntrada && entradaId ? (
+          <a className="btn secondary" href={`/api/v1/entradas/${entradaId}/xml`}>
+            Baixar XML
+          </a>
+        ) : null}
+        {meta?.tem_xml && !daEntrada && fatId ? (
           <a className="btn secondary" href={`/api/v1/faturamentos/${fatId}/xml`}>
             Baixar XML
           </a>
         ) : null}
-        {fatId && danfe.chave ? (
+        {!daEntrada && fatId && danfe.chave ? (
           <button type="button" className="btn secondary" disabled={busy} onClick={consultarSefaz}>
             Consultar SEFAZ
           </button>
@@ -466,8 +485,10 @@ export function DanfePage() {
             <div className="danfe-title">
               <strong>DANFE</strong>
               <span>Documento Auxiliar da Nota Fiscal Eletrônica</span>
-              <span className="danfe-io">0 — ENTRADA</span>
-              <span className="danfe-io is-out">1 — SAÍDA · 1</span>
+              <span className={`danfe-io${danfe.tp_nf === 0 ? ' is-out' : ''}`}>0 — ENTRADA</span>
+              <span className={`danfe-io${danfe.tp_nf === 0 ? '' : ' is-out'}`}>
+                1 — SAÍDA · {danfe.tp_nf === 0 ? '0' : '1'}
+              </span>
               <span>Nº {numero}</span>
               <span>Série {serie}</span>
             </div>

@@ -58,11 +58,14 @@ final class FakeNfeSefazClient implements NfeSefazClient
         if (preg_match('/<chNFe>(\d{44})<\/chNFe>/', $xmlEventoAssinado, $m)) {
             $chave = $m[1];
         }
-        $cStat = $tp === '110110' ? '135' : '135';
+        $cStat = '135';
         $prot = 'EVT'.str_pad((string) random_int(1, 999999999), 9, '0', STR_PAD_LEFT);
-        $msg = $tp === '110110'
-            ? 'Evento registrado e vinculado a NF-e (fake CC-e)'
-            : 'Evento registrado e vinculado a NF-e (fake cancelamento)';
+        $msg = match ($tp) {
+            '110110' => 'Evento registrado e vinculado a NF-e (fake CC-e)',
+            '210210' => 'Evento registrado e vinculado a NF-e (fake ciência)',
+            '110111' => 'Evento registrado e vinculado a NF-e (fake cancelamento)',
+            default => 'Evento registrado e vinculado a NF-e (fake)',
+        };
 
         return new NfeSefazResultado(
             status: $tp === '110111' ? NfeSefazResultado::STATUS_CANCELADO : NfeSefazResultado::STATUS_AUTORIZADO,

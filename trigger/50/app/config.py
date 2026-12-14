@@ -55,6 +55,32 @@ AUTH_COOKIE_SECURE = (os.environ.get("AUTH_COOKIE_SECURE") or "auto").strip().lo
 AUTH_BOOTSTRAP_USERNAME = (os.environ.get("AUTH_BOOTSTRAP_USERNAME") or "").strip()
 AUTH_BOOTSTRAP_PASSWORD = os.environ.get("AUTH_BOOTSTRAP_PASSWORD") or ""
 
+# --- MFA TOTP (Authenticator) — fase 1 opt-in; fase 2 via AUTH_MFA_REQUIRED ---
+AUTH_MFA_PENDING_COOKIE = os.environ.get("AUTH_MFA_PENDING_COOKIE", "osb_mfa_pending")
+AUTH_MFA_CHALLENGE_TTL_SEC = int(os.environ.get("AUTH_MFA_CHALLENGE_TTL_SEC", "300"))
+AUTH_MFA_ENROLL_TTL_SEC = int(os.environ.get("AUTH_MFA_ENROLL_TTL_SEC", "900"))
+AUTH_MFA_ISSUER = (os.environ.get("AUTH_MFA_ISSUER") or "OSB Observatorio").strip()
+AUTH_MFA_SECRET = (os.environ.get("AUTH_MFA_SECRET") or "").strip()
+# Login / challenge: tentativas por janela (processo único).
+AUTH_LOGIN_RATE_LIMIT = int(os.environ.get("AUTH_LOGIN_RATE_LIMIT", "10"))
+AUTH_LOGIN_RATE_WINDOW_SEC = int(os.environ.get("AUTH_LOGIN_RATE_WINDOW_SEC", "60"))
+AUTH_MFA_RATE_LIMIT = int(os.environ.get("AUTH_MFA_RATE_LIMIT", "10"))
+AUTH_MFA_RATE_WINDOW_SEC = int(os.environ.get("AUTH_MFA_RATE_WINDOW_SEC", "60"))
+
+
+def auth_mfa_required() -> bool:
+    """MFA obrigatório no login (fase 2). Default false — não quebra lab/legado.
+
+    Em produção: defina AUTH_MFA_REQUIRED=true (fail-closed sob controle explícito).
+    """
+    raw = (os.environ.get("AUTH_MFA_REQUIRED") or "").strip().lower()
+    if raw in ("1", "true", "yes", "on"):
+        return True
+    if raw in ("0", "false", "no", "off"):
+        return False
+    return False
+
+
 # User-Agent padrão para APIs públicas.
 USER_AGENT = (
     "ObservatorioSocialBrasil/0.2 (+https://www.triggerti.com; contato institucional)"
@@ -157,6 +183,29 @@ CNPJ_PUBLICO_POS_COLETA_DESCANSO_SEC = float(
     os.environ.get("CNPJ_PUBLICO_POS_COLETA_DESCANSO_SEC", "60")
 )
 
+# Fase 3 QSA→CNPJ (após fase 2). 0 = desliga o hook automático.
+# Manual na UI usa o limit do request (default MANUAL_DEFAULT_LIMIT).
+QSA_CNPJ_JOB_LIMIT = int(os.environ.get("QSA_CNPJ_JOB_LIMIT", "0"))
+QSA_CNPJ_JOB_MAX_SEC = float(os.environ.get("QSA_CNPJ_JOB_MAX_SEC", "600"))
+QSA_CNPJ_JOB_INTERVALO_SEC = float(
+    os.environ.get("QSA_CNPJ_JOB_INTERVALO_SEC", "6")
+)
+QSA_CNPJ_JOB_BACKOFF_SEC = float(os.environ.get("QSA_CNPJ_JOB_BACKOFF_SEC", "45"))
+QSA_CNPJ_JOB_MANUAL_DEFAULT_LIMIT = int(
+    os.environ.get("QSA_CNPJ_JOB_MANUAL_DEFAULT_LIMIT", "20")
+)
+
+# Fase 4 mercado IA (após fase 3). 0 = desliga o hook automático.
+# Manual: botão no detalhe do item (admin) ou POST /job/mercado-ia.
+MERCADO_IA_JOB_LIMIT = int(os.environ.get("MERCADO_IA_JOB_LIMIT", "0"))
+MERCADO_IA_JOB_MAX_SEC = float(os.environ.get("MERCADO_IA_JOB_MAX_SEC", "900"))
+MERCADO_IA_LOTE_INTERVALO_SEC = float(
+    os.environ.get("MERCADO_IA_LOTE_INTERVALO_SEC", "2")
+)
+MERCADO_IA_JOB_MANUAL_DEFAULT_LIMIT = int(
+    os.environ.get("MERCADO_IA_JOB_MANUAL_DEFAULT_LIMIT", "20")
+)
+
 # --- CEP público (cadeia de fallback) ---
 CEP_PUBLICO_BRASILAPI_URL = os.environ.get(
     "CEP_PUBLICO_BRASILAPI_URL", "https://brasilapi.com.br/api/cep/v2"
@@ -181,6 +230,15 @@ CEP_PUBLICO_LOTE_INTERVALO_SEC = float(
 # Basemap CARTO (Leaflet) — key gratuita; obrigatória nos tiles raster.
 # Vai ao browser (query da URL do tile); restringir por domínio no painel CARTO.
 CARTO_BASEMAP_API_KEY = (os.environ.get("CARTO_BASEMAP_API_KEY") or "").strip()
+
+# --- Provedores de IA (Setup · tokens criptografados; padrão trigger/23) ---
+IA_TOKEN_SECRET = (os.environ.get("IA_TOKEN_SECRET") or "").strip()
+IA_HTTP_TIMEOUT_SEC = float(os.environ.get("IA_HTTP_TIMEOUT_SEC", "45"))
+IA_MAX_TENTATIVAS_POR_PROVEDOR = int(os.environ.get("IA_MAX_TENTATIVAS_POR_PROVEDOR", "1"))
+IA_FALLBACK_API_KEY = (os.environ.get("IA_FALLBACK_API_KEY") or "").strip()
+IA_FALLBACK_PROVIDER = (os.environ.get("IA_FALLBACK_PROVIDER") or "openai").strip()
+IA_FALLBACK_MODEL = (os.environ.get("IA_FALLBACK_MODEL") or "").strip()
+IA_FALLBACK_BASE_URL = (os.environ.get("IA_FALLBACK_BASE_URL") or "").strip()
 
 
 def auth_disabled() -> bool:

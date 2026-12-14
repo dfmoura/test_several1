@@ -27,10 +27,12 @@ from app.consultas.router import router as consultas_router
 from app.database import init_db
 from app.enriquecimento import router as enriquecimento_router
 from app.health import router as health_router
+from app.ia_provedores import router as ia_provedores_router
+from app.mail.router import router as mail_router
 from app.mapa import router as mapa_router
 from app.ops import router as ops_router
 from app.org import router as org_router
-from app.propostas_abertas import router as propostas_abertas_router
+from app.propostas_abertas import analise_preco_router, router as propostas_abertas_router
 from app.questionamento import router as questionamento_router
 from app.territorial import router as territorial_router
 
@@ -62,6 +64,7 @@ app.include_router(territorial_router)
 app.include_router(config_router)
 app.include_router(compras_router)
 app.include_router(propostas_abertas_router)
+app.include_router(analise_preco_router)
 app.include_router(acompanhamento_router)
 app.include_router(questionamento_router)
 app.include_router(coleta_router)
@@ -70,15 +73,20 @@ app.include_router(consultas_router)
 app.include_router(mapa_router)
 app.include_router(ops_router)
 app.include_router(alertas_router)
+app.include_router(mail_router)
+app.include_router(ia_provedores_router)
 app.include_router(backlog_router)
 
 STATIC = BASE_DIR / "app" / "static"
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
+# HTML do shell: revalidar sempre (local e nuvem). CSS/JS usam ?v= no index.
+_HTML_HEADERS = {"Cache-Control": "no-cache"}
+
 
 @app.get("/")
 def index():
-    return FileResponse(STATIC / "index.html")
+    return FileResponse(STATIC / "index.html", headers=_HTML_HEADERS)
 
 
 @app.get("/favicon.ico", include_in_schema=False)
@@ -86,4 +94,4 @@ def favicon():
     ico = STATIC / "favicon.ico"
     if ico.is_file():
         return FileResponse(ico)
-    return FileResponse(STATIC / "index.html")
+    return FileResponse(STATIC / "index.html", headers=_HTML_HEADERS)

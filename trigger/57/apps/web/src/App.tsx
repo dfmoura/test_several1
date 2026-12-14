@@ -166,6 +166,7 @@ export default function App() {
             <Route path="vendas" element={<VendasPage />} />
             <Route path="titulos" element={<TitulosPage user={user} />} />
             <Route path="titulos/:fatId/danfe" element={<DanfePage />} />
+            <Route path="entradas/:entradaId/danfe" element={<DanfePage />} />
             <Route path="auditoria" element={<AuditoriaPage />} />
             <Route
               path="seguranca"

@@ -65,6 +65,23 @@ final class NfeChaveAcesso
         return self::CUF[$uf] ?? '31';
     }
 
+    /** UF a partir dos 2 primeiros dígitos da chave (cUF IBGE). */
+    public static function ufDeChave(string $chave): string
+    {
+        $d = preg_replace('/\D/', '', $chave) ?: '';
+        if (strlen($d) < 2) {
+            return 'MG';
+        }
+        $cuf = substr($d, 0, 2);
+        foreach (self::CUF as $uf => $codigo) {
+            if ($codigo === $cuf) {
+                return $uf;
+            }
+        }
+
+        return 'MG';
+    }
+
     public static function digitoVerificador(string $base43): string
     {
         $base43 = preg_replace('/\D/', '', $base43) ?: '';

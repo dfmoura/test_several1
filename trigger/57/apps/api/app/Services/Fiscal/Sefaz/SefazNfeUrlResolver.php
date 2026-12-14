@@ -70,6 +70,18 @@ final class SefazNfeUrlResolver
         return $derived;
     }
 
+    /** Recepção de evento no Ambiente Nacional (manifestação do destinatário, cOrgao=91). */
+    public function eventoAnUrl(int $tpAmb): string
+    {
+        $stage = $tpAmb === 1 ? 'production' : 'homolog';
+        $url = (string) config('literp.nfe.urls.'.$stage.'.AN.evento', '');
+        if ($url === '') {
+            throw new RuntimeException('URL do Ambiente Nacional (evento) não configurada para '.$stage.'.');
+        }
+
+        return $url;
+    }
+
     public function cuf(string $uf): string
     {
         return NfeChaveAcesso::cuf($uf);

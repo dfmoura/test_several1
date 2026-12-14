@@ -54,7 +54,10 @@ final class SefazNfeClient implements NfeSefazClient
 
     public function enviarEvento(string $uf, int $tpAmb, string $xmlEventoAssinado, array $cert): NfeSefazResultado
     {
-        $urls = $this->urls->urls($uf, $tpAmb);
+        $uf = strtoupper(trim($uf));
+        $eventoUrl = $uf === 'AN'
+            ? $this->urls->eventoAnUrl($tpAmb)
+            : $this->urls->urls($uf, $tpAmb)['evento'];
         $idLote = str_pad((string) random_int(1, 999999999999999), 15, '0', STR_PAD_LEFT);
         $envEvento = '<envEvento xmlns="http://www.portalfiscal.inf.br/nfe" versao="1.00">'
             .'<idLote>'.$idLote.'</idLote>'
@@ -63,7 +66,7 @@ final class SefazNfeClient implements NfeSefazClient
         $ns = 'http://www.portalfiscal.inf.br/nfe/wsdl/NFeRecepcaoEvento4';
         $envelope = $this->soap->envelope($envEvento, $ns);
         $resp = $this->soap->post(
-            $urls['evento'],
+            $eventoUrl,
             $ns.'/nfeRecepcaoEvento',
             $envelope,
             $cert

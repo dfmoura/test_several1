@@ -11,7 +11,7 @@
     href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600;8..60,700&display=swap"
     rel="stylesheet"
   />
-    <link rel="stylesheet" href="/static/style.css?v=osb50-104" />
+    <link rel="stylesheet" href="/static/style.css?v=osb50-133" />
 </head>
 <body>
   <!-- ===== AUTH (layout UX trigger/23 — sem Power BI) ===== -->
@@ -30,10 +30,32 @@
         </div>
       </div>
 
-      <h1 class="login-product-eyebrow">Acesso</h1>
+      <div class="login-about">
+        <p class="login-about-line">
+          Sistema de análise de compras públicas
+          <span class="login-about-mark">no PNCP
+          <button
+            type="button"
+            class="login-about-hint"
+            id="login-about-hint"
+            aria-expanded="false"
+            aria-controls="login-about-panel"
+            aria-label="O que o sistema faz"
+          >
+            <span aria-hidden="true">?</span>
+          </button>
+          </span>
+        </p>
+        <div id="login-about-panel" class="login-about-panel" role="note" hidden>
+          <p>Consulta compras publicadas no PNCP. A visão segue a unidade do login: valores, homologação, vencedores, propostas em aberto e questionamentos ao órgão.</p>
+        </div>
+      </div>
+
+      <h1 class="login-product-eyebrow" id="login-title">Acesso</h1>
 
       <div id="auth-acesso-restrito" class="alert alert-warning" hidden role="status"></div>
       <div id="auth-msg" class="alert alert-error" hidden role="status"></div>
+      <div id="auth-ok" class="alert alert-ok" hidden role="status"></div>
 
       <div id="auth-login-panel">
         <form id="form-auth-login" class="form-col">
@@ -54,6 +76,90 @@
           </p>
           <button type="button" class="btn btn-secondary ghost" id="btn-auth-takeover">
             Encerrar sessão anterior e entrar
+          </button>
+        </div>
+      </div>
+
+      <div id="auth-mfa-panel" hidden>
+        <form id="form-auth-mfa" class="form-col">
+          <p class="subtitle auth-lead" style="margin-top:0">
+            Digite o código de 6 dígitos do Google Authenticator (ou app compatível).
+          </p>
+          <div class="form-group field">
+            <label for="auth-mfa-code">Código</label>
+            <input
+              id="auth-mfa-code"
+              type="text"
+              inputmode="numeric"
+              pattern="[0-9]*"
+              autocomplete="one-time-code"
+              maxlength="8"
+              required
+            />
+          </div>
+          <button type="submit" class="btn btn-primary primary">Confirmar</button>
+        </form>
+        <details class="mfa-recovery-details">
+          <summary>Usar código de recuperação</summary>
+          <form id="form-auth-mfa-recovery" class="form-col" style="margin-top:10px">
+            <div class="form-group field">
+              <label for="auth-mfa-recovery">Código de recuperação</label>
+              <input id="auth-mfa-recovery" type="text" autocomplete="off" maxlength="64" />
+            </div>
+            <button type="submit" class="btn btn-secondary ghost">Entrar com recuperação</button>
+          </form>
+        </details>
+        <div id="auth-mfa-takeover" class="login-takeover auth-takeover" hidden>
+          <p class="auth-takeover-lead">
+            Já existe uma sessão ativa. Confirme o código e encerre a sessão anterior.
+          </p>
+          <button type="button" class="btn btn-secondary ghost" id="btn-auth-mfa-takeover">
+            Encerrar sessão anterior e entrar
+          </button>
+        </div>
+        <button type="button" class="btn btn-secondary ghost" id="btn-auth-mfa-voltar" style="margin-top:12px">
+          Voltar ao login
+        </button>
+      </div>
+
+      <div id="auth-mfa-enroll-panel" hidden>
+        <div class="form-col">
+          <p class="subtitle auth-lead" style="margin-top:0">
+            Neste ambiente o Authenticator é obrigatório. Escaneie o QR ou digite a chave no app e confirme o código.
+          </p>
+          <div id="auth-mfa-enroll-qr-wrap" class="mfa-qr-wrap" hidden>
+            <img id="auth-mfa-enroll-qr" class="mfa-qr" alt="QR Code Authenticator" width="200" height="200" />
+          </div>
+          <p class="mfa-secret-label">Chave manual</p>
+          <code id="auth-mfa-enroll-secret" class="mfa-secret"></code>
+          <form id="form-auth-mfa-enroll" class="form-col">
+            <div class="form-group field">
+              <label for="auth-mfa-enroll-code">Código de confirmação</label>
+              <input
+                id="auth-mfa-enroll-code"
+                type="text"
+                inputmode="numeric"
+                autocomplete="one-time-code"
+                maxlength="8"
+                required
+              />
+            </div>
+            <button type="submit" class="btn btn-primary primary">Ativar e entrar</button>
+          </form>
+          <button type="button" class="btn btn-secondary ghost" id="btn-auth-enroll-voltar">
+            Voltar ao login
+          </button>
+        </div>
+      </div>
+
+      <div id="auth-mfa-recovery-panel" hidden>
+        <div class="form-col">
+          <p class="subtitle auth-lead" style="margin-top:0">
+            Guarde estes códigos em local seguro. Eles só aparecem agora.
+          </p>
+          <ul id="auth-mfa-recovery-list" class="mfa-recovery-list"></ul>
+          <button type="button" class="btn btn-primary primary" id="btn-auth-recovery-continuar">
+            Continuar
           </button>
         </div>
       </div>
@@ -142,6 +248,7 @@
           <a href="#configuracao" data-nav="configuracao" class="nav-btn" id="nav-configuracao">Configuração</a>
           <a href="#usuarios" data-nav="usuarios" class="nav-btn" id="nav-usuarios" hidden>Usuários</a>
           <a href="#backlog" data-nav="backlog" class="nav-btn" id="nav-backlog">Backlog</a>
+          <a href="#seguranca" data-nav="seguranca" class="nav-btn" id="nav-seguranca">Segurança</a>
         </div>
       </nav>
 
@@ -444,14 +551,31 @@
                     <p class="ind-kpi-rate muted" id="ind-questionamento-taxa" hidden></p>
                   </div>
                   <div
-                    class="ind-kpi"
-                    id="ind-kpi-filiais"
-                    hidden
-                    title="Quantidade de filiais cobertas pelo escopo do seu login."
+                    class="ind-kpi ind-kpi--dual"
+                    id="ind-kpi-escopo"
+                    title="Filiais cobertas pelo login e municípios IBGE associados ao monitoramento no escopo."
                   >
-                    <h3>Filiais no escopo</h3>
-                    <p class="ind-kpi-hint">Unidades cobertas pelo seu login</p>
-                    <p class="ind-kpi-n" id="ind-filiais">0</p>
+                    <h3 id="ind-escopo-titulo">Escopo</h3>
+                    <p class="ind-kpi-hint" id="ind-escopo-hint">Filiais · municípios</p>
+                    <div
+                      class="ind-kpi-dual"
+                      id="ind-escopo-group"
+                      role="group"
+                      aria-label="Filiais no escopo e municípios monitorados"
+                    >
+                      <div
+                        class="ind-kpi-metric"
+                        id="ind-kpi-filiais"
+                        hidden
+                      >
+                        <span class="ind-kpi-metric-label">Filiais</span>
+                        <p class="ind-kpi-n" id="ind-filiais">0</p>
+                      </div>
+                      <div class="ind-kpi-metric">
+                        <span class="ind-kpi-metric-label">Municípios</span>
+                        <p class="ind-kpi-n" id="ind-municipios">—</p>
+                      </div>
+                    </div>
                   </div>
                   <div
                     class="ind-kpi"
@@ -465,14 +589,6 @@
                   <!-- Pessoal permanece na API (acompanhamentos_meus); UI prioriza cobertura. -->
                   <div id="ind-kpi-acompanhamentos" hidden aria-hidden="true">
                     <p class="ind-kpi-n" id="ind-acompanhamentos-meus">0</p>
-                  </div>
-                  <div
-                    class="ind-kpi"
-                    title="Municípios IBGE associados ao monitoramento no escopo."
-                  >
-                    <h3>Municípios</h3>
-                    <p class="ind-kpi-hint">Localidades monitoradas (IBGE)</p>
-                    <p class="ind-kpi-n" id="ind-municipios">—</p>
                   </div>
                   <div
                     class="ind-kpi ind-kpi--dual"
@@ -904,62 +1020,103 @@
                   aria-label="Consolidado por filial — tabela com rolagem"
                 >
                   <table class="data-table" id="consol-table-filiais">
-                    <thead>
+                    <thead id="consol-tabela-head">
                       <tr>
-                        <th title="Unidade filial da rede OSB">OSB filial</th>
-                        <th class="th-num" title="Quantidade de contratações no período">
+                        <th
+                          class="sortable"
+                          data-sort="filial"
+                          tabindex="0"
+                          aria-sort="none"
+                          title="Unidade filial da rede OSB"
+                        >
+                          OSB filial
+                        </th>
+                        <th
+                          class="th-num sortable sort-desc"
+                          data-sort="total"
+                          tabindex="0"
+                          aria-sort="descending"
+                          title="Quantidade de contratações no período"
+                        >
                           Contratações
                         </th>
                         <th
-                          class="th-num"
+                          class="th-num sortable"
+                          data-sort="homologadas"
+                          tabindex="0"
+                          aria-sort="none"
                           title="Contratações com resultado homologado no PNCP"
                         >
                           Homologadas
                         </th>
                         <th
-                          class="th-num"
+                          class="th-num sortable"
+                          data-sort="vencedores_total"
+                          tabindex="0"
+                          aria-sort="none"
                           title="Ponte Homologadas → vencedores: empresas (CNPJ) distintas com ≥1 item 07.3 nas UASGs da filial. 1 contratação pode gerar N empresas. Mesmo universo do KPI Vencedores."
                         >
                           Empresas
                         </th>
                         <th
-                          class="th-num"
+                          class="th-num sortable"
+                          data-sort="vencedores_local"
+                          tabindex="0"
+                          aria-sort="none"
                           title="Das Empresas: quantas têm sede no município da filial (CNPJ × IBGE)."
                         >
                           Local
                         </th>
                         <th
-                          class="th-num"
+                          class="th-num sortable"
+                          data-sort="vencedores_fora"
+                          tabindex="0"
+                          aria-sort="none"
                           title="Das Empresas: quantas têm sede fora do município da filial (CNPJ × IBGE). Local+Fora pode ser &lt; Empresas se houver CNPJ sem IBGE."
                         >
                           Fora
                         </th>
                         <th
-                          class="th-num"
+                          class="th-num sortable"
+                          data-sort="valor"
+                          tabindex="0"
+                          aria-sort="none"
                           title="Soma do valor estimado das licitações/contratações"
                         >
                           Valor estimado
                         </th>
                         <th
-                          class="th-num"
+                          class="th-num sortable"
+                          data-sort="valor_homologado"
+                          tabindex="0"
+                          aria-sort="none"
                           title="Soma do valor homologado das contratações com resultado PNCP"
                         >
                           Valor homologado
                         </th>
                         <th
-                          class="th-num"
+                          class="th-num sortable"
+                          data-sort="com_acompanhamento"
+                          tabindex="0"
+                          aria-sort="none"
                           title="Contratações com ≥1 responsável na filial (acompanhamento)"
                         >
                           Acompanhadas
                         </th>
                         <th
-                          class="th-num"
+                          class="th-num sortable"
+                          data-sort="com_questionamento"
+                          tabindex="0"
+                          aria-sort="none"
                           title="Contratações com questionamento enviado ao órgão"
                         >
                           Questionamentos
                         </th>
                         <th
-                          class="th-num"
+                          class="th-num sortable"
+                          data-sort="questionamento_respondido"
+                          tabindex="0"
+                          aria-sort="none"
                           title="Questionamentos com resposta registrada"
                         >
                           Respondidos
@@ -1157,7 +1314,7 @@
                         <th class="sortable col-situacao" data-sort="situacao">Situação</th>
                         <th class="sortable col-num col-money" data-sort="valor_est">Valor est.</th>
                         <th class="sortable col-num col-money" data-sort="valor_hom">Valor hom.</th>
-                        <th class="sortable col-pncp" data-sort="pncp">PNCP</th>
+                        <th class="sortable col-pncp" data-sort="pncp" title="Data de publicação no PNCP (nº controle no tooltip)">Publicação</th>
                         <th class="sortable col-tipo" data-sort="tipo">Tipo</th>
                       </tr>
                     </thead>
@@ -1207,7 +1364,7 @@
           </div>
         </section>
 
-        <!-- Propostas abertas: itens com prazo PNCP vigente (visão filial · sem IA) -->
+        <!-- Propostas abertas: prazo PNCP vigente (visão filial) + mercado IA auxiliar -->
         <section id="view-propostas" class="view" hidden aria-label="Propostas abertas">
           <div class="stack-gap">
             <div class="card">
@@ -1244,6 +1401,16 @@
                       <option value="">Todos</option>
                       <option value="M">Material</option>
                       <option value="S">Serviço</option>
+                    </select>
+                  </div>
+                  <div class="form-group compras-fg-compact">
+                    <label for="prop-filtro-ia">IA mercado</label>
+                    <select
+                      id="prop-filtro-ia"
+                      title="Filtro pela análise de preço de mercado (IA)"
+                    >
+                      <option value="todos" selected>Todas</option>
+                      <option value="acima_30">Processo &gt;30% acima do mercado</option>
                     </select>
                   </div>
                   <div class="form-group compras-fg-q">
@@ -1313,16 +1480,17 @@
                   <table class="data-table" id="table-propostas">
                     <thead id="prop-tabela-head">
                       <tr>
+                        <th class="sortable col-analise-ia" data-sort="analise_ia" title="Análise de preço de mercado (IA)">IA</th>
                         <th class="sortable col-prazo" data-sort="horas_restantes">Prazo</th>
+                        <th class="sortable col-encerramento" data-sort="encerramento_iso" title="Data de encerramento da proposta no PNCP (hora no tooltip)">Encerramento</th>
                         <th class="sortable col-num-compra" data-sort="numero_compra">Compra</th>
                         <th class="sortable col-processo" data-sort="processo">Processo</th>
-                        <th class="sortable col-num" data-sort="numero_item">Item</th>
-                        <th class="sortable" data-sort="descricao_resumida">Descrição</th>
-                        <th class="sortable col-num" data-sort="codigo_ncm">NCM</th>
-                        <th class="sortable col-num" data-sort="quantidade">Qtd</th>
+                        <th class="sortable col-num col-item" data-sort="numero_item">Item</th>
+                        <th class="sortable col-descricao" data-sort="descricao_resumida">Descrição</th>
+                        <th class="sortable col-num col-qtd" data-sort="quantidade">Qtd</th>
                         <th class="sortable col-num col-money" data-sort="valor_unitario_estimado_num">Unitário</th>
                         <th class="sortable col-num col-money" data-sort="valor_total_num">Total est.</th>
-                        <th class="sortable col-num" data-sort="desvio_pct">vs mediana</th>
+                        <th class="sortable col-num col-desvio" data-sort="desvio_pct">vs mediana</th>
                         <th class="sortable col-uasg" data-sort="uasg">UASG</th>
                       </tr>
                     </thead>
@@ -1514,8 +1682,8 @@
                   <table class="data-table" id="table-vencedores">
                     <thead id="vencedores-tabela-head">
                       <tr>
-                        <th class="sortable" data-sort="nome">Fornecedor</th>
-                        <th class="sortable" data-sort="ni">CNPJ / CPF</th>
+                        <th class="sortable col-fornecedor" data-sort="nome">Fornecedor</th>
+                        <th class="sortable col-ni" data-sort="ni">CNPJ / CPF</th>
                         <th class="sortable col-num" data-sort="itens" title="Clique no número para ver as homologações">Itens</th>
                         <th class="sortable col-num" data-sort="compras">Compras</th>
                         <th class="sortable col-num col-money" data-sort="valor">Valor hom.</th>
@@ -1719,14 +1887,18 @@
                 <h1>Enriquecimento</h1>
                 <p>
                   Cadeias públicas CNPJ e CEP com failover.
-                  Após a coleta roda a <strong>fase 2 automática</strong>: lotes de CNPJ com descanso
-                  até 06:00 BRT (fora dessa janela, um lote só). Falha de enriquecimento
-                  <strong>não interrompe</strong> a coleta Compras.gov.
+                  Após a coleta: <strong>fase 2</strong> (CNPJs) e, se habilitada,
+                  <strong>fase 3</strong> (fila QSA→CNPJ), sempre depois e isolada.
+                  Falha de enriquecimento <strong>não interrompe</strong> a coleta Compras.gov.
                 </p>
               </div>
               <div class="page-header-actions">
                 <button type="button" class="btn btn-secondary btn-sm" id="btn-enriq-refresh">
                   Atualizar
+                </button>
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-enriq-job-qsa"
+                  title="Lote da fila QSA→CNPJ (só pendente · requer IA)">
+                  Processar fila QSA
                 </button>
                 <button type="button" class="btn btn-primary btn-sm" id="btn-enriq-job">
                   Processar pendentes
@@ -1751,9 +1923,15 @@
                     <h3>CEPs em cache</h3>
                     <p class="muted" id="kpi-ceps">0</p>
                   </div>
+                  <div class="card card-body">
+                    <h3>QSA → CNPJ (fila)</h3>
+                    <p class="muted" id="kpi-qsa-resolucao">0</p>
+                  </div>
                 </div>
                 <p class="muted" id="enriq-job-status" style="margin-top:0.85rem">—</p>
                 <p class="muted" id="enriq-pos-coleta-status" style="margin-top:0.35rem">—</p>
+                <p class="muted" id="enriq-qsa-resolucao-status" style="margin-top:0.35rem">—</p>
+                <p class="muted" id="enriq-job-qsa-status" style="margin-top:0.35rem">—</p>
               </div>
             </div>
 
@@ -1898,6 +2076,110 @@
               <div class="card-body">
                 <p class="muted" id="ops-info">—</p>
                 <p class="muted" id="ops-pronto" style="margin-top:0.5rem"></p>
+              </div>
+            </div>
+
+            <div class="card" id="card-ops-ia">
+              <div class="card-body">
+                <h3>Provedores de IA</h3>
+                <p class="muted" style="margin:0.35rem 0 0;font-size:0.85rem">
+                  Tokens para resolução de CNPJ no QSA (raiz 8 → 14) e futuros usos.
+                  Prioridade menor = primeiro; rotação automática se falhar.
+                  O uso consome crédito do provedor externo.
+                </p>
+                <form id="form-ops-ia" class="form-row" style="margin-top:0.85rem;flex-wrap:wrap;gap:0.65rem">
+                  <input type="hidden" id="ops-ia-id" value="" />
+                  <div class="form-group" style="flex:1;min-width:160px">
+                    <label for="ops-ia-nome">Nome *</label>
+                    <input id="ops-ia-nome" type="text" required maxlength="120" placeholder="Ex.: OpenAI principal" />
+                  </div>
+                  <div class="form-group" style="min-width:140px">
+                    <label for="ops-ia-provedor">Provedor *</label>
+                    <select id="ops-ia-provedor" required>
+                      <option value="openai">OpenAI</option>
+                      <option value="deepseek">DeepSeek</option>
+                      <option value="gemini">Google Gemini</option>
+                      <option value="anthropic">Anthropic</option>
+                      <option value="groq">Groq</option>
+                      <option value="mistral">Mistral</option>
+                      <option value="xai">xAI</option>
+                      <option value="openrouter">OpenRouter</option>
+                      <option value="together">Together</option>
+                      <option value="perplexity">Perplexity</option>
+                      <option value="openai_compatible">OpenAI-compatible</option>
+                    </select>
+                  </div>
+                  <div class="form-group" style="min-width:120px">
+                    <label for="ops-ia-modelo">Modelo</label>
+                    <input id="ops-ia-modelo" type="text" maxlength="120" placeholder="gpt-4o-mini" />
+                  </div>
+                  <div class="form-group" style="min-width:90px">
+                    <label for="ops-ia-prioridade">Prioridade</label>
+                    <input id="ops-ia-prioridade" type="number" min="1" max="9999" value="100" />
+                  </div>
+                  <div class="form-group" style="flex:1;min-width:200px">
+                    <label for="ops-ia-base-url">Base URL (opc.)</label>
+                    <input id="ops-ia-base-url" type="url" maxlength="500" placeholder="https://api.openai.com/v1" />
+                  </div>
+                  <div class="form-group" style="flex:1;min-width:200px">
+                    <label for="ops-ia-api-key" id="ops-ia-key-label">API key *</label>
+                    <input id="ops-ia-api-key" type="password" maxlength="500" autocomplete="new-password" />
+                  </div>
+                  <div class="form-group" style="justify-content:flex-end">
+                    <label>&nbsp;</label>
+                    <div style="display:flex;gap:0.4rem">
+                      <button type="submit" class="btn btn-primary" id="btn-ops-ia-salvar">Adicionar</button>
+                      <button type="button" class="btn btn-secondary" id="btn-ops-ia-cancelar" hidden>Cancelar</button>
+                    </div>
+                  </div>
+                </form>
+                <p class="muted" id="ops-ia-msg" style="margin:0.65rem 0 0;font-size:0.85rem"></p>
+                <div class="table-wrap" style="margin-top:0.75rem">
+                  <table class="data-table">
+                    <thead>
+                      <tr>
+                        <th>Prio.</th>
+                        <th>Nome</th>
+                        <th>Provedor</th>
+                        <th>Modelo</th>
+                        <th>Key</th>
+                        <th>Status</th>
+                        <th>Ações</th>
+                      </tr>
+                    </thead>
+                    <tbody id="tbody-ops-ia">
+                      <tr><td colspan="7" class="muted">Carregando…</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+
+            <div class="card" id="card-ops-mail">
+              <div class="card-body">
+                <h3>Envio de e-mail</h3>
+                <p class="muted" style="margin:0.35rem 0 0;font-size:0.85rem">
+                  Motor da instalação. O remetente padrão é usado em todas as frentes.
+                </p>
+                <p class="muted" id="ops-mail-status" style="margin:0.85rem 0 0;font-size:0.85rem">—</p>
+                <form id="form-mail-teste" class="form-row" style="margin-top:0.85rem">
+                  <div class="form-group" style="flex:2;min-width:220px">
+                    <label for="mail-teste-destino">Destino do teste</label>
+                    <input
+                      id="mail-teste-destino"
+                      type="email"
+                      required
+                      maxlength="254"
+                      value="diogo.moura@triggerti.com"
+                      autocomplete="email"
+                    />
+                  </div>
+                  <div class="form-group" style="justify-content:flex-end">
+                    <label>&nbsp;</label>
+                    <button type="submit" class="btn btn-primary" id="btn-mail-teste">Enviar teste</button>
+                  </div>
+                </form>
+                <p class="muted" id="ops-mail-resultado" style="margin:0.65rem 0 0;font-size:0.85rem" hidden></p>
               </div>
             </div>
 
@@ -2422,6 +2704,7 @@
                 Perfil institucional e conta de login. O acesso operacional às unidades é definido em Organização → vínculos.
               </p>
               <form id="form-usuario" class="stack-gap" style="margin-top:0.85rem">
+                <div id="usuario-form-msg" class="alert alert-error" hidden role="status"></div>
                 <div class="form-row">
                   <div class="form-group" style="flex:2;min-width:220px">
                     <label for="usr-nome">Nome completo</label>
@@ -2484,6 +2767,20 @@
                     </div>
                   </div>
                 </div>
+                <div class="form-row" style="margin-top:0.15rem">
+                  <div class="form-group" style="flex:1;min-width:240px">
+                    <label class="check-inline" for="usr-enviar-acesso">
+                      <input type="checkbox" id="usr-enviar-acesso" checked />
+                      <span id="label-usr-enviar-acesso"
+                        >Enviar usuário e senha ao e-mail cadastrado</span
+                      >
+                    </label>
+                    <p class="muted small" id="hint-usr-enviar-acesso" style="margin:0.35rem 0 0;font-size:12px">
+                      A senha só pode ser enviada no momento em que é definida. Depois, use «Enviar acesso» na lista
+                      (gera nova senha temporária).
+                    </p>
+                  </div>
+                </div>
               </form>
             </div>
           </div>
@@ -2505,6 +2802,102 @@
                   </thead>
                   <tbody id="tbody-usuarios"></tbody>
                 </table>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Segurança (Authenticator MFA) -->
+        <section id="view-seguranca" class="view" hidden>
+          <div class="page-header">
+            <div class="page-header-row">
+              <div>
+                <h1>Segurança</h1>
+                <p>
+                  Dois fatores com Google Authenticator (TOTP) — grátis e compatível com
+                  Authy, 1Password e similares. Enquanto estiver desligado, o login
+                  permanece exatamente como hoje.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-body">
+              <h3>Authenticator</h3>
+              <p class="muted small" id="mfa-status-text" style="margin:0.35rem 0 0.85rem">
+                Carregando status…
+              </p>
+              <div id="mfa-msg" class="alert alert-error" hidden role="status"></div>
+              <div id="mfa-ok" class="alert alert-ok" hidden role="status"></div>
+
+              <div id="mfa-idle" hidden>
+                <button type="button" class="btn btn-primary" id="btn-mfa-setup">
+                  Ativar Authenticator
+                </button>
+              </div>
+
+              <div id="mfa-setup-panel" hidden>
+                <ol class="mfa-steps">
+                  <li>Abra o Google Authenticator (ou app compatível).</li>
+                  <li>Escaneie o QR ou digite a chave manual.</li>
+                  <li>Confirme com o código de 6 dígitos.</li>
+                </ol>
+                <div id="mfa-setup-qr-wrap" class="mfa-qr-wrap" hidden>
+                  <img id="mfa-setup-qr" class="mfa-qr" alt="QR Code Authenticator" width="200" height="200" />
+                </div>
+                <p class="mfa-secret-label">Chave manual</p>
+                <code id="mfa-setup-secret" class="mfa-secret"></code>
+                <form id="form-mfa-confirm" class="form-col" style="margin-top:12px;max-width:320px">
+                  <div class="form-group field">
+                    <label for="mfa-confirm-code">Código</label>
+                    <input
+                      id="mfa-confirm-code"
+                      type="text"
+                      inputmode="numeric"
+                      autocomplete="one-time-code"
+                      maxlength="8"
+                      required
+                    />
+                  </div>
+                  <div class="form-row" style="gap:8px">
+                    <button type="submit" class="btn btn-primary">Confirmar ativação</button>
+                    <button type="button" class="btn btn-secondary ghost" id="btn-mfa-setup-cancel">
+                      Cancelar
+                    </button>
+                  </div>
+                </form>
+              </div>
+
+              <div id="mfa-recovery-once" hidden>
+                <p class="muted small">
+                  Códigos de recuperação (mostrados uma vez). Guarde em local seguro.
+                </p>
+                <ul id="mfa-recovery-once-list" class="mfa-recovery-list"></ul>
+              </div>
+
+              <div id="mfa-enabled-panel" hidden>
+                <form id="form-mfa-disable" class="form-col" style="max-width:360px;margin-top:8px">
+                  <p class="muted small" style="margin:0">
+                    Para desativar, confirme a senha e um código atual do Authenticator.
+                  </p>
+                  <div class="form-group field">
+                    <label for="mfa-disable-pass">Senha</label>
+                    <input id="mfa-disable-pass" type="password" required autocomplete="current-password" />
+                  </div>
+                  <div class="form-group field">
+                    <label for="mfa-disable-code">Código</label>
+                    <input
+                      id="mfa-disable-code"
+                      type="text"
+                      inputmode="numeric"
+                      autocomplete="one-time-code"
+                      maxlength="8"
+                      required
+                    />
+                  </div>
+                  <button type="submit" class="btn btn-secondary">Desativar Authenticator</button>
+                </form>
               </div>
             </div>
           </div>
@@ -2723,6 +3116,30 @@
             <div id="modal-prop-campos-chave" class="prop-campos-chave"></div>
           </section>
         </div>
+        <section class="compras-detail-panel compras-detail-wide prop-ia-panel" aria-label="Pesquisa de preço de mercado">
+          <div class="prop-ia-head">
+            <h3>Preço de mercado (IA)</h3>
+            <p class="prop-ia-aviso" id="modal-prop-ia-aviso">
+              Resultado auxiliar — não constitui prova oficial de preço. Usa os tokens
+              ativos em Operação → Provedores de IA (com rotação automática).
+            </p>
+            <div class="prop-ia-acoes">
+              <button type="button" class="btn btn-primary btn-sm" id="btn-prop-buscar-mercado">
+                Buscar preços de mercado
+              </button>
+              <span id="modal-prop-ia-meta" class="muted" style="font-size:0.82rem"></span>
+            </div>
+            <details id="modal-prop-prompt-wrap" class="prop-prompt-wrap">
+              <summary>Prompt previsto</summary>
+              <pre id="modal-prop-prompt" class="prop-ia-texto"></pre>
+            </details>
+          </div>
+          <div id="modal-prop-ia-resultado" class="prop-ia-resultado" hidden></div>
+          <div id="modal-prop-ia-historico-wrap" class="prop-ia-historico-wrap" hidden>
+            <h4 class="prop-ia-hist-titulo">Histórico deste item</h4>
+            <ul id="modal-prop-ia-historico" class="prop-ia-historico"></ul>
+          </div>
+        </section>
         <section class="compras-detail-panel compras-detail-wide">
           <h3>Comparáveis na base</h3>
           <p class="muted" id="modal-prop-comp-meta">—</p>
@@ -2751,13 +3168,31 @@
         <div>
           <h2 id="modal-vencedor-titulo">Fornecedor</h2>
           <p class="muted" id="modal-vencedor-meta">—</p>
+          <p class="muted" id="modal-vencedor-breadcrumb" hidden style="margin:0.35rem 0 0;font-size:0.8rem"></p>
         </div>
-        <button type="button" class="btn btn-secondary btn-sm" id="modal-vencedor-fechar">Fechar</button>
+        <div style="display:flex;gap:0.4rem;align-items:center">
+          <button type="button" class="btn btn-secondary btn-sm" id="modal-vencedor-voltar" hidden>Voltar</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="modal-vencedor-fechar">Fechar</button>
+        </div>
       </div>
       <div class="modal-dialog-body">
         <section class="compras-detail-panel compras-detail-wide" id="modal-vencedor-empresa-wrap">
           <h3>Cadastro</h3>
           <dl id="modal-vencedor-empresa" class="compras-dl"></dl>
+        </section>
+        <section class="compras-detail-panel compras-detail-wide" id="modal-vencedor-cnaes-wrap" hidden>
+          <h3>CNAEs secundários</h3>
+          <div class="table-wrap table-wrap--scroll-y" style="margin-top:0.5rem">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Código</th>
+                  <th>Descrição</th>
+                </tr>
+              </thead>
+              <tbody id="modal-vencedor-cnaes"></tbody>
+            </table>
+          </div>
         </section>
         <section class="compras-detail-panel compras-detail-wide" id="modal-vencedor-qsa-wrap" hidden>
           <h3>QSA</h3>
@@ -2767,6 +3202,9 @@
                 <tr>
                   <th>Nome</th>
                   <th>Qualificação</th>
+                  <th>Documento</th>
+                  <th>Entrada</th>
+                  <th>Faixa etária</th>
                 </tr>
               </thead>
               <tbody id="modal-vencedor-qsa"></tbody>
@@ -2796,6 +3234,6 @@
     </div>
   </dialog>
 
-  <script src="/static/app.js?v=osb50-104" defer></script>
+  <script src="/static/app.js?v=osb50-133" defer></script>
 </body>
 </html>

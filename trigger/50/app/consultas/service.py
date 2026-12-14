@@ -124,7 +124,8 @@ def _order_by_compras(sort: str | None, sort_dir: str | None):
     elif key == "valor_hom":
         expr = _expr_valor_br_num(Contratacao.valor_total_homologado)
     elif key == "pncp":
-        expr = Contratacao.numero_controle_pncp
+        # UI Compras.gov: coluna «Publicação» (data PNCP), não o nº de controle.
+        expr = Contratacao.data_publicacao_pncp
     else:  # tipo
         expr = _expr_tipo_item_label()
 

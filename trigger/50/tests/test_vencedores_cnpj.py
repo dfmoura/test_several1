@@ -144,9 +144,20 @@ def test_vencedores_lista_detalhe_homologacoes(client, db):
     forn.municipio = "Uberlândia"
     forn.porte = "ME"
     forn.fonte_cnpj = "brasilapi"
+    forn.codigo_cnae = 6201501
+    forn.nome_cnae = "Desenvolvimento de programas sob encomenda"
     forn.cnpj_dados_json = (
-        '{"fonte":"brasilapi","payload":{"qsa":['
-        '{"nome_socio":"Sócio A","qualificacao_socio":"Administrador"}]}}'
+        '{"fonte":"brasilapi","payload":{'
+        '"cnae_fiscal":6201501,'
+        '"cnae_fiscal_descricao":"Desenvolvimento de programas sob encomenda",'
+        '"cnaes_secundarios":[{"codigo":6202300,"descricao":"Desenvolvimento e licenciamento"}],'
+        '"qsa":[{'
+        '"nome_socio":"Sócio A",'
+        '"qualificacao_socio":"Administrador",'
+        '"cnpj_cpf_do_socio":"***123456**",'
+        '"data_entrada_sociedade":"2020-01-15",'
+        '"faixa_etaria":"Entre 41 a 50 anos"'
+        "}]}}"
     )
     forn.cnpj_enriquecido_em = datetime.utcnow()
     forn.cnpj_pendente = False
@@ -188,8 +199,13 @@ def test_vencedores_lista_detalhe_homologacoes(client, db):
 
     det = client.get("/api/consultas/vencedores-cnpj/12345678000190")
     assert det.status_code == 200
-    assert det.json()["empresa"]["municipio"] == "Uberlândia"
-    assert det.json()["empresa"]["qsa"][0]["nome"] == "Sócio A"
+    emp = det.json()["empresa"]
+    assert emp["municipio"] == "Uberlândia"
+    assert emp["qsa"][0]["nome"] == "Sócio A"
+    assert emp["qsa"][0]["documento"] == "***123456**"
+    assert emp["qsa"][0]["data_entrada"] == "2020-01-15"
+    assert emp["cnae_codigo"] == 6201501
+    assert any(c["codigo"] == 6202300 for c in emp.get("cnaes_secundarios") or [])
 
     hom = client.get(
         "/api/consultas/vencedores-cnpj/12345678000190/homologacoes",

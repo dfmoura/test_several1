@@ -252,6 +252,46 @@ def listar_vencedores_cnpj(
     )
 
 
+@router.post("/vencedores-cnpj/qsa-resolucao/resolver")
+def resolver_qsa_cnpj(
+    body: dict[str, Any],
+    request: Request,
+    db: Session = Depends(get_db),
+    user: Annotated[Usuario, Depends(require_login)] = None,  # type: ignore[assignment]
+) -> dict[str, Any]:
+    """Sob demanda: IA → API free (14) → enrich do sócio PJ do QSA."""
+    from app.enriquecimento.qsa_resolucao import resolver_socio_pj
+
+    _ = user
+    ctx, _escopo = codigos_uasg_escopo_usuario(request, db, user)
+    _exigir_visao_filial(ctx)
+    raiz = str(body.get("raiz") or "").strip()
+    nome = str(body.get("nome") or "").strip()
+    qualificacao = body.get("qualificacao")
+    forcar = bool(body.get("forcar") or False)
+    origem = body.get("fornecedor_origem_ni") or body.get("ni_origem")
+    origem_id = None
+    if origem:
+        from app.compras.normalizers import normalizar_ni
+        from app.database import Fornecedor
+        from sqlalchemy import select
+
+        ni_o = normalizar_ni(str(origem))
+        forn = db.scalar(select(Fornecedor).where(Fornecedor.ni == ni_o)) if ni_o else None
+        origem_id = forn.id if forn else None
+    try:
+        return resolver_socio_pj(
+            db,
+            raiz=raiz,
+            nome=nome,
+            qualificacao=str(qualificacao) if qualificacao else None,
+            fornecedor_origem_id=origem_id,
+            forcar=forcar,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
 @router.get("/vencedores-cnpj/{ni}/homologacoes")
 def homologacoes_vencedor_cnpj(
     ni: str,

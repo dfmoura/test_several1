@@ -13,12 +13,17 @@ from app.auth.passwords import hash_senha, verificar_senha
 from app.config import (
     AUTH_BOOTSTRAP_PASSWORD,
     AUTH_BOOTSTRAP_USERNAME,
+    AUTH_MFA_CHALLENGE_TTL_SEC,
+    AUTH_MFA_ENROLL_TTL_SEC,
     AUTH_SESSION_DIAS,
     AUTH_SESSION_IDLE_MINUTOS,
     MAX_ADMIN,
     MAX_CONSULTA,
 )
-from app.database import PAPEIS_USUARIO, Sessao, Usuario
+from app.database import PAPEIS_USUARIO, MfaPendente, Sessao, Usuario
+
+MODO_MFA_CHALLENGE = "challenge"
+MODO_MFA_ENROLL = "enroll"
 
 _EMAIL_RE = re.compile(r"^[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}$")
 _IDADE_MINIMA = 16
@@ -336,6 +341,106 @@ def listar_sessoes_ativas(db: Session, usuario_id: int) -> list[Sessao]:
             .order_by(Sessao.criado_em.asc())
         ).all()
     )
+
+
+def purgar_mfa_pendentes_expirados(db: Session) -> int:
+    agora = _utcnow()
+    rows = [r for r in db.scalars(select(MfaPendente)).all() if r.expira_em < agora]
+    for row in rows:
+        db.delete(row)
+    if rows:
+        db.commit()
+    return len(rows)
+
+
+def criar_mfa_pendente(
+    db: Session,
+    usuario: Usuario,
+    *,
+    modo: str,
+    substituir_ativa: bool = False,
+) -> MfaPendente:
+    if modo not in (MODO_MFA_CHALLENGE, MODO_MFA_ENROLL):
+        raise AuthError("Modo MFA inválido.")
+    # Um pending por usuário — evita acumular tokens órfãos.
+    antigos = db.scalars(
+        select(MfaPendente).where(MfaPendente.usuario_id == usuario.id)
+    ).all()
+    for row in antigos:
+        db.delete(row)
+    ttl = (
+        AUTH_MFA_ENROLL_TTL_SEC
+        if modo == MODO_MFA_ENROLL
+        else AUTH_MFA_CHALLENGE_TTL_SEC
+    )
+    agora = _utcnow()
+    pendente = MfaPendente(
+        token=secrets.token_urlsafe(32),
+        usuario_id=usuario.id,
+        modo=modo,
+        substituir_ativa=bool(substituir_ativa),
+        expira_em=agora + timedelta(seconds=max(60, ttl)),
+        criado_em=agora,
+    )
+    db.add(pendente)
+    db.commit()
+    db.refresh(pendente)
+    return pendente
+
+
+def obter_mfa_pendente(
+    db: Session,
+    token: str | None,
+    *,
+    modo_esperado: str | None = None,
+) -> MfaPendente | None:
+    if not token:
+        return None
+    pendente = db.scalar(select(MfaPendente).where(MfaPendente.token == token))
+    if pendente is None:
+        return None
+    agora = _utcnow()
+    if pendente.expira_em < agora:
+        db.delete(pendente)
+        db.commit()
+        return None
+    if modo_esperado and pendente.modo != modo_esperado:
+        return None
+    return pendente
+
+
+def limpar_mfa_pendente(db: Session, token: str | None) -> None:
+    if not token:
+        return
+    pendente = db.scalar(select(MfaPendente).where(MfaPendente.token == token))
+    if pendente:
+        db.delete(pendente)
+        db.commit()
+
+
+def usuario_do_mfa_pendente(
+    db: Session,
+    token: str | None,
+    *,
+    modo_esperado: str,
+) -> tuple[Usuario, MfaPendente] | None:
+    """Resolve pending válido → usuário. Não autentica API geral."""
+    from app.auth.mfa import mfa_ativo
+
+    pendente = obter_mfa_pendente(db, token, modo_esperado=modo_esperado)
+    if pendente is None:
+        return None
+    user = db.get(Usuario, pendente.usuario_id)
+    if user is None or not user.ativo:
+        limpar_mfa_pendente(db, pendente.token)
+        return None
+    if modo_esperado == MODO_MFA_CHALLENGE and not mfa_ativo(user):
+        limpar_mfa_pendente(db, pendente.token)
+        return None
+    if modo_esperado == MODO_MFA_ENROLL and mfa_ativo(user):
+        limpar_mfa_pendente(db, pendente.token)
+        return None
+    return user, pendente
 
 
 def criar_sessao(

@@ -8,7 +8,6 @@ Enriquecimento: join em ``fornecedores``; atualização individual via
 
 from __future__ import annotations
 
-import json
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from functools import cmp_to_key
@@ -21,7 +20,12 @@ from app import config as app_config
 from app.compras.normalizers import fmt_valor_br, normalizar_ni
 from app.consultas.periodo import PeriodoAplicado, contratacao_no_periodo
 from app.database import Contratacao, Fornecedor, ItemContratacao, ResultadoItem
-from app.enriquecimento.service import cache_cnpj_valido
+from app.enriquecimento.cnpj import (
+    TIPO_CNAE_SECUNDARIO,
+    extrair_desdobramento_de_json,
+)
+from app.enriquecimento.qsa_resolucao import anexar_resolucao_aos_qsa
+from app.enriquecimento.service import cache_cnpj_valido, obter_desdobramento_fornecedor
 
 StatusCache = Literal["atualizado", "vencido", "pendente", "cpf", "invalido"]
 
@@ -200,59 +204,36 @@ def _status_cache(row: Fornecedor | None, *, ni: str) -> StatusCache:
 
 
 def _qsa_de_json(raw: str | None) -> list[dict[str, Any]]:
-    if not raw:
-        return []
-    try:
-        data = json.loads(raw)
-    except (TypeError, ValueError, json.JSONDecodeError):
-        return []
-    payload = data.get("payload") if isinstance(data, dict) else None
-    fonte = (data.get("fonte") if isinstance(data, dict) else None) or ""
-    src = payload if isinstance(payload, dict) else (data if isinstance(data, dict) else {})
-    if not isinstance(src, dict):
-        return []
-
-    bruto: list[Any] = []
-    if fonte == "cnpja" or "members" in src:
-        bruto = src.get("members") or src.get("qsa") or []
-    elif fonte == "publicacnpj" or "socios" in src:
-        bruto = src.get("socios") or src.get("qsa") or []
-    else:
-        bruto = src.get("qsa") or src.get("socios") or src.get("members") or []
-
-    out: list[dict[str, Any]] = []
-    if not isinstance(bruto, list):
-        return out
-    for item in bruto:
-        if not isinstance(item, dict):
-            continue
-        nome = (
-            item.get("nome_socio")
-            or item.get("nome")
-            or item.get("name")
-        )
-        if not nome and isinstance(item.get("person"), dict):
-            nome = item["person"].get("name")
-        qual = (
-            item.get("qualificacao_socio")
-            or item.get("qualificacao")
-            or item.get("role")
-            or item.get("qualification")
-        )
-        if isinstance(qual, dict):
-            qual = qual.get("text") or qual.get("descricao") or qual.get("name")
-        out.append(
-            {
-                "nome": str(nome).strip() if nome else None,
-                "qualificacao": str(qual).strip() if qual else None,
-            }
-        )
-    return [x for x in out if x.get("nome")]
+    """Fallback legado — QSA canônico a partir do JSON bruto."""
+    return extrair_desdobramento_de_json(raw).get("qsa") or []
 
 
-def _empresa_resumo(forn: Fornecedor | None) -> dict[str, Any] | None:
+def _empresa_resumo(
+    forn: Fornecedor | None,
+    db: Session | None = None,
+) -> dict[str, Any] | None:
     if forn is None:
         return None
+
+    cnaes: list[dict[str, Any]] = []
+    qsa: list[dict[str, Any]] = []
+    if db is not None and forn.id is not None:
+        desdob = obter_desdobramento_fornecedor(db, forn, materializar_se_vazio=True)
+        cnaes = desdob.get("cnaes") or []
+        qsa = desdob.get("qsa") or []
+    else:
+        desdob = extrair_desdobramento_de_json(
+            forn.cnpj_dados_json,
+            codigo_cnae=forn.codigo_cnae,
+            nome_cnae=forn.nome_cnae,
+        )
+        cnaes = desdob.get("cnaes") or []
+        qsa = desdob.get("qsa") or []
+
+    secundarios = [c for c in cnaes if c.get("tipo") == TIPO_CNAE_SECUNDARIO]
+    if db is not None:
+        qsa = anexar_resolucao_aos_qsa(db, qsa)
+    # Compat: qsa mínimo nome+qualificacao permanece; campos extras são aditivos.
     return {
         "razao_social": forn.razao_social,
         "nome_fantasia": forn.nome_fantasia,
@@ -260,6 +241,8 @@ def _empresa_resumo(forn: Fornecedor | None) -> dict[str, Any] | None:
         "natureza_juridica": forn.natureza_juridica,
         "cnae_codigo": forn.codigo_cnae,
         "cnae": forn.nome_cnae,
+        "cnaes": cnaes,
+        "cnaes_secundarios": secundarios,
         "situacao_cadastral": forn.situacao_cadastral,
         "municipio": forn.municipio,
         "uf": forn.uf,
@@ -268,7 +251,7 @@ def _empresa_resumo(forn: Fornecedor | None) -> dict[str, Any] | None:
         "numero": forn.numero,
         "bairro": forn.bairro,
         "fonte_cnpj": forn.fonte_cnpj,
-        "qsa": _qsa_de_json(forn.cnpj_dados_json),
+        "qsa": qsa,
     }
 
 
@@ -660,7 +643,7 @@ def listar_homologacoes(
                 "qtd_itens": 0,
                 "qtd_compras": 0,
                 "valor_total_homologado": None,
-                "empresa": _empresa_resumo(forn),
+                "empresa": _empresa_resumo(forn, db),
                 "items": [],
                 "total": 0,
                 "periodo_aplicado": periodo.to_dict(),
@@ -761,7 +744,7 @@ def listar_homologacoes(
     if limit and len(items) > limit:
         items = items[:limit]
 
-    empresa = _empresa_resumo(forn)
+    empresa = _empresa_resumo(forn, db)
     if empresa and not empresa.get("razao_social") and nome:
         empresa = {**empresa, "razao_social": nome}
 
@@ -796,6 +779,6 @@ def detalhe_vencedor(db: Session, ni: str) -> dict[str, Any]:
         "status_cache": st,
         "cnpj_enriquecido_em": _fmt_iso(forn.cnpj_enriquecido_em) if forn else None,
         "pode_atualizar": len(ni_norm) == 14,
-        "empresa": _empresa_resumo(forn),
+        "empresa": _empresa_resumo(forn, db),
         "cache_dias": int(app_config.CNPJ_PUBLICO_CACHE_DIAS),
     }

@@ -13,11 +13,21 @@ from sqlalchemy.sql.elements import ColumnElement
 
 from app import config as app_config
 from app.compras.normalizers import normalizar_ni
-from app.database import CacheCep, EnriquecimentoPosColeta, Fornecedor
+from app.database import (
+    CacheCep,
+    EnriquecimentoPosColeta,
+    Fornecedor,
+    FornecedorCnae,
+    FornecedorQsa,
+)
 from app.enriquecimento.cep import Fetcher as CepFetcher
 from app.enriquecimento.cep import consultar_cep_publico, normalizar_cep
 from app.enriquecimento.cnpj import Fetcher as CnpjFetcher
-from app.enriquecimento.cnpj import consultar_cnpj_publico
+from app.enriquecimento.cnpj import (
+    TIPO_CNAE_SECUNDARIO,
+    consultar_cnpj_publico,
+    extrair_desdobramento_de_json,
+)
 
 # Cadeia pública de CNPJ só aceita 14 dígitos (CPF/outros ficam fora da fila).
 NI_CNPJ_LEN = 14
@@ -248,6 +258,205 @@ def _aplicar_cnpj(row: Fornecedor, data: dict[str, Any]) -> None:
             setattr(row, campo, data[campo])
 
 
+def substituir_desdobramento_cnpj(
+    db: Session,
+    row: Fornecedor,
+    *,
+    cnaes: list[dict[str, Any]] | None = None,
+    qsa: list[dict[str, Any]] | None = None,
+) -> None:
+    """Replace-set idempotente dos filhos CNAE/QSA (mesmo commit do enrich)."""
+    if row.id is None:
+        db.flush()
+    # Limpa via relationship (cascade delete-orphan) — evita stale no identity map.
+    row.cnaes.clear()
+    row.qsa.clear()
+    db.flush()
+    for item in cnaes or []:
+        codigo = item.get("codigo")
+        if codigo is None:
+            continue
+        row.cnaes.append(
+            FornecedorCnae(
+                codigo=int(codigo),
+                descricao=(item.get("descricao") or None),
+                tipo=str(item.get("tipo") or TIPO_CNAE_SECUNDARIO)[:20],
+                ordem=int(item.get("ordem") or 0),
+            )
+        )
+    for item in qsa or []:
+        nome = (item.get("nome") or "").strip()
+        if not nome:
+            continue
+        row.qsa.append(
+            FornecedorQsa(
+                nome=nome[:200],
+                qualificacao=(item.get("qualificacao") or None),
+                documento=(item.get("documento") or None),
+                data_entrada=(item.get("data_entrada") or None),
+                faixa_etaria=(item.get("faixa_etaria") or None),
+                pais=(item.get("pais") or None),
+                identificador_socio=item.get("identificador_socio"),
+                representante_nome=(item.get("representante_nome") or None),
+                representante_documento=(item.get("representante_documento") or None),
+                representante_qualificacao=(
+                    item.get("representante_qualificacao") or None
+                ),
+                ordem=int(item.get("ordem") or 0),
+            )
+        )
+    db.flush()
+    # Fila leve QSA→CNPJ (raiz 8): sem IA/API free aqui.
+    try:
+        from app.enriquecimento.qsa_resolucao import enfileirar_qsa_do_fornecedor
+
+        enfileirar_qsa_do_fornecedor(db, row, qsa_items=qsa, commit=False)
+    except Exception:  # noqa: BLE001 — enqueue nunca derruba enrich
+        pass
+
+
+def materializar_desdobramento_do_json(
+    db: Session,
+    row: Fornecedor,
+    *,
+    commit: bool = False,
+) -> dict[str, list[dict[str, Any]]]:
+    """Backfill a partir de ``cnpj_dados_json`` (sem reconsultar API)."""
+    from app.enriquecimento.cnpj import normalizar_cnaes
+
+    data = extrair_desdobramento_de_json(
+        row.cnpj_dados_json,
+        codigo_cnae=row.codigo_cnae,
+        nome_cnae=row.nome_cnae,
+    )
+    # Coluna principal + JSON sem arrays: ainda materializa o CNAE principal.
+    if not data["cnaes"] and row.codigo_cnae is not None:
+        data["cnaes"] = normalizar_cnaes(
+            codigo_principal=row.codigo_cnae,
+            nome_principal=row.nome_cnae,
+            secundarios_brutos=[],
+        )
+    substituir_desdobramento_cnpj(
+        db, row, cnaes=data.get("cnaes"), qsa=data.get("qsa")
+    )
+    if commit:
+        db.commit()
+    return data
+
+
+def listar_cnaes_fornecedor(db: Session, fornecedor_id: int) -> list[dict[str, Any]]:
+    rows = db.scalars(
+        select(FornecedorCnae)
+        .where(FornecedorCnae.fornecedor_id == fornecedor_id)
+        .order_by(FornecedorCnae.ordem.asc(), FornecedorCnae.id.asc())
+    ).all()
+    return [
+        {
+            "codigo": r.codigo,
+            "descricao": r.descricao,
+            "tipo": r.tipo,
+            "ordem": r.ordem,
+        }
+        for r in rows
+    ]
+
+
+def listar_qsa_fornecedor(db: Session, fornecedor_id: int) -> list[dict[str, Any]]:
+    rows = db.scalars(
+        select(FornecedorQsa)
+        .where(FornecedorQsa.fornecedor_id == fornecedor_id)
+        .order_by(FornecedorQsa.ordem.asc(), FornecedorQsa.id.asc())
+    ).all()
+    return [
+        {
+            "nome": r.nome,
+            "qualificacao": r.qualificacao,
+            "documento": r.documento,
+            "data_entrada": r.data_entrada,
+            "faixa_etaria": r.faixa_etaria,
+            "pais": r.pais,
+            "identificador_socio": r.identificador_socio,
+            "representante_nome": r.representante_nome,
+            "representante_documento": r.representante_documento,
+            "representante_qualificacao": r.representante_qualificacao,
+            "ordem": r.ordem,
+        }
+        for r in rows
+    ]
+
+
+def obter_desdobramento_fornecedor(
+    db: Session,
+    row: Fornecedor,
+    *,
+    materializar_se_vazio: bool = True,
+) -> dict[str, list[dict[str, Any]]]:
+    """Lê filhos; se vazios e houver JSON, materializa (migração progressiva)."""
+    cnaes = listar_cnaes_fornecedor(db, row.id)
+    qsa = listar_qsa_fornecedor(db, row.id)
+    if (cnaes or qsa) or not materializar_se_vazio:
+        return {"cnaes": cnaes, "qsa": qsa}
+    if not row.cnpj_dados_json and row.codigo_cnae is None:
+        return {"cnaes": cnaes, "qsa": qsa}
+    try:
+        data = materializar_desdobramento_do_json(db, row, commit=True)
+        return {
+            "cnaes": data.get("cnaes") or [],
+            "qsa": data.get("qsa") or [],
+        }
+    except Exception:  # noqa: BLE001 — leitura nunca quebra detalhe
+        # Fallback só em memória a partir do JSON.
+        return extrair_desdobramento_de_json(
+            row.cnpj_dados_json,
+            codigo_cnae=row.codigo_cnae,
+            nome_cnae=row.nome_cnae,
+        )
+
+
+def backfill_desdobramento_ausente(
+    db: Session,
+    *,
+    limit: int | None = None,
+) -> dict[str, Any]:
+    """Materializa CNAE/QSA do JSON já salvo — sem API. Idempotente.
+
+    Só processa CNPJ enriquecido sem linhas em ``fornecedor_cnae`` /
+    ``fornecedor_qsa``. Seguro no boot (init_db).
+    """
+    tem_cnae = (
+        select(FornecedorCnae.id)
+        .where(FornecedorCnae.fornecedor_id == Fornecedor.id)
+        .exists()
+    )
+    tem_qsa = (
+        select(FornecedorQsa.id)
+        .where(FornecedorQsa.fornecedor_id == Fornecedor.id)
+        .exists()
+    )
+    stmt = (
+        select(Fornecedor)
+        .where(
+            Fornecedor.cnpj_pendente.is_(False),
+            Fornecedor.fonte_cnpj.is_not(None),
+            ~tem_cnae,
+            ~tem_qsa,
+        )
+        .order_by(Fornecedor.id.asc())
+    )
+    if limit is not None and limit > 0:
+        stmt = stmt.limit(int(limit))
+    rows = list(db.scalars(stmt).all())
+    ok = erros = 0
+    for row in rows:
+        try:
+            materializar_desdobramento_do_json(db, row, commit=True)
+            ok += 1
+        except Exception:  # noqa: BLE001 — um CNPJ não bloqueia o lote
+            db.rollback()
+            erros += 1
+    return {"ok": True, "processados": ok, "erros": erros, "oferecidos": len(rows)}
+
+
 def enriquecer_cnpj(
     db: Session,
     cnpj: str,
@@ -267,10 +476,18 @@ def enriquecer_cnpj(
         db.flush()
 
     if not forcar and cache_cnpj_valido(row):
+        # Cache hit: garante desdobramento materializado se JSON antigo existir.
+        obter_desdobramento_fornecedor(db, row, materializar_se_vazio=True)
         return {"ok": True, "cache": True, "fonte_cnpj": row.fonte_cnpj, "ni": ni}
 
     data = consultar_cnpj_publico(ni, fetchers=fetchers)
     _aplicar_cnpj(row, data)
+    substituir_desdobramento_cnpj(
+        db,
+        row,
+        cnaes=data.get("cnaes"),
+        qsa=data.get("qsa"),
+    )
     db.commit()
     return {
         "ok": True,

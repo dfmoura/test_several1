@@ -1,10 +1,13 @@
-"""Regras de Propostas abertas — fila operacional por item (sem IA).
+"""Regras de Propostas abertas — fila operacional por item.
 
 Universo: itens de contratações com ``data_encerramento_proposta_pncp``
 posterior ao momento atual, no escopo UASG da visão filial.
 
-Referência de preço: mediana local (mesmo CATMAT/CATSER ou mesma descrição)
-sobre a base já coletada — estatística, não mercado externo / IA.
+Referência de preço local: mediana (mesmo CATMAT/CATSER ou mesma descrição)
+sobre a base já coletada — estatística.
+
+Análise de mercado via IA: camada isolada (``proposta_analise_preco``);
+este módulo só lê/anexa o resumo — nunca chama a IA.
 """
 
 from __future__ import annotations
@@ -15,12 +18,22 @@ from decimal import Decimal, InvalidOperation
 from statistics import median
 from typing import Any, Literal
 
-from sqlalchemy import select
+from sqlalchemy import exists, func, select
 from sqlalchemy.orm import Session, selectinload
 
-from app.database import Contratacao, ItemContratacao, ResultadoItem, Uasg, UsuarioContratacao
+from app.database import (
+    Contratacao,
+    ItemContratacao,
+    PropostaAnalisePreco,
+    ResultadoItem,
+    Uasg,
+    UsuarioContratacao,
+)
 
 Horizonte = Literal["24h", "72h", "7d", "30d", "todos"]
+FiltroIaDesvio = Literal["todos", "acima_30"]
+
+_IA_DESVIO_ACIMA_PCT = 30.0
 
 _FMT_DATAS = (
     "%d/%m/%Y %H:%M",
@@ -32,6 +45,7 @@ _FMT_DATAS = (
 
 SORT_WHITELIST = {
     "horas_restantes",
+    "encerramento_iso",
     "numero_compra",
     "processo",
     "numero_item",
@@ -42,6 +56,7 @@ SORT_WHITELIST = {
     "valor_total_num",
     "desvio_pct",
     "uasg",
+    "analise_ia",
 }
 
 
@@ -462,6 +477,139 @@ def _item_linha(
     }
 
 
+def ultimas_analises_ia(
+    db: Session, item_ids: list[int]
+) -> dict[int, dict[str, Any]]:
+    """Resumo da análise de mercado IA mais recente por item (uma consulta)."""
+    if not item_ids:
+        return {}
+
+    # Import tardio: evita ciclo com analise_preco.
+    from app.propostas_abertas.analise_preco import normalizar_comparativo_mercado
+
+    ultimos_ids = (
+        select(func.max(PropostaAnalisePreco.id))
+        .where(PropostaAnalisePreco.item_id.in_(item_ids))
+        .group_by(PropostaAnalisePreco.item_id)
+    )
+    rows = db.scalars(
+        select(PropostaAnalisePreco).where(PropostaAnalisePreco.id.in_(ultimos_ids))
+    ).all()
+
+    unitarios_raw = db.execute(
+        select(
+            ItemContratacao.id,
+            ItemContratacao.valor_unitario_estimado,
+        ).where(ItemContratacao.id.in_(item_ids))
+    ).all()
+    unitarios: dict[int, float | None] = {}
+    for item_id, valor in unitarios_raw:
+        parsed = parse_valor(valor)
+        if parsed is not None and parsed > 0:
+            unitarios[int(item_id)] = float(parsed)
+        else:
+            unitarios[int(item_id)] = None
+
+    out: dict[int, dict[str, Any]] = {}
+    for row in rows:
+        estruturado: dict[str, Any] = {}
+        if row.resposta_json:
+            try:
+                parsed = json.loads(row.resposta_json)
+                if isinstance(parsed, dict):
+                    normalizado = normalizar_comparativo_mercado(
+                        parsed, unitarios.get(row.item_id)
+                    )
+                    estruturado = (
+                        normalizado if isinstance(normalizado, dict) else parsed
+                    )
+            except (TypeError, ValueError, json.JSONDecodeError):
+                pass
+        out[row.item_id] = {
+            "status": row.status,
+            "comparativo": estruturado.get("comparativo"),
+            "desvio_percentual_aprox": estruturado.get("desvio_percentual_aprox"),
+            "criado_em": (
+                row.criado_em.isoformat(timespec="seconds") if row.criado_em else None
+            ),
+        }
+    return out
+
+
+def match_ia_desvio(analise: dict[str, Any] | None, filtro: FiltroIaDesvio) -> bool:
+    if filtro == "todos":
+        return True
+    if not analise or analise.get("status") != "ok":
+        return False
+    desvio = analise.get("desvio_percentual_aprox")
+    if desvio is None:
+        return False
+    try:
+        valor = float(desvio)
+    except (TypeError, ValueError):
+        return False
+    if filtro == "acima_30":
+        return valor > _IA_DESVIO_ACIMA_PCT
+    return True
+
+
+def listar_itens_materiais_propostas_abertas(
+    db: Session,
+    *,
+    agora: datetime | None = None,
+    somente_sem_analise_ok: bool = True,
+) -> list[dict[str, Any]]:
+    """Materiais com prazo PNCP vigente — fila do job mercado IA (global).
+
+    Por padrão exclui itens que já têm análise com ``status == "ok"``
+    (por ``item_id`` ou pelo mesmo ``id_compra_item``).
+    """
+    agora = agora or datetime.now()
+    abertas = carregar_contratacoes_abertas(
+        db, agora=agora, horizonte="todos", escopo_uasgs=None
+    )
+    if not abertas:
+        return []
+    ids = [c.id for c, _ in abertas]
+    stmt = (
+        select(ItemContratacao)
+        .where(
+            ItemContratacao.contratacao_id.in_(ids),
+            ItemContratacao.material_ou_servico == "M",
+        )
+        .order_by(ItemContratacao.id.asc())
+    )
+    if somente_sem_analise_ok:
+        ok_por_item_id = exists().where(
+            PropostaAnalisePreco.item_id == ItemContratacao.id,
+            PropostaAnalisePreco.status == "ok",
+        )
+        ok_por_id_compra_item = exists().where(
+            PropostaAnalisePreco.id_compra_item.isnot(None),
+            PropostaAnalisePreco.id_compra_item != "",
+            ItemContratacao.id_compra_item.isnot(None),
+            ItemContratacao.id_compra_item != "",
+            PropostaAnalisePreco.id_compra_item == ItemContratacao.id_compra_item,
+            PropostaAnalisePreco.status == "ok",
+        )
+        stmt = stmt.where(~ok_por_item_id, ~ok_por_id_compra_item)
+    fila: list[dict[str, Any]] = []
+    for item in db.scalars(stmt):
+        desc = (item.descricao_resumida or item.descricao_detalhada or "").strip()
+        fila.append(
+            {
+                "item_id": item.id,
+                "id_compra_item": item.id_compra_item,
+                "descricao": desc[:120] if desc else None,
+            }
+        )
+    return fila
+
+
+def contar_materiais_pendentes_mercado_ia(db: Session) -> int:
+    return len(listar_itens_materiais_propostas_abertas(db, somente_sem_analise_ok=True))
+
+
 def _sort_key_fn(sort: str | None, sort_dir: str | None):
     key = (sort or "horas_restantes").strip()
     if key not in SORT_WHITELIST:
@@ -473,6 +621,11 @@ def _sort_key_fn(sort: str | None, sort_dir: str | None):
             d = row.get("desvio_preco") or {}
             v = d.get("percentual")
             return v
+        if key == "analise_ia":
+            a = row.get("analise_ia") or {}
+            if a.get("status") != "ok":
+                return None
+            return a.get("desvio_percentual_aprox")
         if key == "uasg":
             return row.get("unidade_compradora") or ""
         if key == "quantidade":
@@ -503,6 +656,7 @@ def listar_itens_abertos(
     acompanhamento_usuario_id: int | None = None,
     acompanhamento_unidade_ids: list[int] | None = None,
     acompanhamento_filial_id: int | None = None,
+    ia_desvio: FiltroIaDesvio = "todos",
     sort: str | None = None,
     sort_dir: str | None = None,
     page: int = 1,
@@ -523,8 +677,8 @@ def listar_itens_abertos(
     )
     aviso = (
         "Prazo com base em data_encerramento_proposta_pncp. "
-        "Referência de preço usa outros itens do mesmo código de catálogo "
-        "(ou mesma descrição) já coletados na base local."
+        "Referência de preço local: mediana do catálogo/descrição. "
+        "Coluna IA: pesquisa de mercado auxiliar (não prova oficial)."
     )
     if not abertas:
         return {
@@ -622,6 +776,13 @@ def listar_itens_abertos(
             )
         )
 
+    # Filtro IA exige anexar análises antes da paginação.
+    if ia_desvio != "todos":
+        analises = ultimas_analises_ia(db, [int(r["item_id"]) for r in linhas])
+        for row in linhas:
+            row["analise_ia"] = analises.get(int(row["item_id"]))
+        linhas = [r for r in linhas if match_ia_desvio(r.get("analise_ia"), ia_desvio)]
+
     key_name = (sort or "horas_restantes").strip()
     if key_name not in SORT_WHITELIST:
         key_name = "horas_restantes"
@@ -646,6 +807,11 @@ def listar_itens_abertos(
         page_n = max_page
     offset = (page_n - 1) * size
     page_rows = linhas[offset : offset + size]
+
+    if ia_desvio == "todos":
+        analises = ultimas_analises_ia(db, [int(r["item_id"]) for r in page_rows])
+        for row in page_rows:
+            row["analise_ia"] = analises.get(int(row["item_id"]))
 
     return {
         "items": page_rows,
@@ -901,6 +1067,7 @@ def detalhe_item(
             comparaveis, key=lambda x: x["valor_unitario_num"] or 0
         )[:40],
         "leitura": _montar_leitura(unitario, benchmark, horas),
+        "analise_ia": ultimas_analises_ia(db, [item.id]).get(item.id),
     }
 
 

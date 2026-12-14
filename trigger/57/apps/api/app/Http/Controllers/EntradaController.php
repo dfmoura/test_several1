@@ -4,12 +4,11 @@ namespace App\Http\Controllers;
 
 use App\Models\Empresa;
 use App\Services\Auditoria\AuditoriaService;
-use App\Services\Dfe\DfeDistribuicaoClient;
-use App\Services\A1\CertificadoA1Service;
 use App\Services\Entrada\EntradaConfirmacaoService;
+use App\Services\Entrada\EntradaDanfeService;
 use App\Services\Entrada\EntradaPreparacaoService;
+use App\Services\Entrada\EntradaXmlCompletoService;
 use App\Services\Entrada\EntradaXmlService;
-use App\Services\Fiscal\NfeChaveAcesso;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -20,11 +19,11 @@ class EntradaController extends Controller
 {
     public function __construct(
         private readonly EntradaXmlService $entradas,
+        private readonly EntradaDanfeService $danfeEntrada,
         private readonly EntradaConfirmacaoService $confirmacao,
         private readonly EntradaPreparacaoService $preparacao,
+        private readonly EntradaXmlCompletoService $xmlCompleto,
         private readonly AuditoriaService $auditoria,
-        private readonly DfeDistribuicaoClient $dfeClient,
-        private readonly CertificadoA1Service $a1,
     ) {}
 
     public function index(Request $request): JsonResponse
@@ -92,8 +91,22 @@ class EntradaController extends Controller
         ]);
     }
 
+    public function danfe(int $id): JsonResponse
+    {
+        $doc = $this->entradas->detalhe($id);
+
+        return response()->json([
+            'documento' => [
+                'id' => $doc->id,
+                'codigo' => $doc->codigo,
+                'tem_xml' => (bool) $doc->xml_path,
+            ],
+            'danfe' => $this->danfeEntrada->paraDocumento($doc),
+        ]);
+    }
+
     /**
-     * Completa resumo AN (resNFe) com XML completo via consChNFe.
+     * Completa resumo AN (resNFe) com XML completo: consChNFe + ciência 210210 se necessário.
      */
     public function buscarXml(Request $request, int $id): JsonResponse
     {
@@ -102,76 +115,12 @@ class EntradaController extends Controller
             throw ValidationException::withMessages(['empresa' => 'Empresa não cadastrada.']);
         }
         $doc = $this->entradas->detalhe($id);
-        $chave = preg_replace('/\D/', '', (string) $doc->chave) ?: '';
-        if (strlen($chave) !== 44) {
-            throw ValidationException::withMessages(['chave' => 'Documento sem chave de 44 dígitos.']);
-        }
+        $ingest = $this->xmlCompleto->completar($doc, $empresa, $request->user());
 
-        $stage = strtolower((string) config('literp.stage', 'local'));
-        $driver = strtolower((string) config('literp.dfe.driver', 'sefaz'));
-        if ($stage === 'local' && $driver !== 'fake') {
-            throw ValidationException::withMessages([
-                'stage' => 'Buscar XML no fisco exige ERP_STAGE=homolog (ou DFE_DRIVER=fake). Em local use upload do XML completo.',
-            ]);
-        }
-
-        $cooldown = app(\App\Services\Dfe\DfeCaixaService::class)->motivoCooldownConsumoIndevido();
-        if ($cooldown !== null) {
-            throw ValidationException::withMessages(['sync' => $cooldown]);
-        }
-
-        $cnpj = preg_replace('/\D/', '', (string) $empresa->cnpj) ?: '';
-        $cuf = NfeChaveAcesso::cuf((string) ($empresa->uf ?: 'MG'));
-        $tpAmb = in_array($stage, ['production', 'prod', 'producao'], true) ? 1 : 2;
-        $material = null;
-        try {
-            if ($driver === 'fake') {
-                $material = ['path' => '', 'senha' => ''];
-            } else {
-                if (! $this->a1->aptoOperacional($empresa)) {
-                    throw ValidationException::withMessages(['a1' => 'A1 apto obrigatório.']);
-                }
-                $material = $this->a1->materializar();
-            }
-            $ret = $this->dfeClient->consChNFe(
-                $cnpj,
-                $cuf,
-                $chave,
-                $material['path'],
-                $material['senha'],
-                $tpAmb,
-            );
-            if (method_exists($ret, 'consumoIndevido') && $ret->consumoIndevido()) {
-                app(\App\Services\Dfe\DfeCaixaService::class)
-                    ->marcarErro('SEFAZ consumo indevido (cStat 656) em buscar-xml.');
-                throw ValidationException::withMessages([
-                    'sync' => 'SEFAZ limitou consultas (656). Aguarde o cooldown antes de tentar de novo.',
-                ]);
-            }
-            $xml = null;
-            $schema = null;
-            foreach ($ret->documentos as $zip) {
-                if (str_contains($zip->xml, '<infNFe')) {
-                    $xml = $zip->xml;
-                    $schema = $zip->schema;
-                    break;
-                }
-            }
-            if (! $xml) {
-                throw ValidationException::withMessages([
-                    'xml' => 'Fisco ainda não disponibilizou o XML completo (cStat '.$ret->cStat.').',
-                ]);
-            }
-
-            $ingest = $this->entradas->substituirXmlCompleto($doc, $xml, $schema, $request->user());
-
-            return response()->json([
-                'documento' => $this->detalhe($ingest['documento']),
-                'mensagem' => 'XML completo gravado — pode conferir e confirmar.',
-            ]);
-        } finally {
-            $this->a1->liberar($material);
-        }
+        return response()->json([
+            'documento' => $this->detalhe($ingest['documento']),
+            'mensagem' => $ingest['mensagem'],
+        ]);
     }
 
     public function confirmar(Request $request, int $id): JsonResponse

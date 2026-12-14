@@ -1,19 +1,26 @@
-# Override de produção (Lightsail) — sem bind-mount do código-fonte.
+# Override de produção (Lightsail) — código da imagem; app só em localhost.
 #
-# Uso recomendado:
-#   export DOMAIN=observatorio.exemplo.org
-#   export APP_HOST_PORT=          # não publicar 8096; só Caddy
+# Uso (após DNS apontar para a VM):
+#   export DOMAIN=licitacoes.osbrasiluberlandia.org
 #   docker compose -f docker-compose.yml -f docker-compose.prod.yml \
 #     --profile https up -d --build
 #
-# Se o Compose reclamar de APP_HOST_PORT vazio, use a forma longa:
-#   ports removidos manualmente no host ou publique só para admin:
+# Antes do cutover DNS (validação interna):
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+#   curl -sf http://127.0.0.1:8096/api/health
+#
+# Obrigatório no .env de produção:
 #   APP_HOST_PORT=127.0.0.1:8096
 
 services:
   app:
-    volumes:
+    # Substitui ports do compose base (evita 0.0.0.0:8097 se APP_HOST_PORT vazio).
+    ports: !override
+      - "${APP_HOST_PORT:-127.0.0.1:8096}:8096"
+    # Só dados + catálogo — sem bind-mount de ./app (imagem é a fonte da verdade).
+    volumes: !override
       - ./data:/app/data
+      - ./unidades-osb.txt:/app/unidades-osb.txt:ro
     environment:
       - APP_PORT=8096
       - AUTH_COOKIE_SECURE=${AUTH_COOKIE_SECURE:-auto}
@@ -21,9 +28,28 @@ services:
       - AUTH_SESSION_DIAS=${AUTH_SESSION_DIAS:-7}
       - AUTH_BOOTSTRAP_USERNAME=${AUTH_BOOTSTRAP_USERNAME:-}
       - AUTH_BOOTSTRAP_PASSWORD=${AUTH_BOOTSTRAP_PASSWORD:-}
-      - COLETA_SCHEDULER=${COLETA_SCHEDULER:-0}
-      - APP_VERSION=${APP_VERSION:-0.9.0}
+      - AUTH_MAX_ADMIN=${AUTH_MAX_ADMIN:-1}
+      - AUTH_MAX_CONSULTA=${AUTH_MAX_CONSULTA:-8}
+      - AUTH_MFA_REQUIRED=${AUTH_MFA_REQUIRED:-false}
+      - COLETA_SCHEDULER=${COLETA_SCHEDULER:-1}
+      - APP_VERSION=${APP_VERSION:-1.0.0}
       - CNPJ_PUBLICO_POS_COLETA_LIMIT=${CNPJ_PUBLICO_POS_COLETA_LIMIT:-300}
       - CNPJ_PUBLICO_POS_COLETA_MAX_SEC=${CNPJ_PUBLICO_POS_COLETA_MAX_SEC:-900}
       - CNPJ_PUBLICO_POS_COLETA_ATE_HORA=${CNPJ_PUBLICO_POS_COLETA_ATE_HORA:-06:00}
       - CNPJ_PUBLICO_POS_COLETA_DESCANSO_SEC=${CNPJ_PUBLICO_POS_COLETA_DESCANSO_SEC:-60}
+      - QSA_CNPJ_JOB_LIMIT=${QSA_CNPJ_JOB_LIMIT:-0}
+      - MERCADO_IA_JOB_LIMIT=${MERCADO_IA_JOB_LIMIT:-0}
+      - MERCADO_IA_JOB_MAX_SEC=${MERCADO_IA_JOB_MAX_SEC:-900}
+      - MERCADO_IA_LOTE_INTERVALO_SEC=${MERCADO_IA_LOTE_INTERVALO_SEC:-2}
+      - IA_TOKEN_SECRET=${IA_TOKEN_SECRET:-}
+      - MAIL_MAILER=${MAIL_MAILER:-smtp}
+      - MAIL_HOST=${MAIL_HOST:-smtp.gmail.com}
+      - MAIL_PORT=${MAIL_PORT:-587}
+      - MAIL_USERNAME=${MAIL_USERNAME:-}
+      - MAIL_PASSWORD=${MAIL_PASSWORD:-}
+      - MAIL_FROM_ADDRESS=${MAIL_FROM_ADDRESS:-}
+      - MAIL_FROM_NAME=${MAIL_FROM_NAME:-Observatório Social Brasil}
+      - MAIL_STARTTLS=${MAIL_STARTTLS:-1}
+      - MAIL_TIMEOUT_SEC=${MAIL_TIMEOUT_SEC:-20}
+      - APP_PUBLIC_URL=${APP_PUBLIC_URL:-https://licitacoes.osbrasiluberlandia.org/}
+      - DOMAIN=${DOMAIN:-licitacoes.osbrasiluberlandia.org}

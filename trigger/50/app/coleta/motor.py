@@ -163,29 +163,77 @@ def _enriquecer_apos_coleta(
     )
 
     lim = limite_pos_coleta(db)
-    if lim <= 0:
-        return
-    teto = max_sec_pos_coleta()
-    teto_txt = f", máx. {int(teto)}s/lote" if teto > 0 else ""
-    on_log(
-        f"Enriquecimento pós-coleta (lotes de {lim} CNPJ{teto_txt}, "
-        f"até {ate_hora_pos_coleta()} BRT, descanso {int(descanso_pos_coleta_sec())}s)…"
-    )
-    result = tentar_enriquecer_pos_coleta(
-        db,
-        limit=lim,
-        max_sec=teto,
-        execucao_coleta_id=execucao_id,
-    )
-    if result.get("pulado"):
-        return
-    on_log(
-        "Pós-coleta CNPJ: "
-        f"{result.get('ok_count', 0)} ok / {result.get('erros', 0)} erro(s) "
-        f"de {result.get('total', 0)}"
-        f" · lotes={result.get('lotes', 0)}"
-        f" · parada={result.get('motivo_parada') or '—'}"
-    )
+    if lim > 0:
+        teto = max_sec_pos_coleta()
+        teto_txt = f", máx. {int(teto)}s/lote" if teto > 0 else ""
+        on_log(
+            f"Enriquecimento pós-coleta (lotes de {lim} CNPJ{teto_txt}, "
+            f"até {ate_hora_pos_coleta()} BRT, descanso {int(descanso_pos_coleta_sec())}s)…"
+        )
+        result = tentar_enriquecer_pos_coleta(
+            db,
+            limit=lim,
+            max_sec=teto,
+            execucao_coleta_id=execucao_id,
+        )
+        if not result.get("pulado"):
+            on_log(
+                "Pós-coleta CNPJ: "
+                f"{result.get('ok_count', 0)} ok / {result.get('erros', 0)} erro(s) "
+                f"de {result.get('total', 0)}"
+                f" · lotes={result.get('lotes', 0)}"
+                f" · parada={result.get('motivo_parada') or '—'}"
+            )
+
+    # Fase 3 QSA→CNPJ — depois da fase 2 (ou da 07 se fase 2 desligada); nunca derruba 07.
+    try:
+        from app.enriquecimento.qsa_resolucao import (
+            orcamento_job_qsa,
+            tentar_resolver_qsa_pos_fase2,
+        )
+
+        orc_qsa = orcamento_job_qsa()
+        if orc_qsa.get("habilitado"):
+            on_log(
+                f"Fase 3 QSA→CNPJ (lote {orc_qsa.get('limit')}, "
+                f"máx. {int(orc_qsa.get('max_sec') or 0)}s)…"
+            )
+            qsa = tentar_resolver_qsa_pos_fase2(db)
+            if not (qsa.get("pulado") and qsa.get("motivo_parada") == "pulado"):
+                on_log(
+                    "Fase 3 QSA: "
+                    f"{qsa.get('ok_count', 0)} ok / {qsa.get('erros', 0)} erro(s) "
+                    f"de {qsa.get('total', 0)}"
+                    f" · parada={qsa.get('motivo_parada') or '—'}"
+                )
+    except Exception as exc:  # noqa: BLE001 — fase 3 nunca altera a 07
+        on_log(f"Fase 3 QSA ignorada: {str(exc)[:120]}")
+
+    # Fase 4 mercado IA — Materiais em Propostas abertas; opt-in; nunca derruba 07.
+    try:
+        from app.propostas_abertas.job_mercado_ia import (
+            orcamento_job_mercado_ia,
+            tentar_mercado_ia_pos_fase3,
+        )
+
+        orc_merc = orcamento_job_mercado_ia()
+        if not orc_merc.get("habilitado"):
+            return
+        on_log(
+            f"Fase 4 mercado IA (lote {orc_merc.get('limit')}, "
+            f"máx. {int(orc_merc.get('max_sec') or 0)}s)…"
+        )
+        merc = tentar_mercado_ia_pos_fase3(db)
+        if merc.get("pulado") and merc.get("motivo_parada") == "pulado":
+            return
+        on_log(
+            "Fase 4 mercado IA: "
+            f"{merc.get('ok_count', 0)} ok / {merc.get('erros', 0)} erro(s) "
+            f"de {merc.get('total', 0)}"
+            f" · parada={merc.get('motivo_parada') or merc.get('mensagem') or '—'}"
+        )
+    except Exception as exc:  # noqa: BLE001 — fase 4 nunca altera a 07
+        on_log(f"Fase 4 mercado IA ignorada: {str(exc)[:120]}")
 
 
 def executar_lote(

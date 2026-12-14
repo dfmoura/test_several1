@@ -188,7 +188,7 @@ final class NfeXmlParser
             'valor_total' => trim((string) ($res->vNF ?? '')) ?: null,
             'itens' => [],
             'warnings' => [
-                'RESUMO_AN: só metadados do fisco. Busque o XML completo (consChNFe) ou faça upload antes de confirmar estoque.',
+                'RESUMO_AN: só metadados do fisco. Use “Buscar XML completo no fisco” (registra ciência se preciso) ou envie o XML do fornecedor antes de confirmar estoque.',
             ],
             'resumo' => true,
         ];

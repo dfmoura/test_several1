@@ -12,6 +12,7 @@ use App\Models\Parceiro;
 use App\Models\Titulo;
 use App\Models\User;
 use App\Models\Venda;
+use App\Services\Integracao\IntegracaoCredencialService;
 use App\Support\CodigoSequencia;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -23,6 +24,7 @@ final class FinanceiroService
     public function __construct(
         private readonly TituloBaixaService $baixas,
         private readonly InterExtratoService $extratoInter,
+        private readonly IntegracaoCredencialService $integracoes,
     ) {}
 
     /** @return list<array<string, mixed>> */
@@ -205,7 +207,7 @@ final class FinanceiroService
             $q->where('status', $status);
         }
 
-        return $q->orderByDesc('id')->limit(200)->get()->map(fn (NfseTomada $n) => $this->nfseOut($n))->all();
+        return $q->orderByDesc('id')->limit(500)->get()->map(fn (NfseTomada $n) => $this->nfseOut($n))->all();
     }
 
     public function nfseUpload(UploadedFile $file, User $user): NfseTomada
@@ -214,9 +216,34 @@ final class FinanceiroService
         if (trim($xml) === '' || ! str_contains($xml, '<')) {
             throw ValidationException::withMessages(['arquivo' => 'Envie o XML da NFS-e.']);
         }
-        $meta = $this->lerNfse($xml);
-        if (NfseTomada::query()->where('chave', $meta['chave'])->exists()) {
+        $nota = $this->nfseGuardarXml($xml, $user->id, true);
+        if (! $nota) {
             throw ValidationException::withMessages(['arquivo' => 'Esta NFS-e já está na caixa.']);
+        }
+
+        return $nota;
+    }
+
+    public function nfseGuardarXml(string $xml, ?int $userId, bool $falharDuplicada = false): ?NfseTomada
+    {
+        if (trim($xml) === '' || ! str_contains($xml, '<')) {
+            if ($falharDuplicada) {
+                throw ValidationException::withMessages(['arquivo' => 'Envie o XML da NFS-e.']);
+            }
+
+            return null;
+        }
+        try {
+            $meta = $this->lerNfse($xml);
+        } catch (ValidationException $e) {
+            if ($falharDuplicada) {
+                throw $e;
+            }
+
+            return null;
+        }
+        if (NfseTomada::query()->where('chave', $meta['chave'])->exists()) {
+            return null;
         }
         $path = 'nfse/'.$meta['chave'].'.xml';
         Storage::disk('local')->put($path, $xml);
@@ -231,7 +258,7 @@ final class FinanceiroService
             'valor_total' => $meta['valor'],
             'status' => 'CAIXA',
             'xml_path' => $path,
-            'uploaded_by' => $user->id,
+            'uploaded_by' => $userId,
         ]);
     }
 
@@ -326,9 +353,67 @@ final class FinanceiroService
         return $nota->fresh();
     }
 
+    /**
+     * Inter da empresa já cadastrado em Integrações aparece como conta pronta.
+     *
+     * @return array<string, mixed>
+     */
+    public function interDaEmpresa(): array
+    {
+        $meta = $this->integracoes->metadadosCobranca();
+        $pronta = $this->interEmpresaPronta($meta);
+
+        return [
+            'configurado' => $pronta,
+            'driver' => $meta['driver'] ?? null,
+            'implantado' => (bool) ($meta['implantado'] ?? false),
+            'fonte' => $meta['fonte'] ?? null,
+            'separado_da_plataforma' => (bool) ($meta['separado_da_plataforma'] ?? false),
+            'client_id_hint' => $meta['client_id_hint'] ?? null,
+            'conta_corrente_hint' => $meta['conta_corrente_hint'] ?? null,
+            'has_cert' => (bool) ($meta['has_cert'] ?? false),
+            'has_key' => (bool) ($meta['has_key'] ?? false),
+        ];
+    }
+
+    /** @param  array<string, mixed>  $meta */
+    private function interEmpresaPronta(array $meta): bool
+    {
+        return (bool) ($meta['configurado'] ?? false)
+            && (bool) ($meta['has_client_id'] ?? false)
+            && (bool) ($meta['has_client_secret'] ?? false)
+            && (bool) ($meta['has_cert'] ?? false)
+            && (bool) ($meta['has_key'] ?? false)
+            && (bool) ($meta['separado_da_plataforma'] ?? false);
+    }
+
+    private function garantirContaInter(): void
+    {
+        $meta = $this->integracoes->metadadosCobranca();
+        if (! $this->interEmpresaPronta($meta)) {
+            return;
+        }
+
+        DB::transaction(function () use ($meta): void {
+            if (FinanceiroConta::query()->where('origem', 'INTER')->lockForUpdate()->exists()) {
+                return;
+            }
+            $hint = trim((string) ($meta['conta_corrente_hint'] ?? ''));
+            FinanceiroConta::query()->create([
+                'nome' => $hint !== '' ? mb_substr('Inter '.$hint, 0, 80) : 'Inter',
+                'banco' => 'Inter',
+                'origem' => 'INTER',
+                'numero' => null,
+                'ativo' => true,
+            ]);
+        });
+    }
+
     /** @return list<array<string, mixed>> */
     public function contas(): array
     {
+        $this->garantirContaInter();
+
         return FinanceiroConta::query()->orderBy('nome')->get()->map(function (FinanceiroConta $c) {
             $saldo = (string) FinanceiroMovimento::query()->where('conta_id', $c->id)->where('status', '!=', 'IGNORADO')->sum('valor');
 
@@ -366,7 +451,12 @@ final class FinanceiroService
     /** @return list<array<string, mixed>> */
     public function movimentos(?int $contaId, ?string $status): array
     {
-        $q = FinanceiroMovimento::query()->with(['conta:id,nome', 'natureza:id,nome', 'conciliacoes']);
+        $q = FinanceiroMovimento::query()->with([
+            'conta:id,nome',
+            'natureza:id,nome',
+            'conciliacoes.titulo.cliente:id,nome',
+            'conciliacoes.titulo.natureza:id,nome',
+        ]);
         if ($contaId) {
             $q->where('conta_id', $contaId);
         }
@@ -374,7 +464,12 @@ final class FinanceiroService
             $q->where('status', $status);
         }
 
-        return $q->orderByDesc('data')->orderByDesc('id')->limit(300)->get()->map(fn (FinanceiroMovimento $m) => $this->movOut($m))->all();
+        return $q->orderByDesc('data')->orderByDesc('id')->limit(1000)->get()->map(function (FinanceiroMovimento $m) {
+            $out = $this->movOut($m);
+            $out['sugestoes'] = $m->status === 'PENDENTE' ? $this->sugestoes($m) : [];
+
+            return $out;
+        })->all();
     }
 
     /** @param  array{conta_id: int, data: string, valor: string|float, descricao?: string|null, natureza_id?: int|null}  $data */
@@ -530,13 +625,16 @@ final class FinanceiroService
                 if (! $titulo || $titulo->status === 'CANCELADO') {
                     throw ValidationException::withMessages(['titulos' => 'Título inválido para conciliar.']);
                 }
+                $baixou = false;
                 if ($titulo->status === 'ABERTO') {
                     $this->baixas->baixar($titulo, $user, 'Conciliação bancária');
+                    $baixou = true;
                 }
                 FinanceiroConciliacao::query()->create([
                     'movimento_id' => $mov->id,
                     'titulo_id' => $titulo->id,
                     'valor' => $titulo->valor,
+                    'baixou_titulo' => $baixou,
                 ]);
             }
             if ($naturezaId) {
@@ -547,6 +645,60 @@ final class FinanceiroService
 
             return $mov->fresh(['conciliacoes', 'natureza']);
         });
+    }
+
+    public function desfazerMovimento(FinanceiroMovimento $mov): FinanceiroMovimento
+    {
+        if (! in_array($mov->status, ['CONCILIADO', 'IGNORADO'], true)) {
+            throw ValidationException::withMessages(['movimento' => 'Só lançamento conferido ou ignorado pode ser revertido.']);
+        }
+
+        return DB::transaction(function () use ($mov) {
+            $mov = FinanceiroMovimento::query()->where('id', $mov->id)->lockForUpdate()->firstOrFail();
+            $vinculos = FinanceiroConciliacao::query()->where('movimento_id', $mov->id)->lockForUpdate()->get();
+
+            foreach ($vinculos as $vinculo) {
+                $titulo = Titulo::query()->where('id', $vinculo->titulo_id)->lockForUpdate()->first();
+                $deveReabrir = $titulo
+                    && $titulo->status === 'BAIXADO'
+                    && $titulo->baixa_origem !== Titulo::BAIXA_PRE_RECEBIMENTO
+                    && ($vinculo->baixou_titulo || $this->baixaFeitaNesteVinculo($titulo, $vinculo));
+
+                $vinculo->delete();
+
+                if (! $deveReabrir || ! $titulo) {
+                    continue;
+                }
+
+                $aindaLigado = FinanceiroConciliacao::query()->where('titulo_id', $titulo->id)->exists();
+                if ($aindaLigado) {
+                    continue;
+                }
+
+                $titulo->status = 'ABERTO';
+                $titulo->baixado_em = null;
+                $titulo->baixa_origem = null;
+                $titulo->saldo = $titulo->valor;
+                $titulo->save();
+            }
+
+            if ($vinculos->isEmpty()) {
+                $mov->natureza_id = null;
+            }
+            $mov->status = 'PENDENTE';
+            $mov->save();
+
+            return $mov->fresh(['conta', 'natureza', 'conciliacoes.titulo.cliente', 'conciliacoes.titulo.natureza']);
+        });
+    }
+
+    private function baixaFeitaNesteVinculo(Titulo $titulo, FinanceiroConciliacao $vinculo): bool
+    {
+        if (! $titulo->baixado_em || ! $vinculo->created_at) {
+            return false;
+        }
+
+        return abs($titulo->baixado_em->diffInSeconds($vinculo->created_at)) <= 120;
     }
 
     public function ignorarMovimento(FinanceiroMovimento $mov): FinanceiroMovimento
@@ -669,7 +821,18 @@ final class FinanceiroService
             'origem' => $m->origem,
             'status' => $m->status,
             'natureza' => $m->natureza?->nome,
-            'titulos' => $m->conciliacoes->pluck('titulo_id')->all(),
+            'natureza_id' => $m->natureza_id,
+            'titulos' => $m->relationLoaded('conciliacoes') ? $m->conciliacoes->pluck('titulo_id')->all() : [],
+            'vinculos' => $m->relationLoaded('conciliacoes')
+                ? $m->conciliacoes->map(fn (FinanceiroConciliacao $c) => [
+                    'id' => $c->titulo_id,
+                    'codigo' => $c->titulo?->codigo,
+                    'parceiro' => $c->titulo?->cliente?->nome,
+                    'valor' => (string) $c->valor,
+                    'status' => $c->titulo?->status,
+                    'natureza' => $c->titulo?->natureza?->nome,
+                ])->values()->all()
+                : [],
         ];
     }
 

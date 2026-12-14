@@ -78,6 +78,10 @@ return [
         ],
         'urls' => [
             'homolog' => [
+                // Manifestação do destinatário (cOrgao=91) — Ambiente Nacional.
+                'AN' => [
+                    'evento' => env('NFE_AN_EVT_HOMOLOG', 'https://hom.nfe.fazenda.gov.br/NFeRecepcaoEvento4/NFeRecepcaoEvento4.asmx'),
+                ],
                 'SVRS' => [
                     'autorizacao' => env('NFE_SVRS_AUT_HOMOLOG', 'https://nfe-homologacao.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx'),
                     'ret_autorizacao' => env('NFE_SVRS_RET_HOMOLOG', 'https://nfe-homologacao.svrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx'),
@@ -106,6 +110,9 @@ return [
                 ],
             ],
             'production' => [
+                'AN' => [
+                    'evento' => env('NFE_AN_EVT_PROD', 'https://www.nfe.fazenda.gov.br/NFeRecepcaoEvento4/NFeRecepcaoEvento4.asmx'),
+                ],
                 'SVRS' => [
                     'autorizacao' => env('NFE_SVRS_AUT_PROD', 'https://nfe.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx'),
                     'ret_autorizacao' => env('NFE_SVRS_RET_PROD', 'https://nfe.svrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx'),

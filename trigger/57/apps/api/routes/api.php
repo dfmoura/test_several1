@@ -142,6 +142,7 @@ Route::prefix('v1')->group(function (): void {
             ->middleware(['perm:entradas.conferir', 'throttle:sefaz-acao']);
         Route::get('/entradas/{id}', [EntradaController::class, 'show'])->whereNumber('id')->middleware('perm:entradas.ler');
         Route::get('/entradas/{id}/xml', [EntradaController::class, 'xml'])->whereNumber('id')->middleware('perm:entradas.ler');
+        Route::get('/entradas/{id}/danfe', [EntradaController::class, 'danfe'])->whereNumber('id')->middleware('perm:entradas.ler');
         Route::post('/entradas/{id}/buscar-xml', [EntradaController::class, 'buscarXml'])
             ->whereNumber('id')
             ->middleware(['perm:entradas.conferir', 'throttle:sefaz-acao']);
@@ -253,10 +254,14 @@ Route::prefix('v1')->group(function (): void {
         Route::get('/financeiro/movimentos/{id}/sugestoes', [FinanceiroController::class, 'sugestoes'])->whereNumber('id')->middleware('perm:financeiro.ler');
         Route::post('/financeiro/movimentos/{id}/conciliar', [FinanceiroController::class, 'conciliar'])->whereNumber('id')->middleware('perm:financeiro.escrever');
         Route::post('/financeiro/movimentos/{id}/ignorar', [FinanceiroController::class, 'ignorarMovimento'])->whereNumber('id')->middleware('perm:financeiro.escrever');
+        Route::post('/financeiro/movimentos/{id}/desfazer', [FinanceiroController::class, 'desfazerMovimento'])->whereNumber('id')->middleware('perm:financeiro.escrever');
         Route::get('/financeiro/resultado', [FinanceiroController::class, 'resultado'])->middleware('perm:financeiro.ler');
 
         Route::get('/nfse-tomadas', [FinanceiroController::class, 'nfseIndex'])->middleware('perm:entradas.ler,financeiro.ler');
+        Route::post('/nfse-tomadas/sincronizar', [FinanceiroController::class, 'nfseSincronizar'])->middleware(['perm:entradas.conferir,financeiro.escrever', 'throttle:sefaz-acao']);
         Route::post('/nfse-tomadas/upload', [FinanceiroController::class, 'nfseUpload'])->middleware('perm:entradas.conferir,financeiro.escrever');
+        Route::get('/nfse-tomadas/{id}/xml', [FinanceiroController::class, 'nfseXml'])->whereNumber('id')->middleware('perm:entradas.ler,financeiro.ler');
+        Route::get('/nfse-tomadas/{id}/danfe', [FinanceiroController::class, 'nfseDanfe'])->whereNumber('id')->middleware('perm:entradas.ler,financeiro.ler');
         Route::post('/nfse-tomadas/{id}/lancar', [FinanceiroController::class, 'nfseLancar'])->whereNumber('id')->middleware('perm:entradas.conferir,financeiro.escrever');
         Route::post('/nfse-tomadas/{id}/ignorar', [FinanceiroController::class, 'nfseIgnorar'])->whereNumber('id')->middleware('perm:entradas.conferir,financeiro.escrever');
         Route::post('/nfse-tomadas/{id}/desfazer', [FinanceiroController::class, 'nfseDesfazer'])->whereNumber('id')->middleware('perm:entradas.conferir,financeiro.escrever');

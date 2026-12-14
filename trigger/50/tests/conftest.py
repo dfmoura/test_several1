@@ -62,12 +62,16 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     db_path = tmp_path / "test.db"
     monkeypatch.setenv("OBSERVATORIO_DB_PATH", str(db_path))
     monkeypatch.setenv("AUTH_DISABLED", "0")
+    monkeypatch.setenv("AUTH_MFA_REQUIRED", "false")
     monkeypatch.setenv("COLETA_SCHEDULER", "0")
+    monkeypatch.setenv("MAIL_MAILER", "memoria")
     # Isola testes da cadeia HTTP pública (hook pós-coleta fica off).
     monkeypatch.setenv("CNPJ_PUBLICO_POS_COLETA_LIMIT", "0")
     monkeypatch.setenv("CNPJ_PUBLICO_POS_COLETA_MAX_SEC", "0")
     monkeypatch.setenv("CNPJ_PUBLICO_POS_COLETA_ATE_HORA", "06:00")
     monkeypatch.setenv("CNPJ_PUBLICO_POS_COLETA_DESCANSO_SEC", "0")
+    monkeypatch.setenv("QSA_CNPJ_JOB_LIMIT", "0")
+    monkeypatch.setenv("MERCADO_IA_JOB_LIMIT", "0")
     monkeypatch.delenv("AUTH_BOOTSTRAP_USERNAME", raising=False)
     monkeypatch.delenv("AUTH_BOOTSTRAP_PASSWORD", raising=False)
 
@@ -85,6 +89,9 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(cfg, "CNPJ_PUBLICO_POS_COLETA_DESCANSO_SEC", 0.0)
     monkeypatch.setattr(cfg, "CNPJ_PUBLICO_LOTE_INTERVALO_SEC", 0.0)
     monkeypatch.setattr(cfg, "CNPJ_PUBLICO_LOTE_BACKOFF_SEC", 0.0)
+    monkeypatch.setattr(cfg, "QSA_CNPJ_JOB_LIMIT", 0)
+    monkeypatch.setattr(cfg, "MERCADO_IA_JOB_LIMIT", 0)
+    monkeypatch.setattr(cfg, "MERCADO_IA_LOTE_INTERVALO_SEC", 0.0)
     # Scheduler off nos testes (mesmo se .env local tiver COLETA_SCHEDULER=1).
     monkeypatch.setattr(cfg, "COLETA_SCHEDULER", False)
     monkeypatch.setattr(agendamento_mod, "COLETA_SCHEDULER", False)
@@ -95,7 +102,11 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(auth_service, "AUTH_BOOTSTRAP_PASSWORD", "")
     configure_engine(db_path)
 
+    from app.auth.rate_limit import login_limiter, mfa_limiter
     from app.main import app
+
+    login_limiter.reset()
+    mfa_limiter.reset()
 
     with TestClient(app) as c:
         yield c
