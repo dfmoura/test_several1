@@ -35,6 +35,7 @@ import {
 } from '../lib/condicoesComerciais';
 import { ModelosComposicaoEditor } from '../components/ModelosComposicaoEditor';
 import { limparDecisaoModelo } from '../lib/modeloDecisao';
+import type { ModeloNatureza } from '../lib/modeloNatureza';
 import { NumericInput } from '../components/NumericInput';
 import {
   CORES_OPCOES,
@@ -670,6 +671,15 @@ export function OrcamentoFormPage() {
         const depois = tintas.join('\n');
         return antes === depois ? next : limparDecisaoModelo(next);
       }),
+    }));
+  };
+
+  const setModeloNatureza = (index: number, natureza: ModeloNatureza) => {
+    setForm((prev) => ({
+      ...prev,
+      modelos_composicao: prev.modelos_composicao.map((m, i) =>
+        i === index ? { ...m, natureza } : m,
+      ),
     }));
   };
 
@@ -2239,9 +2249,10 @@ export function OrcamentoFormPage() {
                 <p className="form-hint" style={{ marginTop: 0 }}>
                   Distribua a quantidade de cada faixa entre as artes — cada coluna é
                   independente. Digite nas artes editáveis; o último modelo recebe o
-                  restante da própria faixa. Cores da arte, Vlr. Arte e Fig. são
-                  opcionais; a soma do Vlr. Arte entra no total. O preço de produção
-                  (setup/perda) continua usando só a quantidade de modelos.
+                  restante da própria faixa. Natureza (Novo / Repetição / Repetição c/
+                  alteração) é por arte. Cores da arte, Vlr. Arte e Fig. são opcionais;
+                  a soma do Vlr. Arte entra no total. O preço de produção (setup/perda)
+                  continua usando só a quantidade de modelos.
                 </p>
                 <ModelosComposicaoEditor
                   modelos={form.modelos_composicao}
@@ -2252,6 +2263,7 @@ export function OrcamentoFormPage() {
                   onValorArteChange={setModeloValorArte}
                   onArteUrlChange={setModeloArteUrl}
                   onTintasChange={setModeloTintas}
+                  onNaturezaChange={setModeloNatureza}
                   onQuantidadeChange={setModeloQuantidadeFaixa}
                   onEqualizar={equalizarModelosComposicao}
                   medida={form.medida}

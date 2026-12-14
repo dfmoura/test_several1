@@ -13,6 +13,7 @@ import {
 import { type FacaPosicaoCodigo, isFacaPosicao } from './facaPosicao';
 import { type SaidaEtiquetaCodigo, isSaidaEtiqueta } from './saidaEtiqueta';
 import { decisaoModeloCliente, limparDecisaoModelo } from './modeloDecisao';
+import { normalizeModeloNatureza, type ModeloNatureza } from './modeloNatureza';
 import { normalizeTintas } from './modeloTintas';
 import { modoComFrete, MOD_FRETE_CIF, normalizarModFreteTerceiros, normalizarModoEntrega, totalPropostaFaixa } from './orcamentoFrete';
 import { facaDimensoesExibicao } from './facasMapa';
@@ -124,6 +125,7 @@ export type NecessidadeOrcItem = 'PRODUCAO' | 'SERVICO' | 'REVENDA';
  * `percentual` persiste no snapshot (Σ = 100) para PED/OP.
  * `valor_arte` soma no total comercial pós-motor (não em R1–R20).
  * `tintas` = cores nomeadas da arte (fora do motor; `cores` continua estações).
+ * `natureza` = Novo / Repetição / Repetição c/ alteração por arte (manual; ≠ linhagem do ORC).
  */
 export type ModeloComposicaoForm = {
   ordem: number;
@@ -135,6 +137,8 @@ export type ModeloComposicaoForm = {
   arte_url?: string | null;
   /** Cores da arte (tags). Opcional; não altera preço. */
   tintas?: string[];
+  /** Natureza comercial desta arte (escolha manual). */
+  natureza?: ModeloNatureza;
   /** Aceite do cliente. Só leitura no formulário; o link é quem grava. */
   decisao?: 'APROVADO' | 'REPROVADO' | null;
   decidido_em?: string | null;
@@ -580,6 +584,7 @@ export function syncModelosComposicao(
       valor_arte: Math.max(0, Number(prev?.[i]?.valor_arte) || 0),
       arte_url: prev?.[i]?.arte_url?.trim() || null,
       tintas: normalizeTintas(prev?.[i]?.tintas),
+      natureza: normalizeModeloNatureza(prev?.[i]?.natureza),
       decisao: decisaoModeloCliente(prev?.[i]?.decisao),
       decidido_em: prev?.[i]?.decidido_em ?? null,
     });
@@ -982,6 +987,7 @@ export function formFromSnapshot(
           valor_arte: Math.max(0, Number(r.valor_arte) || 0),
           arte_url: String(r.arte_url ?? '').trim() || null,
           tintas: normalizeTintas(r.tintas),
+          natureza: normalizeModeloNatureza(r.natureza),
           decisao: decisaoModeloCliente(r.decisao),
           decidido_em: r.decidido_em ?? null,
         }))
@@ -1412,6 +1418,7 @@ export function payloadFromForm(form: OrcForm): Record<string, unknown> {
       valor_arte: Math.max(0, Number(m.valor_arte) || 0),
       arte_url: m.arte_url?.trim() || null,
       tintas: normalizeTintas(m.tintas),
+      natureza: normalizeModeloNatureza(m.natureza),
     })),
     modelos_composicao_quantidades: matrizQuantidadesModelos(
       form.faixas,

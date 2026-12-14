@@ -1722,6 +1722,7 @@ class OrcamentoService
                 'valor_arte' => $row['valor_arte'] ?? 0,
                 'arte_url' => $row['arte_url'] ?? null,
                 'tintas' => $row['tintas'] ?? [],
+                'natureza' => ModelosComposicao::normalizarNatureza($row['natureza'] ?? null),
             ];
         }
 

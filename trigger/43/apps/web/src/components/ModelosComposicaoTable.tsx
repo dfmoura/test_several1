@@ -11,6 +11,11 @@ import {
   type AcaoModeloCliente,
   type DecisaoModeloCliente,
 } from '../lib/modeloDecisao';
+import {
+  modeloNaturezaLabel,
+  normalizeModeloNatureza,
+  type ModeloNatureza,
+} from '../lib/modeloNatureza';
 import { ModeloArteTrigger } from './ModeloArteOverlay';
 import { ModeloDecisaoSelo } from './ModeloDecisaoSelo';
 import { ModeloTintasTags } from './ModeloTintasTags';
@@ -22,6 +27,7 @@ export type ModeloComposicaoRow = {
   valor_arte?: number;
   arte_url?: string | null;
   tintas?: string[] | null;
+  natureza?: ModeloNatureza | string | null;
   decisao?: DecisaoModeloCliente | null;
   decidido_em?: string | null;
 };
@@ -51,6 +57,8 @@ type Props = {
   showValorArte?: boolean;
   /** Exibir coluna Cores da arte (default: se houver tinta, ou fora do variant data). */
   showTintas?: boolean;
+  /** Exibir coluna Natureza (default: fora da proposta pública). */
+  showNatureza?: boolean;
   /** Eco discreto no overlay da arte (proposta / ficha-cliente). */
   arteCaption?: string | null;
   /** Código de saída do item — desenho + rótulo no overlay. */
@@ -79,6 +87,7 @@ function toFormRows(modelos: ModeloComposicaoRow[]): ModeloComposicaoForm[] {
     valor_arte: Math.max(0, Number(m.valor_arte) || 0),
     arte_url: String(m.arte_url ?? '').trim() || null,
     tintas: normalizeTintas(m.tintas),
+    natureza: normalizeModeloNatureza(m.natureza),
     decisao: decisaoModeloCliente(m.decisao),
     decidido_em: m.decidido_em ?? null,
   }));
@@ -98,6 +107,7 @@ export function ModelosComposicaoTable({
   hint,
   showValorArte,
   showTintas,
+  showNatureza,
   arteCaption,
   arteSaida,
   showArtePreview = true,
@@ -123,6 +133,8 @@ export function ModelosComposicaoTable({
   const exibirArte = showValorArte ?? somaArtes > 0;
   const exibirTintas =
     showTintas ?? (rows.some((m) => (m.tintas?.length ?? 0) > 0) || variant !== 'data');
+  /** Interna (data/ficha): sim. Proposta ao cliente: não. */
+  const exibirNatureza = showNatureza ?? variant !== 'pub';
   /** Tela (data): coluna própria. Pub/ficha: miniatura no nome, só se houver arquivo. */
   const colunaPreview = showArtePreview && variant === 'data';
   const previewNoNome = showArtePreview && variant !== 'data';
@@ -131,7 +143,8 @@ export function ModelosComposicaoTable({
     decisaoModo === 'selo' ||
     decidir ||
     rows.some((m) => m.decisao === 'APROVADO' || m.decisao === 'REPROVADO');
-  const leadingCols = (colunaPreview ? 3 : 2) + (exibirDecisao ? 1 : 0);
+  const leadingCols =
+    (colunaPreview ? 3 : 2) + (exibirNatureza ? 1 : 0) + (exibirDecisao ? 1 : 0);
 
   const defaultHint =
     variant === 'pub'
@@ -190,6 +203,11 @@ export function ModelosComposicaoTable({
               </th>
               {colunaPreview ? <th className="orc-modelo-arte-preview-col">Arte</th> : null}
               <th>{isPub ? 'Modelo' : 'Modelo (arte)'}</th>
+              {exibirNatureza ? (
+                <th className="orc-modelo-natureza-col" title="Natureza comercial desta arte">
+                  Natureza
+                </th>
+              ) : null}
               {exibirDecisao ? <th className="orc-modelo-decisao-col">Cliente</th> : null}
               {exibirTintas ? (
                 <th
@@ -264,6 +282,9 @@ export function ModelosComposicaoTable({
                     <span>{m.nome}</span>
                   </span>
                 </td>
+                {exibirNatureza ? (
+                  <td className="orc-modelo-natureza-col">{modeloNaturezaLabel(m.natureza)}</td>
+                ) : null}
                 {exibirDecisao ? (
                   <td className="orc-modelo-decisao-col">
                     {decidir ? (

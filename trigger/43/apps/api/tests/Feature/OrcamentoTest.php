@@ -743,8 +743,13 @@ class OrcamentoTest extends TestCase
         $payload = $this->payload();
         $payload['modelos'] = 2;
         $payload['modelos_composicao'] = [
-            ['nome' => 'maçã verde', 'percentual' => 30, 'tintas' => ['Pantone 354', 'Preto']],
-            ['nome' => 'abacate', 'percentual' => 70],
+            [
+                'nome' => 'maçã verde',
+                'percentual' => 30,
+                'tintas' => ['Pantone 354', 'Preto'],
+                'natureza' => 'REPETICAO',
+            ],
+            ['nome' => 'abacate', 'percentual' => 70, 'natureza' => 'REPETICAO_ALTERADA'],
         ];
 
         $create = $this->withHeaders($h)->postJson('/api/v1/orcamentos', $payload);
@@ -758,6 +763,8 @@ class OrcamentoTest extends TestCase
         $this->assertEqualsWithDelta(0.0, (float) ($comp[0]['valor_arte'] ?? 0), 0.01);
         $this->assertSame(['Pantone 354', 'Preto'], $comp[0]['tintas']);
         $this->assertSame([], $comp[1]['tintas']);
+        $this->assertSame('REPETICAO', $comp[0]['natureza']);
+        $this->assertSame('REPETICAO_ALTERADA', $comp[1]['natureza']);
         // Preço com 2 modelos (não 7 do fixture) — só garante persistência + cálculo OK
         $this->assertIsNumeric($create->json('data.result_snapshot.faixas.0.valor_etiqueta'));
 

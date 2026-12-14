@@ -186,6 +186,30 @@ class ModelosComposicaoTest extends TestCase
         $this->assertArrayNotHasKey('decisao', $rows[0]);
     }
 
+    public function test_normalize_natureza_por_modelo(): void
+    {
+        $rows = ModelosComposicao::normalizeAndAssert([
+            ['nome' => 'maçã', 'percentual' => 40, 'natureza' => 'REPETICAO'],
+            ['nome' => 'abacate', 'percentual' => 60, 'natureza' => 'REPETICAO_ALTERADA'],
+        ], 2);
+
+        $this->assertSame(ModelosComposicao::NATUREZA_REPETICAO, $rows[0]['natureza']);
+        $this->assertSame(ModelosComposicao::NATUREZA_REPETICAO_ALTERADA, $rows[1]['natureza']);
+        $this->assertSame(ModelosComposicao::NATUREZA_NOVO, ModelosComposicao::equalSplit(1)[0]['natureza']);
+        $this->assertSame(
+            ModelosComposicao::NATUREZA_NOVO,
+            ModelosComposicao::normalizeAndAssert([['nome' => 'x', 'percentual' => 100]], 1)[0]['natureza'],
+        );
+    }
+
+    public function test_rejeita_natureza_invalida(): void
+    {
+        $this->expectException(ValidationException::class);
+        ModelosComposicao::normalizeAndAssert([
+            ['nome' => 'maçã', 'percentual' => 100, 'natureza' => 'XYZ'],
+        ], 1);
+    }
+
     public function test_preserva_decisao_se_so_preco_muda_e_limpa_se_nome_figura_ou_cor_mudam(): void
     {
         $anterior = [

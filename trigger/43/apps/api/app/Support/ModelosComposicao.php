@@ -14,6 +14,8 @@ use Illuminate\Validation\ValidationException;
  * Σ valor_arte entra no total comercial pós-motor (como faca nova) — não em R1–R20.
  * arte_url é só visualização (http(s) ou orc-arte:…) — fora do motor.
  * tintas[] = nomes das cores da arte (spec comercial/operacional) — fora de R1–R20.
+ * natureza = Novo / Repetição / Repetição c/ alteração por arte (escolha manual). Fora do motor
+ *   e ≠ linhagem documental do ORC (ADR_ORC_LINHAGEM_COMERCIAL).
  * decisao / decidido_em = aceite do cliente por modelo (link público). Fora do motor.
  * Quem grava a decisão é o link; o salvamento comercial só preserva se nome, figura e cores não mudaram.
  */
@@ -25,9 +27,44 @@ final class ModelosComposicao
 
     public const TINTA_MAX_CHARS = 40;
 
+    public const NATUREZA_NOVO = 'NOVO';
+
+    public const NATUREZA_REPETICAO = 'REPETICAO';
+
+    public const NATUREZA_REPETICAO_ALTERADA = 'REPETICAO_ALTERADA';
+
     public const DECISAO_APROVADO = 'APROVADO';
 
     public const DECISAO_REPROVADO = 'REPROVADO';
+
+    /** @return list<string> */
+    public static function naturezasValidas(): array
+    {
+        return [
+            self::NATUREZA_NOVO,
+            self::NATUREZA_REPETICAO,
+            self::NATUREZA_REPETICAO_ALTERADA,
+        ];
+    }
+
+    public static function normalizarNatureza(mixed $raw, ?int $modeloIdx = null): string
+    {
+        $v = strtoupper(trim((string) ($raw ?? '')));
+        if ($v === '') {
+            return self::NATUREZA_NOVO;
+        }
+        if (in_array($v, self::naturezasValidas(), true)) {
+            return $v;
+        }
+
+        $prefix = $modeloIdx === null
+            ? 'modelos_composicao.natureza'
+            : "modelos_composicao.{$modeloIdx}.natureza";
+
+        throw ValidationException::withMessages([
+            $prefix => ['Natureza do modelo: use Novo, Repetição ou Repetição c/ alteração.'],
+        ]);
+    }
 
     /**
      * Garante `modelos_composicao` coerente com `modelos`.
@@ -68,7 +105,7 @@ final class ModelosComposicao
 
     /**
      * @param  array<int, mixed>  $raw
-     * @return list<array{ordem: int, nome: string, percentual: float, valor_arte: float, arte_url: ?string, tintas: list<string>}>
+     * @return list<array{ordem: int, nome: string, percentual: float, valor_arte: float, arte_url: ?string, tintas: list<string>, natureza: string}>
      */
     public static function normalizeAndAssert(array $raw, int $modelos): array
     {
@@ -122,6 +159,7 @@ final class ModelosComposicao
             }
 
             $tintas = self::normalizeTintas($row['tintas'] ?? [], $i);
+            $natureza = self::normalizarNatureza($row['natureza'] ?? null, $i);
 
             $soma += $pct;
             $out[] = [
@@ -131,6 +169,7 @@ final class ModelosComposicao
                 'valor_arte' => $valorArte,
                 'arte_url' => $arteUrl,
                 'tintas' => $tintas,
+                'natureza' => $natureza,
             ];
         }
 
@@ -157,7 +196,7 @@ final class ModelosComposicao
     /**
      * Equal-split sem nomes (legado / preview sem detalhe).
      *
-     * @return list<array{ordem: int, nome: string, percentual: float, valor_arte: float, arte_url: ?string, tintas: list<string>}>
+     * @return list<array{ordem: int, nome: string, percentual: float, valor_arte: float, arte_url: ?string, tintas: list<string>, natureza: string}>
      */
     public static function equalSplit(int $modelos): array
     {
@@ -175,6 +214,7 @@ final class ModelosComposicao
                 'valor_arte' => 0.0,
                 'arte_url' => null,
                 'tintas' => [],
+                'natureza' => self::NATUREZA_NOVO,
             ];
         }
 
@@ -481,6 +521,7 @@ final class ModelosComposicao
                 'valor_arte' => round(max(0.0, (float) ($rows[$i]['valor_arte'] ?? 0)), 2),
                 'arte_url' => ArteModeloUrl::normalize($rows[$i]['arte_url'] ?? null),
                 'tintas' => self::normalizeTintas($rows[$i]['tintas'] ?? []),
+                'natureza' => self::normalizarNatureza($rows[$i]['natureza'] ?? null),
                 'quantidade' => max(0, $qi),
             ];
         }
@@ -677,6 +718,7 @@ final class ModelosComposicao
                         'valor_arte' => round(max(0.0, (float) ($r['valor_arte'] ?? 0)), 2),
                         'arte_url' => ArteModeloUrl::normalize($r['arte_url'] ?? null),
                         'tintas' => self::normalizeTintas($r['tintas'] ?? []),
+                        'natureza' => self::normalizarNatureza($r['natureza'] ?? null),
                         'quantidade' => max(0, (int) ($qs[$i] ?? 0)),
                     ];
                 }

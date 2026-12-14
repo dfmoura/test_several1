@@ -9,6 +9,11 @@ import { modeloArteCaptionFromMedida, ModeloArteTrigger } from './ModeloArteOver
 import { ModeloDecisaoSelo } from './ModeloDecisaoSelo';
 import { ModeloTintasInput } from './ModeloTintasInput';
 import { NumericInput } from './NumericInput';
+import {
+  MODELO_NATUREZA_OPCOES,
+  normalizeModeloNatureza,
+  type ModeloNatureza,
+} from '../lib/modeloNatureza';
 
 type Props = {
   modelos: ModeloComposicaoForm[];
@@ -19,6 +24,7 @@ type Props = {
   onValorArteChange: (index: number, valorArte: number) => void;
   onArteUrlChange: (index: number, arteUrl: string | null) => void;
   onTintasChange: (index: number, tintas: string[]) => void;
+  onNaturezaChange: (index: number, natureza: ModeloNatureza) => void;
   onQuantidadeChange: (faixaIdx: number, modeloIdx: number, qtd: number) => void;
   /** Equal-split em cada faixa (colunas independentes). */
   onEqualizar?: () => void;
@@ -55,6 +61,7 @@ export function ModelosComposicaoEditor({
   onValorArteChange,
   onArteUrlChange,
   onTintasChange,
+  onNaturezaChange,
   onQuantidadeChange,
   onEqualizar,
   medida,
@@ -121,6 +128,12 @@ export function ModelosComposicaoEditor({
                 Fig.
               </th>
               <th className="orc-modelo-nome-col">Modelo (arte)</th>
+              <th
+                className="orc-modelo-natureza-col"
+                title="Natureza comercial desta arte — escolha manual"
+              >
+                Natureza
+              </th>
               <th className="orc-modelo-decisao-col" title="Decisão do cliente neste modelo">
                 Cliente
               </th>
@@ -186,6 +199,23 @@ export function ModelosComposicaoEditor({
                     {isRestoRow ? (
                       <span className="orc-modelo-resto-hint">Recebe o restante desta faixa</span>
                     ) : null}
+                  </td>
+                  <td className="orc-modelo-natureza-col">
+                    <select
+                      className="orc-modelo-natureza-select"
+                      value={normalizeModeloNatureza(m.natureza)}
+                      onChange={(e) =>
+                        onNaturezaChange(mi, normalizeModeloNatureza(e.target.value))
+                      }
+                      disabled={!canWrite}
+                      aria-label={`Natureza do modelo ${mi + 1}`}
+                    >
+                      {MODELO_NATUREZA_OPCOES.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
                   </td>
                   <td className="orc-modelo-decisao-col">
                     <ModeloDecisaoSelo
@@ -270,7 +300,7 @@ export function ModelosComposicaoEditor({
           </tbody>
           <tfoot>
             <tr className="orc-modelos-editor-total">
-              <td colSpan={4}>
+              <td colSpan={5}>
                 {faixasOk.length > 0 ? 'Totais' : 'Total artes'}
               </td>
               <td className="orc-modelo-arte-col orc-modelos-total-cell">

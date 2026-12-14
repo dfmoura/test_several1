@@ -5520,6 +5520,38 @@ table.data-table td.acoes {
   min-width: 10rem;
 }
 
+.orc-modelos-editor-table th.orc-modelo-natureza-col,
+.orc-modelos-editor-table td.orc-modelo-natureza-col {
+  min-width: 10.5rem;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.orc-modelo-natureza-select {
+  width: 100%;
+  max-width: 12.5rem;
+  min-height: 2.15rem;
+  padding: 0.28rem 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 4px);
+  background: var(--surface, #fff);
+  font: inherit;
+  color: inherit;
+}
+
+.orc-modelo-natureza-select:disabled {
+  opacity: 0.72;
+  cursor: not-allowed;
+  background: var(--bg-muted, #f4f6f8);
+}
+
+.orc-modelos-table th.orc-modelo-natureza-col,
+.orc-modelos-table td.orc-modelo-natureza-col,
+.ficha-table th.orc-modelo-natureza-col,
+.ficha-table td.orc-modelo-natureza-col {
+  white-space: nowrap;
+}
+
 .orc-modelos-editor-table th.orc-modelo-tintas-col,
 .orc-modelos-editor-table td.orc-modelo-tintas-col {
   min-width: 12rem;
