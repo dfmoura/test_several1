@@ -74,9 +74,9 @@ export function hintPoliticaComercial(p: PoliticaComercialParceiro | null | unde
   }
   switch (p.perfil) {
     case 'NOVO':
-      return 'Cliente novo — sinal (PIX) no aceite antes do pedido; o % vem da condição (senão do parâmetro da EMP).';
+      return 'Cliente novo — sinal no aceite só se a condição declarar % sinal/entrada; senão cobrança no faturamento (ex.: 14 DDL).';
     case 'RECORRENTE_PENDENTE':
-      return `Há ${p.titulos_vencidos} título(s) a receber vencido(s) — sinal exigido no aceite; o % vem da condição.`;
+      return `Há ${p.titulos_vencidos} título(s) a receber vencido(s) — sinal exigido no aceite; o % vem da condição (senão do parâmetro da EMP).`;
     case 'RECORRENTE_LIMPO':
       return 'Cliente recorrente sem pendência — cobrança conforme condição no faturamento, sem sinal no aceite.';
     default:

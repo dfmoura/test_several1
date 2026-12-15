@@ -24,9 +24,11 @@ use RuntimeException;
  * Adiantamento/sinal no aceite do ORC (estudo 32 §5.1 / UC-COM-009).
  * Aceite comercial ≠ liberação financeira.
  *
- * Política: cliente novo ou com TIT RECEBER vencido → sinal;
- * recorrente limpo → boleto conforme condição (sem sinal no aceite).
- * Override EMP: orc.adiantamento_obrigatorio.
+ * Gate do aceite: exigeAdiantamentoDoOrcamento (PAR + condição do snapshot).
+ * NOVO sem % sinal/entrada na condição → não inventa entrada do EMP.
+ * Pendência RECEBER ou EMP obrigatório → sinal mesmo com só DDL.
+ * Recorrente limpo → cobrança no FAT conforme condição.
+ * Norma: ADR_ORC_ADIANTAMENTO_PIX.
  */
 class AdiantamentoService
 {
@@ -69,7 +71,32 @@ class AdiantamentoService
     }
 
     /**
-     * Perfil comercial do PAR para gate de sinal e UX.
+     * Gate do aceite: perfil PAR + condição persistida no ORC.
+     * Não inventa % do EMP quando o comercial fechou só prazo (14 DDL, etc.).
+     */
+    public function exigeAdiantamentoDoOrcamento(Empresa $empresa, Orcamento $orcamento): bool
+    {
+        $orcamento->loadMissing('parceiro');
+        $politica = $this->classificarParceiro($empresa, $orcamento->parceiro);
+
+        if ($politica['motivo'] === self::MOTIVO_EMP_OBRIGATORIO) {
+            return true;
+        }
+
+        if (! $politica['exige_sinal']) {
+            return false;
+        }
+
+        if ($politica['motivo'] === self::MOTIVO_PENDENCIA_RECEBER) {
+            return true;
+        }
+
+        // NOVO / SEM_PARCEIRO: só se a condição do documento declara sinal.
+        return $this->condicaoDeclaraSinal($orcamento);
+    }
+
+    /**
+     * Perfil comercial do PAR para risco/sugestão (UX) — não é o gate final do aceite.
      *
      * @return array{perfil: string, exige_sinal: bool, motivo: string, titulos_vencidos: int}
      */
@@ -249,8 +276,7 @@ class AdiantamentoService
 
     /**
      * Percentual efetivo do sinal no aceite: texto da condição manda quando declara "X% sinal";
-     * senão cai no parâmetro EMP (`orc.adiantamento_percentual`).
-     * Quem decide *se* há sinal continua sendo a política do PAR/EMP.
+     * senão cai no parâmetro EMP (`orc.adiantamento_percentual`) — só usado quando o gate exige.
      */
     public function percentualDoDocumento(Empresa $empresa, Orcamento $orcamento): string
     {
@@ -267,6 +293,24 @@ class AdiantamentoService
     }
 
     /**
+     * Condição do snapshot declara parcela de sinal/entrada/adiantamento.
+     */
+    public function condicaoDeclaraSinal(Orcamento $orcamento): bool
+    {
+        $input = is_array($orcamento->input_snapshot) ? $orcamento->input_snapshot : [];
+        $condicao = trim((string) ($input['condicao_pagamento'] ?? ''));
+        if ($condicao === '') {
+            return false;
+        }
+
+        $doTexto = (new CondicaoPagamentoParser)->percentualSinal($condicao);
+
+        return $doTexto !== null
+            && bccomp($doTexto, '0', 2) > 0
+            && bccomp($doTexto, '100', 2) <= 0;
+    }
+
+    /**
      * Emite TIT RECEBER + COB PIX e marca ORC AGUARDA_ADIANTAMENTO.
      * Deve rodar dentro/após o aceite (ORC já APROVADO).
      *
@@ -280,7 +324,7 @@ class AdiantamentoService
             throw new RuntimeException('ORC sem empresa.');
         }
 
-        if (! $this->exigeAdiantamento($empresa, $orcamento->parceiro)) {
+        if (! $this->exigeAdiantamentoDoOrcamento($empresa, $orcamento)) {
             $orcamento->financeiro_status = self::FIN_LIBERADO;
             $orcamento->save();
             $this->pedidos->garantirDeOrcamentoLiberado($orcamento->fresh(['empresa', 'parceiro', 'pedido']));

@@ -1143,8 +1143,8 @@ export function OrcamentoFormPage() {
                       <p>
                         A condição define as parcelas no faturamento (ex.: 28 DDL, 14/28/42, 50%
                         sinal + 50% 28 DDL). A forma define se emite cobrança PIX/boleto. Texto
-                        fora do padrão bloqueia o envio da proposta. Se a condição declara “X%
-                        sinal”, esse % é o do aceite.
+                        fora do padrão bloqueia o envio da proposta. Sinal no aceite só quando a
+                        condição declara “X% sinal/entrada” (ou a EMP obriga / há título vencido).
                       </p>
                     </FormHelp>
                   </div>

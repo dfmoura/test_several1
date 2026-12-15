@@ -157,7 +157,8 @@ class AdiantamentoOrcamentoTest extends TestCase
             'prazo_entrega_dias' => 12,
             'validade_dias' => 7,
             'tolerancia_qtd_pct' => 20,
-            'condicao_pagamento' => '28 DDL',
+            // NOVO só gera PIX no aceite se a condição declarar sinal (ADR emenda 2026-12-15).
+            'condicao_pagamento' => '50% sinal + 50% 28 DDL',
             'forma_pagamento' => 'PIX',
             'saida_etiqueta' => 'PE',
             'formato_faca' => 'DESENHADA',
@@ -347,7 +348,7 @@ class AdiantamentoOrcamentoTest extends TestCase
         $this->assertSame(1, $tit->baixas()->count());
     }
 
-    public function test_cliente_novo_com_limite_alto_ainda_exige_sinal(): void
+    public function test_cliente_novo_com_limite_alto_ainda_exige_sinal_quando_condicao_declara(): void
     {
         $this->parceiro->update(['limite_credito' => '50000.00']);
         $token = $this->criarEEnviar();
@@ -360,6 +361,66 @@ class AdiantamentoOrcamentoTest extends TestCase
         $ok->assertOk();
         $this->assertSame('AGUARDA_ADIANTAMENTO', $ok->json('data.financeiro_status'));
         $this->assertNotNull($ok->json('data.adiantamento'));
+    }
+
+    public function test_cliente_novo_com_14_ddl_nao_inventa_entrada_de_50(): void
+    {
+        Sanctum::actingAs($this->comercial);
+        $create = $this->withHeader('X-Empresa-Id', (string) $this->empresa->id)
+            ->postJson('/api/v1/orcamentos', array_merge($this->payload(), [
+                'condicao_pagamento' => '14 DDL',
+            ]));
+        $create->assertCreated();
+        $id = (int) $create->json('data.id');
+
+        $contatoId = ParceiroContato::query()->where('parceiro_id', $this->parceiro->id)->value('id');
+        $env = $this->withHeader('X-Empresa-Id', (string) $this->empresa->id)
+            ->postJson("/api/v1/orcamentos/{$id}/enviar-aprovacao", [
+                'parceiro_contato_id' => $contatoId,
+            ]);
+        $env->assertOk();
+        $token = (string) $env->json('data.token');
+
+        $ok = $this->postJson("/api/v1/publico/orcamentos/{$token}/decidir", [
+            'acao' => 'APROVAR',
+            'faixa_index' => 0,
+            'nome_cliente' => 'Ana Nova',
+        ]);
+        $ok->assertOk();
+        $this->assertSame('APROVADO', $ok->json('data.status'));
+        $this->assertSame('LIBERADO', $ok->json('data.financeiro_status'));
+        $this->assertNull($ok->json('data.adiantamento'));
+        $this->assertSame(0, Titulo::query()->where('origem', 'ADIANTAMENTO')->count());
+    }
+
+    public function test_pendente_com_14_ddl_ainda_exige_sinal(): void
+    {
+        $this->seedHistoricoPedido();
+        $this->seedTituloReceberVencido();
+
+        Sanctum::actingAs($this->comercial);
+        $create = $this->withHeader('X-Empresa-Id', (string) $this->empresa->id)
+            ->postJson('/api/v1/orcamentos', array_merge($this->payload(), [
+                'condicao_pagamento' => '14 DDL',
+            ]));
+        $create->assertCreated();
+        $id = (int) $create->json('data.id');
+        $contatoId = ParceiroContato::query()->where('parceiro_id', $this->parceiro->id)->value('id');
+        $env = $this->withHeader('X-Empresa-Id', (string) $this->empresa->id)
+            ->postJson("/api/v1/orcamentos/{$id}/enviar-aprovacao", [
+                'parceiro_contato_id' => $contatoId,
+            ]);
+        $env->assertOk();
+        $token = (string) $env->json('data.token');
+
+        $ok = $this->postJson("/api/v1/publico/orcamentos/{$token}/decidir", [
+            'acao' => 'APROVAR',
+            'faixa_index' => 0,
+            'nome_cliente' => 'Ana Nova',
+        ]);
+        $ok->assertOk();
+        $this->assertSame('AGUARDA_ADIANTAMENTO', $ok->json('data.financeiro_status'));
+        $this->assertSame('50', $ok->json('data.adiantamento.percentual'));
     }
 
     public function test_recorrente_limpo_nao_exige_sinal_mesmo_com_limite_zero(): void
@@ -397,7 +458,7 @@ class AdiantamentoOrcamentoTest extends TestCase
         $this->assertNotNull($ok->json('data.adiantamento'));
     }
 
-    public function test_emp_obrigatorio_forca_sinal_em_recorrente_limpo(): void
+    public function test_emp_obrigatorio_forca_sinal_em_recorrente_limpo_mesmo_com_so_ddl(): void
     {
         $this->seedHistoricoPedido();
         $this->parceiro->update(['limite_credito' => '50000.00']);
@@ -409,7 +470,21 @@ class AdiantamentoOrcamentoTest extends TestCase
             'versao' => 1,
         ]);
 
-        $token = $this->criarEEnviar();
+        Sanctum::actingAs($this->comercial);
+        $create = $this->withHeader('X-Empresa-Id', (string) $this->empresa->id)
+            ->postJson('/api/v1/orcamentos', array_merge($this->payload(), [
+                'condicao_pagamento' => '14 DDL',
+            ]));
+        $create->assertCreated();
+        $id = (int) $create->json('data.id');
+        $contatoId = ParceiroContato::query()->where('parceiro_id', $this->parceiro->id)->value('id');
+        $env = $this->withHeader('X-Empresa-Id', (string) $this->empresa->id)
+            ->postJson("/api/v1/orcamentos/{$id}/enviar-aprovacao", [
+                'parceiro_contato_id' => $contatoId,
+            ]);
+        $env->assertOk();
+        $token = (string) $env->json('data.token');
+
         $ok = $this->postJson("/api/v1/publico/orcamentos/{$token}/decidir", [
             'acao' => 'APROVAR',
             'faixa_index' => 0,
@@ -417,6 +492,7 @@ class AdiantamentoOrcamentoTest extends TestCase
         ]);
         $ok->assertOk();
         $this->assertSame('AGUARDA_ADIANTAMENTO', $ok->json('data.financeiro_status'));
+        $this->assertSame('50', $ok->json('data.adiantamento.percentual'));
     }
 
     public function test_parceiro_show_inclui_politica_comercial(): void
