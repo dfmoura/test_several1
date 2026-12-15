@@ -51,6 +51,10 @@ class PerfilFiscalController extends Controller
             'p_pis' => ['nullable', 'numeric'],
             'cst_cofins' => ['nullable', 'string', 'max:2'],
             'p_cofins' => ['nullable', 'numeric'],
+            'cst_ipi' => ['nullable', 'string', 'max:2'],
+            'c_enq' => ['nullable', 'string', 'max:3'],
+            'p_ipi' => ['nullable', 'numeric'],
+            'base_legal_icms' => ['nullable', 'string', 'max:500'],
             'cfop_interno' => ['nullable', 'string', 'max:4'],
             'cfop_interestadual' => ['nullable', 'string', 'max:4'],
             'nat_op' => ['nullable', 'string', 'max:60'],
@@ -58,7 +62,7 @@ class PerfilFiscalController extends Controller
             'ativo' => ['sometimes', 'boolean'],
         ]);
 
-        foreach (['p_icms', 'p_pis', 'p_cofins'] as $campo) {
+        foreach (['p_icms', 'p_pis', 'p_cofins', 'p_ipi'] as $campo) {
             if (array_key_exists($campo, $data) && $data[$campo] !== null) {
                 $data[$campo] = PadraoDecimal::roundHalfUp((string) $data[$campo], PadraoDecimal::SCALE_PERCENT);
             }
