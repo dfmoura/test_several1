@@ -1621,8 +1621,11 @@ export type NfeEntradaEspelho = {
     ncm: string | null;
     orig: string | null;
     cst: string | null;
+    v_bc?: string | null;
     p_icms: string | null;
     v_icms: string | null;
+    cst_ipi?: string | null;
+    p_ipi?: string | null;
     v_ipi: string | null;
     v_pis: string | null;
     v_cofins: string | null;

@@ -226,8 +226,10 @@ export function EspelhoFiscalPanel({
                 <th>NCM</th>
                 <th>Orig</th>
                 <th>CST</th>
-                <th>Alíq.</th>
+                <th>BC ICMS</th>
+                <th>Alíq. ICMS</th>
                 <th>ICMS</th>
+                <th>Alíq. IPI</th>
                 <th>IPI</th>
                 <th>PIS</th>
                 <th>COFINS</th>
@@ -246,8 +248,10 @@ export function EspelhoFiscalPanel({
                   <td>{dash(item.ncm)}</td>
                   <td>{dash(item.orig)}</td>
                   <td>{dash(item.cst)}</td>
+                  <td>{dash(item.v_bc)}</td>
                   <td>{dash(item.p_icms)}</td>
                   <td>{dash(item.v_icms)}</td>
+                  <td>{dash(item.p_ipi)}</td>
                   <td>{dash(item.v_ipi)}</td>
                   <td>{dash(item.v_pis)}</td>
                   <td>{dash(item.v_cofins)}</td>

@@ -4,6 +4,7 @@ namespace App\Services\Fiscal;
 
 use App\Models\Empresa;
 use App\Models\Faturamento;
+use App\Models\FaturamentoItem;
 use App\Models\Pedido;
 use App\Services\Cadastros\EmpresaFiscalRules;
 use App\Services\Cadastros\ParceiroFiscalRules;
@@ -14,6 +15,7 @@ use App\Support\PadraoDecimal;
 /**
  * Plano dual NF-e / NFS-e e checklist pré-emissão.
  * Não bloqueia o FAT — só decide se a emissão SEFAZ (NF-e) pode sair.
+ * Fase 0 (ADR_PERFIL_FISCAL_OPERACAO): CRT ∉ {1,4} e PA/REV sem NCM 8 dígitos bloqueiam.
  */
 class EmissaoFiscalChecklist
 {
@@ -75,6 +77,11 @@ class EmissaoFiscalChecklist
                     $pendencias[] = 'Tomador: nome / razão social.';
                 }
             }
+        }
+
+        if ($precisaNfe) {
+            $pendencias = array_merge($pendencias, $this->pendenciasPerfilFiscalEmitente($empresa));
+            $pendencias = array_merge($pendencias, $this->pendenciasNcmItensNfe($empresa, $pedido, $itensFat));
         }
 
         $pendenciasCadastro = array_values(array_unique(array_filter($pendencias)));
@@ -234,5 +241,67 @@ class EmissaoFiscalChecklist
         }
 
         return $out;
+    }
+
+    /**
+     * Regime normal sem perfil fiscal: não emitir CST 40 “isento” silencioso.
+     *
+     * @return list<string>
+     */
+    private function pendenciasPerfilFiscalEmitente(Empresa $empresa): array
+    {
+        $crt = (int) ($empresa->crt ?? 0);
+        if (in_array($crt, [1, 4], true)) {
+            return [];
+        }
+
+        return [
+            'Emitente NF-e: regime normal (CRT '.$crt.') exige perfil fiscal configurado — ver ADR_PERFIL_FISCAL_OPERACAO.',
+        ];
+    }
+
+    /**
+     * PA/REV na NF-e precisam de SKU com NCM de 8 dígitos (sem fallback silencioso).
+     *
+     * @param  list<array<string, mixed>>  $itensFat
+     * @return list<string>
+     */
+    private function pendenciasNcmItensNfe(Empresa $empresa, Pedido $pedido, array $itensFat): array
+    {
+        $pedido->loadMissing(['itens.produtoPa']);
+        $porItem = $pedido->itens->keyBy('id');
+        $pendencias = [];
+
+        foreach ($itensFat as $linha) {
+            $desc = (string) ($linha['descricao'] ?? '');
+            $fam = (string) ($linha['familia_fiscal'] ?? '');
+            if (! FaturamentoItem::eLinhaDeEstoque($desc, $fam)) {
+                continue;
+            }
+            if (FiscalSaidaDefaults::tipoDeFamilia($fam) !== 'NFE') {
+                continue;
+            }
+
+            $pedidoItemId = isset($linha['pedido_item_id']) ? (int) $linha['pedido_item_id'] : 0;
+            $item = $pedidoItemId > 0 ? $porItem->get($pedidoItemId) : null;
+            $produto = $item?->produtoPa;
+            if ($produto && (int) $produto->empresa_id !== (int) $empresa->id) {
+                $produto = null;
+            }
+
+            $rotulo = trim((string) ($produto?->codigo ?: ($desc !== '' ? $desc : 'item')));
+            if ($produto === null) {
+                $pendencias[] = 'Item NF-e sem SKU (PA/REV): cadastre o produto com NCM de 8 dígitos — '.$rotulo.'.';
+
+                continue;
+            }
+
+            $ncm = preg_replace('/\D/', '', (string) ($produto->ncm ?? '')) ?: '';
+            if (strlen($ncm) !== 8) {
+                $pendencias[] = 'SKU '.$produto->codigo.': NCM de 8 dígitos obrigatório para emitir NF-e.';
+            }
+        }
+
+        return array_values(array_unique($pendencias));
     }
 }

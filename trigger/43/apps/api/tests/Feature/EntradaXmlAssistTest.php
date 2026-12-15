@@ -504,8 +504,11 @@ class EntradaXmlAssistTest extends TestCase
         $this->assertSame('5', $preview->json('data.espelho.itens.0.orig'));
         $this->assertSame('00', $preview->json('data.espelho.itens.0.cst'));
         $this->assertSame('6101', $preview->json('data.espelho.itens.0.cfop'));
+        $this->assertSame('3800.00', $preview->json('data.espelho.itens.0.v_bc'));
         $this->assertSame('12.00', $preview->json('data.espelho.itens.0.p_icms'));
         $this->assertSame('456.00', $preview->json('data.espelho.itens.0.v_icms'));
+        $this->assertSame('9.75', $preview->json('data.espelho.itens.0.p_ipi'));
+        $this->assertSame('50', $preview->json('data.espelho.itens.0.cst_ipi'));
         $this->assertSame('370.50', $preview->json('data.espelho.itens.0.v_ipi'));
         $this->assertSame('55.18', $preview->json('data.espelho.itens.0.v_pis'));
         $this->assertSame('254.14', $preview->json('data.espelho.totais.v_cofins'));
@@ -606,7 +609,10 @@ class EntradaXmlAssistTest extends TestCase
             ->assertJsonPath('data.nfe_entrada.chave', '41260403514129000106550040005773061452788002')
             ->assertJsonPath('data.nfe_entrada.xml_armazenado', true)
             ->assertJsonPath('data.nfe_entrada.serie', '4')
+            ->assertJsonPath('data.nfe_entrada.espelho.itens.0.v_bc', '3800.00')
             ->assertJsonPath('data.nfe_entrada.espelho.itens.0.v_icms', '456.00')
+            ->assertJsonPath('data.nfe_entrada.espelho.itens.0.p_ipi', '9.75')
+            ->assertJsonPath('data.nfe_entrada.espelho.itens.0.cst_ipi', '50')
             ->assertJsonPath('data.nfe_entrada.espelho.totais.v_ipi', '370.50')
             ->assertJsonPath('data.nfe_entrada.espelho.complementos.resp_tec.cnpj', '63027692000181')
             ->assertJsonPath('data.nfe_entrada.espelho.complementos.resp_tec.x_contato', 'Miriam Rocha Negreiro');

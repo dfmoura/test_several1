@@ -51,6 +51,12 @@ class SaidaVendaNfAutorizadaTest extends TestCase
     {
         parent::setUp();
 
+        config([
+            'erp.fiscal_emissor' => 'sefaz',
+            'erp.nfe.driver' => 'sefaz',
+            'erp.stage' => 'testing',
+        ]);
+
         foreach ([
             'faturamento.ler',
             'faturamento.escrever',
@@ -130,6 +136,7 @@ class SaidaVendaNfAutorizadaTest extends TestCase
             'unidade_comercial' => 'MIL',
             'unidade_interna' => 'MIL',
             'fator_conversao' => '1',
+            'ncm' => '39191090',
             'situacao' => 'ATIVO',
             'custo_medio' => '0.120000',
         ]);
@@ -291,7 +298,7 @@ class SaidaVendaNfAutorizadaTest extends TestCase
         $this->assertSame('PLANEJADO', $previa->json('data.documentos_fiscais.0.status'));
         $this->assertSame(0, EstoqueMovimento::query()->where('tipo', EstoqueMovimento::TIPO_SAIDA_VENDA)->count());
 
-        config(['erp.fiscal_emissor' => 'stub', 'erp.stage' => 'local']);
+        config(['erp.fiscal_emissor' => 'stub', 'erp.stage' => 'local', 'erp.nfe.driver' => 'sefaz']);
         $ped2 = $this->criarPedidoProduzido();
         $stub = $this->withHeaders($this->h())->postJson("/api/v1/pedidos/{$ped2->id}/faturar");
         $stub->assertCreated();
@@ -344,7 +351,7 @@ class SaidaVendaNfAutorizadaTest extends TestCase
     public function test_promocao_stub_baixa_so_no_focus(): void
     {
         $this->creditarPa();
-        config(['erp.fiscal_emissor' => 'stub', 'erp.stage' => 'local']);
+        config(['erp.fiscal_emissor' => 'stub', 'erp.stage' => 'local', 'erp.nfe.driver' => 'sefaz']);
         $ped = $this->criarPedidoProduzido();
         $a = $this->withHeaders($this->h())->postJson("/api/v1/pedidos/{$ped->id}/faturar");
         $a->assertCreated();
@@ -377,7 +384,7 @@ class SaidaVendaNfAutorizadaTest extends TestCase
         $this->assertSame('0.0000', (string) EstoqueSaldo::query()->where('produto_id', $this->pa->id)->value('qtde'));
     }
 
-    public function test_sem_sku_autoriza_sem_mov(): void
+    public function test_sem_sku_bloqueia_emissao_fase0(): void
     {
         $this->habilitarHub();
         $this->fakeFocusAutorizado();
@@ -385,10 +392,12 @@ class SaidaVendaNfAutorizadaTest extends TestCase
         $ped = $this->criarPedidoProduzido(['sem_sku' => true]);
         $ok = $this->withHeaders($this->h())->postJson("/api/v1/pedidos/{$ped->id}/faturar");
         $ok->assertCreated();
-        $this->assertSame('AUTORIZADO', $ok->json('data.documentos_fiscais.0.status'));
-        $this->assertNull($ok->json('data.documentos_fiscais.0.saida_estoque'));
+        $this->assertSame('CONFIRMADO', $ok->json('data.status'));
+        $this->assertSame('PLANEJADO', $ok->json('data.documentos_fiscais.0.status'));
+        $this->assertStringContainsString('sem SKU', (string) $ok->json('data.documentos_fiscais.0.mensagem'));
         $this->assertSame(0, EstoqueMovimento::query()->where('tipo', EstoqueMovimento::TIPO_SAIDA_VENDA)->count());
         $this->assertSame('10000.0000', (string) EstoqueSaldo::query()->where('produto_id', $this->pa->id)->value('qtde'));
+        Http::assertNothingSent();
     }
 
     public function test_saldo_insuficiente_bloqueia_emissao_nao_o_fat(): void
@@ -415,6 +424,11 @@ class SaidaVendaNfAutorizadaTest extends TestCase
         $prev1 = $this->withHeaders($this->h())->getJson("/api/v1/pedidos/{$semSku->id}/faturamento-preview");
         $prev1->assertOk();
         $this->assertTrue($prev1->json('data.apto'));
+        $this->assertFalse($prev1->json('data.fiscal.apto_cadastro'));
+        $this->assertNotEmpty(array_filter(
+            $prev1->json('data.fiscal.pendencias'),
+            fn ($m) => is_string($m) && str_contains($m, 'sem SKU')
+        ));
         $this->assertContains(
             'Produto acabado/revenda sem SKU no pedido — a NF-e não baixará estoque.',
             $prev1->json('data.fiscal.avisos')

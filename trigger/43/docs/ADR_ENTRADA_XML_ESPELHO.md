@@ -61,6 +61,10 @@ O XML já traz grupos que o snapshot anterior ignorava. Decisão: **cópia fiel 
 
 Preview (`EstoqueEntradaXmlService`) e pós-receber (`NfeEntradaService::toOut`) expõem o mesmo bloco em `espelho.complementos`. Ausência no XML → `null` (não inventa).
 
+### Emenda 2026-12-15 — bases/alíquotas de item no espelho (UI/API)
+
+Os campos por item já persistidos (`v_bc`, `p_icms`, `v_icms`, `p_ipi`, `v_ipi`, `cst_ipi`) passam a ser **expostos** no preview e em `toOut` / `EspelhoFiscalPanel` — cópia fiel, sem recálculo. Norma irmã: `ADR_PERFIL_FISCAL_OPERACAO.md` (Fase 0).
+
 ---
 
 ## Fora de escopo

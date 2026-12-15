@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\DocumentoFiscalSaida;
 use App\Models\EstoqueMovimento;
+use App\Models\EstoqueSaldo;
 use App\Models\Empresa;
 use App\Models\EmpresaContaFinanceira;
 use App\Models\Faturamento;
@@ -44,6 +45,13 @@ class EmissaoFiscalSaidaTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+
+        // phpunit.xml + isolamento do .env do Compose (stub/fake/local).
+        config([
+            'erp.fiscal_emissor' => 'sefaz',
+            'erp.nfe.driver' => 'sefaz',
+            'erp.stage' => 'testing',
+        ]);
 
         foreach ([
             'faturamento.ler',
@@ -204,12 +212,46 @@ class EmissaoFiscalSaidaTest extends TestCase
             ],
         ]);
 
+        $familia = $overrides['familia_fiscal'] ?? 'PA-ETQ';
+        $produtoPaId = array_key_exists('produto_pa_id', $overrides)
+            ? $overrides['produto_pa_id']
+            : null;
+        $famUp = strtoupper(trim((string) $familia));
+        if (
+            $produtoPaId === null
+            && ! array_key_exists('produto_pa_id', $overrides)
+            && $famUp !== ''
+            && ! str_starts_with($famUp, 'SVC')
+        ) {
+            $pa = Produto::query()->create([
+                'empresa_id' => $this->empresa->id,
+                'codigo' => 'PA-NFE-'.str_pad((string) $n, 4, '0', STR_PAD_LEFT),
+                'familia' => str_starts_with($famUp, 'REV') ? 'REV' : 'PA',
+                'grupo' => str_starts_with($famUp, 'REV') ? 'REV' : 'PA-ETQ',
+                'descricao_fiscal' => '',
+                'unidade_comercial' => 'MIL',
+                'unidade_interna' => 'UN',
+                'fator_conversao' => '1000',
+                'ncm' => $overrides['ncm'] ?? '39191090',
+                'situacao' => 'ATIVO',
+            ]);
+            EstoqueSaldo::query()->create([
+                'empresa_id' => $this->empresa->id,
+                'produto_id' => $pa->id,
+                'qtde' => '10000.0000',
+                'unidade' => 'MIL',
+                'custo_medio' => '0.120000',
+            ]);
+            $produtoPaId = $pa->id;
+        }
+
         PedidoItem::query()->create([
             'empresa_id' => $this->empresa->id,
             'pedido_id' => $pedido->id,
             'ordem' => 1,
             'necessidade' => $overrides['necessidade'] ?? PedidoItem::NEC_PRODUCAO,
-            'familia_fiscal' => $overrides['familia_fiscal'] ?? 'PA-ETQ',
+            'familia_fiscal' => $familia,
+            'produto_pa_id' => $produtoPaId,
             'descricao' => $overrides['descricao'] ?? '100X50 · Couchê · 4 cor(es) · Verniz · Q 10000',
             'qtde_pedida' => '10000.0000',
             'qtde_produzida' => '10000.0000',
@@ -233,7 +275,7 @@ class EmissaoFiscalSaidaTest extends TestCase
             ],
         ]);
 
-        return $pedido->fresh(['itens', 'parceiro', 'orcamento']) ?? $pedido;
+        return $pedido->fresh(['itens.produtoPa', 'parceiro', 'orcamento']) ?? $pedido;
     }
 
     private function habilitarSefazFake(): void
@@ -298,12 +340,12 @@ class EmissaoFiscalSaidaTest extends TestCase
 
         $items = $ok->json('data.documentos_fiscais.0.envio_hub.items');
         $this->assertCount(1, $items);
-        $this->assertSame('Etiqueta teste', $items[0]['descricao']);
+        $this->assertSame('100X50 · Couchê · 4 cor(es) · Verniz', $items[0]['descricao']);
         $this->assertSame(3840.0, (float) $items[0]['valor_bruto']);
         $this->assertSame(3840.0, (float) $ok->json('data.documentos_fiscais.0.envio_hub.valor_total'));
         $previa = $ok->json('data.documentos_fiscais.0.previa.itens');
         $this->assertCount(1, $previa);
-        $this->assertSame('Etiqueta teste', $previa[0]['descricao']);
+        $this->assertSame('100X50 · Couchê · 4 cor(es) · Verniz', $previa[0]['descricao']);
         $this->assertSame(3840.0, (float) $previa[0]['valor']);
         $infCplMatriz = (string) $ok->json('data.documentos_fiscais.0.envio_hub.informacoes_adicionais_contribuinte');
         $this->assertStringContainsString('Fatura ', $infCplMatriz);
@@ -1219,5 +1261,45 @@ class EmissaoFiscalSaidaTest extends TestCase
         $vol = $ok->json('data.documentos_fiscais.0.previa.volumes.0');
         $this->assertSame('8.000', $vol['peso_liquido'] ?? null);
         $this->assertSame('9.100', $vol['peso_bruto'] ?? null);
+    }
+
+    public function test_fase0_crt_regime_normal_bloqueia_emissao(): void
+    {
+        $this->habilitarSefazFake();
+        $this->empresa->crt = 3;
+        $this->empresa->regime = 'LUCRO_REAL';
+        $this->empresa->save();
+
+        $ped = $this->criarPedidoProduzido();
+        $ok = $this->withHeaders($this->h())->postJson("/api/v1/pedidos/{$ped->id}/faturar");
+        $ok->assertCreated();
+        $this->assertSame('PLANEJADO', $ok->json('data.documentos_fiscais.0.status'));
+        $msg = (string) $ok->json('data.documentos_fiscais.0.mensagem');
+        $this->assertStringContainsString('perfil fiscal', $msg);
+        $this->assertStringContainsString('CRT 3', $msg);
+    }
+
+    public function test_fase0_ncm_ausente_bloqueia_emissao(): void
+    {
+        $this->habilitarSefazFake();
+
+        $ped = $this->criarPedidoProduzido(['ncm' => '']);
+        $ok = $this->withHeaders($this->h())->postJson("/api/v1/pedidos/{$ped->id}/faturar");
+        $ok->assertCreated();
+        $this->assertSame('PLANEJADO', $ok->json('data.documentos_fiscais.0.status'));
+        $msg = (string) $ok->json('data.documentos_fiscais.0.mensagem');
+        $this->assertStringContainsString('NCM de 8 dígitos', $msg);
+    }
+
+    public function test_fase0_sku_ausente_bloqueia_emissao(): void
+    {
+        $this->habilitarSefazFake();
+
+        $ped = $this->criarPedidoProduzido(['produto_pa_id' => null]);
+        $ok = $this->withHeaders($this->h())->postJson("/api/v1/pedidos/{$ped->id}/faturar");
+        $ok->assertCreated();
+        $this->assertSame('PLANEJADO', $ok->json('data.documentos_fiscais.0.status'));
+        $msg = (string) $ok->json('data.documentos_fiscais.0.mensagem');
+        $this->assertStringContainsString('sem SKU', $msg);
     }
 }
