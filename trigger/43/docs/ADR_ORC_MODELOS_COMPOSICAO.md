@@ -30,7 +30,9 @@ Separar **custo de produção**, **composição operacional** e **add-on comerci
 
 ```
 modelos (preço produção)  ←→  len(modelos_composicao)  (validado)
-% por arte                →   PED/OP: q_i = floor(Q×pct_i/100); resto no último
+modelos_composicao_quantidades[faixa][modelo]  →  PED/OP (fonte da verdade)
+% por arte (eco)          →   legado / proposta; sem matriz: equal-split inteiro
+                              se % canônicos iguais; senão floor(Q×pct)+resto
 Σ valor_arte              →   valor_total_com_faca = valor_total + faca + artes
                               → valor_total_proposta (frete nunca soma)
 ```
@@ -49,7 +51,7 @@ modelos (preço produção)  ←→  len(modelos_composicao)  (validado)
 4. Cada `valor_arte` ≥ 0 (nullable → 0). Ausência em ORCs legados = 0.
 5. Cada `arte_url` opcional — http(s) ou `orc-arte:…` (upload). Ausência = sem figura. Não altera preço. Proposta/ficha resolvem ref interna para URL assinada (img sem Bearer).
 6. Ausência de `modelos_composicao` na API → equal-split legado (compatibilidade / testes); UI comercial sempre envia e exige nomes.
-7. Helper `ModelosComposicao::alocarQuantidades` / `somaValorArte` prontos para PED/OP/FAT.
+7. Helper `ModelosComposicao::alocarQuantidades` / `equalSplitQuantidades` / `somaValorArte` prontos para PED/OP/FAT (matriz preferida).
 8. Cada `tintas` opcional — nomes curtos da arte (máx. 12 × 40). Ausência = []. Não altera preço nem o escalar `cores`.
 
 ### UX
@@ -129,8 +131,26 @@ Aceite da proposta (servidor e tela):
 
 Proibido: o comercial gravar a decisão; exigir figura para decidir; recalcular o preço ao aprovar o modelo.
 
+## Emenda 2026-12-15 — matriz canônica + equal-split inteiro
+
+**Problema:** equalizar 3 artes em 30.000 via % (33,33/33,33/33,34) + `floor` gerava **9.999 + 9.999 + 10.002**. O botão «Igualar artes» já usava inteiros (`10000×3`), mas init/sync e fallback %→qty desfaziam o equalize.
+
+**Decisão:**
+
+| Camada | Regra |
+|--------|--------|
+| `modelos_composicao_quantidades` | Fonte da verdade por faixa × arte |
+| Mudança de N / linha ausente | Equal-split **inteiro** (`Q÷N`, resto no último) — nunca pad+resto nem %→qty |
+| «Igualar artes» | Continua equal-split inteiro em todas as faixas |
+| `%` em `modelos_composicao` | Eco derivado da matriz (compat / proposta); não realoca quando a matriz existe |
+| Sem matriz (legado) | Se % = equal-split canônico → inteiros; senão `floor(Q×pct/100)` + resto (30/70 etc.) |
+
+**Proibido:** tratar % com 2 casas como substituto de quantidade quando o intent é partes iguais; alterar R1–R20 / `qtde_faturavel` por causa do rateio.
+
+Âncora: `30000 ÷ 3 → [10000, 10000, 10000]`.
+
 ## Rastreio
 
 - `App\Support\ModelosComposicao` · `ArteModeloUrl` · `OrcArteModeloService` · `OrcamentoValidationRules` · `OrcamentoAprovacaoService::dtoComercial` · `FaturamentoService::itensArte`
 - UI: `orcamentoForm.ts` · `modeloDecisao.ts` · `modeloTintas.ts` · `ModelosComposicaoEditor` · `ModelosComposicaoTable` · `ModeloDecisaoSelo` · `ModeloTintasInput` · `ModeloTintasTags` · `ModeloArteOverlay` · `OrcamentoFormPage` · `OrcamentoPropostaView` · `OrcamentoPublicoPage`
-- Testes: `ModelosComposicaoTest` · `ArteModeloUrlTest` · `OrcamentoTest` · `OrcamentoAprovacaoTest`
+- Testes: `ModelosComposicaoTest` · `modelosComposicaoQuantidades.ts` + `scripts/modelosComposicaoEqualSplit.test.ts` · `ArteModeloUrlTest` · `OrcamentoTest` · `OrcamentoAprovacaoTest`

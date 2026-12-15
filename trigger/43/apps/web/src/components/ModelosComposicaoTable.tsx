@@ -95,7 +95,7 @@ function toFormRows(modelos: ModeloComposicaoRow[]): ModeloComposicaoForm[] {
 
 /**
  * Tabela canônica: nome + valor da arte + quantidade(s) inteira(s) por faixa.
- * Visual apenas — mesmo rateio de `alocarQuantidadePorModelo` / PED futuro.
+ * Visual apenas — matriz quando houver; senão `alocarQuantidadePorModelo` (equal-split se %).
  */
 export function ModelosComposicaoTable({
   modelos,

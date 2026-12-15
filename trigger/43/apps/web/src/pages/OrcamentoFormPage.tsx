@@ -611,17 +611,22 @@ export function OrcamentoFormPage() {
   const setModelosCount = (n: number) => {
     const modelos = Math.max(1, Math.floor(n) || 1);
     setForm((prev) => {
-      const modelos_composicao = syncModelosComposicao(prev.modelos_composicao, modelos);
+      const base = syncModelosComposicao(prev.modelos_composicao, modelos);
+      const modelos_composicao_quantidades = syncModelosComposicaoQuantidades(
+        prev.modelos_composicao_quantidades,
+        prev.faixas,
+        modelos,
+        base,
+      );
       return {
         ...prev,
         modelos,
-        modelos_composicao,
-        modelos_composicao_quantidades: syncModelosComposicaoQuantidades(
-          prev.modelos_composicao_quantidades,
+        modelos_composicao: syncPercentualReferencia(
+          base,
           prev.faixas,
-          modelos,
-          modelos_composicao,
+          modelos_composicao_quantidades,
         ),
+        modelos_composicao_quantidades,
       };
     });
     setCalculo(null);

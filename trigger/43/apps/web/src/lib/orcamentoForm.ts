@@ -18,6 +18,23 @@ import { normalizeTintas } from './modeloTintas';
 import { modoComFrete, MOD_FRETE_CIF, normalizarModFreteTerceiros, normalizarModoEntrega, totalPropostaFaixa } from './orcamentoFrete';
 import { facaDimensoesExibicao } from './facasMapa';
 import type { OrcamentoResult } from './api';
+import {
+  alocarEqualSplitQuantidades,
+  alocarQuantidadesPorPercentual,
+  equalSplitPercentuais,
+  equalizarMatrizTodasFaixasQtds,
+  percentuaisFromQuantidadesFaixa,
+  reconciliarMatrizFaixaRow,
+  syncMatrizQuantidades,
+} from './modelosComposicaoQuantidades';
+
+export {
+  alocarEqualSplitQuantidades,
+  equalSplitPercentuais,
+  isEqualSplitPercentuais,
+  percentuaisFromQuantidadesFaixa,
+  reconciliarMatrizFaixaRow,
+} from './modelosComposicaoQuantidades';
 
 export type { OrcOverrides } from './orcamentoParametrosAjuste';
 
@@ -571,25 +588,18 @@ export function syncModelosComposicao(
   n: number,
 ): ModeloComposicaoForm[] {
   const count = Math.max(1, Math.floor(n) || 1);
-  const base = Math.floor(10000 / count) / 100;
-  const out: ModeloComposicaoForm[] = [];
-  let acc = 0;
-  for (let i = 0; i < count; i++) {
-    const pct = i === count - 1 ? Math.round((100 - acc) * 10000) / 10000 : base;
-    acc += pct;
-    out.push({
-      ordem: i + 1,
-      nome: prev?.[i]?.nome ?? '',
-      percentual: pct,
-      valor_arte: Math.max(0, Number(prev?.[i]?.valor_arte) || 0),
-      arte_url: prev?.[i]?.arte_url?.trim() || null,
-      tintas: normalizeTintas(prev?.[i]?.tintas),
-      natureza: normalizeModeloNatureza(prev?.[i]?.natureza),
-      decisao: decisaoModeloCliente(prev?.[i]?.decisao),
-      decidido_em: prev?.[i]?.decidido_em ?? null,
-    });
-  }
-  return out;
+  const pcts = equalSplitPercentuais(count);
+  return pcts.map((pct, i) => ({
+    ordem: i + 1,
+    nome: prev?.[i]?.nome ?? '',
+    percentual: pct,
+    valor_arte: Math.max(0, Number(prev?.[i]?.valor_arte) || 0),
+    arte_url: prev?.[i]?.arte_url?.trim() || null,
+    tintas: normalizeTintas(prev?.[i]?.tintas),
+    natureza: normalizeModeloNatureza(prev?.[i]?.natureza),
+    decisao: decisaoModeloCliente(prev?.[i]?.decisao),
+    decidido_em: prev?.[i]?.decidido_em ?? null,
+  }));
 }
 
 export function somaPercentualModelos(rows: ModeloComposicaoForm[]): number {
@@ -601,61 +611,25 @@ export function somaValorArteModelos(rows: ModeloComposicaoForm[]): number {
   return Math.round(rows.reduce((s, r) => s + Math.max(0, Number(r.valor_arte) || 0), 0) * 100) / 100;
 }
 
-/** Equal-split inteiro numa faixa; resto no último modelo. */
-export function alocarEqualSplitQuantidades(faixaTotal: number, nModelos: number): number[] {
-  const total = Math.max(0, Math.floor(faixaTotal) || 0);
-  const n = Math.max(1, Math.floor(nModelos) || 1);
-  if (n === 1) return [total];
-  const base = Math.floor(total / n);
-  const qs = Array.from({ length: n }, () => base);
-  qs[n - 1] = total - base * (n - 1);
-  return qs;
-}
-
-/** Fecha a linha da matriz: último modelo = restante da faixa. */
-export function reconciliarMatrizFaixaRow(quantidades: number[], faixaTotal: number): number[] {
-  const total = Math.max(0, Math.floor(faixaTotal) || 0);
-  const n = quantidades.length;
-  if (n === 0) return [];
-  if (n === 1) return [total];
-  const qs = quantidades.map((q) => Math.max(0, Math.floor(q) || 0));
-  const sumEditaveis = qs.slice(0, n - 1).reduce((s, q) => s + q, 0);
-  qs[n - 1] = Math.max(0, total - sumEditaveis);
-  return qs;
-}
-
 /**
  * Sincroniza a matriz de quantidades com faixas × modelos.
- * Preserva valores existentes; preenche novas linhas/colunas com equal-split.
+ * Linha com N correto: reconcilia resto. N mudou / ausente: equal-split inteiro.
+ * Matriz = fonte da verdade; % da composição é só eco (não realoca por % aqui).
  */
 export function syncModelosComposicaoQuantidades(
   prev: number[][] | undefined,
   faixas: FaixaForm[],
   modelos: number,
-  composicao: ModeloComposicaoForm[],
+  _composicao?: ModeloComposicaoForm[],
 ): number[][] {
-  const n = Math.max(1, Math.floor(modelos) || 1);
-  return faixas.map((f, fi) => {
-    const total = Math.max(0, Math.floor(f.quantidade) || 0);
-    const prevRow = prev?.[fi];
-    if (Array.isArray(prevRow) && prevRow.length === n) {
-      return reconciliarMatrizFaixaRow(prevRow, total);
-    }
-    if (Array.isArray(prevRow) && prevRow.length > 0) {
-      const resized = prevRow.slice(0, n);
-      while (resized.length < n) {
-        resized.push(0);
-      }
-      return reconciliarMatrizFaixaRow(resized, total);
-    }
-    if (total > 0 && composicao.length === n) {
-      return alocarQuantidadePorModelo(total, composicao).map((r) => r.quantidade);
-    }
-    return alocarEqualSplitQuantidades(total, n);
-  });
+  return syncMatrizQuantidades(
+    prev,
+    faixas.map((f) => f.quantidade),
+    modelos,
+  );
 }
 
-/** Matriz [faixaIdx][modeloIdx] — usa snapshot quando presente; senão deriva de %. */
+/** Matriz [faixaIdx][modeloIdx] — snapshot quando presente; senão alocação canônica. */
 export function matrizQuantidadesModelos(
   faixas: FaixaForm[],
   rows: ModeloComposicaoForm[],
@@ -669,30 +643,6 @@ export function matrizQuantidadesModelos(
     }
     return alocarQuantidadePorModelo(total, rows).map((r) => r.quantidade);
   });
-}
-
-/** Percentuais a partir das quantidades de uma faixa (Σ = 100). */
-export function percentuaisFromQuantidadesFaixa(
-  quantidades: number[],
-  faixaTotal: number,
-): number[] {
-  const total = Math.max(0, Math.floor(faixaTotal) || 0);
-  const n = quantidades.length;
-  if (n === 0) return [];
-  if (n === 1) return [100];
-  const pcts: number[] = [];
-  let acc = 0;
-  for (let i = 0; i < n; i++) {
-    if (i === n - 1) {
-      pcts.push(Math.round((100 - acc) * 10000) / 10000);
-    } else {
-      const q = Math.max(0, Math.floor(quantidades[i]) || 0);
-      const pct = total > 0 ? Math.round((q / total) * 10000) / 100 : 0;
-      pcts.push(pct);
-      acc += pct;
-    }
-  }
-  return pcts;
 }
 
 /** % de referência (1ª faixa Q>0) para compatibilidade legada / PED. */
@@ -714,9 +664,9 @@ export function syncPercentualReferencia(
 
 /** Equal-split em todas as faixas com Q > 0. */
 export function equalizarMatrizTodasFaixas(faixas: FaixaForm[], nModelos: number): number[][] {
-  const n = Math.max(1, Math.floor(nModelos) || 1);
-  return faixas.map((f) =>
-    alocarEqualSplitQuantidades(Math.max(0, Math.floor(f.quantidade) || 0), n),
+  return equalizarMatrizTodasFaixasQtds(
+    faixas.map((f) => f.quantidade),
+    nModelos,
   );
 }
 
@@ -847,26 +797,15 @@ export function validarModelosComposicao(
 }
 
 /**
- * Aloca Q por %; resto no último (para preview / PED futuro).
+ * Aloca Q sem matriz: equal-split inteiro se % canônicos iguais;
+ * senão floor(Q×pct/100) + resto no último (rateio desigual legado).
  */
 export function alocarQuantidadePorModelo(
   quantidadeTotal: number,
   rows: ModeloComposicaoForm[],
 ): Array<ModeloComposicaoForm & { quantidade: number }> {
-  const q = Math.max(0, Math.floor(quantidadeTotal) || 0);
-  const n = rows.length;
-  if (n === 0) return [];
-  let alocado = 0;
-  return rows.map((r, i) => {
-    let qi: number;
-    if (i === n - 1) {
-      qi = q - alocado;
-    } else {
-      qi = Math.floor((q * (Number(r.percentual) || 0)) / 100 + 1e-9);
-      alocado += qi;
-    }
-    return { ...r, quantidade: Math.max(0, qi) };
-  });
+  const qs = alocarQuantidadesPorPercentual(quantidadeTotal, rows);
+  return rows.map((r, i) => ({ ...r, quantidade: qs[i] ?? 0 }));
 }
 
 export function descricaoFilmeAcabamento(form: Pick<OrcForm, 'acabamento' | 'acabamento_complemento' | 'acabamento_produto_id'>): string {

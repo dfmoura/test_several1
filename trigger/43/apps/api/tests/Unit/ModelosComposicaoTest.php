@@ -142,6 +142,54 @@ class ModelosComposicaoTest extends TestCase
         $this->assertSame(34, $out[2]['quantidade']);
     }
 
+    public function test_equal_split_quantidades_trinta_mil_em_tres(): void
+    {
+        $this->assertSame(
+            [10000, 10000, 10000],
+            ModelosComposicao::equalSplitQuantidades(30000, 3),
+        );
+    }
+
+    public function test_alocar_percentuais_iguais_usa_inteiros_nao_floor_pct(): void
+    {
+        $out = ModelosComposicao::alocarQuantidades(30000, [
+            ['nome' => 'a', 'percentual' => 33.33],
+            ['nome' => 'b', 'percentual' => 33.33],
+            ['nome' => 'c', 'percentual' => 33.34],
+        ]);
+
+        $this->assertSame([10000, 10000, 10000], array_column($out, 'quantidade'));
+        $this->assertSame(30000, array_sum(array_column($out, 'quantidade')));
+    }
+
+    public function test_alocar_percentuais_desiguais_mantem_floor_pct(): void
+    {
+        $out = ModelosComposicao::alocarQuantidades(30000, [
+            ['nome' => 'a', 'percentual' => 30],
+            ['nome' => 'b', 'percentual' => 70],
+        ]);
+
+        $this->assertSame(9000, $out[0]['quantidade']);
+        $this->assertSame(21000, $out[1]['quantidade']);
+    }
+
+    public function test_matriz_preferida_sobre_percentual_igual(): void
+    {
+        $comp = [
+            ['nome' => 'a', 'percentual' => 33.33],
+            ['nome' => 'b', 'percentual' => 33.33],
+            ['nome' => 'c', 'percentual' => 33.34],
+        ];
+        $out = ModelosComposicao::alocarQuantidadesFaixa(
+            30000,
+            $comp,
+            [[9000, 10000, 11000]],
+            0,
+        );
+
+        $this->assertSame([9000, 10000, 11000], array_column($out, 'quantidade'));
+    }
+
     public function test_matriz_por_faixa_independente(): void
     {
         $faixas = [
@@ -276,11 +324,22 @@ class ModelosComposicaoTest extends TestCase
         $this->assertSame('REPROVADO', $cor['modelos_composicao'][1]['decisao']);
     }
 
-    public function test_rejeita_matriz_com_soma_errada(): void
+    public function test_matriz_reconcilia_ultimo_quando_soma_diverge(): void
+    {
+        // Editáveis preservados; último = total − Σ editáveis (não rejeita).
+        $out = ModelosComposicao::normalizeQuantidadesMatriz(
+            [[400, 700]],
+            [['quantidade' => 1000]],
+            2,
+        );
+        $this->assertSame([[400, 600]], $out);
+    }
+
+    public function test_rejeita_matriz_com_modelo_zerado(): void
     {
         $this->expectException(ValidationException::class);
         ModelosComposicao::normalizeQuantidadesMatriz(
-            [[400, 700]],
+            [[0, 1000]],
             [['quantidade' => 1000]],
             2,
         );

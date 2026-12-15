@@ -10,7 +10,8 @@ use Illuminate\Validation\ValidationException;
  *
  * O motor de preço usa apenas o escalar `modelos` (setup/perda).
  * Esta composição (nome + % da quantidade + valor_arte cotado + arte_url opcional + tintas)
- * viaja no input_snapshot para PED/OP: q_i = política(Q × pct_i/100), resto no último.
+ * viaja no input_snapshot para PED/OP. Fonte da verdade = matriz de quantidades;
+ * sem matriz: equal-split inteiro se % canônicos iguais; senão floor(Q×pct/100) + resto no último.
  * Σ valor_arte entra no total comercial pós-motor (como faca nova) — não em R1–R20.
  * arte_url é só visualização (http(s) ou orc-arte:…) — fora do motor.
  * tintas[] = nomes das cores da arte (spec comercial/operacional) — fora de R1–R20.
@@ -201,16 +202,13 @@ final class ModelosComposicao
     public static function equalSplit(int $modelos): array
     {
         $n = max(1, $modelos);
-        $base = floor((10000 / $n)) / 100; // 2 casas
+        $pcts = self::equalSplitPercentuais($n);
         $out = [];
-        $acc = 0.0;
         for ($i = 0; $i < $n; $i++) {
-            $pct = $i === $n - 1 ? round(100.0 - $acc, 4) : $base;
-            $acc += $pct;
             $out[] = [
                 'ordem' => $i + 1,
                 'nome' => '',
-                'percentual' => $pct,
+                'percentual' => $pcts[$i],
                 'valor_arte' => 0.0,
                 'arte_url' => null,
                 'tintas' => [],
@@ -219,6 +217,71 @@ final class ModelosComposicao
         }
 
         return $out;
+    }
+
+    /**
+     * % equal-split canônico (2 casas nos primeiros; último fecha 100).
+     *
+     * @return list<float>
+     */
+    public static function equalSplitPercentuais(int $modelos): array
+    {
+        $n = max(1, $modelos);
+        $base = floor((10000 / $n)) / 100;
+        $out = [];
+        $acc = 0.0;
+        for ($i = 0; $i < $n; $i++) {
+            $pct = $i === $n - 1 ? round(100.0 - $acc, 4) : $base;
+            $acc += $pct;
+            $out[] = $pct;
+        }
+
+        return $out;
+    }
+
+    /**
+     * Equal-split inteiro de etiquetas; resto no último modelo.
+     * Ex.: 30000 ÷ 3 → [10000, 10000, 10000] (não 9999/9999/10002 via %).
+     *
+     * @return list<int>
+     */
+    public static function equalSplitQuantidades(int $quantidadeTotal, int $modelos): array
+    {
+        $total = max(0, $quantidadeTotal);
+        $n = max(1, $modelos);
+        if ($n === 1) {
+            return [$total];
+        }
+
+        $base = intdiv($total, $n);
+        $qs = array_fill(0, $n, $base);
+        $qs[$n - 1] = $total - $base * ($n - 1);
+
+        return $qs;
+    }
+
+    /**
+     * % bate com o equal-split canônico → preferir inteiros.
+     *
+     * @param  list<array{percentual?: float|int|string}>  $composicao
+     */
+    public static function isEqualSplitIntent(array $composicao): bool
+    {
+        $rows = array_values($composicao);
+        $n = count($rows);
+        if ($n <= 1) {
+            return true;
+        }
+
+        $expected = self::equalSplitPercentuais($n);
+        foreach ($rows as $i => $r) {
+            $pct = (float) ($r['percentual'] ?? 0);
+            if (abs($pct - ($expected[$i] ?? 0.0)) >= 0.011) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**
@@ -489,8 +552,8 @@ final class ModelosComposicao
     }
 
     /**
-     * Aloca quantidade total por percentual; resto no último (soma = Q).
-     * Uso futuro: PED/OP a partir do snapshot do ORC.
+     * Aloca quantidade sem matriz: equal-split inteiro se % canônicos iguais;
+     * senão floor(Q×pct/100) + resto no último (rateio desigual legado).
      *
      * @param  list<array{ordem?: int, nome?: string, percentual: float|int|string, valor_arte?: float|int|string, arte_url?: string|null, tintas?: list<string>|mixed}>  $composicao
      * @return list<array{ordem: int, nome: string, percentual: float, valor_arte: float, arte_url: ?string, tintas: list<string>, quantidade: int}>
@@ -504,11 +567,17 @@ final class ModelosComposicao
             return [];
         }
 
+        $qs = self::isEqualSplitIntent($rows)
+            ? self::equalSplitQuantidades($q, $n)
+            : null;
+
         $out = [];
         $alocado = 0;
         for ($i = 0; $i < $n; $i++) {
             $pct = (float) ($rows[$i]['percentual'] ?? 0);
-            if ($i === $n - 1) {
+            if ($qs !== null) {
+                $qi = $qs[$i];
+            } elseif ($i === $n - 1) {
                 $qi = $q - $alocado;
             } else {
                 $qi = (int) floor(($q * $pct / 100.0) + 1e-9);
