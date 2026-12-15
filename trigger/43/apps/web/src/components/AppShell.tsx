@@ -83,12 +83,6 @@ const NAV_GROUPS: NavGroup[] = [
           pathname === '/orcamentos' || pathname.startsWith('/orcamentos/'),
       },
       {
-        to: '/mapa-facas',
-        label: 'Mapa de facas',
-        icon: IconFaca,
-        permission: 'orcamento.ler',
-      },
-      {
         to: '/pedidos',
         label: 'Pedidos',
         icon: IconOrcamento,
@@ -285,6 +279,13 @@ const NAV_GROUPS: NavGroup[] = [
         label: 'Catálogo ORC',
         icon: IconCatalog,
         permission: 'orcamento.catalogo.gerir',
+      },
+      {
+        to: '/mapa-facas',
+        label: 'Mapa de facas',
+        icon: IconFaca,
+        permission: 'orcamento.ler',
+        title: 'Inventário de ferramental da empresa — usado no cálculo do orçamento',
       },
     ],
   },
