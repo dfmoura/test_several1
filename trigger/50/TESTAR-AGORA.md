@@ -7,14 +7,14 @@
 | | |
 |---|---|
 | Login | usuário admin de **produção** (não use `admin123` de lab) |
-| Cache | **Ctrl+F5** obrigatório · assets `osb50-134` |
+| Cache | **Ctrl+F5** obrigatório · assets `osb50-135` |
 | Health | https://licitacoes.osbrasiluberlandia.org/api/health → `fase: 9`, `power_bi: false` |
 
 ---
 
 ## 1) Publicar
 
-**Já publicado nesta sessão** (`./scripts/deploy-cloud.sh` · `osb50-134` no ar).
+**Já publicado nesta sessão** (`./scripts/deploy-cloud.sh` · `osb50-135` no ar).
 
 Se precisar republicar:
 
@@ -28,7 +28,7 @@ O script:
 2. Faz backup tar dos arquivos estáticos na VM
 3. Faz **rsync** do código (preserva `.env` e `data/`)
 4. Rebuild: `docker compose … --profile https up -d --build`
-5. Valida health interno + público + presença de `osb50-134` / filtro porte
+5. Valida health interno + público + presença de `osb50-135` / filtro porte
 
 Chave padrão: `/home/dfmoura/Documents/sistemas/osb/LightsailDefaultKey-sa-east.pem`
 
@@ -38,7 +38,8 @@ Chave padrão: `/home/dfmoura/Documents/sistemas/osb/LightsailDefaultKey-sa-east
 
 No HTML da home deve aparecer:
 
-- `osb50-134`
+- `osb50-135`
+- `ind-evo-plot` (colunas em pé na Evolução por porte)
 - `ind-filtro-porte`
 - `Evolução por porte`
 

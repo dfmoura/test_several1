@@ -395,24 +395,47 @@ export function FaturamentoDetailPage() {
               {fat.status === 'ESTORNADO' ? (
                 <p className="form-hint" style={{ marginBottom: 0 }}>
                   Estornado em {formatDate(fat.estornado_em)}
-                  {fat.motivo_estorno ? ` — ${fat.motivo_estorno}` : ''}. O documento permanece no
-                  histórico. Sinal já recebido não foi alterado.
+                  {fat.motivo_estorno ? ` — ${fat.motivo_estorno}` : ''}.
                 </p>
               ) : (
-                <p className="form-hint" style={{ marginBottom: 0 }}>
-                  {fat.nf_status === 'AUTORIZADA'
-                    ? fat.nf_simulada
-                      ? 'Autorização de teste (sem certificado A1). Sem valor fiscal. Em homolog/produção com A1 apto, emita novamente para a SEFAZ — a numeração sintética é substituída.'
-                      : 'Nota autorizada na SEFAZ. O estoque de produto acabado só baixa neste momento.'
-                    : 'A cobrança do saldo já foi gerada. A nota abaixo é prévia do que irá à SEFAZ com o A1 da empresa — pendências de cadastro não desfazem o faturamento. Sem chave, número ou XML autorizado até a SEFAZ responder.'}
-                </p>
+                <div className="form-group__label-row" style={{ marginTop: '0.35rem' }}>
+                  <span className="form-hint" style={{ margin: 0 }}>
+                    {fat.nf_status === 'AUTORIZADA'
+                      ? fat.nf_simulada
+                        ? 'Autorização de teste (sem valor fiscal).'
+                        : 'Nota autorizada na SEFAZ.'
+                      : 'Cobrança gerada · nota em prévia.'}
+                  </span>
+                  <FormHelp label="Sobre o status fiscal deste faturamento">
+                    {fat.nf_status === 'AUTORIZADA' ? (
+                      fat.nf_simulada ? (
+                        <p>
+                          Autorização de teste (sem certificado A1). Sem valor fiscal. Em
+                          homolog/produção com A1 apto, emita novamente para a SEFAZ — a
+                          numeração sintética é substituída.
+                        </p>
+                      ) : (
+                        <p>
+                          Nota autorizada na SEFAZ. O estoque de produto acabado só baixa neste
+                          momento.
+                        </p>
+                      )
+                    ) : (
+                      <p>
+                        A cobrança do saldo já foi gerada. A nota abaixo é prévia do que irá à
+                        SEFAZ com o A1 da empresa — pendências de cadastro não desfazem o
+                        faturamento. Sem chave, número ou XML autorizado até a SEFAZ responder.
+                      </p>
+                    )}
+                  </FormHelp>
+                </div>
               )}
             </div>
           </div>
 
           <div className="card" style={{ marginBottom: '1rem' }}>
             <div className="card-body">
-              <div className="form-section">
+              <div className="panel-title">
                 <div className="form-group__label-row">
                   <h3>Transporte na NF-e</h3>
                   <FormHelp label="Sobre transporte na NF-e">
@@ -420,42 +443,41 @@ export function FaturamentoDetailPage() {
                       Modalidade e transportador gravados no faturamento — alimentam a emissão
                       SEFAZ. Volumes vêm das caixas da embalagem PA.
                     </p>
+                    {pesoNaNota(fat) ? (
+                      <p>
+                        Peso na NF-e: {pesoNaNota(fat)}. O mesmo número vai no DANFE, em peso
+                        líquido e peso bruto.
+                      </p>
+                    ) : null}
                   </FormHelp>
                 </div>
-                {pesoNaNota(fat) ? (
-                  <p className="form-hint" style={{ marginTop: 0 }}>
-                    Peso na NF-e: {pesoNaNota(fat)}. O mesmo número vai no DANFE, em peso líquido e
-                    peso bruto.
-                  </p>
-                ) : null}
               </div>
               {fat.pode_editar_transporte && hasPermission('faturamento.escrever') ? (
-                <div className="form-grid" style={{ gap: '0.75rem' }}>
-                  <div>
-                    <label className="form-label" htmlFor="fat-det-mod-frete">
-                      Modalidade
-                    </label>
-                    <select
-                      id="fat-det-mod-frete"
-                      className="input"
-                      value={modFreteEdit}
-                      onChange={(e) => setModFreteEdit(e.target.value)}
+                <>
+                  <div className="form-grid">
+                    <div className="form-group">
+                      <label htmlFor="fat-det-mod-frete">Modalidade</label>
+                      <select
+                        id="fat-det-mod-frete"
+                        value={modFreteEdit}
+                        onChange={(e) => setModFreteEdit(e.target.value)}
+                        disabled={busy}
+                      >
+                        <option value={MOD_FRETE_CIF}>CIF (emitente)</option>
+                        <option value={MOD_FRETE_FOB}>FOB (destinatário)</option>
+                        <option value={MOD_FRETE_SEM}>Sem frete</option>
+                      </select>
+                    </div>
+                    <ParceiroCombobox
+                      label="Transportadora"
+                      papel="transportadora"
+                      value={transportadorEdit}
+                      onChange={setTransportadorEdit}
                       disabled={busy}
-                    >
-                      <option value={MOD_FRETE_CIF}>CIF (emitente)</option>
-                      <option value={MOD_FRETE_FOB}>FOB (destinatário)</option>
-                      <option value={MOD_FRETE_SEM}>Sem frete</option>
-                    </select>
+                      placeholder="Buscar transportadora…"
+                    />
                   </div>
-                  <ParceiroCombobox
-                    label="Transportadora"
-                    papel="transportadora"
-                    value={transportadorEdit}
-                    onChange={setTransportadorEdit}
-                    disabled={busy}
-                    placeholder="Buscar transportadora…"
-                  />
-                  <div className="btn-row">
+                  <div className="btn-row" style={{ marginTop: '0.85rem' }}>
                     <button
                       type="button"
                       className="btn btn-secondary"
@@ -465,7 +487,7 @@ export function FaturamentoDetailPage() {
                       Salvar transporte
                     </button>
                   </div>
-                </div>
+                </>
               ) : (
                 <div className="detail-meta">
                   <div>
@@ -487,7 +509,7 @@ export function FaturamentoDetailPage() {
 
           <div className="card" style={{ marginBottom: '1rem' }}>
             <div className="card-body">
-              <div className="form-section">
+              <div className="panel-title">
                 <div className="form-group__label-row">
                   <h3>Quantidade na NF-e</h3>
                   <FormHelp label="Sobre quantidade na NF-e">
@@ -496,38 +518,38 @@ export function FaturamentoDetailPage() {
                       bobina) usam etiqueta (UN). Cobrança e estoque continuam em etiquetas — a
                       tabela Itens abaixo não muda.
                     </p>
+                    {!fat.embalagem ? (
+                      <p>
+                        Sem embalagem PA confirmada na OP: a NF fica em etiqueta (UN), sem
+                        bobinas (ROLO) e sem observação detalhada de med/modelo/composição.
+                        Embalar na OP antes se precisar de ROLO e obs. das bobinas — não
+                        bloqueia o faturamento.
+                      </p>
+                    ) : null}
                   </FormHelp>
                 </div>
-                {!fat.embalagem ? (
-                  <p className="form-hint" style={{ marginTop: 0 }}>
-                    Sem embalagem PA confirmada na OP: a NF fica em etiqueta (UN), sem bobinas
-                    (ROLO) e sem observação detalhada de med/modelo/composição. Embalar na OP
-                    antes se precisar de ROLO e obs. das bobinas — não bloqueia o faturamento.
-                  </p>
-                ) : null}
               </div>
               {fat.pode_editar_nfe_qtde_modo && hasPermission('faturamento.escrever') ? (
-                <div className="form-grid" style={{ gap: '0.75rem' }}>
-                  <div>
-                    <label className="form-label" htmlFor="fat-det-nfe-qtde">
-                      Modalidade
-                    </label>
-                    <select
-                      id="fat-det-nfe-qtde"
-                      className="input"
-                      value={nfeQtdeModoEdit}
-                      onChange={(e) => setNfeQtdeModoEdit(e.target.value)}
-                      disabled={busy}
-                    >
-                      {(fat.nfe_qtde_modo_opcoes ?? []).map((o) => (
-                        <option key={o.value} value={o.value}>
-                          {o.label ?? o.value}
-                          {o.exige_embalagem ? ' — exige embalagem' : ''}
-                        </option>
-                      ))}
-                    </select>
+                <>
+                  <div className="form-grid">
+                    <div className="form-group">
+                      <label htmlFor="fat-det-nfe-qtde">Modalidade</label>
+                      <select
+                        id="fat-det-nfe-qtde"
+                        value={nfeQtdeModoEdit}
+                        onChange={(e) => setNfeQtdeModoEdit(e.target.value)}
+                        disabled={busy}
+                      >
+                        {(fat.nfe_qtde_modo_opcoes ?? []).map((o) => (
+                          <option key={o.value} value={o.value}>
+                            {o.label ?? o.value}
+                            {o.exige_embalagem ? ' — exige embalagem' : ''}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
                   </div>
-                  <div className="btn-row">
+                  <div className="btn-row" style={{ marginTop: '0.85rem' }}>
                     <button
                       type="button"
                       className="btn btn-secondary"
@@ -537,7 +559,7 @@ export function FaturamentoDetailPage() {
                       Salvar quantidade NF
                     </button>
                   </div>
-                </div>
+                </>
               ) : (
                 <div className="detail-meta">
                   <div>
@@ -592,18 +614,24 @@ export function FaturamentoDetailPage() {
           {(fat.documentos_fiscais ?? []).length > 0 ? (
             <div className="card" style={{ marginBottom: '1rem' }}>
               <div className="card-body">
-                <div className="form-section">
-                  <h3>Notas fiscais</h3>
-                  <p className="muted" style={{ marginTop: 0 }}>
-                    NF-e (produto) via certificado A1 da empresa na SEFAZ. Numeração no ERP; chave e
-                    protocolo vêm do fisco. Em ambiente local a NF-e pode autorizar só para teste
-                    (sem valor fiscal). NFS-e de serviço sai na SEFIN Nacional com o mesmo A1: neste
-                    computador e na homologação, produção restrita; na nuvem de produção, a SEFIN de
-                    produção.
-                    {fatTemNfeParaEventoSefaz(fat)
-                      ? ' Com NF autorizada: use Cancelar NF-e ou Carta de correção nesta seção.'
-                      : ''}
-                  </p>
+                <div className="panel-title">
+                  <div className="form-group__label-row">
+                    <h3>Notas fiscais</h3>
+                    <FormHelp label="Sobre notas fiscais">
+                      <p>
+                        NF-e (produto) via certificado A1 da empresa na SEFAZ. Numeração no ERP;
+                        chave e protocolo vêm do fisco. Em ambiente local a NF-e pode autorizar só
+                        para teste (sem valor fiscal). NFS-e de serviço sai na SEFIN Nacional com
+                        o mesmo A1: neste computador e na homologação, produção restrita; na nuvem
+                        de produção, a SEFIN de produção.
+                      </p>
+                      {fatTemNfeParaEventoSefaz(fat) ? (
+                        <p>
+                          Com NF autorizada: use Cancelar NF-e ou Carta de correção nesta seção.
+                        </p>
+                      ) : null}
+                    </FormHelp>
+                  </div>
                 </div>
                 <div className="nf-previa-list">
                   {fat.documentos_fiscais?.map((d) => (
@@ -749,10 +777,18 @@ export function FaturamentoDetailPage() {
                             placeholder="Motivo do cancelamento perante a SEFAZ…"
                           />
                         </label>
-                        <p className="form-hint">
-                          Após autorização do cancelamento, a NF-e fica cancelada e a saída de estoque
-                          de venda é estornada (se houver). O faturamento permanece no histórico.
-                        </p>
+                        <div className="form-group__label-row" style={{ margin: '0.35rem 0' }}>
+                          <span className="form-hint" style={{ margin: 0 }}>
+                            Consequências do cancelamento
+                          </span>
+                          <FormHelp label="Consequências do cancelamento NF-e">
+                            <p>
+                              Após autorização do cancelamento, a NF-e fica cancelada e a saída de
+                              estoque de venda é estornada (se houver). O faturamento permanece no
+                              histórico.
+                            </p>
+                          </FormHelp>
+                        </div>
                         <div className="btn-row" style={{ marginTop: '0.5rem' }}>
                           <button
                             type="button"
@@ -812,10 +848,18 @@ export function FaturamentoDetailPage() {
                             placeholder="Descreva o motivo perante a SEFIN…"
                           />
                         </label>
-                        <p className="form-hint">
-                          O cancelamento vai à SEFIN Nacional com o certificado A1. A NFS-e fica
-                          cancelada. O estoque não se move. O faturamento permanece no histórico.
-                        </p>
+                        <div className="form-group__label-row" style={{ margin: '0.35rem 0' }}>
+                          <span className="form-hint" style={{ margin: 0 }}>
+                            Consequências do cancelamento
+                          </span>
+                          <FormHelp label="Consequências do cancelamento NFS-e">
+                            <p>
+                              O cancelamento vai à SEFIN Nacional com o certificado A1. A NFS-e
+                              fica cancelada. O estoque não se move. O faturamento permanece no
+                              histórico.
+                            </p>
+                          </FormHelp>
+                        </div>
                         <div className="btn-row" style={{ marginTop: '0.5rem' }}>
                           <button
                             type="button"
@@ -856,13 +900,17 @@ export function FaturamentoDetailPage() {
           {hasPermission('faturamento.escrever') && fat.pode_estornar ? (
             <div className="card" style={{ marginBottom: '1rem' }}>
               <div className="card-body">
-                <div className="form-section">
-                  <h3>Estornar faturamento</h3>
-                  <p className="muted" style={{ marginTop: 0 }}>
-                    A nota ainda não foi autorizada. Estornar cancela as cobranças deste documento e
-                    devolve o pedido à fila para faturar de novo. O sinal já recebido permanece. Não
-                    apaga o histórico.
-                  </p>
+                <div className="panel-title">
+                  <div className="form-group__label-row">
+                    <h3>Estornar faturamento</h3>
+                    <FormHelp label="Sobre estornar faturamento">
+                      <p>
+                        A nota ainda não foi autorizada. Estornar cancela as cobranças deste
+                        documento e devolve o pedido à fila para faturar de novo. O sinal já
+                        recebido permanece. Não apaga o histórico.
+                      </p>
+                    </FormHelp>
+                  </div>
                 </div>
                 {!estornarAberto ? (
                   <button
@@ -919,12 +967,18 @@ export function FaturamentoDetailPage() {
 
           <div className="card" style={{ marginBottom: '1rem' }}>
             <div className="card-body">
-              <h3>Itens (cobrança / estoque)</h3>
-              <p className="form-hint" style={{ marginTop: 0 }}>
-                Quantidade comercial em etiquetas (UN). A unidade e a qtde da NF-e (ex.: RL por
-                bobina) e a obs. do item ficam no card <strong>Quantidade na NF-e</strong> e na
-                prévia / DANFE.
-              </p>
+              <div className="panel-title">
+                <div className="form-group__label-row">
+                  <h3>Itens (cobrança / estoque)</h3>
+                  <FormHelp label="Sobre itens de cobrança e estoque">
+                    <p>
+                      Quantidade comercial em etiquetas (UN). A unidade e a qtde da NF-e (ex.: RL
+                      por bobina) e a obs. do item ficam no card Quantidade na NF-e e na prévia /
+                      DANFE.
+                    </p>
+                  </FormHelp>
+                </div>
+              </div>
               <div className="table-wrap">
                 <table className="data-table">
                   <thead>

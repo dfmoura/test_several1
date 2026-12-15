@@ -66,7 +66,7 @@ curl -sf http://127.0.0.1:8096/api/health; echo
 echo '--- health público ---'
 curl -sf https://${DOMAIN}/api/health; echo
 echo '--- assets ---'
-curl -s https://${DOMAIN}/ | grep -oE 'osb50-[0-9]+|ind-filtro-porte|ind-pane-evolucao|Evolução por porte' | sort -u
+curl -s https://${DOMAIN}/ | grep -oE 'osb50-[0-9]+|ind-filtro-porte|ind-pane-evolucao|ind-evo-plot|Evolução por porte' | sort -u
 echo '--- db ---'
 ls -lh data/observatorio.db
 "
@@ -75,5 +75,5 @@ echo
 echo "Deploy concluído."
 echo "  URL:     https://${DOMAIN}/"
 echo "  Health:  https://${DOMAIN}/api/health"
-echo "  Cache:   Ctrl+F5 (osb50-134)"
+echo "  Cache:   Ctrl+F5 (osb50-135)"
 echo "  Roteiro: TESTAR-AGORA.md"

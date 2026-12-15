@@ -3941,7 +3941,7 @@
         ? "visão filial"
         : "visão rede (matriz)";
       hint.textContent =
-        `Homologadas por porte · eixo ${gran} (publicação PNCP)${filtro} · ${lenteTxt} · ` +
+        `Homologadas por porte · colunas = ${gran} (publicação PNCP)${filtro} · ${lenteTxt} · ` +
         (indMetrica === "valor"
           ? "métrica valor homologado"
           : "métrica quantidade de contratações");
@@ -3958,7 +3958,8 @@
       if (foot) foot.textContent = "";
       return;
     }
-    chart.innerHTML = pontos
+    // Colunas empilhadas em pé (matriz e filial) — leitura mais leve que barras deitadas.
+    chart.innerHTML = `<div class="ind-evo-plot" role="list">${pontos
       .map((pt) => {
         const segs = [];
         let soma = 0;
@@ -3966,22 +3967,25 @@
           const n = indEvoValorDe(pt.series?.[p]);
           if (n <= 0) continue;
           soma += n;
-          const pct = Math.max(0.4, Math.round((n / max) * 1000) / 10);
+          const pct = Math.max(0.8, Math.round((n / max) * 1000) / 10);
           const cls = IND_EVO_CORES[p] || "ind-evo-seg--outro";
           const full = fmtIndMetricaFull(n, indMetrica);
           segs.push(
-            `<div class="ind-evo-seg ${cls}" style="width:${pct}%" title="${escHtml(p)}: ${escHtml(full)}"></div>`
+            `<div class="ind-evo-seg ${cls}" style="height:${pct}%" title="${escHtml(p)}: ${escHtml(full)}"></div>`
           );
         }
         const shown = fmtIndMetricaChart(soma, indMetrica);
         const full = fmtIndMetricaFull(soma, indMetrica);
-        return `<div class="ind-evo-row">
-          <span class="ind-evo-label" title="${escHtml(pt.chave || "")}">${escHtml(pt.rotulo || pt.chave || "—")}</span>
-          <div class="ind-evo-track">${segs.join("") || '<span class="ind-evo-empty"></span>'}</div>
-          <span class="ind-evo-total" title="${escHtml(full)}">${escHtml(shown)}</span>
+        const rotulo = pt.rotulo || pt.chave || "—";
+        return `<div class="ind-evo-col" role="listitem" title="${escHtml(rotulo)}: ${escHtml(full)}">
+          <span class="ind-evo-col-total" title="${escHtml(full)}">${escHtml(shown)}</span>
+          <div class="ind-evo-col-bar" aria-hidden="true">
+            <div class="ind-evo-col-track">${segs.join("") || '<span class="ind-evo-empty"></span>'}</div>
+          </div>
+          <span class="ind-evo-col-label">${escHtml(rotulo)}</span>
         </div>`;
       })
-      .join("");
+      .join("")}</div>`;
     if (foot) {
       const totais = data.totais || {};
       const parts = portes.map((p) => {

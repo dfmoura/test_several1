@@ -430,3 +430,68 @@ def test_consulta_nao_dispara_busca(client, db):
     # Se login consulta não tem escopo, o endpoint exige filial → 403 "filial".
     denied = client.post(f"/api/propostas-abertas/itens/{it.id}/mercado-ia", json={})
     assert denied.status_code in (403, 401)
+
+
+def test_post_mercado_ia_excecao_nao_deixa_pendente(client, db):
+    """Falha inesperada na cadeia IA deve gravar erro — nunca órfão pendente/500."""
+    _bootstrap_admin(client)
+    _filial_com_uasg(client, db)
+    it = _seed_item(db)
+    with patch(
+        "app.propostas_abertas.analise_preco.ia_client.chat",
+        side_effect=ValueError(
+            "Não foi possível descriptografar a API key "
+            "(segredo IA_TOKEN_SECRET / .ia_fernet_key incompatível)."
+        ),
+    ):
+        r = client.post(f"/api/propostas-abertas/itens/{it.id}/mercado-ia", json={})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["status"] == "erro"
+    assert "descriptografar" in (body["erro"] or "").lower()
+    row = db.get(PropostaAnalisePreco, body["id"])
+    assert row is not None
+    assert row.status == "erro"
+    assert row.finalizado_em is not None
+
+
+def test_carregar_cadeia_ignora_provedor_com_fernet_incompativel(db, monkeypatch):
+    """Provedor com ciphertext de outro segredo não derruba a cadeia inteira."""
+    import app.ia_crypto as ia_crypto
+    from app.database import IaProvedor
+    from app.ia_client import carregar_cadeia
+    from app.ia_crypto import criptografar_api_key, mascarar_api_key, reset_fernet_cache
+
+    # IA_TOKEN_SECRET é constante de módulo — patch direto (env sozinho não basta).
+    monkeypatch.setattr(ia_crypto, "IA_TOKEN_SECRET", "segredo-cadeia-a-observatorio")
+    reset_fernet_cache()
+    ciphertext_segredo_a = criptografar_api_key("sk-test-cadeia-ok-12345678")
+
+    monkeypatch.setattr(ia_crypto, "IA_TOKEN_SECRET", "segredo-cadeia-b-outro-material")
+    reset_fernet_cache()
+    # ciphertext gerado com segredo A; runtime agora usa B → decrypt falha
+    db.add(
+        IaProvedor(
+            nome="Quebrado",
+            provedor="openai",
+            api_key_criptografada=ciphertext_segredo_a,
+            api_key_mascara=mascarar_api_key("sk-test-cadeia-ok-12345678"),
+            prioridade=10,
+            ativo=True,
+        )
+    )
+    db.add(
+        IaProvedor(
+            nome="Bom",
+            provedor="openai",
+            api_key_criptografada=criptografar_api_key("sk-test-cadeia-bom-99999999"),
+            api_key_mascara=mascarar_api_key("sk-test-cadeia-bom-99999999"),
+            prioridade=20,
+            ativo=True,
+        )
+    )
+    db.commit()
+
+    cadeia = carregar_cadeia(db)
+    assert len(cadeia) == 1
+    assert cadeia[0].nome == "Bom"

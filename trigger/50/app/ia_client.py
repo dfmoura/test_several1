@@ -169,7 +169,19 @@ def carregar_cadeia(db: Session | None = None) -> list[_ProvedorRuntime]:
         close = True
     try:
         rows = listar_provedores_ativos(db)
-        cadeia = [_para_runtime(r) for r in rows]
+        cadeia: list[_ProvedorRuntime] = []
+        for r in rows:
+            try:
+                cadeia.append(_para_runtime(r))
+            except ValueError as exc:
+                # Segredo Fernet incompatível / token corrompido: pula e segue
+                # a rotação (ou fallback). Evita 500 na feature consumidora.
+                logger.warning(
+                    "Provedor IA id=%s nome=%s ignorado na cadeia: %s",
+                    r.id,
+                    r.nome,
+                    exc,
+                )
         if not cadeia:
             fb = _fallback_runtime()
             if fb:

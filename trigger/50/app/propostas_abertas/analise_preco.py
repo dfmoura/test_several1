@@ -391,22 +391,30 @@ def executar_busca_mercado(
     db.commit()
     db.refresh(row)
 
-    resultado = ia_client.chat(
-        [
-            ChatMessage(
-                role="system",
-                content=(
-                    "Você apoia fiscalização de compras públicas no Brasil. "
-                    "Seja factual, conservador e transparente sobre limitações. "
-                    "Priorize achados detalhados de sites e preços unitários em R$; "
-                    "não invente URLs, CNPJs nem documentos oficiais."
+    try:
+        resultado = ia_client.chat(
+            [
+                ChatMessage(
+                    role="system",
+                    content=(
+                        "Você apoia fiscalização de compras públicas no Brasil. "
+                        "Seja factual, conservador e transparente sobre limitações. "
+                        "Priorize achados detalhados de sites e preços unitários em R$; "
+                        "não invente URLs, CNPJs nem documentos oficiais."
+                    ),
                 ),
-            ),
-            ChatMessage(role="user", content=prompt),
-        ],
-        purpose="analise_preco",
-        db=db,
-    )
+                ChatMessage(role="user", content=prompt),
+            ],
+            purpose="analise_preco",
+            db=db,
+        )
+    except Exception as exc:  # noqa: BLE001 — nunca deixar análise órfã em pendente
+        row.finalizado_em = _utcnow()
+        row.status = "erro"
+        row.erro = f"{exc.__class__.__name__}: {exc}"[:500]
+        db.commit()
+        db.refresh(row)
+        return row
 
     row.finalizado_em = _utcnow()
     if resultado.ok and resultado.texto:
