@@ -4,6 +4,7 @@ import { CnaeAtividadesPanel } from '../components/CnaeAtividadesPanel';
 import { CnpjConsultaMetaStrip } from '../components/CnpjConsultaMetaStrip';
 import { FormHelp } from '../components/FormHelp';
 import { PageHeader } from '../components/PageHeader';
+import { PerfilFiscalAssistente } from '../components/PerfilFiscalAssistente';
 import { RegistroMetaStrip } from '../components/RegistroMetaStrip';
 import { QsaSociosPanel } from '../components/QsaSociosPanel';
 import { SortableTh } from '../components/SortableTh';
@@ -355,22 +356,6 @@ export function EmpresasPage() {
   const [perfilPainel, setPerfilPainel] = useState<PerfilFiscalPainel | null>(null);
   const [perfilLoading, setPerfilLoading] = useState(false);
   const [perfilSaving, setPerfilSaving] = useState(false);
-  const [perfilForm, setPerfilForm] = useState({
-    finalidade: 'VENDA_PA',
-    cst_icms: '',
-    p_icms: '',
-    cst_pis: '01',
-    p_pis: '',
-    cst_cofins: '01',
-    p_cofins: '',
-    cst_ipi: '',
-    c_enq: '',
-    p_ipi: '',
-    base_legal_icms: '',
-    cfop_interno: '5101',
-    cfop_interestadual: '6101',
-    nat_op: 'VENDA DE PRODUCAO DO ESTABELECIMENTO',
-  });
 
   useEffect(() => {
     void (async () => {
@@ -439,16 +424,6 @@ export function EmpresasPage() {
         const res = await api.get<{ data: PerfilFiscalPainel }>('/perfis-fiscais', empId);
         if (selectedIdRef.current !== empId) return;
         setPerfilPainel(res.data);
-        const pa = res.data.operacoes.find((o) => o.finalidade === 'VENDA_PA');
-        if (pa) {
-          setPerfilForm((f) => ({
-            ...f,
-            finalidade: 'VENDA_PA',
-            cfop_interno: pa.cfop_interno,
-            cfop_interestadual: pa.cfop_interestadual,
-            nat_op: pa.nat_op,
-          }));
-        }
       } catch (err) {
         if (selectedIdRef.current !== empId) return;
         setError(fieldErrors(err));
@@ -1741,12 +1716,12 @@ export function EmpresasPage() {
               <div className="form-section">
                 <div className="panel-title">
                   <div className="form-group__label-row">
-                    <h3>Perfil fiscal de saída</h3>
+                    <h3>Cadastro fiscal de saída</h3>
                     <FormHelp label="Sobre o perfil fiscal">
                       <p>
-                        Define CFOP/CST/alíquotas da NF-e de venda por EMP e vigência. Simples usa
-                        o canônico (CSOSN 102). Regime normal (CRT 3) exige CST configurado pelo
-                        contador — sem inventar isenção.
+                        O contador responde três perguntas (ICMS, PIS/COFINS, IPI). O sistema grava
+                        os códigos SEFAZ no perfil da EMP. Simples usa o canônico (CSOSN 102). Regime
+                        normal (CRT 3) exige este cadastro — sem inventar alíquota.
                       </p>
                     </FormHelp>
                   </div>
@@ -1764,226 +1739,30 @@ export function EmpresasPage() {
                     >
                       {perfilPainel.diagnostico.mensagem}
                     </div>
-                    <div className="form-grid" style={{ marginBottom: '1rem' }}>
-                      <div className="form-group">
-                        <label>Operações canônicas</label>
-                        <ul className="form-hint" style={{ margin: 0, paddingLeft: '1.1rem' }}>
-                          {perfilPainel.operacoes.map((o) => (
-                            <li key={o.id}>
-                              {o.codigo} · {o.finalidade} · CFOP {o.cfop_interno}/{o.cfop_interestadual}
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    </div>
-                    {perfilPainel.diagnostico.exige_perfil && canEdit ? (
-                      <>
-                        <p className="form-hint" style={{ marginBottom: '0.75rem' }}>
-                          Configure o default de regime normal (VENDA_PA). Valores fiscais são do
-                          contador da EMP — o sistema não inventa alíquota.
-                        </p>
-                        <div className="form-grid">
-                          <div className="form-group">
-                            <label>Finalidade</label>
-                            <select
-                              value={perfilForm.finalidade}
-                              onChange={(e) => {
-                                const finalidade = e.target.value;
-                                const op = perfilPainel.operacoes.find(
-                                  (o) => o.finalidade === finalidade,
-                                );
-                                setPerfilForm((f) => ({
-                                  ...f,
-                                  finalidade,
-                                  cfop_interno: op?.cfop_interno ?? f.cfop_interno,
-                                  cfop_interestadual:
-                                    op?.cfop_interestadual ?? f.cfop_interestadual,
-                                  nat_op: op?.nat_op ?? f.nat_op,
-                                }));
-                              }}
-                            >
-                              <option value="VENDA_PA">VENDA_PA</option>
-                              <option value="VENDA_REV">VENDA_REV</option>
-                            </select>
-                          </div>
-                          <div className="form-group">
-                            <label>CST ICMS</label>
-                            <input
-                              value={perfilForm.cst_icms}
-                              onChange={(e) =>
-                                setPerfilForm((f) => ({ ...f, cst_icms: e.target.value }))
-                              }
-                              placeholder="00"
-                              maxLength={3}
-                            />
-                          </div>
-                          <div className="form-group">
-                            <label>Alíquota ICMS (%)</label>
-                            <input
-                              value={perfilForm.p_icms}
-                              onChange={(e) =>
-                                setPerfilForm((f) => ({ ...f, p_icms: e.target.value }))
-                              }
-                              inputMode="decimal"
-                            />
-                          </div>
-                          <div className="form-group span-2">
-                            <label>Base legal ICMS (obrigatória se CST 40/41/50)</label>
-                            <input
-                              value={perfilForm.base_legal_icms}
-                              onChange={(e) =>
-                                setPerfilForm((f) => ({
-                                  ...f,
-                                  base_legal_icms: e.target.value,
-                                }))
-                              }
-                              placeholder="Dispositivo RICMS/MG…"
-                              maxLength={500}
-                            />
-                          </div>
-                          <div className="form-group">
-                            <label>CST PIS</label>
-                            <input
-                              value={perfilForm.cst_pis}
-                              onChange={(e) =>
-                                setPerfilForm((f) => ({ ...f, cst_pis: e.target.value }))
-                              }
-                              maxLength={2}
-                            />
-                          </div>
-                          <div className="form-group">
-                            <label>Alíquota PIS (%)</label>
-                            <input
-                              value={perfilForm.p_pis}
-                              onChange={(e) =>
-                                setPerfilForm((f) => ({ ...f, p_pis: e.target.value }))
-                              }
-                              inputMode="decimal"
-                            />
-                          </div>
-                          <div className="form-group">
-                            <label>CST COFINS</label>
-                            <input
-                              value={perfilForm.cst_cofins}
-                              onChange={(e) =>
-                                setPerfilForm((f) => ({ ...f, cst_cofins: e.target.value }))
-                              }
-                              maxLength={2}
-                            />
-                          </div>
-                          <div className="form-group">
-                            <label>Alíquota COFINS (%)</label>
-                            <input
-                              value={perfilForm.p_cofins}
-                              onChange={(e) =>
-                                setPerfilForm((f) => ({ ...f, p_cofins: e.target.value }))
-                              }
-                              inputMode="decimal"
-                            />
-                          </div>
-                          <div className="form-group">
-                            <label>CST IPI</label>
-                            <input
-                              value={perfilForm.cst_ipi}
-                              onChange={(e) =>
-                                setPerfilForm((f) => ({ ...f, cst_ipi: e.target.value }))
-                              }
-                              placeholder="50 ou 53…"
-                              maxLength={2}
-                            />
-                          </div>
-                          <div className="form-group">
-                            <label>cEnq IPI</label>
-                            <input
-                              value={perfilForm.c_enq}
-                              onChange={(e) =>
-                                setPerfilForm((f) => ({ ...f, c_enq: e.target.value }))
-                              }
-                              placeholder="999"
-                              maxLength={3}
-                            />
-                          </div>
-                          <div className="form-group">
-                            <label>Alíquota IPI (%)</label>
-                            <input
-                              value={perfilForm.p_ipi}
-                              onChange={(e) =>
-                                setPerfilForm((f) => ({ ...f, p_ipi: e.target.value }))
-                              }
-                              inputMode="decimal"
-                            />
-                          </div>
-                          <div className="form-group">
-                            <label>CFOP interno</label>
-                            <input
-                              value={perfilForm.cfop_interno}
-                              onChange={(e) =>
-                                setPerfilForm((f) => ({
-                                  ...f,
-                                  cfop_interno: e.target.value,
-                                }))
-                              }
-                              maxLength={4}
-                            />
-                          </div>
-                          <div className="form-group">
-                            <label>CFOP interestadual</label>
-                            <input
-                              value={perfilForm.cfop_interestadual}
-                              onChange={(e) =>
-                                setPerfilForm((f) => ({
-                                  ...f,
-                                  cfop_interestadual: e.target.value,
-                                }))
-                              }
-                              maxLength={4}
-                            />
-                          </div>
-                          <div className="form-group span-2">
-                            <label>Natureza da operação</label>
-                            <input
-                              value={perfilForm.nat_op}
-                              onChange={(e) =>
-                                setPerfilForm((f) => ({ ...f, nat_op: e.target.value }))
-                              }
-                              maxLength={60}
-                            />
-                          </div>
-                        </div>
-                        <div style={{ marginTop: '0.75rem', display: 'flex', gap: '0.5rem' }}>
-                          <button
-                            type="button"
-                            className="btn btn-primary"
-                            disabled={perfilSaving}
-                            onClick={() => {
-                              if (!selected) return;
-                              setPerfilSaving(true);
-                              setError('');
-                              void (async () => {
-                                try {
-                                  const res = await api.post<{
-                                    data: {
-                                      diagnostico: PerfilFiscalDiagnostico;
-                                    };
-                                  }>('/perfis-fiscais/regime-normal', perfilForm, selected.id);
-                                  setMessage('Perfil fiscal de regime normal ativado.');
-                                  setPerfilPainel((p) =>
-                                    p
-                                      ? { ...p, diagnostico: res.data.diagnostico }
-                                      : p,
-                                  );
-                                } catch (err) {
-                                  setError(fieldErrors(err));
-                                } finally {
-                                  setPerfilSaving(false);
-                                }
-                              })();
-                            }}
-                          >
-                            {perfilSaving ? 'Salvando…' : 'Ativar perfil regime normal'}
-                          </button>
-                        </div>
-                      </>
+                    {perfilPainel.diagnostico.exige_perfil && canEdit && selected ? (
+                      <PerfilFiscalAssistente
+                        key={selected.id}
+                        operacoes={perfilPainel.operacoes}
+                        saving={perfilSaving}
+                        onLocalError={(msg) => setError(msg)}
+                        onSave={async (payload) => {
+                          setPerfilSaving(true);
+                          setError('');
+                          try {
+                            const res = await api.post<{
+                              data: { diagnostico: PerfilFiscalDiagnostico };
+                            }>('/perfis-fiscais/regime-normal', payload, selected.id);
+                            setMessage('Perfil fiscal de regime normal ativado.');
+                            setPerfilPainel((p) =>
+                              p ? { ...p, diagnostico: res.data.diagnostico } : p,
+                            );
+                          } catch (err) {
+                            setError(fieldErrors(err));
+                          } finally {
+                            setPerfilSaving(false);
+                          }
+                        }}
+                      />
                     ) : null}
                   </>
                 ) : (

@@ -115,10 +115,17 @@ class PerfilFiscalService
 
         $cstIpi = $this->cst2OuNull($data['cst_ipi'] ?? null);
         $cEnq = $this->cEnqOuNull($data['c_enq'] ?? null);
-        if ($finalidade === OperacaoFiscal::FINALIDADE_VENDA_PA && ($cstIpi === null || $cEnq === null)) {
-            throw ValidationException::withMessages([
-                'cst_ipi' => 'VENDA_PA em regime normal exige CST IPI e cEnq (TIPI) — sem inventar alíquota.',
-            ]);
+        if ($finalidade === OperacaoFiscal::FINALIDADE_VENDA_PA) {
+            if ($cstIpi === null) {
+                throw ValidationException::withMessages([
+                    'cst_ipi' => 'Informe o CST IPI (2 dígitos). Para saída sem IPI use 53.',
+                ]);
+            }
+            if ($cEnq === null) {
+                throw ValidationException::withMessages([
+                    'c_enq' => 'Informe o cEnq IPI (3 dígitos). Use 999 (Outros) só se o contador confirmar.',
+                ]);
+            }
         }
 
         $op = OperacaoFiscal::query()

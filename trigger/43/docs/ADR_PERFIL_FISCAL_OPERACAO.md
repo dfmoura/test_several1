@@ -57,6 +57,17 @@ EMP:    regime/CRT vigentes; perfil só ativo com vigência válida
 | Seed canônico | CRT 1/4 ativo = CSOSN 102; CRT 3 sem perfil até `POST /perfis-fiscais/regime-normal` |
 | UX | Empresas → aba **Perfil fiscal** (só edita regime normal com `empresas.gerir`) |
 
+### Superfície UX (contador)
+
+Perguntas em português → códigos SEFAZ derivados no mesmo `perfis_fiscais` (sem inventar alíquota):
+
+1. **ICMS** — tributado (CST 00 + alíquota) ou benefício (40/41/50 + base legal)  
+2. **PIS/COFINS** — cumulativo 0,65%/3% ou não cumulativo 1,65%/7,6% (CST 01)  
+3. **IPI** — não tributado (CST 53 + cEnq) ou tributado TIPI (CST 50 + alíquota + cEnq)  
+4. **Resumo** + **Avançado** (CFOP/natOp/CST livres)
+
+A API permanece `POST /perfis-fiscais/regime-normal` com os campos técnicos; a UI só mapeia presets.
+
 ## Proibido
 
 1. Matriz completa NCM × natureza × UF na Fase 0/1 sem contador e sem ADR de expansão.  
