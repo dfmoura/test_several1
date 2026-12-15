@@ -9743,6 +9743,20 @@ tr.row-inactive td {
   text-transform: uppercase;
 }
 
+/* Cód.: rótulo curto — nunca partir (pressão dos rótulos fiscais longos). */
+.danfe-items thead th.danfe-th-cod {
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+/* BC / Valor ICMS: quebra só no <br /> do markup (padrão papel DANFE). */
+.danfe-items thead th.danfe-th-stack {
+  line-height: 1.15;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
 /* Grade DANFE: Cód./NCM/CST/CFOP/Un/qtde/valores centralizados; descrição à esquerda. */
 .danfe-items thead th:not(.danfe-th-desc),
 .danfe-items tbody td:not(.desc) {

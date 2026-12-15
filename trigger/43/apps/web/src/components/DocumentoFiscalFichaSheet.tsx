@@ -507,7 +507,9 @@ function DanfeLayout({
               </th>
             </tr>
             <tr>
-              <th rowSpan={2}>Cód.</th>
+              <th rowSpan={2} className="danfe-th-cod">
+                Cód.
+              </th>
               <th rowSpan={2} className="danfe-th-desc">
                 Descrição do produto / serviço
               </th>
@@ -518,8 +520,17 @@ function DanfeLayout({
               <th rowSpan={2}>Quant.</th>
               <th rowSpan={2}>V. unit.</th>
               <th rowSpan={2}>V. total</th>
-              <th rowSpan={2}>B.CALC. ICMS</th>
-              <th rowSpan={2}>Valor ICMS</th>
+              {/* Stack tipográfico (MOC): libera largura mínima para Cód. não quebrar. */}
+              <th rowSpan={2} className="danfe-th-stack">
+                B.CALC.
+                <br />
+                ICMS
+              </th>
+              <th rowSpan={2} className="danfe-th-stack">
+                Valor
+                <br />
+                ICMS
+              </th>
               <th rowSpan={2}>Valor IPI</th>
               <th colSpan={2}>Alíquotas</th>
             </tr>
