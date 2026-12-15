@@ -35,7 +35,6 @@ import { prazoEntregaCompleto } from '../lib/prazoEntrega';
 import { nfStatusLabel, textoPesoNfe } from '../lib/fiscalUi';
 import { hrefFaturamento } from '../lib/cobrancaUi';
 import { buildReturnState } from '../lib/navReturn';
-import { linhagemLabel } from '../lib/orcamentoLinhagem';
 import { pedStatusLabel } from '../lib/producaoUi';
 
 const MOD_FRETE_CIF = '0';
@@ -388,12 +387,7 @@ export function PedidoDetailPage() {
                 </div>
                 <div className="orc-detail-status">
                   <span className="orc-detail-status-label">Status</span>
-                  <div className="orc-detail-status-pills">
-                    <StatusPill status={pedStatusLabel(pedido.status)} />
-                    {linhagemLabel(pedido.orcamento?.linhagem) ? (
-                      <StatusPill status={linhagemLabel(pedido.orcamento?.linhagem)!} />
-                    ) : null}
-                  </div>
+                  <StatusPill status={pedStatusLabel(pedido.status)} />
                 </div>
               </div>
 

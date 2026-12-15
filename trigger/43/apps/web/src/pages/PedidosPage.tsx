@@ -8,7 +8,6 @@ import { api, type Pedido } from '../lib/api';
 import { formatDate } from '../lib/format';
 import { PeriodoFiltro } from '../components/PeriodoFiltro';
 import { appendPeriodo, hasPeriodo, type PeriodoRange } from '../lib/periodo';
-import { linhagemLabelLista } from '../lib/orcamentoLinhagem';
 import { prazoEntregaCompleto } from '../lib/prazoEntrega';
 import { PED_LISTA_STATUSES, pedStatusLabel } from '../lib/producaoUi';
 import { useTableSort } from '../lib/useTableSort';
@@ -286,12 +285,7 @@ export function PedidosPage() {
                         )}
                       </td>
                       <td>
-                        <div className="orc-detail-status-pills">
-                          <StatusPill status={pedStatusLabel(p.status)} />
-                          {linhagemLabelLista(p.orcamento?.linhagem) ? (
-                            <StatusPill status={linhagemLabelLista(p.orcamento?.linhagem)!} />
-                          ) : null}
-                        </div>
+                        <StatusPill status={pedStatusLabel(p.status)} />
                       </td>
                       <td>{p.prazo_entrega_dias != null ? prazoEntregaCompleto(p) : '—'}</td>
                       <td>{formatDate(p.created_at)}</td>
