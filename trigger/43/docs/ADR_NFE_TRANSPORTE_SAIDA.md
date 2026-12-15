@@ -26,7 +26,7 @@ ORC modo_entrega (+ mod_frete / transportador_id em Terceiros)
 
 | Campo FAT | Semântica |
 |-----------|-----------|
-| `mod_frete` | `9` retirar · `0` CIF / própria (emitente) · `1` FOB (destinatário) — vocabulário Focus |
+| `mod_frete` | `9` retirar (sem ocorrência) · `4` transporte próprio do destinatário · `0` CIF / própria (emitente) · `1` FOB (destinatário) — vocabulário SEFAZ/Focus |
 | `transportador_id` | FK PAR `papel_transportadora`; **obrigatório** se modo `ENTREGA_TERCEIROS` |
 
 ### Defaults a partir do snapshot

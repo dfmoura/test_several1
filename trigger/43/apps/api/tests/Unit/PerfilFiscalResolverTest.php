@@ -59,6 +59,13 @@ class PerfilFiscalResolverTest extends TestCase
             'finalidade' => 'VENDA_PA',
             'cst_icms' => '00',
             'p_icms' => '18',
+            'cst_pis' => '01',
+            'p_pis' => '0.65',
+            'cst_cofins' => '01',
+            'p_cofins' => '3',
+            'cst_ipi' => '50',
+            'c_enq' => '999',
+            'p_ipi' => '0',
         ]);
 
         $this->assertTrue($resolver->perfilEmitenteCompleto($empresa->fresh()));
@@ -68,5 +75,7 @@ class PerfilFiscalResolverTest extends TestCase
         $this->assertSame('00', $trib['cst_icms']);
         $this->assertSame(FiscalSaidaDefaults::CFOP_PA_INTERESTADUAL, $trib['cfop']);
         $this->assertSame('18.0000', $trib['p_icms']);
+        $this->assertSame('50', $trib['cst_ipi']);
+        $this->assertSame('999', $trib['c_enq']);
     }
 }

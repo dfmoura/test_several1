@@ -24,6 +24,7 @@ class FocusPayloadBuilder
         private readonly PaEmbalagemService $embalagem,
         private readonly FiscalSaidaTransporte $transporte,
         private readonly NfePaQtdeModalidade $qtdeModo,
+        private readonly NfeCobrancaSaida $cobranca,
     ) {}
 
     /**
@@ -38,7 +39,6 @@ class FocusPayloadBuilder
         $doc = preg_replace('/\D/', '', (string) $dest->cnpj_cpf) ?: '';
         $ie = ParceiroFiscalRules::normalizeIe($dest->ie);
         $ind = (int) ($dest->ind_ie_dest ?: ParceiroFiscalRules::deriveIndIeDest($ie));
-        $saldoZero = bccomp((string) $fat->valor_a_cobrar, '0', PadraoDecimal::SCALE_MONEY) <= 0;
         $itens = ItensFiscaisNfe::aplicarDescontoDocumento(
             $itens,
             PadraoDecimal::roundHalfUp((string) ($fat->valor_desconto ?? '0'), PadraoDecimal::SCALE_MONEY)
@@ -164,11 +164,6 @@ class FocusPayloadBuilder
             'valor_total' => (float) $valor,
             'modalidade_frete' => $modFrete,
             'informacoes_adicionais_contribuinte' => $this->infAdicionais($fat),
-            'formas_pagamento' => [[
-                'indicador_pagamento' => count($fat->titulos ?? []) > 1 ? 1 : 0,
-                'forma_pagamento' => FiscalSaidaDefaults::formaPagamentoFocus($fat->forma_pagamento, $saldoZero),
-                'valor_pagamento' => (float) $valor,
-            ]],
             '_meta' => [
                 'ref' => $ref,
                 'hub' => 'focusnfe',
@@ -195,9 +190,27 @@ class FocusPayloadBuilder
             }
         }
 
-        $duplicatas = $this->duplicatas($fat);
-        if ($duplicatas !== []) {
-            $payload['duplicatas'] = $duplicatas;
+        $fat->loadMissing(['titulos', 'adiantamentoTitulo']);
+        $cobr = $this->cobranca->montar($fat, $valor);
+        $formas = [];
+        foreach ($cobr['pagamentos'] as $pag) {
+            $formas[] = [
+                'indicador_pagamento' => (int) $pag['ind_pag'],
+                'forma_pagamento' => (int) $pag['t_pag'],
+                'valor_pagamento' => (float) $pag['v_pag'],
+            ];
+        }
+        $payload['formas_pagamento'] = $formas !== [] ? $formas : [[
+            'indicador_pagamento' => 0,
+            'forma_pagamento' => 90,
+            'valor_pagamento' => (float) $valor,
+        ]];
+        if ($cobr['duplicatas'] !== []) {
+            $payload['duplicatas'] = array_map(static fn (array $d): array => [
+                'numero' => $d['numero'],
+                'data_vencimento' => $d['vencimento'],
+                'valor' => (float) $d['valor'],
+            ], $cobr['duplicatas']);
         }
 
         return ['payload' => $payload, 'http' => $this->paraEnvio($payload)];
@@ -440,26 +453,6 @@ class FocusPayloadBuilder
         ], static fn ($p) => $p !== null && $p !== '');
 
         return implode(' · ', $parts);
-    }
-
-    /**
-     * @return list<array{numero: string, data_vencimento: string, valor: float}>
-     */
-    private function duplicatas(Faturamento $fat): array
-    {
-        $out = [];
-        foreach ($fat->titulos ?? [] as $t) {
-            if ($t->origem !== 'FATURA') {
-                continue;
-            }
-            $out[] = [
-                'numero' => (string) ($t->parcela ?: count($out) + 1),
-                'data_vencimento' => optional($t->vencimento)->toDateString() ?? substr((string) $t->vencimento, 0, 10),
-                'valor' => (float) PadraoDecimal::roundHalfUp((string) $t->valor, PadraoDecimal::SCALE_MONEY),
-            ];
-        }
-
-        return $out;
     }
 
     /**

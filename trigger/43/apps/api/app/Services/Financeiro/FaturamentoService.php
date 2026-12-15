@@ -789,8 +789,9 @@ class FaturamentoService
             $avisos[] = 'Saldo a cobrar é zero: o sinal cobre a quantidade faturável'
                 .(bccomp($valorDesconto, '0', PadraoDecimal::SCALE_MONEY) > 0 ? ' (após desconto).' : '.');
         }
+        $emp = $pedido->empresa ?? Empresa::query()->find($pedido->empresa_id);
         $embResumo = $this->embalagem->resumoPedido(
-            $pedido->empresa ?? Empresa::query()->findOrFail($pedido->empresa_id),
+            $emp ?? Empresa::query()->findOrFail($pedido->empresa_id),
             $pedido
         );
         $podeEscolherNfeQtde = $this->nfeQtde->pedidoTemPa($pedido);
@@ -798,8 +799,15 @@ class FaturamentoService
             $avisos[] = 'Sem embalagem PA confirmada na OP: a NF sai por etiqueta (UN), sem quantidade em bobinas (ROLO) e sem observação detalhada de med/modelo/composição. Embalar na OP antes de faturar se quiser ROLO e obs. das bobinas.';
         } elseif ($embResumo) {
             $avisos[] = 'Embalagem: '.$embResumo['resumo'].' (volumes = caixas; escolha ROLO ou ETIQUETA na quantidade da NF).';
+            if ($emp) {
+                foreach ($this->embalagem->confirmadasDoPedido($emp, $pedido) as $embPa) {
+                    if ($this->nfeQtde->bobinasHeterogeneas($embPa)) {
+                        $avisos[] = 'Rolos com quantidades distintas de etiquetas: a NF deve sair por ETIQUETA (UN), não por RL.';
+                        break;
+                    }
+                }
+            }
         }
-        $emp = $pedido->empresa ?? Empresa::query()->find($pedido->empresa_id);
         if ($emp) {
             $transpPreview = $this->transporte->previewOut($emp, $pedido);
             if ($transpPreview['aviso'] ?? null) {
@@ -885,13 +893,19 @@ class FaturamentoService
         if (($vol['peso_liquido'] ?? null) === null && ($vol['quantidade'] ?? null) === null) {
             return null;
         }
-
-        return [
+        $out = [
             'quantidade' => $vol['quantidade'],
             'especie' => $vol['especie'],
             'peso_liquido' => $vol['peso_liquido'],
             'peso_bruto' => $vol['peso_bruto'],
         ];
+        if (($vol['peso_liquido'] ?? null) !== null) {
+            $out['peso_explicacao'] = 'Peso líquido = m² da faixa × gramatura de expedição (padrão '
+                .\App\Services\Fiscal\NfePesoExpedicao::GRAMATURA_PADRAO_G_M2
+                .' g/m²). Bruto soma tubete e caixa.';
+        }
+
+        return $out;
     }
 
     /**

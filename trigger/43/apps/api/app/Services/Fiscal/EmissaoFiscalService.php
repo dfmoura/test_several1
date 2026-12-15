@@ -39,6 +39,8 @@ class EmissaoFiscalService
         private readonly \App\Services\Fiscal\Nfse\NfseCancelamentoService $nfseCancelamento,
         private readonly PerfilFiscalResolver $perfilFiscal,
         private readonly NfeIcmsSaidaCalculo $icmsCalculo,
+        private readonly NfeIpiSaida $ipiSaida,
+        private readonly NfePisCofinsSaida $pisCofins,
     ) {}
 
     public function checklist(): EmissaoFiscalChecklist
@@ -835,7 +837,42 @@ class EmissaoFiscalService
                         'p_icms' => '0.00',
                         'cst_ou_csosn' => $csosnPayload ?: FiscalSaidaDefaults::CSOSN_SIMPLES,
                     ];
-                // IPI: XML de saída ainda não emite grupo IPI — eco fiel (0), sem inventar.
+                $ipi = $trib !== null
+                    ? $this->ipiSaida->doPerfil($trib, $baseIbs)
+                    : null;
+                $pis = $trib !== null
+                    ? $this->pisCofins->pis(
+                        (string) ($trib['cst_pis'] ?? FiscalSaidaDefaults::CST_PIS),
+                        (string) ($trib['p_pis'] ?? '0'),
+                        $baseIbs,
+                    )
+                    : null;
+                $cofins = $trib !== null
+                    ? $this->pisCofins->cofins(
+                        (string) ($trib['cst_cofins'] ?? FiscalSaidaDefaults::CST_COFINS),
+                        (string) ($trib['p_cofins'] ?? '0'),
+                        $baseIbs,
+                    )
+                    : null;
+                $baseIbsAjustada = $baseIbs;
+                if ($icms && $pis && $cofins) {
+                    $baseIbsAjustada = PadraoDecimal::roundHalfUp(
+                        bcsub(
+                            bcsub(
+                                bcsub($baseIbs, (string) $icms['v_icms'], PadraoDecimal::SCALE_MONEY + 2),
+                                (string) $pis['v_pis'],
+                                PadraoDecimal::SCALE_MONEY + 2
+                            ),
+                            (string) $cofins['v_cofins'],
+                            PadraoDecimal::SCALE_MONEY + 2
+                        ),
+                        PadraoDecimal::SCALE_MONEY
+                    );
+                    if (bccomp($baseIbsAjustada, '0', PadraoDecimal::SCALE_MONEY) < 0) {
+                        $baseIbsAjustada = '0.00';
+                    }
+                    $ibs = NfeIbsCbs::calcular($baseIbsAjustada);
+                }
                 $itens[] = [
                     'numero' => $item['numero_item'] ?? count($itens) + 1,
                     'codigo' => $item['codigo_produto'] ?? null,
@@ -849,8 +886,9 @@ class EmissaoFiscalService
                     'bc_icms' => $icms['v_bc'],
                     'v_icms' => $icms['v_icms'],
                     'p_icms' => $icms['p_icms'],
-                    'v_ipi' => '0.00',
-                    'p_ipi' => '0.00',
+                    'v_ipi' => $ipi['v_ipi'] ?? '0.00',
+                    'p_ipi' => $ipi['p_ipi'] ?? '0.00',
+                    'cst_ipi' => $ipi['cst'] ?? null,
                     'p_ibs_uf' => $ibs['p_uf'],
                     'p_ibs_mun' => $ibs['p_mun'],
                     'p_cbs' => $ibs['p_cbs'],
@@ -1135,14 +1173,28 @@ class EmissaoFiscalService
 
     /**
      * @param  list<array<string, mixed>>  $itens
-     * @return array{v_ibs_uf: string, v_ibs_mun: string, v_cbs: string, v_nf_tot: string}
+     * @return array{
+     *   v_bc_icms: string,
+     *   v_icms: string,
+     *   v_ipi: string,
+     *   v_ibs_uf: string,
+     *   v_ibs_mun: string,
+     *   v_cbs: string,
+     *   v_nf_tot: string
+     * }
      */
     private function previaImpostos(array $itens, string $vNf): array
     {
         $uf = '0.00';
         $mun = '0.00';
         $cbs = '0.00';
+        $bcIcms = '0.00';
+        $vIcms = '0.00';
+        $vIpi = '0.00';
         foreach ($itens as $it) {
+            $bcIcms = PadraoDecimal::roundHalfUp(bcadd($bcIcms, (string) ($it['bc_icms'] ?? '0'), 8), PadraoDecimal::SCALE_MONEY);
+            $vIcms = PadraoDecimal::roundHalfUp(bcadd($vIcms, (string) ($it['v_icms'] ?? '0'), 8), PadraoDecimal::SCALE_MONEY);
+            $vIpi = PadraoDecimal::roundHalfUp(bcadd($vIpi, (string) ($it['v_ipi'] ?? '0'), 8), PadraoDecimal::SCALE_MONEY);
             if (! isset($it['v_ibs_uf'])) {
                 continue;
             }
@@ -1154,10 +1206,13 @@ class EmissaoFiscalService
         $vIbs = PadraoDecimal::roundHalfUp(bcadd($uf, $mun, 8), PadraoDecimal::SCALE_MONEY);
 
         return [
+            'v_bc_icms' => $bcIcms,
+            'v_icms' => $vIcms,
+            'v_ipi' => $vIpi,
             'v_ibs_uf' => $uf,
             'v_ibs_mun' => $mun,
             'v_cbs' => $cbs,
-            // Espelha vNFTot do XML (NT 2025.002 VB01-10 / W60-10).
+            // Espelha vNFTot do XML (NT 2025.002 VB01-10 / W60-10). Em 2026 = vNF (sem cobrar IBS/CBS).
             'v_nf_tot' => NfeIbsCbs::vItem($base, $vIbs, $cbs),
         ];
     }

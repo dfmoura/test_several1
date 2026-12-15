@@ -25,11 +25,15 @@ final class FiscalSaidaTransporte
 
     public const MOD_FOB = '1';
 
+    /** Transporte próprio por conta do destinatário (SEFAZ 4). */
+    public const MOD_DEST = '4';
+
     /** @var list<string> */
     public const MODS = [
         self::MOD_SEM,
         self::MOD_CIF,
         self::MOD_FOB,
+        self::MOD_DEST,
     ];
 
     public function modoEntregaDoPedido(Pedido $pedido): string
@@ -81,7 +85,10 @@ final class FiscalSaidaTransporte
             : $sugerido['transportador_id'];
 
         if ($modo === OrcamentoFreteEstimadoService::MODO_RETIRAR) {
-            $modFrete = self::MOD_SEM;
+            // 9 = sem ocorrência; 4 = veículo próprio do destinatário (parecer Maná).
+            if (! in_array($modFrete, [self::MOD_SEM, self::MOD_DEST], true)) {
+                $modFrete = self::MOD_SEM;
+            }
             $transportadorId = null;
         } elseif ($modo === OrcamentoFreteEstimadoService::MODO_ENTREGA_PROPRIA) {
             // Frota própria: Focus 0 (por conta do emitente), sem transporta.
@@ -155,14 +162,14 @@ final class FiscalSaidaTransporte
                 ? [self::MOD_CIF, self::MOD_FOB]
                 : ($modo === OrcamentoFreteEstimadoService::MODO_ENTREGA_PROPRIA
                     ? [self::MOD_CIF]
-                    : [self::MOD_SEM]),
+                    : [self::MOD_SEM, self::MOD_DEST]),
             'aviso' => $exige
                 ? ($transportador !== null
                     ? 'Entrega por transportadora: condição herdada do orçamento — confirme ou ajuste antes de faturar (vai na NF-e).'
                     : 'Entrega por transportadora: informe o PAR com papel transportadora antes de faturar (vai na NF-e).')
                 : ($modo === OrcamentoFreteEstimadoService::MODO_ENTREGA_PROPRIA
                     ? 'Entrega própria: NF-e com frete por conta do emitente, sem transportador terceirizado.'
-                    : 'Retirada no balcão: NF-e sem ocorrência de transporte.'),
+                    : 'Retirada: use 9 (sem transporte) ou 4 (veículo próprio do destinatário).'),
         ];
     }
 
@@ -249,7 +256,7 @@ final class FiscalSaidaTransporte
         $mod = (string) $raw;
         if (! in_array($mod, self::MODS, true)) {
             throw ValidationException::withMessages([
-                'mod_frete' => ['Modalidade de frete inválida. Use 0 (CIF), 1 (FOB) ou 9 (sem frete).'],
+                'mod_frete' => ['Modalidade de frete inválida. Use 0 (CIF), 1 (FOB), 4 (próprio destinatário) ou 9 (sem frete).'],
             ]);
         }
 

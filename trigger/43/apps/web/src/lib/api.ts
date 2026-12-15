@@ -2910,6 +2910,9 @@ export type DocumentoFiscalPreviaItem = {
 };
 
 export type DocumentoFiscalPreviaImpostos = {
+  v_bc_icms?: string;
+  v_icms?: string;
+  v_ipi?: string;
   v_ibs_uf: string;
   v_ibs_mun: string;
   v_cbs: string;

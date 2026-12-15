@@ -106,6 +106,21 @@ class PerfilFiscalService
             ]);
         }
 
+        $cst2 = str_pad(substr($cst, -2), 2, '0', STR_PAD_LEFT);
+        if (in_array($cst2, ['40', '41', '50'], true) && $this->baseLegalOuNull($data['base_legal_icms'] ?? null) === null) {
+            throw ValidationException::withMessages([
+                'base_legal_icms' => 'CST '.$cst2.' exige dispositivo legal (base legal) no perfil.',
+            ]);
+        }
+
+        $cstIpi = $this->cst2OuNull($data['cst_ipi'] ?? null);
+        $cEnq = $this->cEnqOuNull($data['c_enq'] ?? null);
+        if ($finalidade === OperacaoFiscal::FINALIDADE_VENDA_PA && ($cstIpi === null || $cEnq === null)) {
+            throw ValidationException::withMessages([
+                'cst_ipi' => 'VENDA_PA em regime normal exige CST IPI e cEnq (TIPI) — sem inventar alíquota.',
+            ]);
+        }
+
         $op = OperacaoFiscal::query()
             ->where('empresa_id', $empresa->id)
             ->where('finalidade', $finalidade)
@@ -171,6 +186,12 @@ class PerfilFiscalService
                 'p_cofins' => isset($data['p_cofins'])
                     ? PadraoDecimal::roundHalfUp((string) $data['p_cofins'], PadraoDecimal::SCALE_PERCENT)
                     : '0.0000',
+                'cst_ipi' => $this->cst2OuNull($data['cst_ipi'] ?? null),
+                'c_enq' => $this->cEnqOuNull($data['c_enq'] ?? null),
+                'p_ipi' => isset($data['p_ipi']) && $data['p_ipi'] !== '' && $data['p_ipi'] !== null
+                    ? PadraoDecimal::roundHalfUp((string) $data['p_ipi'], PadraoDecimal::SCALE_PERCENT)
+                    : null,
+                'base_legal_icms' => $this->baseLegalOuNull($data['base_legal_icms'] ?? null),
                 'grupo_tributario' => null,
                 'ncm' => null,
             ]);
@@ -236,6 +257,10 @@ class PerfilFiscalService
             'p_pis' => $p->p_pis !== null ? (string) $p->p_pis : null,
             'cst_cofins' => $p->cst_cofins,
             'p_cofins' => $p->p_cofins !== null ? (string) $p->p_cofins : null,
+            'cst_ipi' => $p->cst_ipi,
+            'c_enq' => $p->c_enq,
+            'p_ipi' => $p->p_ipi !== null ? (string) $p->p_ipi : null,
+            'base_legal_icms' => $p->base_legal_icms,
             'grupo_tributario' => $p->grupo_tributario,
             'ncm' => $p->ncm,
             'eh_default' => $p->ehDefaultOperacao(),
@@ -251,7 +276,7 @@ class PerfilFiscalService
             return 'Perfil fiscal de regime normal ativo e completo para CRT '.$crt.'.';
         }
 
-        return 'Regime normal (CRT '.$crt.') exige perfil fiscal com CST ICMS — configure em Empresas → Perfil fiscal.';
+        return 'Regime normal (CRT '.$crt.') exige perfil com CST ICMS, PIS/COFINS, IPI (VENDA_PA) e base legal se CST 40/41/50 — Empresas → Perfil fiscal.';
     }
 
     private function cst2(mixed $value): string
@@ -259,5 +284,26 @@ class PerfilFiscalService
         $d = preg_replace('/\D/', '', (string) ($value ?? '')) ?: '';
 
         return strlen($d) === 2 ? $d : FiscalSaidaDefaults::CST_PIS;
+    }
+
+    private function cst2OuNull(mixed $value): ?string
+    {
+        $d = preg_replace('/\D/', '', (string) ($value ?? '')) ?: '';
+
+        return strlen($d) === 2 ? $d : null;
+    }
+
+    private function cEnqOuNull(mixed $value): ?string
+    {
+        $d = preg_replace('/\D/', '', (string) ($value ?? '')) ?: '';
+
+        return strlen($d) === 3 ? $d : null;
+    }
+
+    private function baseLegalOuNull(mixed $value): ?string
+    {
+        $t = trim((string) ($value ?? ''));
+
+        return $t !== '' ? mb_substr($t, 0, 500) : null;
     }
 }

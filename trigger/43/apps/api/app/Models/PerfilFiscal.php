@@ -32,6 +32,10 @@ class PerfilFiscal extends Model
         'p_pis',
         'cst_cofins',
         'p_cofins',
+        'cst_ipi',
+        'c_enq',
+        'p_ipi',
+        'base_legal_icms',
         'grupo_tributario',
         'ncm',
     ];
@@ -46,6 +50,7 @@ class PerfilFiscal extends Model
             'p_icms' => 'decimal:'.PadraoDecimal::SCALE_PERCENT,
             'p_pis' => 'decimal:'.PadraoDecimal::SCALE_PERCENT,
             'p_cofins' => 'decimal:'.PadraoDecimal::SCALE_PERCENT,
+            'p_ipi' => 'decimal:'.PadraoDecimal::SCALE_PERCENT,
             'mod_bc' => 'integer',
         ];
     }

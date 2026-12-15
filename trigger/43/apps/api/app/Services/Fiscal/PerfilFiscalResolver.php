@@ -27,37 +27,6 @@ class PerfilFiscalResolver
     }
 
     /**
-     * Regime normal/sublimite: default VENDA_PA vigente com CST ICMS preenchido.
-     */
-    public function perfilEmitenteCompleto(Empresa $empresa, ?CarbonInterface $em = null): bool
-    {
-        if (! $this->exigePerfilConfigurado($empresa)) {
-            return true;
-        }
-
-        $crt = (int) ($empresa->crt ?? 0);
-        $em = $em ?? Carbon::today();
-        $op = $this->operacaoAtiva($empresa, OperacaoFiscal::FINALIDADE_VENDA_PA);
-        if ($op === null) {
-            return false;
-        }
-
-        $perfil = $this->escolherPerfil(
-            $this->candidatos($empresa, $op, $crt, $em),
-            null,
-            null,
-        );
-
-        if ($perfil === null || ! $perfil->ehDefaultOperacao()) {
-            return false;
-        }
-
-        $cst = preg_replace('/\D/', '', (string) ($perfil->cst_icms ?? '')) ?: '';
-
-        return strlen($cst) === 2 || strlen($cst) === 3;
-    }
-
-    /**
      * @return array{
      *   fonte: 'perfil'|'defaults',
      *   operacao_codigo: ?string,
@@ -71,6 +40,10 @@ class PerfilFiscalResolver
      *   p_pis: string,
      *   cst_cofins: string,
      *   p_cofins: string,
+     *   cst_ipi: ?string,
+     *   c_enq: ?string,
+     *   p_ipi: string,
+     *   base_legal_icms: ?string,
      * }
      */
     public function paraItem(
@@ -121,6 +94,10 @@ class PerfilFiscalResolver
                 'p_pis' => $this->pct($perfil->p_pis),
                 'cst_cofins' => $this->digitsOrNull($perfil->cst_cofins, 2, 2) ?: FiscalSaidaDefaults::CST_COFINS,
                 'p_cofins' => $this->pct($perfil->p_cofins),
+                'cst_ipi' => $this->digitsOrNull($perfil->cst_ipi, 2, 2),
+                'c_enq' => $this->digitsOrNull($perfil->c_enq, 3, 3),
+                'p_ipi' => $this->pct($perfil->p_ipi),
+                'base_legal_icms' => $this->textoOuNull($perfil->base_legal_icms),
             ];
         }
 
@@ -137,7 +114,71 @@ class PerfilFiscalResolver
             'p_pis' => '0.0000',
             'cst_cofins' => $produto?->cst_cofins ?: FiscalSaidaDefaults::CST_COFINS,
             'p_cofins' => '0.0000',
+            'cst_ipi' => null,
+            'c_enq' => null,
+            'p_ipi' => '0.0000',
+            'base_legal_icms' => null,
         ];
+    }
+
+    /**
+     * Regime normal: CST ICMS + PIS/COFINS; IPI na VENDA_PA; base legal se CST isento.
+     */
+    public function perfilEmitenteCompleto(Empresa $empresa, ?CarbonInterface $em = null): bool
+    {
+        if (! $this->exigePerfilConfigurado($empresa)) {
+            return true;
+        }
+
+        $crt = (int) ($empresa->crt ?? 0);
+        $em = $em ?? Carbon::today();
+        $op = $this->operacaoAtiva($empresa, OperacaoFiscal::FINALIDADE_VENDA_PA);
+        if ($op === null) {
+            return false;
+        }
+
+        $perfil = $this->escolherPerfil(
+            $this->candidatos($empresa, $op, $crt, $em),
+            null,
+            null,
+        );
+
+        if ($perfil === null || ! $perfil->ehDefaultOperacao()) {
+            return false;
+        }
+
+        $cst = preg_replace('/\D/', '', (string) ($perfil->cst_icms ?? '')) ?: '';
+        if (strlen($cst) !== 2 && strlen($cst) !== 3) {
+            return false;
+        }
+        $cst2 = str_pad(substr($cst, -2), 2, '0', STR_PAD_LEFT);
+
+        $cstPis = preg_replace('/\D/', '', (string) ($perfil->cst_pis ?? '')) ?: '';
+        $cstCofins = preg_replace('/\D/', '', (string) ($perfil->cst_cofins ?? '')) ?: '';
+        if (strlen($cstPis) !== 2 || strlen($cstCofins) !== 2) {
+            return false;
+        }
+
+        if (in_array($cst2, ['40', '41', '50'], true)) {
+            if ($this->textoOuNull($perfil->base_legal_icms) === null) {
+                return false;
+            }
+        }
+
+        $cstIpi = preg_replace('/\D/', '', (string) ($perfil->cst_ipi ?? '')) ?: '';
+        $cEnq = preg_replace('/\D/', '', (string) ($perfil->c_enq ?? '')) ?: '';
+        if (strlen($cstIpi) !== 2 || strlen($cEnq) !== 3) {
+            return false;
+        }
+
+        return true;
+    }
+
+    private function textoOuNull(mixed $value): ?string
+    {
+        $t = trim((string) ($value ?? ''));
+
+        return $t !== '' ? mb_substr($t, 0, 500) : null;
     }
 
     private function operacaoAtiva(Empresa $empresa, string $finalidade): ?OperacaoFiscal

@@ -17,7 +17,10 @@ use App\Services\Fiscal\NfeItemTexto;
 use App\Services\Fiscal\FiscalSaidaTransporte;
 use App\Services\Fiscal\NfeChaveAcesso;
 use App\Services\Fiscal\NfePaQtdeModalidade;
+use App\Services\Fiscal\NfeCobrancaSaida;
 use App\Services\Fiscal\NfeIcmsSaidaCalculo;
+use App\Services\Fiscal\NfeIpiSaida;
+use App\Services\Fiscal\NfePisCofinsSaida;
 use App\Services\Fiscal\PerfilFiscalResolver;
 use App\Services\Producao\PaEmbalagemService;
 use App\Support\PadraoDecimal;
@@ -34,6 +37,9 @@ final class NfeXmlBuilder
         private readonly NfePaQtdeModalidade $qtdeModo,
         private readonly PerfilFiscalResolver $perfilFiscal,
         private readonly NfeIcmsSaidaCalculo $icmsCalculo,
+        private readonly NfeCobrancaSaida $cobranca,
+        private readonly NfePisCofinsSaida $pisCofins,
+        private readonly NfeIpiSaida $ipiSaida,
     ) {}
 
     /**
@@ -106,6 +112,10 @@ final class NfeXmlBuilder
         $vNfTot = '0.00';
         $vIcmsTot = '0.00';
         $vBcIcmsTot = '0.00';
+        $vIpiTot = '0.00';
+        $vPisTot = '0.00';
+        $vCofinsTot = '0.00';
+        $basesLegais = [];
         foreach ($itens as $linha) {
             $n++;
             $aplicado = $this->qtdeModo->aplicarItem($linha, $embs, $modoQtde);
@@ -131,8 +141,6 @@ final class NfeXmlBuilder
             $cfop = $trib['cfop'];
             $ncm = $this->ncm($produto);
             $csosn = $trib['csosn'] ?: ($produto?->csosn ?: FiscalSaidaDefaults::CSOSN_SIMPLES);
-            $cstPis = $trib['cst_pis'] ?: FiscalSaidaDefaults::CST_PIS;
-            $cstCofins = $trib['cst_cofins'] ?: FiscalSaidaDefaults::CST_COFINS;
             $origem = (int) ($produto?->origem ?? 0);
             $cProd = $this->esc($produto?->codigo ?: 'FAT'.$n);
             $xProd = $this->esc(NfeItemTexto::xProd(
@@ -148,11 +156,50 @@ final class NfeXmlBuilder
             $vDescXml = bccomp($vDescItem, '0', PadraoDecimal::SCALE_MONEY) > 0
                 ? '<vDesc>'.$vDescItem.'</vDesc>'
                 : '';
+            $xPedXml = $this->xPedXml($fat);
 
-            $baseIbs = PadraoDecimal::roundHalfUp(
+            $baseItem = PadraoDecimal::roundHalfUp(
                 bcsub($bruto, $vDescItem, PadraoDecimal::SCALE_MONEY + 2),
                 PadraoDecimal::SCALE_MONEY
             );
+            $icms = $this->icmsXml($empresa, $origem, $csosn, $trib, $baseItem);
+            $vBcIcmsTot = $this->soma2($vBcIcmsTot, $icms['v_bc']);
+            $vIcmsTot = $this->soma2($vIcmsTot, $icms['v_icms']);
+
+            $ipi = $this->ipiSaida->doPerfil($trib, $baseItem);
+            $ipiXml = $ipi['xml'] ?? '';
+            $vIpiItem = $ipi['v_ipi'] ?? '0.00';
+            $vIpiTot = $this->soma2($vIpiTot, $vIpiItem);
+
+            $pis = $this->pisCofins->pis(
+                (string) ($trib['cst_pis'] ?: FiscalSaidaDefaults::CST_PIS),
+                (string) ($trib['p_pis'] ?? '0'),
+                $baseItem,
+            );
+            $cofins = $this->pisCofins->cofins(
+                (string) ($trib['cst_cofins'] ?: FiscalSaidaDefaults::CST_COFINS),
+                (string) ($trib['p_cofins'] ?? '0'),
+                $baseItem,
+            );
+            $vPisTot = $this->soma2($vPisTot, $pis['v_pis']);
+            $vCofinsTot = $this->soma2($vCofinsTot, $cofins['v_cofins']);
+
+            // NT 2025.002 — IBS/CBS exclui ICMS, PIS e COFINS da base quando destacados.
+            $baseIbs = PadraoDecimal::roundHalfUp(
+                bcsub(
+                    bcsub(
+                        bcsub($baseItem, $icms['v_icms'], PadraoDecimal::SCALE_MONEY + 2),
+                        $pis['v_pis'],
+                        PadraoDecimal::SCALE_MONEY + 2
+                    ),
+                    $cofins['v_cofins'],
+                    PadraoDecimal::SCALE_MONEY + 2
+                ),
+                PadraoDecimal::SCALE_MONEY
+            );
+            if (bccomp($baseIbs, '0', PadraoDecimal::SCALE_MONEY) < 0) {
+                $baseIbs = '0.00';
+            }
             $ibs = $this->ibsCbsItem($produto, $baseIbs);
             $ibsTot['vbc'] = $this->soma2($ibsTot['vbc'], $ibs['vbc']);
             $ibsTot['vuf'] = $this->soma2($ibsTot['vuf'], $ibs['vuf']);
@@ -160,12 +207,12 @@ final class NfeXmlBuilder
             $ibsTot['vibs'] = $this->soma2($ibsTot['vibs'], $ibs['vibs']);
             $ibsTot['vcbs'] = $this->soma2($ibsTot['vcbs'], $ibs['vcbs']);
             // NT 2025.002 VB01-10 / W60-10 — vNFTot = Σ vItem.
-            $vItem = NfeIbsCbs::vItem($baseIbs, $ibs['vibs'], $ibs['vcbs'], $agoraSp);
+            $vItem = NfeIbsCbs::vItem($baseItem, $ibs['vibs'], $ibs['vcbs'], $agoraSp);
             $vNfTot = $this->soma2($vNfTot, $vItem);
 
-            $icms = $this->icmsXml($empresa, $origem, $csosn, $trib, $baseIbs);
-            $vBcIcmsTot = $this->soma2($vBcIcmsTot, $icms['v_bc']);
-            $vIcmsTot = $this->soma2($vIcmsTot, $icms['v_icms']);
+            if (! empty($trib['base_legal_icms'])) {
+                $basesLegais[(string) $trib['base_legal_icms']] = true;
+            }
 
             $dets .= '<det nItem="'.$n.'">'
                 .'<prod>'
@@ -186,11 +233,13 @@ final class NfeXmlBuilder
                 .'<vUnTrib>'.$unit.'</vUnTrib>'
                 .$vDescXml
                 .'<indTot>1</indTot>'
+                .$xPedXml
                 .'</prod>'
                 .'<imposto>'
                 .$icms['xml']
-                .'<PIS><PISOutr><CST>'.$cstPis.'</CST><vBC>0.00</vBC><pPIS>0.00</pPIS><vPIS>0.00</vPIS></PISOutr></PIS>'
-                .'<COFINS><COFINSOutr><CST>'.$cstCofins.'</CST><vBC>0.00</vBC><pCOFINS>0.00</pCOFINS><vCOFINS>0.00</vCOFINS></COFINSOutr></COFINS>'
+                .$ipiXml
+                .$pis['xml']
+                .$cofins['xml']
                 .$ibs['xml']
                 .'</imposto>'
                 .$infAd
@@ -201,8 +250,10 @@ final class NfeXmlBuilder
         $destXml = $this->destXml($dest, $docDest, $ieDest, $indIe, $tpAmb);
         $emitXml = $this->emitXml($empresa, $cnpjEmp);
         $transpXml = $this->transpXml($fat, $modFrete, $volTransp);
-        $pagXml = $this->pagXml($fat, $valor);
-        $infCpl = $this->infAdicionais($fat);
+        $cobr = $this->cobranca->montar($fat, $valor, $agoraSp);
+        $cobrXml = $this->cobranca->cobrXml($cobr);
+        $pagXml = $this->cobranca->pagXml($cobr);
+        $infCpl = $this->infAdicionais($fat, $tribCabeca, array_keys($basesLegais));
 
         $infNFe = '<infNFe Id="NFe'.$chave.'" versao="4.00">'
             .'<ide>'
@@ -233,13 +284,14 @@ final class NfeXmlBuilder
             .'<vBC>'.$vBcIcmsTot.'</vBC><vICMS>'.$vIcmsTot.'</vICMS><vICMSDeson>0.00</vICMSDeson>'
             .'<vFCP>0.00</vFCP><vBCST>0.00</vBCST><vST>0.00</vST><vFCPST>0.00</vFCPST><vFCPSTRet>0.00</vFCPSTRet>'
             .'<vProd>'.$valorProd.'</vProd><vFrete>0.00</vFrete><vSeg>0.00</vSeg><vDesc>'.$valorDesc.'</vDesc>'
-            .'<vII>0.00</vII><vIPI>0.00</vIPI><vIPIDevol>0.00</vIPIDevol>'
-            .'<vPIS>0.00</vPIS><vCOFINS>0.00</vCOFINS><vOutro>0.00</vOutro><vNF>'.$valor.'</vNF>'
+            .'<vII>0.00</vII><vIPI>'.$vIpiTot.'</vIPI><vIPIDevol>0.00</vIPIDevol>'
+            .'<vPIS>'.$vPisTot.'</vPIS><vCOFINS>'.$vCofinsTot.'</vCOFINS><vOutro>0.00</vOutro><vNF>'.$valor.'</vNF>'
             .'</ICMSTot>'
             .$this->ibsCbsTotXml($ibsTot)
             .'<vNFTot>'.$vNfTot.'</vNFTot>'
             .'</total>'
             .$transpXml
+            .$cobrXml
             .$pagXml
             .($infCpl !== '' ? '<infAdic><infCpl>'.$this->esc($infCpl).'</infCpl></infAdic>' : '')
             .'</infNFe>';
@@ -505,24 +557,6 @@ final class NfeXmlBuilder
         return $xml;
     }
 
-    private function pagXml(Faturamento $fat, string $valor): string
-    {
-        $saldoZero = bccomp((string) $fat->valor_a_cobrar, '0', PadraoDecimal::SCALE_MONEY) <= 0;
-        $tPag = FiscalSaidaDefaults::formaPagamentoFocus($fat->forma_pagamento, $saldoZero);
-        $indPag = count($fat->titulos ?? []) > 1 ? 1 : 0;
-
-        $tPagPad = str_pad((string) $tPag, 2, '0', STR_PAD_LEFT);
-        // NT 2016.002 — tPag=99 exige xPag
-        $xPag = $tPagPad === '99' ? '<xPag>Outros</xPag>' : '';
-
-        return '<pag><detPag>'
-            .'<indPag>'.$indPag.'</indPag>'
-            .'<tPag>'.$tPagPad.'</tPag>'
-            .$xPag
-            .'<vPag>'.$valor.'</vPag>'
-            .'</detPag></pag>';
-    }
-
     private function modFrete(Faturamento $fat): int
     {
         $raw = $fat->mod_frete;
@@ -536,8 +570,11 @@ final class NfeXmlBuilder
     /**
      * infCpl somente: Pedido · Ped. cliente · Fatura · informações fiscais.
      * Detalhe de rolos/etiq. fica nas Inf. adicionais do item (infAdProd).
+     *
+     * @param  array<string, mixed>  $tribCabeca
+     * @param  list<string>  $basesLegais
      */
-    private function infAdicionais(Faturamento $fat): string
+    private function infAdicionais(Faturamento $fat, array $tribCabeca = [], array $basesLegais = []): string
     {
         $fat->loadMissing(['pedido', 'empresa']);
         $ped = trim((string) ($fat->pedido?->codigo ?? ''));
@@ -546,7 +583,8 @@ final class NfeXmlBuilder
             $ped !== '' ? 'Pedido '.$ped : null,
             NfeItemTexto::complementoPedidoCliente($fat->pedido?->pedido_cliente),
             'Fatura '.$fat->codigo,
-            NfeItemTexto::complementoTributos($crt),
+            NfeItemTexto::complementoTributos($crt, $tribCabeca),
+            $basesLegais !== [] ? 'Base legal ICMS: '.implode('; ', $basesLegais) : null,
         ], static fn ($p) => $p !== null && $p !== '');
 
         return mb_substr(implode(' · ', $parts), 0, 2000);
@@ -622,6 +660,21 @@ final class NfeXmlBuilder
         $p = $linha['produto'] ?? null;
 
         return $p instanceof Produto ? $p : null;
+    }
+
+    /**
+     * Pedido do cliente em prod/xPed quando cabe no limite SEFAZ (15).
+     * Senão permanece só em infCpl (NfeItemTexto::complementoPedidoCliente).
+     */
+    private function xPedXml(Faturamento $fat): string
+    {
+        $fat->loadMissing('pedido');
+        $raw = preg_replace('/\s+/u', ' ', trim((string) ($fat->pedido?->pedido_cliente ?? ''))) ?? '';
+        if ($raw === '' || mb_strlen($raw) > 15) {
+            return '';
+        }
+
+        return '<xPed>'.$this->esc($raw).'</xPed>';
     }
 
     private function esc(string $s): string

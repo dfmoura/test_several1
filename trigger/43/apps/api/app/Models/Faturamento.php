@@ -33,12 +33,16 @@ class Faturamento extends Model
 
     public const MOD_FRETE_FOB = '1';
 
+    /** Transporte próprio por conta do destinatário (SEFAZ). */
+    public const MOD_FRETE_DEST = '4';
+
     public const MOD_FRETE_SEM = '9';
 
     /** @var list<string> */
     public const MOD_FRETES = [
         self::MOD_FRETE_CIF,
         self::MOD_FRETE_FOB,
+        self::MOD_FRETE_DEST,
         self::MOD_FRETE_SEM,
     ];
 
@@ -125,6 +129,7 @@ class Faturamento extends Model
         return match ($mod) {
             self::MOD_FRETE_CIF => 'CIF (emitente)',
             self::MOD_FRETE_FOB => 'FOB (destinatário)',
+            self::MOD_FRETE_DEST => 'Transporte próprio do destinatário',
             self::MOD_FRETE_SEM => 'Sem frete',
             default => null,
         };

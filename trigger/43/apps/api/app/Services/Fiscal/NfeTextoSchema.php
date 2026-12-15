@@ -22,6 +22,7 @@ final class NfeTextoSchema
         "\u{2026}" => '...',
         "\u{00A0}" => ' ',
         "\u{2192}" => '-',
+        "\u{00B7}" => '-', // ponto médio · — preferir hífen (parecer Maná)
     ];
 
     public static function texto(string $valor): string

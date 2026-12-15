@@ -90,9 +90,15 @@ final class NfePaQtdeModalidade
     {
         $embs = $this->embalagem->confirmadasDoPedido($empresa, $pedido);
         foreach ($embs as $emb) {
-            if ((int) $emb->qtde_bobinas >= 1) {
-                return self::MODO_ROLO;
+            if ((int) $emb->qtde_bobinas < 1) {
+                continue;
             }
+            // Rolo incompleto (qtde distinta entre bobinas): NF em UN/etiquetas, não RL.
+            if ($this->bobinasHeterogeneas($emb)) {
+                return self::MODO_ETIQUETA;
+            }
+
+            return self::MODO_ROLO;
         }
 
         return self::MODO_ETIQUETA;
@@ -148,6 +154,49 @@ final class NfePaQtdeModalidade
                 'nfe_qtde_modo' => ['Para emitir por rolo, confirme a embalagem PA (bobinas) na OP.'],
             ]);
         }
+        foreach ($embs as $emb) {
+            if ((int) $emb->qtde_bobinas < 1) {
+                continue;
+            }
+            if ($this->bobinasHeterogeneas($emb)) {
+                throw ValidationException::withMessages([
+                    'nfe_qtde_modo' => [
+                        'Há rolos com quantidades diferentes de etiquetas. Use ETIQUETA (UN) — RL distorce qCom (parecer Maná 4.1).',
+                    ],
+                ]);
+            }
+        }
+    }
+
+    /**
+     * Bobinas com qtde de etiquetas distinta (ex.: 35×1000 + 1×500).
+     */
+    public function bobinasHeterogeneas(PaEmbalagem $emb): bool
+    {
+        $emb->loadMissing('bobinas');
+        if ($emb->bobinas->isEmpty()) {
+            $porRolo = (int) ($emb->etiq_por_rolo ?? 0);
+            $total = PadraoDecimal::roundHalfUp((string) ($emb->qtde_etiquetas ?? '0'), PadraoDecimal::SCALE_QTY);
+            $nBob = (int) ($emb->qtde_bobinas ?? 0);
+            if ($porRolo < 1 || $nBob < 2 || bccomp($total, '0', PadraoDecimal::SCALE_QTY) <= 0) {
+                return false;
+            }
+            $cheias = bcmul((string) ($nBob - 1), (string) $porRolo, PadraoDecimal::SCALE_QTY);
+            $resto = bcsub($total, $cheias, PadraoDecimal::SCALE_QTY);
+            if (bccomp($resto, '0', PadraoDecimal::SCALE_QTY) <= 0) {
+                return false;
+            }
+
+            return bccomp($resto, (string) $porRolo, PadraoDecimal::SCALE_QTY) !== 0;
+        }
+
+        $vistas = [];
+        foreach ($emb->bobinas as $b) {
+            $q = PadraoDecimal::roundHalfUp((string) $b->qtde_etiquetas, PadraoDecimal::SCALE_QTY);
+            $vistas[$q] = true;
+        }
+
+        return count($vistas) > 1;
     }
 
     public function efetivo(Faturamento $fat, Empresa $empresa, ?Pedido $pedido): string
@@ -194,6 +243,10 @@ final class NfePaQtdeModalidade
         }
 
         if ($modo === self::MODO_ROLO) {
+            // Defesa em profundidade: se chegar heterogeneidade, emite em milheiro.
+            if ($this->bobinasHeterogeneas($emb)) {
+                return $this->aplicarMilheiro($linha, $emb, $espec);
+            }
             $bruto = PadraoDecimal::roundHalfUp((string) ($linha['valor'] ?? '0'), PadraoDecimal::SCALE_MONEY);
             $qRolos = (string) (int) $emb->qtde_bobinas;
             $unit = $this->vUnComCompativel($qRolos, $bruto);
@@ -208,6 +261,38 @@ final class NfePaQtdeModalidade
         }
 
         // ETIQUETA: qCom permanece; bobinas só em obs.
+        return [
+            'linha' => $linha,
+            'inf_ad' => $this->embalagem->textoFiscalModo($emb, self::MODO_ETIQUETA, $espec),
+        ];
+    }
+
+    public const UNIDADE_MILHEIRO = 'MIL';
+
+    /**
+     * @param  array<string, mixed>  $linha
+     * @param  array<string, mixed>|null  $espec
+     * @return array{linha: array<string, mixed>, inf_ad: ?string}
+     */
+    private function aplicarMilheiro(array $linha, PaEmbalagem $emb, ?array $espec): array
+    {
+        $bruto = PadraoDecimal::roundHalfUp((string) ($linha['valor'] ?? '0'), PadraoDecimal::SCALE_MONEY);
+        $totalEtiq = PadraoDecimal::roundHalfUp((string) ($emb->qtde_etiquetas ?? $linha['qtde'] ?? '0'), PadraoDecimal::SCALE_QTY);
+        $qMil = PadraoDecimal::roundHalfUp(
+            bcdiv($totalEtiq, '1000', PadraoDecimal::SCALE_QTY + 4),
+            PadraoDecimal::SCALE_QTY
+        );
+        if (bccomp($qMil, '0', PadraoDecimal::SCALE_QTY) <= 0) {
+            return [
+                'linha' => $linha,
+                'inf_ad' => $this->embalagem->textoFiscalModo($emb, self::MODO_ETIQUETA, $espec),
+            ];
+        }
+        $unit = $this->vUnComCompativel($qMil, $bruto);
+        $linha['qtde'] = $qMil;
+        $linha['unidade'] = self::UNIDADE_MILHEIRO;
+        $linha['preco_unitario'] = $unit;
+
         return [
             'linha' => $linha,
             'inf_ad' => $this->embalagem->textoFiscalModo($emb, self::MODO_ETIQUETA, $espec),

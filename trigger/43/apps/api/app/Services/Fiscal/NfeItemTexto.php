@@ -59,18 +59,40 @@ final class NfeItemTexto
         return implode(' | ', $partes);
     }
 
-    public static function complementoTributos(int $crt): string
+    /**
+     * @param  array<string, mixed>  $trib  perfil resolvido (opcional)
+     */
+    public static function complementoTributos(int $crt, array $trib = []): string
     {
         if (in_array($crt, [1, 4], true)) {
-            return 'ICMS CSOSN '.FiscalSaidaDefaults::CSOSN_SIMPLES
-                .' · PIS CST '.FiscalSaidaDefaults::CST_PIS
-                .' · COFINS CST '.FiscalSaidaDefaults::CST_COFINS;
+            $csosn = preg_replace('/\D/', '', (string) ($trib['csosn'] ?? '')) ?: FiscalSaidaDefaults::CSOSN_SIMPLES;
+
+            return 'ICMS CSOSN '.$csosn
+                .' · PIS CST '.(($trib['cst_pis'] ?? null) ?: FiscalSaidaDefaults::CST_PIS)
+                .' · COFINS CST '.(($trib['cst_cofins'] ?? null) ?: FiscalSaidaDefaults::CST_COFINS);
         }
 
-        return 'ICMS CST 40 isento'
-            .' · PIS CST '.FiscalSaidaDefaults::CST_PIS
-            .' · COFINS CST '.FiscalSaidaDefaults::CST_COFINS
-            .' · IBS UF 0,10% · IBS mun 0% · CBS 0,90%';
+        $cstIcms = preg_replace('/\D/', '', (string) ($trib['cst_icms'] ?? '')) ?: '';
+        $cstIcms = $cstIcms !== '' ? str_pad(substr($cstIcms, -2), 2, '0', STR_PAD_LEFT) : '—';
+        $icms = 'ICMS CST '.$cstIcms;
+        if ($cstIcms === '00' && isset($trib['p_icms']) && bccomp((string) $trib['p_icms'], '0', 4) > 0) {
+            $icms .= ' '.$trib['p_icms'].'%';
+        } elseif (in_array($cstIcms, ['40', '41', '50'], true)) {
+            $icms .= ' isento';
+        }
+
+        $parts = [
+            $icms,
+            'PIS CST '.(($trib['cst_pis'] ?? null) ?: FiscalSaidaDefaults::CST_PIS),
+            'COFINS CST '.(($trib['cst_cofins'] ?? null) ?: FiscalSaidaDefaults::CST_COFINS),
+        ];
+        $cstIpi = preg_replace('/\D/', '', (string) ($trib['cst_ipi'] ?? '')) ?: '';
+        if ($cstIpi !== '') {
+            $parts[] = 'IPI CST '.$cstIpi;
+        }
+        $parts[] = 'IBS UF 0,10% · IBS mun 0% · CBS 0,90%';
+
+        return implode(' · ', $parts);
     }
 
     /**

@@ -359,6 +359,14 @@ export function EmpresasPage() {
     finalidade: 'VENDA_PA',
     cst_icms: '',
     p_icms: '',
+    cst_pis: '01',
+    p_pis: '',
+    cst_cofins: '01',
+    p_cofins: '',
+    cst_ipi: '',
+    c_enq: '',
+    p_ipi: '',
+    base_legal_icms: '',
     cfop_interno: '5101',
     cfop_interestadual: '6101',
     nat_op: 'VENDA DE PRODUCAO DO ESTABELECIMENTO',
@@ -1815,6 +1823,92 @@ export function EmpresasPage() {
                               value={perfilForm.p_icms}
                               onChange={(e) =>
                                 setPerfilForm((f) => ({ ...f, p_icms: e.target.value }))
+                              }
+                              inputMode="decimal"
+                            />
+                          </div>
+                          <div className="form-group span-2">
+                            <label>Base legal ICMS (obrigatória se CST 40/41/50)</label>
+                            <input
+                              value={perfilForm.base_legal_icms}
+                              onChange={(e) =>
+                                setPerfilForm((f) => ({
+                                  ...f,
+                                  base_legal_icms: e.target.value,
+                                }))
+                              }
+                              placeholder="Dispositivo RICMS/MG…"
+                              maxLength={500}
+                            />
+                          </div>
+                          <div className="form-group">
+                            <label>CST PIS</label>
+                            <input
+                              value={perfilForm.cst_pis}
+                              onChange={(e) =>
+                                setPerfilForm((f) => ({ ...f, cst_pis: e.target.value }))
+                              }
+                              maxLength={2}
+                            />
+                          </div>
+                          <div className="form-group">
+                            <label>Alíquota PIS (%)</label>
+                            <input
+                              value={perfilForm.p_pis}
+                              onChange={(e) =>
+                                setPerfilForm((f) => ({ ...f, p_pis: e.target.value }))
+                              }
+                              inputMode="decimal"
+                            />
+                          </div>
+                          <div className="form-group">
+                            <label>CST COFINS</label>
+                            <input
+                              value={perfilForm.cst_cofins}
+                              onChange={(e) =>
+                                setPerfilForm((f) => ({ ...f, cst_cofins: e.target.value }))
+                              }
+                              maxLength={2}
+                            />
+                          </div>
+                          <div className="form-group">
+                            <label>Alíquota COFINS (%)</label>
+                            <input
+                              value={perfilForm.p_cofins}
+                              onChange={(e) =>
+                                setPerfilForm((f) => ({ ...f, p_cofins: e.target.value }))
+                              }
+                              inputMode="decimal"
+                            />
+                          </div>
+                          <div className="form-group">
+                            <label>CST IPI</label>
+                            <input
+                              value={perfilForm.cst_ipi}
+                              onChange={(e) =>
+                                setPerfilForm((f) => ({ ...f, cst_ipi: e.target.value }))
+                              }
+                              placeholder="50 ou 53…"
+                              maxLength={2}
+                            />
+                          </div>
+                          <div className="form-group">
+                            <label>cEnq IPI</label>
+                            <input
+                              value={perfilForm.c_enq}
+                              onChange={(e) =>
+                                setPerfilForm((f) => ({ ...f, c_enq: e.target.value }))
+                              }
+                              placeholder="999"
+                              maxLength={3}
+                            />
+                          </div>
+                          <div className="form-group">
+                            <label>Alíquota IPI (%)</label>
+                            <input
+                              value={perfilForm.p_ipi}
+                              onChange={(e) =>
+                                setPerfilForm((f) => ({ ...f, p_ipi: e.target.value }))
                               }
                               inputMode="decimal"
                             />

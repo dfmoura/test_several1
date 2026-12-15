@@ -1298,6 +1298,13 @@ class EmissaoFiscalSaidaTest extends TestCase
             'finalidade' => 'VENDA_PA',
             'cst_icms' => '00',
             'p_icms' => '18.0000',
+            'cst_pis' => '01',
+            'p_pis' => '0.65',
+            'cst_cofins' => '01',
+            'p_cofins' => '3',
+            'cst_ipi' => '53',
+            'c_enq' => '999',
+            'p_ipi' => '0',
             'ativo' => true,
         ]);
 
@@ -1310,6 +1317,7 @@ class EmissaoFiscalSaidaTest extends TestCase
         $item = $ok->json('data.documentos_fiscais.0.previa.itens.0');
         $this->assertSame('00', $item['csosn'] ?? null);
         $this->assertSame('18.00', $item['p_icms'] ?? null);
+        $this->assertSame('53', $item['cst_ipi'] ?? null);
         $this->assertSame('0.00', $item['p_ipi'] ?? null);
         $this->assertSame('0.00', $item['v_ipi'] ?? null);
         $bc = (string) ($item['bc_icms'] ?? '');

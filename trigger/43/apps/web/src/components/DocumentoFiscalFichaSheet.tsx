@@ -427,8 +427,8 @@ function DanfeLayout({
 
         <h3 className="danfe-sec">Cálculo do imposto</h3>
         <div className="danfe-row danfe-tax">
-          <Cell label="Base cálc. ICMS" value="0,00" />
-          <Cell label="Valor do ICMS" value="0,00" />
+          <Cell label="Base cálc. ICMS" value={money(p?.impostos?.v_bc_icms)} />
+          <Cell label="Valor do ICMS" value={money(p?.impostos?.v_icms)} />
           <Cell label="Base ICMS S.T." value="0,00" />
           <Cell label="Valor ICMS subst." value="0,00" />
           <Cell label="V. total produtos" value={money(total)} bold />
@@ -444,7 +444,11 @@ function DanfeLayout({
           <Cell label="IBS UF" value={money(p?.impostos?.v_ibs_uf)} />
           <Cell label="IBS município" value={money(p?.impostos?.v_ibs_mun)} />
           <Cell label="CBS" value={money(p?.impostos?.v_cbs)} />
-          <Cell label="Total vNFTot" value={money(p?.impostos?.v_nf_tot ?? total)} bold />
+          <Cell
+            label="Total c/ IBS/CBS (destaque)"
+            value={money(p?.impostos?.v_nf_tot ?? total)}
+            bold
+          />
         </div>
 
         <h3 className="danfe-sec">Transportador / volumes</h3>
