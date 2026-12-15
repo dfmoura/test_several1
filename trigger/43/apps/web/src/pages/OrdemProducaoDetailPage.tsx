@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import { FormHelp } from '../components/FormHelp';
 import { OpFecharOrdem } from '../components/OpFecharOrdem';
 import { OpInsumosReservados } from '../components/OpInsumosReservados';
 import { PaEmbalagemPanel } from '../components/PaEmbalagemPanel';
@@ -167,10 +168,12 @@ export function OrdemProducaoDetailPage() {
             <div className="card" style={{ marginBottom: '1rem' }}>
               <div className="card-body">
                 <div className="form-section">
-                  <h3>Resultado</h3>
-                  <p className="muted" style={{ marginTop: 0 }}>
-                    Etiquetas boas no pedido. Rolos e caixas são o passo seguinte.
-                  </p>
+                  <div className="form-group__label-row">
+                    <h3 style={{ margin: 0 }}>Resultado</h3>
+                    <FormHelp label="Sobre o resultado da ordem">
+                      <p>Etiquetas boas no pedido. Rolos e caixas são o passo seguinte.</p>
+                    </FormHelp>
+                  </div>
                 </div>
                 <div className="detail-meta" style={{ marginBottom: '1rem' }}>
                   <div>

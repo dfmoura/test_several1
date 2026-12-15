@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import { FormHelp } from '../components/FormHelp';
 import { PageHeader } from '../components/PageHeader';
 import { StatusPill } from '../components/StatusPill';
 import { DocumentoFiscalPreviaCard } from '../components/DocumentoFiscalPrevia';
@@ -412,11 +413,15 @@ export function FaturamentoDetailPage() {
           <div className="card" style={{ marginBottom: '1rem' }}>
             <div className="card-body">
               <div className="form-section">
-                <h3>Transporte na NF-e</h3>
-                <p className="muted" style={{ marginTop: 0 }}>
-                  Modalidade e transportador gravados no faturamento — alimentam a emissão SEFAZ.
-                  Volumes vêm das caixas da embalagem PA.
-                </p>
+                <div className="form-group__label-row">
+                  <h3>Transporte na NF-e</h3>
+                  <FormHelp label="Sobre transporte na NF-e">
+                    <p>
+                      Modalidade e transportador gravados no faturamento — alimentam a emissão
+                      SEFAZ. Volumes vêm das caixas da embalagem PA.
+                    </p>
+                  </FormHelp>
+                </div>
                 {pesoNaNota(fat) ? (
                   <p className="form-hint" style={{ marginTop: 0 }}>
                     Peso na NF-e: {pesoNaNota(fat)}. O mesmo número vai no DANFE, em peso líquido e
@@ -483,12 +488,16 @@ export function FaturamentoDetailPage() {
           <div className="card" style={{ marginBottom: '1rem' }}>
             <div className="card-body">
               <div className="form-section">
-                <h3>Quantidade na NF-e</h3>
-                <p className="muted" style={{ marginTop: 0 }}>
-                  Padrão: por rolo quando há embalagem PA. Casos pequenos (amostra, sem bobina)
-                  usam etiqueta (UN). Cobrança e estoque continuam em etiquetas — a tabela Itens
-                  abaixo não muda.
-                </p>
+                <div className="form-group__label-row">
+                  <h3>Quantidade na NF-e</h3>
+                  <FormHelp label="Sobre quantidade na NF-e">
+                    <p>
+                      Padrão: por rolo quando há embalagem PA. Casos pequenos (amostra, sem
+                      bobina) usam etiqueta (UN). Cobrança e estoque continuam em etiquetas — a
+                      tabela Itens abaixo não muda.
+                    </p>
+                  </FormHelp>
+                </div>
                 {!fat.embalagem ? (
                   <p className="form-hint" style={{ marginTop: 0 }}>
                     Sem embalagem PA confirmada na OP: a NF fica em etiqueta (UN), sem bobinas
@@ -685,10 +694,15 @@ export function FaturamentoDetailPage() {
 
                 {fatTemNfeParaEventoSefaz(fat) && hasPermission('faturamento.escrever') ? (
                   <div id="nfe-eventos-sefaz" style={{ marginTop: '1rem' }}>
-                    <p className="form-hint" style={{ marginTop: 0 }}>
-                      Eventos SEFAZ · cancelamento (110111, prazo 24h) e carta de correção (110110)
-                      usam o certificado A1 da empresa. A CC-e não altera valores nem destinatário.
-                    </p>
+                    <div className="form-group__label-row">
+                      <h4 style={{ margin: 0 }}>Eventos SEFAZ</h4>
+                      <FormHelp label="Sobre eventos SEFAZ">
+                        <p>
+                          Cancelamento (110111, prazo 24h) e carta de correção (110110) usam o
+                          certificado A1 da empresa. A CC-e não altera valores nem destinatário.
+                        </p>
+                      </FormHelp>
+                    </div>
 
                     {cceAberto ? (
                       <div style={{ marginTop: '0.75rem' }}>

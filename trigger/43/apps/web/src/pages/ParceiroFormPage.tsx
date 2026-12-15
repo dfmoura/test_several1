@@ -4,6 +4,7 @@ import { CnaeAtividadesPanel } from '../components/CnaeAtividadesPanel';
 import { CondicaoPagamentoInput } from '../components/CondicaoPagamentoInput';
 import { FormaPagamentoSelect } from '../components/FormaPagamentoSelect';
 import { CnpjConsultaMetaStrip } from '../components/CnpjConsultaMetaStrip';
+import { FormHelp } from '../components/FormHelp';
 import { PageHeader } from '../components/PageHeader';
 import { ParceiroCombobox } from '../components/ParceiroCombobox';
 import { RegistroMetaStrip, type RegistroAutoria } from '../components/RegistroMetaStrip';
@@ -1541,7 +1542,18 @@ export function ParceiroFormPage() {
     <>
       <PageHeader
         title={isNew ? 'Novo parceiro' : form.codigo ?? 'Parceiro'}
-        description={isNew ? 'Cadastro de parceiro comercial' : form.razao_social}
+        description={
+          <span className="page-header-desc__with-help">
+            {isNew ? 'Cadastro comercial único.' : form.razao_social}
+            <FormHelp label="Sobre o cadastro de parceiro">
+              <p>
+                Cliente, prospect, fornecedor e demais classificações no mesmo PAR.
+                Complete fiscal, contatos e endereço conforme o uso (orçamento, NF-e,
+                entrega).
+              </p>
+            </FormHelp>
+          </span>
+        }
         actions={
           <>
             {isNew ? (
@@ -1715,8 +1727,12 @@ export function ParceiroFormPage() {
           {tab === 'Endereço' && (
             <div className="form-section">
               <div className="panel-title">
-                <h3>Endereço fiscal</h3>
-                <span className="form-hint">Sede / cartão CNPJ · NF-e enderDest</span>
+                <div className="form-group__label-row">
+                  <h3>Endereço fiscal</h3>
+                  <FormHelp label="Sobre o endereço fiscal">
+                    <p>Sede / cartão CNPJ · NF-e enderDest.</p>
+                  </FormHelp>
+                </div>
               </div>
               <div className="form-grid">
                 <div className="form-group">
@@ -1814,7 +1830,15 @@ export function ParceiroFormPage() {
                   />
                 </div>
                 <div className="form-group span-2">
-                  <label>Posição deste endereço</label>
+                  <div className="form-group__label-row">
+                    <label>Posição deste endereço</label>
+                    <FormHelp label="Sobre posição e distância">
+                      <p>
+                        Pesquisa o ponto do parceiro (rua) e calcula a rota até a planta da
+                        empresa. A planta não é o CEP. Salvar confirma.
+                      </p>
+                    </FormHelp>
+                  </div>
                   <div className="input-action">
                     <input
                       readOnly
@@ -1831,10 +1855,6 @@ export function ParceiroFormPage() {
                       {consulting === 'geo' ? '…' : 'Posição e distância'}
                     </button>
                   </div>
-                  <p className="form-hint" style={{ margin: '0.35rem 0 0' }}>
-                    Pesquisa o ponto do parceiro (rua) e calcula a rota até a planta da empresa.
-                    A planta não é o CEP. Salvar confirma.
-                  </p>
                 </div>
                 <DistanciaCarroField
                   km={form.distancia_km}
@@ -1855,10 +1875,18 @@ export function ParceiroFormPage() {
           {tab === 'Entrega' && (
             <div className="form-section">
               <div className="panel-title">
-                <h3>Endereço de entrega</h3>
-                <span className="form-hint">
-                  Locais padrão do cliente · no pedido futuro o endereço será snapshot
-                </span>
+                <div className="form-group__label-row">
+                  <h3>Endereço de entrega</h3>
+                  <FormHelp label="Sobre endereço de entrega">
+                    <p>
+                      Locais padrão do cliente · no pedido futuro o endereço será snapshot.
+                    </p>
+                    <p>
+                      Se usar o mesmo do fiscal, a entrega usa o endereço da aba Endereço —
+                      inclusive a distância de carro. Nenhum local adicional será gravado.
+                    </p>
+                  </FormHelp>
+                </div>
               </div>
 
               <div className="form-grid" style={{ marginBottom: '1rem' }}>
@@ -1886,15 +1914,18 @@ export function ParceiroFormPage() {
                 </div>
               </div>
 
-              {form.entrega_mesmo_fiscal ? (
-                <p className="form-hint">
-                  A entrega usa o endereço fiscal cadastrado na aba Endereço — inclusive a
-                  distância de carro. Nenhum local adicional será gravado.
-                </p>
-              ) : (
+              {!form.entrega_mesmo_fiscal ? (
                 <>
                   <div className="panel-title">
-                    <h3>Locais de entrega</h3>
+                    <div className="form-group__label-row">
+                      <h3>Locais de entrega</h3>
+                      <FormHelp label="Sobre locais de entrega">
+                        <p>
+                          Informe o responsável por receber em cada local e marque um como
+                          principal.
+                        </p>
+                      </FormHelp>
+                    </div>
                     {!fieldDisabled('write') && (
                       <button
                         type="button"
@@ -1905,10 +1936,6 @@ export function ParceiroFormPage() {
                       </button>
                     )}
                   </div>
-                  <p className="form-hint" style={{ marginBottom: '0.75rem' }}>
-                    Informe o responsável por receber em cada local e marque um como
-                    principal.
-                  </p>
 
                   <div className="repeatable-list">
                     {form.enderecos_entrega.map((end, index) => (
@@ -2159,7 +2186,7 @@ export function ParceiroFormPage() {
                     ))}
                   </div>
                 </>
-              )}
+              ) : null}
             </div>
           )}
 
@@ -2209,19 +2236,29 @@ export function ParceiroFormPage() {
               )}
 
               <div className="panel-title">
-                <h3>Inscrições e indIEDest</h3>
-                <span className="form-hint">IE determina indIEDest automaticamente (1 / 2 / 9)</span>
+                <div className="form-group__label-row">
+                  <h3>Inscrições e indIEDest</h3>
+                  <FormHelp label="Sobre IE e indIEDest">
+                    <p>IE determina indIEDest automaticamente (1 / 2 / 9).</p>
+                  </FormHelp>
+                </div>
               </div>
               <div className="form-grid" style={{ marginBottom: '1.25rem' }}>
                 <div className="form-group">
-                  <label>Inscrição Estadual</label>
+                  <div className="form-group__label-row">
+                    <label>Inscrição Estadual</label>
+                    <FormHelp label="Sobre a inscrição estadual">
+                      <p>
+                        Vazio = não contribuinte · ISENTO = ind 2 · número = contribuinte.
+                      </p>
+                    </FormHelp>
+                  </div>
                   <input
                     value={form.ie}
                     disabled={fieldDisabled('write')}
                     placeholder="Número, ISENTO ou vazio"
                     onChange={(e) => update({ ie: e.target.value })}
                   />
-                  <span className="form-hint">Vazio = não contribuinte · ISENTO = ind 2 · número = contribuinte</span>
                 </div>
                 <div className="form-group">
                   <label>indIEDest (calculado)</label>
@@ -2327,7 +2364,12 @@ export function ParceiroFormPage() {
                 </div>
                 {(form.papel_cliente || form.is_prospect) && (
                   <div className="form-group">
-                    <label>Finalidade padrão</label>
+                    <div className="form-group__label-row">
+                      <label>Finalidade padrão</label>
+                      <FormHelp label="Sobre a finalidade">
+                        <p>Orienta CFOP de saída; pode ser alterada no pedido.</p>
+                      </FormHelp>
+                    </div>
                     <select
                       value={form.finalidade}
                       disabled={fieldDisabled('write')}
@@ -2338,12 +2380,16 @@ export function ParceiroFormPage() {
                       <option value="INDUSTRIALIZACAO">Industrialização / insumo</option>
                       <option value="USO_CONSUMO">Uso e consumo</option>
                     </select>
-                    <span className="form-hint">Orienta CFOP de saída; pode ser alterada no pedido</span>
                   </div>
                 )}
                 {(form.papel_cliente || form.is_prospect) && (
                   <div className="form-group">
-                    <label>E-mail para XML/DANFE</label>
+                    <div className="form-group__label-row">
+                      <label>E-mail para XML/DANFE</label>
+                      <FormHelp label="Sobre o e-mail XML">
+                        <p>Obrigatório para cliente — usado no envio automático da NF-e.</p>
+                      </FormHelp>
+                    </div>
                     <input
                       type="email"
                       value={form.email_xml}
@@ -2352,13 +2398,18 @@ export function ParceiroFormPage() {
                       onChange={(e) => update({ email_xml: e.target.value })}
                       required={form.papel_cliente}
                     />
-                    <span className="form-hint">
-                      Obrigatório para cliente — usado no envio automático da NF-e
-                    </span>
                   </div>
                 )}
                 <div className="form-group">
-                  <label>Consumidor final</label>
+                  <div className="form-group__label-row">
+                    <label>Consumidor final</label>
+                    <FormHelp label="Sobre consumidor final">
+                      <p>
+                        Define indFinal = 1 na NF-e. Pessoas físicas costumam ser consumidor
+                        final; ajuste se o destinatário for contribuinte em operação B2B.
+                      </p>
+                    </FormHelp>
+                  </div>
                   <label className="checkbox-item" style={{ marginTop: '0.35rem' }}>
                     <input
                       type="checkbox"
@@ -2436,8 +2487,12 @@ export function ParceiroFormPage() {
           {tab === 'Contatos' && (
             <div className="form-section">
               <div className="panel-title">
-                <h3>Canais gerais</h3>
-                <span className="form-hint">Telefone e e-mail institucionais</span>
+                <div className="form-group__label-row">
+                  <h3>Canais gerais</h3>
+                  <FormHelp label="Sobre canais gerais">
+                    <p>Telefone e e-mail institucionais.</p>
+                  </FormHelp>
+                </div>
               </div>
               <div className="form-grid" style={{ marginBottom: '1.25rem' }}>
                 <div className="form-group">
@@ -2466,7 +2521,16 @@ export function ParceiroFormPage() {
                   />
                 </div>
                 <div className="form-group">
-                  <label>E-mail XML / DANFE</label>
+                  <div className="form-group__label-row">
+                    <label>E-mail XML / DANFE</label>
+                    <FormHelp label="Sobre o e-mail XML">
+                      <p>
+                        {form.papel_cliente
+                          ? 'Obrigatório no cadastro fiscal do cliente (também na aba Fiscal).'
+                          : 'Para envio automático de XML/DANFE.'}
+                      </p>
+                    </FormHelp>
+                  </div>
                   <input
                     type="email"
                     value={form.email_xml}
@@ -2474,26 +2538,25 @@ export function ParceiroFormPage() {
                     placeholder="xml@cliente.com.br"
                     onChange={(e) => update({ email_xml: e.target.value })}
                   />
-                  <span className="form-hint">
-                    {form.papel_cliente
-                      ? 'Obrigatório no cadastro fiscal do cliente (também na aba Fiscal)'
-                      : 'Para envio automático de XML/DANFE'}
-                  </span>
                 </div>
               </div>
 
               <div className="panel-title">
-                <h3>Pessoas de contato</h3>
+                <div className="form-group__label-row">
+                  <h3>Pessoas de contato</h3>
+                  <FormHelp label="Sobre pessoas de contato">
+                    <p>
+                      Cadastre contatos e marque quem está autorizado a aprovar orçamentos
+                      (estudo comercial). O envio do link usa somente esses contatos.
+                    </p>
+                  </FormHelp>
+                </div>
                 {!fieldDisabled('write') && (
                   <button type="button" className="btn btn-secondary btn-sm" onClick={addContato}>
                     Adicionar contato
                   </button>
                 )}
               </div>
-              <p className="form-hint" style={{ marginBottom: '0.75rem' }}>
-                Cadastre contatos e marque quem está autorizado a aprovar orçamentos (estudo
-                comercial). O envio do link usa somente esses contatos.
-              </p>
 
               <div className="repeatable-list">
                 {form.contatos.map((contato, index) => (
@@ -2594,9 +2657,17 @@ export function ParceiroFormPage() {
 
           {tab === 'Classificação' && (
             <div className="form-section">
-              <p className="form-hint" style={{ marginBottom: '1rem' }}>
-                Marque como este parceiro se relaciona com a empresa (ao menos uma classificação).
-              </p>
+              <div className="panel-title">
+                <div className="form-group__label-row">
+                  <h3>Classificação</h3>
+                  <FormHelp label="Sobre a classificação">
+                    <p>
+                      Marque como este parceiro se relaciona com a empresa (ao menos uma
+                      classificação).
+                    </p>
+                  </FormHelp>
+                </div>
+              </div>
               <div className="checkbox-grid">
                 {PAPEIS.map(({ key, label }) => (
                   <label key={key} className="checkbox-item">
@@ -2616,13 +2687,18 @@ export function ParceiroFormPage() {
           {tab === 'Financeiro' && (
             <div className="form-section">
               <div className="panel-title">
-                <h3>Condições comerciais</h3>
+                <div className="form-group__label-row">
+                  <h3>Condições comerciais</h3>
+                  <FormHelp label="Sobre condições comerciais">
+                    <p>
+                      Defaults do parceiro — sugerem OC/ORC; a condição efetiva fica no
+                      documento (snapshot). Sinal no aceite segue histórico: cliente novo ou
+                      com título vencido paga sinal; recorrente limpo cobra no boleto/DDL
+                      negociado.
+                    </p>
+                  </FormHelp>
+                </div>
               </div>
-              <p className="form-hint" style={{ marginBottom: '0.85rem' }}>
-                Defaults do parceiro — sugerem OC/ORC; a condição efetiva fica no documento
-                (snapshot). Sinal no aceite segue histórico: cliente novo ou com título vencido
-                paga sinal; recorrente limpo cobra no boleto/DDL negociado.
-              </p>
               {politicaComercial ? (
                 <p className="form-hint" style={{ marginBottom: '0.85rem' }}>
                   {hintPoliticaComercial(politicaComercial)}
@@ -2631,7 +2707,17 @@ export function ParceiroFormPage() {
               <div className="form-grid" style={{ marginBottom: '1.25rem' }}>
                 {form.papel_cliente && (
                   <div className="form-group">
-                    <label>Limite de crédito</label>
+                    <div className="form-group__label-row">
+                      <label>Limite de crédito</label>
+                      <FormHelp label="Sobre o limite de crédito">
+                        <p>
+                          Referência SoD (FINANCEIRO). O gatilho automático de sinal é
+                          histórico + pendência — não só o limite. Monetário{' '}
+                          {DECIMAL_SCALE.money} casas.
+                          {!canCredito ? ' Somente FINANCEIRO edita (SoD).' : ''}
+                        </p>
+                      </FormHelp>
+                    </div>
                     <input
                       type="text"
                       inputMode="decimal"
@@ -2640,15 +2726,18 @@ export function ParceiroFormPage() {
                       disabled={fieldDisabled('credito')}
                       onChange={(e) => update({ limite_credito: e.target.value })}
                     />
-                    <span className="form-hint">
-                      Referência SoD (FINANCEIRO). O gatilho automático de sinal é histórico +
-                      pendência — não só o limite. Monetário {DECIMAL_SCALE.money} casas.
-                      {!canCredito ? ' Somente FINANCEIRO edita (SoD).' : ''}
-                    </span>
                   </div>
                 )}
                 <div className="form-group">
-                  <label>Condição de pagamento padrão</label>
+                  <div className="form-group__label-row">
+                    <label>Condição de pagamento padrão</label>
+                    <FormHelp label="Sobre a condição de pagamento">
+                      <p>
+                        Digite ou escolha na lista · texto livre permitido (snapshot no
+                        documento).
+                      </p>
+                    </FormHelp>
+                  </div>
                   <CondicaoPagamentoInput
                     value={form.condicao_pagamento}
                     disabled={fieldDisabled('write')}
@@ -2657,9 +2746,6 @@ export function ParceiroFormPage() {
                     showCadastroLink
                     onChange={(v) => update({ condicao_pagamento: v })}
                   />
-                  <span className="form-hint">
-                    Digite ou escolha na lista · texto livre permitido (snapshot no documento).
-                  </span>
                 </div>
                 <div className="form-group">
                   <label>Forma de pagamento preferida</label>
@@ -2688,7 +2774,15 @@ export function ParceiroFormPage() {
                 ) : null}
                 {form.papel_vendedor ? (
                   <div className="form-group">
-                    <label>Comissão % padrão</label>
+                    <div className="form-group__label-row">
+                      <label>Comissão % padrão</label>
+                      <FormHelp label="Sobre a comissão">
+                        <p>
+                          Alíquota sugerida no ORC. Paga-se o % da faixa aceita, após a baixa
+                          do recebimento do cliente — não no faturar.
+                        </p>
+                      </FormHelp>
+                    </div>
                     <input
                       type="text"
                       inputMode="decimal"
@@ -2697,26 +2791,32 @@ export function ParceiroFormPage() {
                       disabled={fieldDisabled('write')}
                       onChange={(e) => update({ comissao_percentual: e.target.value })}
                     />
-                    <span className="form-hint">
-                      Alíquota sugerida no ORC. Paga-se o % da faixa aceita, após a baixa do
-                      recebimento do cliente — não no faturar.
-                    </span>
                   </div>
                 ) : null}
               </div>
 
               <div className="panel-title">
-                <h3>Contas bancárias</h3>
+                <div className="form-group__label-row">
+                  <h3>Contas bancárias</h3>
+                  <FormHelp label="Sobre contas bancárias">
+                    <p>
+                      Uma ou mais contas · marque a principal · bancos consultados
+                      automaticamente
+                      {bancosLoading
+                        ? ' (carregando catálogo…)'
+                        : bancos.length
+                          ? ` (${bancos.length} bancos)`
+                          : ''}
+                      .
+                    </p>
+                  </FormHelp>
+                </div>
                 {!fieldDisabled('bancario') && (
                   <button type="button" className="btn btn-secondary btn-sm" onClick={addConta}>
                     Adicionar conta
                   </button>
                 )}
               </div>
-              <p className="form-hint" style={{ marginBottom: '0.75rem' }}>
-                Uma ou mais contas · marque a principal · bancos consultados automaticamente
-                {bancosLoading ? ' · carregando catálogo…' : bancos.length ? ` · ${bancos.length} bancos` : ''}
-              </p>
 
               {!canBancario && (
                 <p className="form-hint" style={{ marginBottom: '0.75rem' }}>

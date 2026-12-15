@@ -1990,6 +1990,18 @@ table.data-table.ordens-producao-table td.op-lista-maquina {
   color: var(--navy);
 }
 
+.fiscal-section-title.form-group__label-row {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  text-transform: none;
+}
+
+.fiscal-section-title.form-group__label-row > span {
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
 .fiscal-section-title:first-child {
   margin-top: 0;
 }

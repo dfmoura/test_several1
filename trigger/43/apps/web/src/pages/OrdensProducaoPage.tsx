@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { FormHelp } from '../components/FormHelp';
 import { PageHeader } from '../components/PageHeader';
 import { SortableTh } from '../components/SortableTh';
 import { StatusPill } from '../components/StatusPill';
@@ -138,7 +139,14 @@ export function OrdensProducaoPage() {
       <PageHeader
         variant="list"
         title="Ordens de produção"
-        description="Lista do que pegar — local, quantidade, material."
+        description={
+          <span className="page-header-desc__with-help">
+            Lista do que pegar.
+            <FormHelp label="Sobre ordens de produção">
+              <p>Local, quantidade e material a reservar ou apontar nesta empresa.</p>
+            </FormHelp>
+          </span>
+        }
       />
 
       {erro ? <p className="form-error">{erro}</p> : null}

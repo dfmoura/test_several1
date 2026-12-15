@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { FormHelp } from '../components/FormHelp';
 import { PageHeader } from '../components/PageHeader';
 import { SortableTh } from '../components/SortableTh';
 import { StatusPill } from '../components/StatusPill';
@@ -137,7 +138,17 @@ export function PedidosPage() {
       <PageHeader
         variant="list"
         title="Pedidos"
-        description="Do ORC liberado à OP, faturamento e expedição."
+        description={
+          <span className="page-header-desc__with-help">
+            ORC → OP → FAT → ENT.
+            <FormHelp label="Sobre pedidos">
+              <p>
+                Do ORC liberado à ordem de produção, faturamento e expedição. O pedido trava
+                quantidade, preços e condições comerciais na liberação.
+              </p>
+            </FormHelp>
+          </span>
+        }
       />
 
       {erro ? <p className="form-error">{erro}</p> : null}

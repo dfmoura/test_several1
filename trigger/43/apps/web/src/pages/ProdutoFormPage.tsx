@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { FiscalCombobox, formatCest, formatNcm, type FiscalOption } from '../components/FiscalCombobox';
+import { FormHelp } from '../components/FormHelp';
 import { PageHeader } from '../components/PageHeader';
 import { ProdutoFornecedorCodigosPanel } from '../components/ProdutoFornecedorCodigosPanel';
 import { RegistroMetaStrip, type RegistroAutoria } from '../components/RegistroMetaStrip';
@@ -1117,11 +1118,28 @@ export function ProdutoFormPage() {
             : form.codigo
         }
         description={
-          isNew
-            ? fromModelo && modeloOrigemCodigo
-              ? `Modelo ${modeloOrigemCodigo}. Foque em nome no estoque e descrição fiscal; o restante já veio do perfil técnico.`
-              : 'Padrão compra (MP). Família → grupo → descrição → unidade. De-para pode ir junto. Atalho: Do XML.'
-            : form.descricao_comercial?.trim() || form.descricao_fiscal
+          isNew ? (
+            <span className="page-header-desc__with-help">
+              {fromModelo && modeloOrigemCodigo
+                ? `Modelo ${modeloOrigemCodigo}.`
+                : 'SKU operacional de compra e estoque.'}
+              <FormHelp label="Sobre o cadastro de produto">
+                {fromModelo && modeloOrigemCodigo ? (
+                  <p>
+                    Foque em nome no estoque e descrição fiscal; o restante já veio do perfil
+                    técnico.
+                  </p>
+                ) : (
+                  <p>
+                    Padrão compra (MP). Família → grupo → descrição → unidade. De-para pode ir
+                    junto. Atalho: Do XML.
+                  </p>
+                )}
+              </FormHelp>
+            </span>
+          ) : (
+            form.descricao_comercial?.trim() || form.descricao_fiscal
+          )
         }
         actions={
           <>
@@ -1263,7 +1281,17 @@ export function ProdutoFormPage() {
                 </select>
               </div>
               <div className={`form-group${fromModelo ? ' produto-campo-foco' : ''}`}>
-                <label>Código</label>
+                <div className="form-group__label-row">
+                  <label>Código</label>
+                  {fromModelo ? (
+                    <FormHelp label="Sobre o código">
+                      <p>
+                        Deixe vazio para o próximo código do grupo, ou informe um código novo
+                        único nesta EMP.
+                      </p>
+                    </FormHelp>
+                  ) : null}
+                </div>
                 <input
                   value={form.codigo}
                   disabled={!isNew || readOnly}
@@ -1274,15 +1302,19 @@ export function ProdutoFormPage() {
                   }
                   onChange={(e) => update({ codigo: e.target.value })}
                 />
-                {fromModelo ? (
-                  <span className="form-hint">
-                    Deixe vazio para o próximo código do grupo, ou informe um código novo único nesta
-                    EMP.
-                  </span>
-                ) : null}
               </div>
               <div className="form-group span-2">
-                <label>Grupo</label>
+                <div className="form-group__label-row">
+                  <label>Grupo</label>
+                  {!selectedGrupo ? (
+                    <FormHelp label="Sobre o grupo">
+                      <p>
+                        Catálogo fixo do domínio RLP (MP-PAP, PA-ETQ, REV-RIB…). Define prefixo do
+                        código, SPED, NCM e CFOP padrão.
+                      </p>
+                    </FormHelp>
+                  ) : null}
+                </div>
                 <select
                   value={form.grupo_id}
                   disabled={readOnly || grupos.length === 0}
@@ -1316,16 +1348,20 @@ export function ProdutoFormPage() {
                         : ''}
                     {selectedGrupo.observacao ? ` — ${selectedGrupo.observacao}` : ''}
                   </span>
-                ) : (
-                  <span className="form-hint">
-                    Catálogo fixo do domínio RLP (MP-PAP, PA-ETQ, REV-RIB…). Define prefixo do
-                    código, SPED, NCM e CFOP padrão.
-                  </span>
-                )}
+                ) : null}
               </div>
               {selectedGrupo?.grupos_estoque && selectedGrupo.grupos_estoque.length > 1 && (
                 <div className="form-group span-2">
-                  <label>Linha de estoque</label>
+                  <div className="form-group__label-row">
+                    <label>Linha de estoque</label>
+                    <FormHelp label="Sobre a linha de estoque">
+                      <p>
+                        Subclasse do material no almoxarifado (ex.: couché, fosco, térmico). O
+                        código do SKU continua {selectedGrupo.codigo}-nnn — a linha não muda o
+                        prefixo fiscal. Dimensão física da bobina não entra no SKU.
+                      </p>
+                    </FormHelp>
+                  </div>
                   <select
                     value={form.grupo_estoque}
                     disabled={readOnly}
@@ -1339,15 +1375,21 @@ export function ProdutoFormPage() {
                       </option>
                     ))}
                   </select>
-                  <span className="form-hint">
-                    Subclasse do material no almoxarifado (ex.: couché, fosco, térmico). O código
-                    do SKU continua {selectedGrupo.codigo}-nnn — a linha não muda o prefixo
-                    fiscal. Dimensão física da bobina não entra no SKU.
-                  </span>
                 </div>
               )}
               <div className={`form-group span-2${fromModelo ? ' produto-campo-foco' : ''}`}>
-                <label>Nome no estoque</label>
+                <div className="form-group__label-row">
+                  <label>Nome no estoque</label>
+                  <FormHelp label="Sobre o nome no estoque">
+                    <p>
+                      {fromModelo
+                        ? nomesIguaisAoModelo
+                          ? 'Copiado do modelo — altere se este for um SKU com identidade distinta no almoxarifado.'
+                          : 'Como a empresa chama o item no almoxarifado e nas listagens. Sempre em maiúsculas.'
+                        : 'Como a empresa chama o item no almoxarifado e nas listagens. Pode diferir do texto fiscal do fornecedor. Sempre em maiúsculas.'}
+                    </p>
+                  </FormHelp>
+                </div>
                 <input
                   value={form.descricao_comercial}
                   disabled={readOnly}
@@ -1356,16 +1398,20 @@ export function ProdutoFormPage() {
                   autoCapitalize="characters"
                   onChange={(e) => update({ descricao_comercial: e.target.value.toUpperCase() })}
                 />
-                <span className="form-hint">
-                  {fromModelo
-                    ? nomesIguaisAoModelo
-                      ? 'Copiado do modelo — altere se este for um SKU com identidade distinta no almoxarifado.'
-                      : 'Como a empresa chama o item no almoxarifado e nas listagens. Sempre em maiúsculas.'
-                    : 'Como a empresa chama o item no almoxarifado e nas listagens. Pode diferir do texto fiscal do fornecedor. Sempre em maiúsculas.'}
-                </span>
               </div>
               <div className={`form-group span-2${fromModelo ? ' produto-campo-foco' : ''}`}>
-                <label>Descrição fiscal</label>
+                <div className="form-group__label-row">
+                  <label>Descrição fiscal</label>
+                  <FormHelp label="Sobre a descrição fiscal">
+                    <p>
+                      {fromModelo
+                        ? nomesIguaisAoModelo
+                          ? 'Copiada do modelo — revise o texto estável para NF-e / SPED se a identidade fiscal for outra.'
+                          : 'Texto estável para NF-e / SPED (0200), em maiúsculas. O de-para guarda o xProd exato de cada fornecedor.'
+                        : 'Texto estável para NF-e / SPED (0200), em maiúsculas. O de-para guarda o xProd exato de cada fornecedor.'}
+                    </p>
+                  </FormHelp>
+                </div>
                 <input
                   value={form.descricao_fiscal}
                   disabled={readOnly}
@@ -1375,37 +1421,34 @@ export function ProdutoFormPage() {
                   onChange={(e) => update({ descricao_fiscal: e.target.value.toUpperCase() })}
                   required
                 />
-                <span className="form-hint">
-                  {fromModelo
-                    ? nomesIguaisAoModelo
-                      ? 'Copiada do modelo — revise o texto estável para NF-e / SPED se a identidade fiscal for outra.'
-                      : 'Texto estável para NF-e / SPED (0200), em maiúsculas. O de-para guarda o xProd exato de cada fornecedor.'
-                    : 'Texto estável para NF-e / SPED (0200), em maiúsculas. O de-para guarda o xProd exato de cada fornecedor.'}
-                </span>
               </div>
 
-              <div className="fiscal-section-title span-2">{unidadesUi.sectionTitle}</div>
-              <p className="form-hint span-2 produto-unidades-lead">
-                {unidadesUi.mode === 'conversao' ? (
-                  <>
-                    Unidade do documento × unidade oficial de estoque. Largura, comprimento e
-                    gramatura alimentam a fórmula — não são unidades. Convenção do fator:{' '}
-                    <strong>{equacaoFator}</strong>
-                  </>
-                ) : orientacao.preferM2Igual ? (
-                  <>
-                    Exact / substrato faturado em M²: deixe comercial e estoque em{' '}
-                    <strong>M2</strong> (fator 1). Bobinas físicas entram como volumes na
-                    conferência da NF — o saldo oficial continua em M².
-                  </>
-                ) : (
-                  <>
-                    Unidade da NF / faturamento. Estoque vazio = mesma unidade (fator 1). Escolha
-                    outra unidade de estoque somente se a nota e o saldo falarem línguas
-                    diferentes.
-                  </>
-                )}
-              </p>
+              <div className="fiscal-section-title span-2 form-group__label-row">
+                <span>{unidadesUi.sectionTitle}</span>
+                <FormHelp label="Sobre unidades">
+                  <p>
+                    {unidadesUi.mode === 'conversao' ? (
+                      <>
+                        Unidade do documento × unidade oficial de estoque. Largura, comprimento e
+                        gramatura alimentam a fórmula — não são unidades. Convenção do fator:{' '}
+                        <strong>{equacaoFator}</strong>
+                      </>
+                    ) : orientacao.preferM2Igual ? (
+                      <>
+                        Exact / substrato faturado em M²: deixe comercial e estoque em{' '}
+                        <strong>M2</strong> (fator 1). Bobinas físicas entram como volumes na
+                        conferência da NF — o saldo oficial continua em M².
+                      </>
+                    ) : (
+                      <>
+                        Unidade da NF / faturamento. Estoque vazio = mesma unidade (fator 1).
+                        Escolha outra unidade de estoque somente se a nota e o saldo falarem
+                        línguas diferentes.
+                      </>
+                    )}
+                  </p>
+                </FormHelp>
+              </div>
 
               <div className="form-group">
                 <label>Unidade comercial</label>
@@ -1425,8 +1468,7 @@ export function ProdutoFormPage() {
                   ))}
                 </select>
                 <span className="form-hint">
-                  Unidade da NF / faturamento (fornecedor ou cliente). Padrão do grupo:{' '}
-                  {selectedGrupo?.unidade_comercial_padrao ?? '—'}.
+                  Padrão do grupo: {selectedGrupo?.unidade_comercial_padrao ?? '—'}.
                 </span>
               </div>
               <div className="form-group">
@@ -1447,14 +1489,21 @@ export function ProdutoFormPage() {
                   ))}
                 </select>
                 <span className="form-hint">
-                  Unidade oficial do saldo (interna). Vazia = igual à comercial. Padrão do grupo:{' '}
-                  {selectedGrupo?.unidade_interna_padrao ?? '—'}.
+                  Padrão do grupo: {selectedGrupo?.unidade_interna_padrao ?? '—'}.
                 </span>
               </div>
 
               {(selectedGrupo?.codigo ?? form.grupo) === 'EMB-CX' && (
                 <>
-                  <div className="fiscal-section-title span-2">Medida da caixa</div>
+                  <div className="fiscal-section-title span-2 form-group__label-row">
+                    <span>Medida da caixa</span>
+                    <FormHelp label="Sobre as medidas da caixa">
+                      <p>
+                        Medida nominal do SKU, a mesma do nome (ex.: 250 × 200 × 200). Identifica
+                        a caixa no estoque e na ordem.
+                      </p>
+                    </FormHelp>
+                  </div>
                   <div className="form-group">
                     <label>Comprimento (mm)</label>
                     <input
@@ -1487,25 +1536,31 @@ export function ProdutoFormPage() {
                       disabled={readOnly}
                       onChange={(e) => update({ alt_mm: e.target.value })}
                     />
-                    <span className="form-hint">
-                      Medida nominal do SKU, a mesma do nome (ex.: 250 × 200 × 200). Identifica a
-                      caixa no estoque e na ordem.
-                    </span>
                   </div>
                 </>
               )}
 
               {showDimensoes.showSection && (
                 <>
-                  <div className="fiscal-section-title span-2">{showDimensoes.title}</div>
-                  {showDimensoes.hint ? (
-                    <p className="form-hint span-2" style={{ marginTop: 0 }}>
-                      {showDimensoes.hint}
-                    </p>
-                  ) : null}
+                  <div className="fiscal-section-title span-2 form-group__label-row">
+                    <span>{showDimensoes.title}</span>
+                    {showDimensoes.hint ? (
+                      <FormHelp label={`Sobre ${showDimensoes.title}`}>
+                        <p>{showDimensoes.hint}</p>
+                      </FormHelp>
+                    ) : null}
+                  </div>
                   {showDimensoes.showPrograma && (
                     <div className="form-group span-2">
-                      <label>Programa de compra</label>
+                      <div className="form-group__label-row">
+                        <label>Programa de compra</label>
+                        <FormHelp label="Sobre o programa de compra">
+                          <p>
+                            Identifica o programa comercial no SKU (não a bobina). Exact 1000 e
+                            Exact 1500 são SKUs distintos — larguras variáveis ficam no volume.
+                          </p>
+                        </FormHelp>
+                      </div>
                       <input
                         value={form.programa_compra}
                         disabled={readOnly}
@@ -1513,22 +1568,27 @@ export function ProdutoFormPage() {
                         maxLength={40}
                         onChange={(e) => update({ programa_compra: e.target.value })}
                       />
-                      <span className="form-hint">
-                        Identifica o programa comercial no SKU (não a bobina). Exact 1000 e Exact
-                        1500 são SKUs distintos — larguras variáveis ficam no volume.
-                      </span>
                     </div>
                   )}
                   {showDimensoes.showLargura && (
                     <div className={`form-group${faltandoAttrs.has('largura_mm') ? ' is-required-hint' : ''}`}>
-                      <label>
-                        Largura (mm)
-                        {faltandoAttrs.has('largura_mm') ? ' *' : ''}
-                        {showDimensoes.perfil === 'largura_identifica' &&
-                        !faltandoAttrs.has('largura_mm')
-                          ? ' — identidade do SKU'
-                          : ''}
-                      </label>
+                      <div className="form-group__label-row">
+                        <label>
+                          Largura (mm)
+                          {faltandoAttrs.has('largura_mm') ? ' *' : ''}
+                          {showDimensoes.perfil === 'largura_identifica' &&
+                          !faltandoAttrs.has('largura_mm')
+                            ? ' — identidade do SKU'
+                            : ''}
+                        </label>
+                        <FormHelp label="Sobre a largura">
+                          <p>
+                            {showDimensoes.perfil === 'largura_identifica'
+                              ? 'Largura que identifica este material no estoque. Comprimento real = volume na entrada.'
+                              : 'Só referência / fórmula. Bobina real confere-se no volume (entrada) — não delimita o SKU.'}
+                          </p>
+                        </FormHelp>
+                      </div>
                       <input
                         type="text"
                         inputMode="decimal"
@@ -1537,19 +1597,22 @@ export function ProdutoFormPage() {
                         disabled={readOnly}
                         onChange={(e) => update({ largura_mm: e.target.value })}
                       />
-                      <span className="form-hint">
-                        {showDimensoes.perfil === 'largura_identifica'
-                          ? 'Largura que identifica este material no estoque. Comprimento real = volume na entrada.'
-                          : 'Só referência / fórmula. Bobina real confere-se no volume (entrada) — não delimita o SKU.'}
-                      </span>
                     </div>
                   )}
                   {showDimensoes.showComprimento && (
                     <div className={`form-group${faltandoAttrs.has('comprimento_m') ? ' is-required-hint' : ''}`}>
-                      <label>
-                        Comprimento (m)
-                        {faltandoAttrs.has('comprimento_m') ? ' *' : ''}
-                      </label>
+                      <div className="form-group__label-row">
+                        <label>
+                          Comprimento (m)
+                          {faltandoAttrs.has('comprimento_m') ? ' *' : ''}
+                        </label>
+                        <FormHelp label="Sobre o comprimento">
+                          <p>
+                            Nominal do programa (ex. EXACT 1000), se útil à conversão. Variação
+                            por bobina = volume.
+                          </p>
+                        </FormHelp>
+                      </div>
                       <input
                         type="text"
                         inputMode="decimal"
@@ -1558,18 +1621,19 @@ export function ProdutoFormPage() {
                         disabled={readOnly}
                         onChange={(e) => update({ comprimento_m: e.target.value })}
                       />
-                      <span className="form-hint">
-                        Nominal do programa (ex. EXACT 1000), se útil à conversão. Variação por
-                        bobina = volume.
-                      </span>
                     </div>
                   )}
                   {showDimensoes.showGramatura && (
                     <div className={`form-group${faltandoAttrs.has('gramatura_g_m2') ? ' is-required-hint' : ''}`}>
-                      <label>
-                        Gramatura total (g/m²)
-                        {faltandoAttrs.has('gramatura_g_m2') ? ' *' : ''}
-                      </label>
+                      <div className="form-group__label-row">
+                        <label>
+                          Gramatura total (g/m²)
+                          {faltandoAttrs.has('gramatura_g_m2') ? ' *' : ''}
+                        </label>
+                        <FormHelp label="Sobre a gramatura">
+                          <p>Soma frontal + adesivo + liner. Ponte M2 ↔ KG quando a NF é em KG.</p>
+                        </FormHelp>
+                      </div>
                       <input
                         type="text"
                         inputMode="decimal"
@@ -1578,24 +1642,25 @@ export function ProdutoFormPage() {
                         disabled={readOnly}
                         onChange={(e) => update({ gramatura_g_m2: e.target.value })}
                       />
-                      <span className="form-hint">
-                        Soma frontal + adesivo + liner. Ponte M2 ↔ KG quando a NF é em KG.
-                      </span>
                     </div>
                   )}
                   {showDimensoes.podeExpandirReferencia && !readOnly && (
                     <div className="form-group span-2">
-                      <button
-                        type="button"
-                        className="btn btn-secondary btn-sm"
-                        onClick={() => setReferenciaNominalOpen(true)}
-                      >
-                        Mostrar referência de conversão (largura, comprimento, gramatura)
-                      </button>
-                      <span className="form-hint">
-                        Opcional. Não cria SKU novo — só ajuda fator/OC quando as unidades
-                        diferem. Medida real continua no volume.
-                      </span>
+                      <div className="form-group__label-row">
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          onClick={() => setReferenciaNominalOpen(true)}
+                        >
+                          Mostrar referência de conversão (largura, comprimento, gramatura)
+                        </button>
+                        <FormHelp label="Sobre a referência de conversão">
+                          <p>
+                            Opcional. Não cria SKU novo — só ajuda fator/OC quando as unidades
+                            diferem. Medida real continua no volume.
+                          </p>
+                        </FormHelp>
+                      </div>
                     </div>
                   )}
                   {referenciaNominalOpen &&
@@ -1696,11 +1761,15 @@ export function ProdutoFormPage() {
               {isNew &&
                 (form.familia === 'MP' || form.familia === 'EMB' || form.familia === 'REV') && (
                   <div className="produto-depara span-2">
-                    <div className="fiscal-section-title">De-para da NF (opcional agora)</div>
-                    <p className="form-hint" style={{ marginTop: 0 }}>
-                      Se já tiver o cProd do fornecedor, grave junto com o SKU. Atalho ainda mais
-                      rápido: <Link to="/produtos/do-xml">Do XML</Link>.
-                    </p>
+                    <div className="fiscal-section-title form-group__label-row">
+                      <span>De-para da NF (opcional agora)</span>
+                      <FormHelp label="Sobre o de-para da NF">
+                        <p>
+                          Se já tiver o cProd do fornecedor, grave junto com o SKU. Atalho ainda
+                          mais rápido: Do XML em Produtos.
+                        </p>
+                      </FormHelp>
+                    </div>
                     <div className="form-grid">
                       <div className="form-group">
                         <label>Fornecedor</label>
@@ -1790,26 +1859,30 @@ export function ProdutoFormPage() {
 
                   <div className="fiscal-section-title span-2">Rastreabilidade</div>
                   <div className="form-group">
-                    <label>
-                      <input
-                        type="checkbox"
-                        checked={form.controla_lote}
-                        disabled={readOnly}
-                        onChange={(e) => {
-                          const on = e.target.checked;
-                          update({
-                            controla_lote: on,
-                            controla_validade: on ? form.controla_validade : false,
-                            prazo_validade_dias: on ? form.prazo_validade_dias : '',
-                          });
-                        }}
-                      />{' '}
-                      Controla lote (volume)
-                    </label>
-                    <span className="form-hint">
-                      {hintLoteVolumeLocal(form.controla_lote)} MP bobina/tinta: sim. EMB/REV/MUC/PA:
-                      não.
-                    </span>
+                    <div className="form-group__label-row">
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={form.controla_lote}
+                          disabled={readOnly}
+                          onChange={(e) => {
+                            const on = e.target.checked;
+                            update({
+                              controla_lote: on,
+                              controla_validade: on ? form.controla_validade : false,
+                              prazo_validade_dias: on ? form.prazo_validade_dias : '',
+                            });
+                          }}
+                        />{' '}
+                        Controla lote (volume)
+                      </label>
+                      <FormHelp label="Sobre controle de lote">
+                        <p>
+                          {hintLoteVolumeLocal(form.controla_lote)} MP bobina/tinta: sim.
+                          EMB/REV/MUC/PA: não.
+                        </p>
+                      </FormHelp>
+                    </div>
                     {avisoLoteContraPolitica ? (
                       <span className="form-hint" style={{ color: '#b45309' }}>
                         {avisoLoteContraPolitica}
@@ -1817,24 +1890,33 @@ export function ProdutoFormPage() {
                     ) : null}
                   </div>
                   <div className="form-group">
-                    <label>
-                      <input
-                        type="checkbox"
-                        checked={form.controla_validade}
-                        disabled={readOnly || !form.controla_lote}
-                        onChange={(e) =>
-                          update({
-                            controla_validade: e.target.checked,
-                            controla_lote: e.target.checked ? true : form.controla_lote,
-                          })
-                        }
-                      />{' '}
-                      Controla validade
-                    </label>
-                    <span className="form-hint">Adesivos, tintas e foils — FEFO na saída.</span>
+                    <div className="form-group__label-row">
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={form.controla_validade}
+                          disabled={readOnly || !form.controla_lote}
+                          onChange={(e) =>
+                            update({
+                              controla_validade: e.target.checked,
+                              controla_lote: e.target.checked ? true : form.controla_lote,
+                            })
+                          }
+                        />{' '}
+                        Controla validade
+                      </label>
+                      <FormHelp label="Sobre controle de validade">
+                        <p>Adesivos, tintas e foils — FEFO na saída.</p>
+                      </FormHelp>
+                    </div>
                   </div>
                   <div className="form-group">
-                    <label>Prazo de validade (dias)</label>
+                    <div className="form-group__label-row">
+                      <label>Prazo de validade (dias)</label>
+                      <FormHelp label="Sobre o prazo de validade">
+                        <p>Sugere o vencimento na entrada (12–24 meses típicos).</p>
+                      </FormHelp>
+                    </div>
                     <input
                       type="number"
                       min={1}
@@ -1842,7 +1924,6 @@ export function ProdutoFormPage() {
                       disabled={readOnly || !form.controla_lote}
                       onChange={(e) => update({ prazo_validade_dias: e.target.value })}
                     />
-                    <span className="form-hint">Sugere o vencimento na entrada (12–24 meses típicos).</span>
                   </div>
 
                   <div className="form-group">
@@ -2016,12 +2097,15 @@ export function ProdutoFormPage() {
                 />
               </div>
 
-              <div className="fiscal-section-title">
-                Regime normal (preparação Lucro Real)
+              <div className="fiscal-section-title form-group__label-row">
+                <span>Regime normal (preparação Lucro Real)</span>
+                <FormHelp label="Sobre o regime normal">
+                  <p>
+                    Campos para parametrizar agora e ativar na saída do Simples — CST ICMS / PIS /
+                    COFINS.
+                  </p>
+                </FormHelp>
               </div>
-              <p className="form-hint" style={{ marginBottom: '0.85rem' }}>
-                Campos para parametrizar agora e ativar na saída do Simples — CST ICMS / PIS / COFINS.
-              </p>
               <div className="form-grid">
                 <FiscalCombobox
                   label="CST ICMS"
@@ -2055,14 +2139,16 @@ export function ProdutoFormPage() {
                 />
               </div>
 
-              <div className="fiscal-section-title">
-                Reforma tributária — CBS
+              <div className="fiscal-section-title form-group__label-row">
+                <span>Reforma tributária — CBS</span>
+                <FormHelp label="Sobre CBS">
+                  <p>
+                    Contribuição sobre Bens e Serviços (EC 132/23 · LC 214/2025). 2026 é ano-teste —
+                    parametrizar no cadastro sem alterar PIS/COFINS atuais. Validar CST e
+                    cClassTrib com o contador (IT NF-e 2025.002).
+                  </p>
+                </FormHelp>
               </div>
-              <p className="form-hint" style={{ marginBottom: '0.85rem' }}>
-                Contribuição sobre Bens e Serviços (EC 132/23 · LC 214/2025). 2026 é ano-teste —
-                parametrizar no cadastro sem alterar PIS/COFINS atuais. Validar CST e cClassTrib com o
-                contador (IT NF-e 2025.002).
-              </p>
               <div className="form-grid">
                 <FiscalCombobox
                   label="CST IBS/CBS"
@@ -2094,7 +2180,15 @@ export function ProdutoFormPage() {
                   }}
                 />
                 <div className="form-group">
-                  <label>Alíquota CBS (%)</label>
+                  <div className="form-group__label-row">
+                    <label>Alíquota CBS (%)</label>
+                    <FormHelp label="Sobre a alíquota CBS">
+                      <p>
+                        Padrão ano-teste 2026: 0,9000%. NUMERIC(7,4) — sem float (estudo
+                        PADRAO_DECIMAL).
+                      </p>
+                    </FormHelp>
+                  </div>
                   <input
                     type="text"
                     inputMode="decimal"
@@ -2103,9 +2197,6 @@ export function ProdutoFormPage() {
                     disabled={fiscalLocked}
                     onChange={(e) => update({ aliquota_cbs: e.target.value })}
                   />
-                  <span className="form-hint">
-                    Padrão ano-teste 2026: 0,9000%. NUMERIC(7,4) — sem float (estudo PADRAO_DECIMAL).
-                  </span>
                 </div>
               </div>
             </>

@@ -15,6 +15,7 @@ import {
 import { buildItensResultadoUi, rotuloItemOrc } from '../lib/orcamentoResultadoItens';
 import { CondicaoPagamentoPreview } from '../components/CondicaoPagamentoPreview';
 import { OrcamentoResultado } from '../components/OrcamentoResultado';
+import { FormHelp } from '../components/FormHelp';
 import { PageHeader } from '../components/PageHeader';
 import { RegistroMetaStrip } from '../components/RegistroMetaStrip';
 import { StatusPill } from '../components/StatusPill';
@@ -618,11 +619,15 @@ export function OrcamentoDetailPage() {
 
             {orcamentoPronto?.apto && parceiroPronto?.apto ? (
               <>
-                <h3 className="orc-section-title">Quem recebe o link e pode decidir?</h3>
-                <p className="orc-share-hint">
-                  O estudo exige contato oficial do cadastro (autorizado a aprovar). Não digite
-                  telefone/e-mail avulso — se mudou, atualize o parceiro antes.
-                </p>
+                <h3 className="orc-section-title form-group__label-row">
+                  <span>Quem recebe o link e pode decidir?</span>
+                  <FormHelp label="Sobre o destinatário do link">
+                    <p>
+                      O estudo exige contato oficial do cadastro (autorizado a aprovar). Não
+                      digite telefone/e-mail avulso — se mudou, atualize o parceiro antes.
+                    </p>
+                  </FormHelp>
+                </h3>
                 {avisoDest ? <p className="orc-share-hint">{avisoDest}</p> : null}
                 <div className="orc-pub-faixas" role="radiogroup" aria-label="Destinatários">
                   {destinatarios.map((d) => {

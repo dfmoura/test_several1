@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { FormHelp } from '../components/FormHelp';
 import { IconMapPin } from '../components/NavIcons';
 import { PageHeader } from '../components/PageHeader';
 import { SortableTh } from '../components/SortableTh';
@@ -197,7 +198,17 @@ export function ParceirosPage() {
       <PageHeader
         variant="list"
         title="Parceiros"
-        description="Cadastro único PAR — cliente, prospect, fornecedor e demais classificações."
+        description={
+          <span className="page-header-desc__with-help">
+            Cadastro único PAR.
+            <FormHelp label="Sobre parceiros">
+              <p>
+                Cliente, prospect, fornecedor e demais classificações. Um prospect (nome,
+                contato, cidade) já permite orçar; complete o fiscal para emitir NF-e.
+              </p>
+            </FormHelp>
+          </span>
+        }
         actions={
           <div className="btn-row">
             <Link to="/como-cadastra#parceiro" className="btn btn-secondary">

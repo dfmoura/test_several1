@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { FormHelp } from '../components/FormHelp';
 import { PageHeader } from '../components/PageHeader';
 import { SortableTh } from '../components/SortableTh';
 import { StatusPill } from '../components/StatusPill';
@@ -59,7 +60,14 @@ export function OpAFecharPage() {
       <PageHeader
         variant="list"
         title="A fechar"
-        description="Boas e refugo por modelo — atualiza a quantidade faturável."
+        description={
+          <span className="page-header-desc__with-help">
+            Boas e refugo por modelo.
+            <FormHelp label="Sobre fechar a ordem">
+              <p>Informe boas e refugo por modelo — atualiza a quantidade faturável.</p>
+            </FormHelp>
+          </span>
+        }
         actions={
           <Link className="btn btn-secondary" to="/ordens-producao">
             Ordens de produção

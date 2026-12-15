@@ -10,6 +10,7 @@ import { SaidaEtiquetaPicker } from '../components/SaidaEtiquetaPicker';
 import type { SaidaEtiquetaCodigo } from '../lib/saidaEtiqueta';
 import { OrcamentoResultado } from '../components/OrcamentoResultado';
 import { buildItensResultadoUi, rotuloItemOrc } from '../lib/orcamentoResultadoItens';
+import { FormHelp } from '../components/FormHelp';
 import { PageHeader } from '../components/PageHeader';
 import { ParceiroCombobox } from '../components/ParceiroCombobox';
 import { RevendaSkuCombobox, type RevendaSkuOpcao } from '../components/RevendaSkuCombobox';
@@ -1005,7 +1006,17 @@ export function OrcamentoFormPage() {
     <>
       <PageHeader
         title={isNew ? 'Novo orçamento' : `Editar orçamento #${id}`}
-        description="Wizard comercial — calcular, salvar snapshot. Envio para aprovação fica no detalhe."
+        description={
+          <span className="page-header-desc__with-help">
+            Calcular e salvar snapshot.
+            <FormHelp label="Sobre o formulário de orçamento">
+              <p>
+                Wizard comercial: calcule e grave o snapshot. O envio para aprovação fica no
+                detalhe do orçamento.
+              </p>
+            </FormHelp>
+          </span>
+        }
         actions={
           <div className="btn-row">
             {!isNew && id ? (
@@ -1126,7 +1137,17 @@ export function OrcamentoFormPage() {
                   emptyMessage="Nenhum parceiro orçável encontrado. Ajuste o termo ou use Novo prospect."
                 />
                 <div className="form-group">
-                  <label>Condição pgto.</label>
+                  <div className="form-group__label-row">
+                    <label>Condição pgto.</label>
+                    <FormHelp label="Sobre condição e forma de pagamento">
+                      <p>
+                        A condição define as parcelas no faturamento (ex.: 28 DDL, 14/28/42, 50%
+                        sinal + 50% 28 DDL). A forma define se emite cobrança PIX/boleto. Texto
+                        fora do padrão bloqueia o envio da proposta. Se a condição declara “X%
+                        sinal”, esse % é o do aceite.
+                      </p>
+                    </FormHelp>
+                  </div>
                   <CondicaoPagamentoInput
                     value={form.condicao_pagamento}
                     maxLength={64}
@@ -1146,11 +1167,6 @@ export function OrcamentoFormPage() {
                   />
                 </div>
                 <div className="form-group span-full">
-                  <p className="form-hint" style={{ margin: 0 }}>
-                    A condição define as parcelas no faturamento (ex.: 28 DDL, 14/28/42, 50% sinal + 50% 28
-                    DDL). A forma define se emite cobrança PIX/boleto. Texto fora do padrão bloqueia o envio
-                    da proposta. Se a condição declara “X% sinal”, esse % é o do aceite.
-                  </p>
                   <CondicaoPagamentoPreview texto={form.condicao_pagamento} />
                 </div>
                 {parceiroSel?.politica_comercial ? (
@@ -1505,17 +1521,21 @@ export function OrcamentoFormPage() {
 
           {isRevendaItem(form) ? (
             <section className="orc-section">
-              <h3 className="orc-section-title">
-                2. Produto de revenda
-                <span className="field-note" style={{ fontWeight: 400, marginLeft: '0.5rem' }}>
-                  · item {ativo + 1}
-                  {rotuloAtivoExibicao ? ` (${rotuloAtivoExibicao})` : ''}
+              <h3 className="orc-section-title form-group__label-row">
+                <span>
+                  2. Produto de revenda
+                  <span className="field-note" style={{ fontWeight: 400, marginLeft: '0.5rem' }}>
+                    · item {ativo + 1}
+                    {rotuloAtivoExibicao ? ` (${rotuloAtivoExibicao})` : ''}
+                  </span>
                 </span>
+                <FormHelp label="Sobre produto de revenda">
+                  <p>
+                    SKU de revenda com saldo nesta empresa. Preço comercial — sem motor de
+                    etiqueta, sem ordem de produção.
+                  </p>
+                </FormHelp>
               </h3>
-              <p className="form-hint" style={{ marginTop: 0 }}>
-                SKU de revenda com saldo nesta empresa. Preço comercial — sem motor de etiqueta, sem
-                ordem de produção.
-              </p>
                 <div className="form-grid">
                   <RevendaSkuCombobox
                     disabled={!canWrite}
@@ -2029,11 +2049,15 @@ export function OrcamentoFormPage() {
 
           {form.tipo_operacao === TIPO_SERVICO ? (
             <section className="orc-section">
-              <h3 className="orc-section-title">2. Serviço</h3>
-              <p className="form-hint" style={{ marginTop: 0 }}>
-                Material do cliente, sem produto acabado próprio. Gera ordem de serviço e NFS-e
-                Nacional — não NF-e de etiqueta.
-              </p>
+              <h3 className="orc-section-title form-group__label-row">
+                <span>2. Serviço</span>
+                <FormHelp label="Sobre serviço no orçamento">
+                  <p>
+                    Material do cliente, sem produto acabado próprio. Gera ordem de serviço e
+                    NFS-e Nacional — não NF-e de etiqueta.
+                  </p>
+                </FormHelp>
+              </h3>
               <div className="form-grid">
                 <div className="form-group">
                   <label>Tipo *</label>
@@ -2128,28 +2152,41 @@ export function OrcamentoFormPage() {
           {/* 4. Quantidades — escada comercial + composição das artes (mesmo bloco UX; payloads distintos) */}
           <section className="orc-section">
             <div className="orc-section-head">
-              <h3 className="orc-section-title">
-                {modoPrecoComercial
-                  ? '3. Quantidade e valor'
-                  : '4. Quantidades (escada e artes)'}
-                {form.tipo_operacao !== TIPO_SERVICO ? (
-                  <span className="field-note" style={{ fontWeight: 400, marginLeft: '0.5rem' }}>
-                    · item {ativo + 1}
-                  </span>
+              <h3 className="orc-section-title form-group__label-row">
+                <span>
+                  {modoPrecoComercial
+                    ? '3. Quantidade e valor'
+                    : '4. Quantidades (escada e artes)'}
+                  {form.tipo_operacao !== TIPO_SERVICO ? (
+                    <span className="field-note" style={{ fontWeight: 400, marginLeft: '0.5rem' }}>
+                      · item {ativo + 1}
+                    </span>
+                  ) : null}
+                </span>
+                {!modoPrecoComercial ? (
+                  <FormHelp label="Sobre quantidades (escada e artes)">
+                    <p>
+                      Escada comercial e composição dos modelos deste item — quantidade por
+                      modelo (arte).
+                    </p>
+                  </FormHelp>
                 ) : null}
               </h3>
             </div>
-            {!modoPrecoComercial ? (
-              <p className="form-hint" style={{ marginTop: 0 }}>
-                Escada comercial e composição dos modelos deste item — quantidade por modelo
-                (arte).
-              </p>
-            ) : null}
 
             <div className="orc-faixas-bloco">
               <div className="orc-section-head">
-                <h4 className="orc-subsection-title">
-                  {modoPrecoComercial ? 'Quantidade' : 'Escada comercial'}
+                <h4 className="orc-subsection-title form-group__label-row">
+                  <span>{modoPrecoComercial ? 'Quantidade' : 'Escada comercial'}</span>
+                  <FormHelp label="Sobre a escada comercial">
+                    <p>
+                      {form.tipo_operacao === TIPO_SERVICO
+                        ? 'Preço comercial informado (sem explosão de papel/faca). Teto para cima em múltiplo de R$ 10. NFS-e sai com o total da faixa escolhida.'
+                        : isRevendaItem(form)
+                          ? 'Preço comercial do SKU (tabela sugere; o comercial confirma). Sem ordem de produção. NF-e de mercadoria.'
+                          : 'N faixas no mesmo ORC. Comissão % entra no preço e, com vendedor, é a alíquota paga após a baixa do cliente (não no faturar nem na entrega).'}
+                    </p>
+                  </FormHelp>
                 </h4>
                 {canWrite ? (
                   <button type="button" className="btn btn-secondary btn-sm" onClick={addFaixa}>
@@ -2157,13 +2194,6 @@ export function OrcamentoFormPage() {
                   </button>
                 ) : null}
               </div>
-              <p className="form-hint" style={{ marginTop: 0 }}>
-                {form.tipo_operacao === TIPO_SERVICO
-                  ? 'Preço comercial informado (sem explosão de papel/faca). Teto para cima em múltiplo de R$ 10. NFS-e sai com o total da faixa escolhida.'
-                  : isRevendaItem(form)
-                    ? 'Preço comercial do SKU (tabela sugere; o comercial confirma). Sem ordem de produção. NF-e de mercadoria.'
-                    : 'N faixas no mesmo ORC. Comissão % entra no preço e, com vendedor, é a alíquota paga após a baixa do cliente (não no faturar nem na entrega).'}
-              </p>
               {form.faixas.map((f, i) => (
                 <div key={i} className="form-grid faixa-row">
                   <div className="form-group">
@@ -2223,7 +2253,19 @@ export function OrcamentoFormPage() {
             {!modoPrecoComercial ? (
               <div className="orc-modelos-composicao">
                 <div className="orc-section-head">
-                  <h4 className="orc-subsection-title">Composição dos modelos</h4>
+                  <h4 className="orc-subsection-title form-group__label-row">
+                    <span>Composição dos modelos</span>
+                    <FormHelp label="Sobre composição dos modelos">
+                      <p>
+                        Distribua a quantidade de cada faixa entre as artes — cada coluna é
+                        independente. Digite nas artes editáveis; o último modelo recebe o
+                        restante da própria faixa. Natureza (Novo / Repetição / Repetição c/
+                        alteração) é por arte. Cores da arte, Vlr. Arte e Fig. são opcionais; a
+                        soma do Vlr. Arte entra no total. O preço de produção (setup/perda)
+                        continua usando só a quantidade de modelos.
+                      </p>
+                    </FormHelp>
+                  </h4>
                   {(() => {
                     const faixasOk = form.faixas.filter((f) => f.quantidade > 0);
                     const matriz = matrizQuantidadesModelos(
@@ -2246,14 +2288,6 @@ export function OrcamentoFormPage() {
                     ) : null;
                   })()}
                 </div>
-                <p className="form-hint" style={{ marginTop: 0 }}>
-                  Distribua a quantidade de cada faixa entre as artes — cada coluna é
-                  independente. Digite nas artes editáveis; o último modelo recebe o
-                  restante da própria faixa. Natureza (Novo / Repetição / Repetição c/
-                  alteração) é por arte. Cores da arte, Vlr. Arte e Fig. são opcionais;
-                  a soma do Vlr. Arte entra no total. O preço de produção (setup/perda)
-                  continua usando só a quantidade de modelos.
-                </p>
                 <ModelosComposicaoEditor
                   modelos={form.modelos_composicao}
                   faixas={form.faixas}

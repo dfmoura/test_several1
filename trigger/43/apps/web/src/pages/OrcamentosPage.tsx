@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { IconDuplicate, IconEye, IconPencil } from '../components/NavIcons';
+import { FormHelp } from '../components/FormHelp';
 import { PageHeader } from '../components/PageHeader';
 import { PeriodoFiltro } from '../components/PeriodoFiltro';
 import { SortableTh } from '../components/SortableTh';
@@ -145,7 +146,17 @@ export function OrcamentosPage() {
       <PageHeader
         variant="list"
         title="Orçamentos"
-        description="Propostas — preparar, enviar link e acompanhar."
+        description={
+          <span className="page-header-desc__with-help">
+            Propostas comerciais.
+            <FormHelp label="Sobre orçamentos">
+              <p>
+                Preparar, calcular, enviar o link de aprovação e acompanhar o status do
+                cliente.
+              </p>
+            </FormHelp>
+          </span>
+        }
         actions={
           <div className="btn-row">
             {canWrite ? (

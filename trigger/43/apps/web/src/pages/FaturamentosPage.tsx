@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { FormHelp } from '../components/FormHelp';
 import { PageHeader } from '../components/PageHeader';
 import { SortableTh } from '../components/SortableTh';
 import { StatusPill } from '../components/StatusPill';
@@ -92,7 +93,17 @@ export function FaturamentosPage() {
       <PageHeader
         variant="list"
         title="Faturamentos"
-        description="FAT, cobranças e NF do pedido produzido — expedição depois."
+        description={
+          <span className="page-header-desc__with-help">
+            FAT, cobranças e NF.
+            <FormHelp label="Sobre faturamentos">
+              <p>
+                FAT, cobranças e NF do pedido produzido — expedição depois. A cobrança do saldo
+                nasce no faturar; a nota segue o certificado A1 da empresa.
+              </p>
+            </FormHelp>
+          </span>
+        }
         actions={
           <>
             <Link className="btn btn-secondary" to="/pedidos">

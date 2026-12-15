@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { FormHelp } from '../components/FormHelp';
 import { PageHeader } from '../components/PageHeader';
 import { SortableTh } from '../components/SortableTh';
 import { StatusPill } from '../components/StatusPill';
@@ -254,7 +255,17 @@ export function OrcamentoCatalogoPage() {
     <>
       <PageHeader
         title="Catálogo do orçamento"
-        description="Preços, perdas e parâmetros do motor desta empresa. Orçamentos já salvos mantêm o snapshot da época."
+        description={
+          <span className="page-header-desc__with-help">
+            Preços e parâmetros do motor.
+            <FormHelp label="Sobre o catálogo do orçamento">
+              <p>
+                Preços, perdas e parâmetros do motor desta empresa. Orçamentos já salvos
+                mantêm o snapshot da época.
+              </p>
+            </FormHelp>
+          </span>
+        }
         actions={
           <div className="btn-row">
             <Link to="/orcamentos/como-calcula" className="btn btn-secondary">
@@ -383,7 +394,12 @@ export function OrcamentoCatalogoPage() {
         ))}
       </div>
 
-      <p className="catalogo-tab-hint">{tabMeta.hint}</p>
+      <div className="form-group__label-row" style={{ margin: '0.75rem 0' }}>
+        <strong>{tabMeta.label}</strong>
+        <FormHelp label={`Sobre ${tabMeta.label}`}>
+          <p>{tabMeta.hint}</p>
+        </FormHelp>
+      </div>
 
       {loading ? (
         <p className="loading">Carregando…</p>

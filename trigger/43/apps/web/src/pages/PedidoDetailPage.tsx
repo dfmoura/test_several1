@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import { FormHelp } from '../components/FormHelp';
 import { PageHeader } from '../components/PageHeader';
 import { StatusPill } from '../components/StatusPill';
 import { DocumentoFiscalPreviaCard } from '../components/DocumentoFiscalPrevia';
@@ -456,9 +457,12 @@ export function PedidoDetailPage() {
                   </div>
                 ) : null}
                 <div className="ped-detail-total">
-                  <span>
+                  <span className="form-group__label-row">
                     {PED_TOTAL_LABEL}{' '}
                     <span className="ped-detail-total-nota">{PED_TOTAL_BASE_NOTA}</span>
+                    <FormHelp label="Sobre o total do pedido">
+                      <p>{PED_TOTAL_PROPOSTA_HINT}</p>
+                    </FormHelp>
                   </span>
                   <strong>{formatCurrency(totalPedido)}</strong>
                 </div>
@@ -479,11 +483,16 @@ export function PedidoDetailPage() {
                 ) : null}
               </div>
 
-              <p className="form-hint ped-detail-total-hint">{PED_TOTAL_PROPOSTA_HINT}</p>
-
               {podeEditarPedidoCliente ? (
                 <div className="ped-pedido-cliente-edit">
-                  <label htmlFor="ped-pedido-cliente">Pedido / OC do cliente</label>
+                  <div className="form-group__label-row">
+                    <label htmlFor="ped-pedido-cliente">Pedido / OC do cliente</label>
+                    <FormHelp label="Sobre pedido / OC do cliente">
+                      <p>
+                        Referência externa do comprador — entra nos Dados adicionais da NF-e.
+                      </p>
+                    </FormHelp>
+                  </div>
                   <div className="input-action">
                     <input
                       id="ped-pedido-cliente"
@@ -506,15 +515,20 @@ export function PedidoDetailPage() {
                       Salvar
                     </button>
                   </div>
-                  <p className="form-hint">
-                    Referência externa do comprador — entra nos Dados adicionais da NF-e.
-                  </p>
                 </div>
               ) : null}
 
               {podeEditarDesconto ? (
                 <div className="ped-pedido-cliente-edit">
-                  <label htmlFor="ped-desconto">Desconto do documento (R$)</label>
+                  <div className="form-group__label-row">
+                    <label htmlFor="ped-desconto">Desconto do documento (R$)</label>
+                    <FormHelp label="Sobre o desconto do documento">
+                      <p>
+                        Fecha o líquido do pedido e o faturamento. Não altera preço travado das
+                        etiquetas. Indisponível após faturar (use estorno).
+                      </p>
+                    </FormHelp>
+                  </div>
                   <div className="input-action">
                     <NumericInput
                       id="ped-desconto"
@@ -545,10 +559,6 @@ export function PedidoDetailPage() {
                     autoComplete="off"
                     style={{ marginTop: '0.5rem' }}
                   />
-                  <p className="form-hint">
-                    Fecha o líquido do pedido e o faturamento. Não altera preço travado das
-                    etiquetas. Indisponível após faturar (use estorno).
-                  </p>
                 </div>
               ) : null}
 
@@ -839,12 +849,19 @@ export function PedidoDetailPage() {
                     })}
                     {preview.pode_escolher_nfe_qtde_modo && !preview.ja_faturado ? (
                       <div className="form-section" style={{ marginTop: '1rem' }}>
-                        <h4 style={{ marginBottom: '0.5rem' }}>Quantidade na NF-e</h4>
-                        <p className="muted" style={{ marginTop: 0 }}>
-                          Item da nota em rolo (RL) ou etiqueta (UN). Cobrança, estoque e a grade
-                          comercial do faturamento continuam em etiquetas. Volumes de entrega
-                          (caixas) não mudam com esta escolha.
-                        </p>
+                        <div
+                          className="form-group__label-row"
+                          style={{ marginBottom: '0.5rem' }}
+                        >
+                          <h4 style={{ margin: 0 }}>Quantidade na NF-e</h4>
+                          <FormHelp label="Sobre quantidade na NF-e">
+                            <p>
+                              Item da nota em rolo (RL) ou etiqueta (UN). Cobrança, estoque e a
+                              grade comercial do faturamento continuam em etiquetas. Volumes de
+                              entrega (caixas) não mudam com esta escolha.
+                            </p>
+                          </FormHelp>
+                        </div>
                         <div className="form-row" style={{ marginBottom: '0.75rem' }}>
                           <label className="form-label" htmlFor="fat-nfe-qtde-modo">
                             Modalidade
