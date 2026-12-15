@@ -520,7 +520,6 @@ function DanfeLayout({
               <th rowSpan={2}>Quant.</th>
               <th rowSpan={2}>V. unit.</th>
               <th rowSpan={2}>V. total</th>
-              {/* Stack tipográfico (MOC): libera largura mínima para Cód. não quebrar. */}
               <th rowSpan={2} className="danfe-th-stack">
                 B.CALC.
                 <br />
@@ -531,7 +530,11 @@ function DanfeLayout({
                 <br />
                 ICMS
               </th>
-              <th rowSpan={2}>Valor IPI</th>
+              <th rowSpan={2} className="danfe-th-stack">
+                Valor
+                <br />
+                IPI
+              </th>
               <th colSpan={2}>Alíquotas</th>
             </tr>
             <tr>
@@ -542,7 +545,7 @@ function DanfeLayout({
           {itens.map((it) => (
             <tbody key={`${doc.id}-${it.numero}`} className="danfe-item-block">
               <tr>
-                <td>{it.codigo || ' '}</td>
+                <td className="danfe-td-cod">{it.codigo || ' '}</td>
                 <td className="desc">{it.descricao}</td>
                 <td>{it.ncm}</td>
                 <td className="num">
