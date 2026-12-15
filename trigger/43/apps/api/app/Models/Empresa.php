@@ -97,6 +97,18 @@ class Empresa extends Model
             ->orderByDesc('id');
     }
 
+    public function operacoesFiscais(): HasMany
+    {
+        return $this->hasMany(OperacaoFiscal::class);
+    }
+
+    public function perfisFiscais(): HasMany
+    {
+        return $this->hasMany(PerfilFiscal::class)
+            ->orderByDesc('vigencia_inicio')
+            ->orderByDesc('id');
+    }
+
     public function contasFinanceiras(): HasMany
     {
         return $this->hasMany(EmpresaContaFinanceira::class)

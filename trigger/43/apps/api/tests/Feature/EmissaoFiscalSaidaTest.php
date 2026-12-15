@@ -1279,6 +1279,27 @@ class EmissaoFiscalSaidaTest extends TestCase
         $this->assertStringContainsString('CRT 3', $msg);
     }
 
+    public function test_fase1_crt3_com_perfil_ativo_emite(): void
+    {
+        $this->habilitarSefazFake();
+        $this->empresa->crt = 3;
+        $this->empresa->regime = 'LUCRO_REAL';
+        $this->empresa->save();
+
+        app(\App\Services\Fiscal\PerfilFiscalSeedService::class)->ensureCanonicos($this->empresa);
+        app(\App\Services\Fiscal\PerfilFiscalService::class)->upsertRegimeNormal($this->empresa, [
+            'finalidade' => 'VENDA_PA',
+            'cst_icms' => '00',
+            'p_icms' => '18.0000',
+            'ativo' => true,
+        ]);
+
+        $ped = $this->criarPedidoProduzido();
+        $ok = $this->withHeaders($this->h())->postJson("/api/v1/pedidos/{$ped->id}/faturar");
+        $ok->assertCreated();
+        $this->assertSame('AUTORIZADO', $ok->json('data.documentos_fiscais.0.status'));
+    }
+
     public function test_fase0_ncm_ausente_bloqueia_emissao(): void
     {
         $this->habilitarSefazFake();

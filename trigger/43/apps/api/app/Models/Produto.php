@@ -23,6 +23,7 @@ class Produto extends Model
         'descricao_fiscal',
         'descricao_comercial',
         'grupo',
+        'grupo_tributario',
         'ncm',
         'cest',
         'origem',

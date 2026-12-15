@@ -17,8 +17,10 @@ use App\Services\Fiscal\NfeItemTexto;
 use App\Services\Fiscal\FiscalSaidaTransporte;
 use App\Services\Fiscal\NfeChaveAcesso;
 use App\Services\Fiscal\NfePaQtdeModalidade;
+use App\Services\Fiscal\PerfilFiscalResolver;
 use App\Services\Producao\PaEmbalagemService;
 use App\Support\PadraoDecimal;
+use InvalidArgumentException;
 
 /**
  * Monta XML NF-e 4.00 (infNFe) a partir do FAT — sem JSON Focus.
@@ -29,6 +31,7 @@ final class NfeXmlBuilder
         private readonly PaEmbalagemService $embalagem,
         private readonly FiscalSaidaTransporte $transporte,
         private readonly NfePaQtdeModalidade $qtdeModo,
+        private readonly PerfilFiscalResolver $perfilFiscal,
     ) {}
 
     /**
@@ -92,12 +95,15 @@ final class NfeXmlBuilder
         $modFrete = $this->modFrete($fat);
         $idDest = $ufEmp === $ufDest ? 1 : 2;
         $cMunFG = preg_replace('/\D/', '', (string) $empresa->ibge) ?: '0000000';
-        $natOp = $this->esc(FiscalSaidaDefaults::natureza($familia));
+        $tribCabeca = $this->perfilFiscal->paraItem($empresa, $familia, null, $ufEmp, $ufDest);
+        $natOp = $this->esc($tribCabeca['nat_op']);
 
         $dets = '';
         $n = 0;
         $ibsTot = ['vbc' => '0.00', 'vuf' => '0.00', 'vmun' => '0.00', 'vibs' => '0.00', 'vcbs' => '0.00'];
         $vNfTot = '0.00';
+        $vIcmsTot = '0.00';
+        $vBcIcmsTot = '0.00';
         foreach ($itens as $linha) {
             $n++;
             $aplicado = $this->qtdeModo->aplicarItem($linha, $embs, $modoQtde);
@@ -113,16 +119,18 @@ final class NfeXmlBuilder
             // vUnCom derivado de vProd/qCom para passar cStat 629 (q*u ≈ vProd)
             $unit = $this->vUnComCompativel($qtde, $bruto);
             $un = strtoupper(trim((string) ($linha['unidade'] ?: $produto?->unidade_comercial ?: 'UN')));
-            $cfop = FiscalSaidaDefaults::cfopSaida(
+            $trib = $this->perfilFiscal->paraItem(
+                $empresa,
                 (string) ($linha['familia_fiscal'] ?? $familia),
+                $produto,
                 $ufEmp,
                 $ufDest,
-                $produto?->cfop_saida_padrao
             );
+            $cfop = $trib['cfop'];
             $ncm = $this->ncm($produto);
-            $csosn = $produto?->csosn ?: FiscalSaidaDefaults::CSOSN_SIMPLES;
-            $cstPis = $produto?->cst_pis ?: FiscalSaidaDefaults::CST_PIS;
-            $cstCofins = $produto?->cst_cofins ?: FiscalSaidaDefaults::CST_COFINS;
+            $csosn = $trib['csosn'] ?: ($produto?->csosn ?: FiscalSaidaDefaults::CSOSN_SIMPLES);
+            $cstPis = $trib['cst_pis'] ?: FiscalSaidaDefaults::CST_PIS;
+            $cstCofins = $trib['cst_cofins'] ?: FiscalSaidaDefaults::CST_COFINS;
             $origem = (int) ($produto?->origem ?? 0);
             $cProd = $this->esc($produto?->codigo ?: 'FAT'.$n);
             $xProd = $this->esc(NfeItemTexto::xProd(
@@ -153,6 +161,10 @@ final class NfeXmlBuilder
             $vItem = NfeIbsCbs::vItem($baseIbs, $ibs['vibs'], $ibs['vcbs'], $agoraSp);
             $vNfTot = $this->soma2($vNfTot, $vItem);
 
+            $icms = $this->icmsXml($empresa, $origem, $csosn, $trib, $baseIbs);
+            $vBcIcmsTot = $this->soma2($vBcIcmsTot, $icms['v_bc']);
+            $vIcmsTot = $this->soma2($vIcmsTot, $icms['v_icms']);
+
             $dets .= '<det nItem="'.$n.'">'
                 .'<prod>'
                 .'<cProd>'.$cProd.'</cProd>'
@@ -174,7 +186,7 @@ final class NfeXmlBuilder
                 .'<indTot>1</indTot>'
                 .'</prod>'
                 .'<imposto>'
-                .$this->icmsXml($empresa, $origem, $csosn)
+                .$icms['xml']
                 .'<PIS><PISOutr><CST>'.$cstPis.'</CST><vBC>0.00</vBC><pPIS>0.00</pPIS><vPIS>0.00</vPIS></PISOutr></PIS>'
                 .'<COFINS><COFINSOutr><CST>'.$cstCofins.'</CST><vBC>0.00</vBC><pCOFINS>0.00</pCOFINS><vCOFINS>0.00</vCOFINS></COFINSOutr></COFINS>'
                 .$ibs['xml']
@@ -216,7 +228,7 @@ final class NfeXmlBuilder
             .$destXml
             .$dets
             .'<total><ICMSTot>'
-            .'<vBC>0.00</vBC><vICMS>0.00</vICMS><vICMSDeson>0.00</vICMSDeson>'
+            .'<vBC>'.$vBcIcmsTot.'</vBC><vICMS>'.$vIcmsTot.'</vICMS><vICMSDeson>0.00</vICMSDeson>'
             .'<vFCP>0.00</vFCP><vBCST>0.00</vBCST><vST>0.00</vST><vFCPST>0.00</vFCPST><vFCPSTRet>0.00</vFCPSTRet>'
             .'<vProd>'.$valorProd.'</vProd><vFrete>0.00</vFrete><vSeg>0.00</vSeg><vDesc>'.$valorDesc.'</vDesc>'
             .'<vII>0.00</vII><vIPI>0.00</vIPI><vIPIDevol>0.00</vIPIDevol>'
@@ -316,21 +328,77 @@ final class NfeXmlBuilder
     }
 
     /**
-     * CSOSN só com CRT 1 ou 4. CRT 2/3 usa CST (cStat 591 se mandar CSOSN).
+     * CSOSN com CRT 1/4 (ou perfil sem CST). Regime normal: CST do perfil — sem CST 40 silencioso.
+     *
+     * @param  array<string, mixed>  $trib
+     * @return array{xml: string, v_bc: string, v_icms: string}
      */
-    private function icmsXml(Empresa $empresa, int $origem, string $csosn): string
+    private function icmsXml(Empresa $empresa, int $origem, string $csosn, array $trib, string $baseItem): array
     {
         $crt = (int) ($empresa->crt ?? 1);
-        if (in_array($crt, [1, 4], true)) {
+        $cst = preg_replace('/\D/', '', (string) ($trib['cst_icms'] ?? '')) ?: '';
+        $usaCsosn = in_array($crt, [1, 4], true) || ($cst === '' && ($trib['csosn'] ?? null));
+
+        if ($usaCsosn && in_array($crt, [1, 4], true)) {
             $cod = preg_replace('/\D/', '', $csosn) ?: FiscalSaidaDefaults::CSOSN_SIMPLES;
             if (! in_array($cod, ['102', '103', '300', '400'], true)) {
                 $cod = FiscalSaidaDefaults::CSOSN_SIMPLES;
             }
 
-            return '<ICMS><ICMSSN102><orig>'.$origem.'</orig><CSOSN>'.$cod.'</CSOSN></ICMSSN102></ICMS>';
+            return [
+                'xml' => '<ICMS><ICMSSN102><orig>'.$origem.'</orig><CSOSN>'.$cod.'</CSOSN></ICMSSN102></ICMS>',
+                'v_bc' => '0.00',
+                'v_icms' => '0.00',
+            ];
         }
 
-        return '<ICMS><ICMS40><orig>'.$origem.'</orig><CST>40</CST></ICMS40></ICMS>';
+        if ($cst === '') {
+            throw new InvalidArgumentException(
+                'Regime normal sem CST ICMS no perfil fiscal — ver ADR_PERFIL_FISCAL_OPERACAO.'
+            );
+        }
+
+        $cst = str_pad(substr($cst, -2), 2, '0', STR_PAD_LEFT);
+        $pIcms = PadraoDecimal::roundHalfUp((string) ($trib['p_icms'] ?? '0'), PadraoDecimal::SCALE_PERCENT);
+        $modBc = (int) ($trib['mod_bc'] ?? 3);
+
+        if (in_array($cst, ['40', '41', '50'], true)) {
+            return [
+                'xml' => '<ICMS><ICMS40><orig>'.$origem.'</orig><CST>'.$cst.'</CST></ICMS40></ICMS>',
+                'v_bc' => '0.00',
+                'v_icms' => '0.00',
+            ];
+        }
+
+        $vBc = $this->money($baseItem);
+        $vIcms = $this->money(bcmul($vBc, bcdiv($pIcms, '100', 8), 8));
+
+        if ($cst === '00') {
+            return [
+                'xml' => '<ICMS><ICMS00>'
+                    .'<orig>'.$origem.'</orig><CST>00</CST>'
+                    .'<modBC>'.$modBc.'</modBC>'
+                    .'<vBC>'.$vBc.'</vBC>'
+                    .'<pICMS>'.$this->money($pIcms).'</pICMS>'
+                    .'<vICMS>'.$vIcms.'</vICMS>'
+                    .'</ICMS00></ICMS>',
+                'v_bc' => $vBc,
+                'v_icms' => $vIcms,
+            ];
+        }
+
+        // Demais CSTs: ICMS90 com BC/alíquota do perfil (contador preenche).
+        return [
+            'xml' => '<ICMS><ICMS90>'
+                .'<orig>'.$origem.'</orig><CST>'.$cst.'</CST>'
+                .'<modBC>'.$modBc.'</modBC>'
+                .'<vBC>'.$vBc.'</vBC>'
+                .'<pICMS>'.$this->money($pIcms).'</pICMS>'
+                .'<vICMS>'.$vIcms.'</vICMS>'
+                .'</ICMS90></ICMS>',
+            'v_bc' => $vBc,
+            'v_icms' => $vIcms,
+        ];
     }
 
     /** cStat 696 — não contribuinte (indIEDest 9) é consumidor final. */

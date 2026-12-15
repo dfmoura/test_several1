@@ -104,10 +104,36 @@ const TABS = [
   'Contas',
   'Sócios',
   'Histórico',
+  'Perfil fiscal',
   'Operação',
   'Certificado A1',
 ] as const;
 type Tab = (typeof TABS)[number];
+
+type PerfilFiscalDiagnostico = {
+  crt: number;
+  regime: string | null;
+  exige_perfil: boolean;
+  perfil_completo: boolean;
+  apto_emissao_regime: boolean;
+  mensagem: string;
+};
+
+type PerfilFiscalOperacao = {
+  id: number;
+  codigo: string;
+  nome: string;
+  finalidade: string;
+  nat_op: string;
+  cfop_interno: string;
+  cfop_interestadual: string;
+  ativo: boolean;
+};
+
+type PerfilFiscalPainel = {
+  operacoes: PerfilFiscalOperacao[];
+  diagnostico: PerfilFiscalDiagnostico;
+};
 
 type ExclusaoPreflight = {
   pode_excluir: boolean;
@@ -326,6 +352,17 @@ export function EmpresasPage() {
   const certFileRef = useRef<HTMLInputElement | null>(null);
   const selectedIdRef = useRef<number | null>(null);
   const openedFromQuery = useRef(false);
+  const [perfilPainel, setPerfilPainel] = useState<PerfilFiscalPainel | null>(null);
+  const [perfilLoading, setPerfilLoading] = useState(false);
+  const [perfilSaving, setPerfilSaving] = useState(false);
+  const [perfilForm, setPerfilForm] = useState({
+    finalidade: 'VENDA_PA',
+    cst_icms: '',
+    p_icms: '',
+    cfop_interno: '5101',
+    cfop_interestadual: '6101',
+    nat_op: 'VENDA DE PRODUCAO DO ESTABELECIMENTO',
+  });
 
   useEffect(() => {
     void (async () => {
@@ -384,6 +421,35 @@ export function EmpresasPage() {
       }
     })();
   }, [selected?.id, canEdit]);
+
+  useEffect(() => {
+    if (!selected || tab !== 'Perfil fiscal') return;
+    const empId = selected.id;
+    setPerfilLoading(true);
+    void (async () => {
+      try {
+        const res = await api.get<{ data: PerfilFiscalPainel }>('/perfis-fiscais', empId);
+        if (selectedIdRef.current !== empId) return;
+        setPerfilPainel(res.data);
+        const pa = res.data.operacoes.find((o) => o.finalidade === 'VENDA_PA');
+        if (pa) {
+          setPerfilForm((f) => ({
+            ...f,
+            finalidade: 'VENDA_PA',
+            cfop_interno: pa.cfop_interno,
+            cfop_interestadual: pa.cfop_interestadual,
+            nat_op: pa.nat_op,
+          }));
+        }
+      } catch (err) {
+        if (selectedIdRef.current !== empId) return;
+        setError(fieldErrors(err));
+        setPerfilPainel(null);
+      } finally {
+        if (selectedIdRef.current === empId) setPerfilLoading(false);
+      }
+    })();
+  }, [selected?.id, tab]);
 
   useEffect(() => {
     if (!selected || tab !== 'Certificado A1') return;
@@ -1663,6 +1729,175 @@ export function EmpresasPage() {
               </div>
             )}
 
+            {tab === 'Perfil fiscal' && (
+              <div className="form-section">
+                <div className="panel-title">
+                  <div className="form-group__label-row">
+                    <h3>Perfil fiscal de saída</h3>
+                    <FormHelp label="Sobre o perfil fiscal">
+                      <p>
+                        Define CFOP/CST/alíquotas da NF-e de venda por EMP e vigência. Simples usa
+                        o canônico (CSOSN 102). Regime normal (CRT 3) exige CST configurado pelo
+                        contador — sem inventar isenção.
+                      </p>
+                    </FormHelp>
+                  </div>
+                </div>
+                {perfilLoading ? (
+                  <p className="form-hint">Carregando perfil…</p>
+                ) : perfilPainel ? (
+                  <>
+                    <div
+                      className={`alert ${
+                        perfilPainel.diagnostico.apto_emissao_regime
+                          ? 'alert-success'
+                          : 'alert-warning'
+                      } fiscal-pendencias`}
+                    >
+                      {perfilPainel.diagnostico.mensagem}
+                    </div>
+                    <div className="form-grid" style={{ marginBottom: '1rem' }}>
+                      <div className="form-group">
+                        <label>Operações canônicas</label>
+                        <ul className="form-hint" style={{ margin: 0, paddingLeft: '1.1rem' }}>
+                          {perfilPainel.operacoes.map((o) => (
+                            <li key={o.id}>
+                              {o.codigo} · {o.finalidade} · CFOP {o.cfop_interno}/{o.cfop_interestadual}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    </div>
+                    {perfilPainel.diagnostico.exige_perfil && canEdit ? (
+                      <>
+                        <p className="form-hint" style={{ marginBottom: '0.75rem' }}>
+                          Configure o default de regime normal (VENDA_PA). Valores fiscais são do
+                          contador da EMP — o sistema não inventa alíquota.
+                        </p>
+                        <div className="form-grid">
+                          <div className="form-group">
+                            <label>Finalidade</label>
+                            <select
+                              value={perfilForm.finalidade}
+                              onChange={(e) => {
+                                const finalidade = e.target.value;
+                                const op = perfilPainel.operacoes.find(
+                                  (o) => o.finalidade === finalidade,
+                                );
+                                setPerfilForm((f) => ({
+                                  ...f,
+                                  finalidade,
+                                  cfop_interno: op?.cfop_interno ?? f.cfop_interno,
+                                  cfop_interestadual:
+                                    op?.cfop_interestadual ?? f.cfop_interestadual,
+                                  nat_op: op?.nat_op ?? f.nat_op,
+                                }));
+                              }}
+                            >
+                              <option value="VENDA_PA">VENDA_PA</option>
+                              <option value="VENDA_REV">VENDA_REV</option>
+                            </select>
+                          </div>
+                          <div className="form-group">
+                            <label>CST ICMS</label>
+                            <input
+                              value={perfilForm.cst_icms}
+                              onChange={(e) =>
+                                setPerfilForm((f) => ({ ...f, cst_icms: e.target.value }))
+                              }
+                              placeholder="00"
+                              maxLength={3}
+                            />
+                          </div>
+                          <div className="form-group">
+                            <label>Alíquota ICMS (%)</label>
+                            <input
+                              value={perfilForm.p_icms}
+                              onChange={(e) =>
+                                setPerfilForm((f) => ({ ...f, p_icms: e.target.value }))
+                              }
+                              inputMode="decimal"
+                            />
+                          </div>
+                          <div className="form-group">
+                            <label>CFOP interno</label>
+                            <input
+                              value={perfilForm.cfop_interno}
+                              onChange={(e) =>
+                                setPerfilForm((f) => ({
+                                  ...f,
+                                  cfop_interno: e.target.value,
+                                }))
+                              }
+                              maxLength={4}
+                            />
+                          </div>
+                          <div className="form-group">
+                            <label>CFOP interestadual</label>
+                            <input
+                              value={perfilForm.cfop_interestadual}
+                              onChange={(e) =>
+                                setPerfilForm((f) => ({
+                                  ...f,
+                                  cfop_interestadual: e.target.value,
+                                }))
+                              }
+                              maxLength={4}
+                            />
+                          </div>
+                          <div className="form-group span-2">
+                            <label>Natureza da operação</label>
+                            <input
+                              value={perfilForm.nat_op}
+                              onChange={(e) =>
+                                setPerfilForm((f) => ({ ...f, nat_op: e.target.value }))
+                              }
+                              maxLength={60}
+                            />
+                          </div>
+                        </div>
+                        <div style={{ marginTop: '0.75rem', display: 'flex', gap: '0.5rem' }}>
+                          <button
+                            type="button"
+                            className="btn btn-primary"
+                            disabled={perfilSaving}
+                            onClick={() => {
+                              if (!selected) return;
+                              setPerfilSaving(true);
+                              setError('');
+                              void (async () => {
+                                try {
+                                  const res = await api.post<{
+                                    data: {
+                                      diagnostico: PerfilFiscalDiagnostico;
+                                    };
+                                  }>('/perfis-fiscais/regime-normal', perfilForm, selected.id);
+                                  setMessage('Perfil fiscal de regime normal ativado.');
+                                  setPerfilPainel((p) =>
+                                    p
+                                      ? { ...p, diagnostico: res.data.diagnostico }
+                                      : p,
+                                  );
+                                } catch (err) {
+                                  setError(fieldErrors(err));
+                                } finally {
+                                  setPerfilSaving(false);
+                                }
+                              })();
+                            }}
+                          >
+                            {perfilSaving ? 'Salvando…' : 'Ativar perfil regime normal'}
+                          </button>
+                        </div>
+                      </>
+                    ) : null}
+                  </>
+                ) : (
+                  <p className="form-hint">Não foi possível carregar o perfil fiscal.</p>
+                )}
+              </div>
+            )}
+
             {tab === 'Operação' && (
               <div className="form-section">
                 <div className="panel-title">
@@ -1938,7 +2173,7 @@ export function EmpresasPage() {
               </div>
             )}
 
-            {tab !== 'Certificado A1' ? (
+            {tab !== 'Certificado A1' && tab !== 'Perfil fiscal' ? (
             <div className="form-actions">
               {canEdit ? (
                 <button

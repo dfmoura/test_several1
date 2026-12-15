@@ -1,6 +1,6 @@
 # ADR — Perfil fiscal de operação (compra / venda / EMP)
 
-**Status:** Aceito (Fase 0 nesta fatia; Fases 1–4 planejadas)  
+**Status:** Aceito (Fases 0–1 nesta fatia; Fases 2–4 planejadas)  
 **Data:** 2026-12-15  
 **Contexto:** cadastro de impostos compra/venda e da EMP · espelho NF-e · emissão SEFAZ  
 **Relacionada:** `ADR_ENTRADA_XML_ESPELHO.md` · `ADR_EMISSAO_NFE_SEFAZ_DIRETO.md` · `ADR_EMISSAO_NFE_NFSE.md` · `ADR_NATUREZAS_GERENCIAIS.md` · `ADR_OPERACOES_SAIDA.md` · estudo `../32` (`VERIFICACAO_IMPOSTO_ORCAMENTO.txt`)
@@ -32,8 +32,8 @@ EMP:    regime/CRT vigentes; perfil só ativo com vigência válida
 
 | Fase | Entrega | Estado |
 |------|---------|--------|
-| **0** | Checklist: CRT ∉ {1,4} bloqueia sem perfil; PA/REV sem NCM 8 dígitos bloqueia; espelho compra expõe `v_bc` / `p_ipi` | **Esta fatia** |
-| **1** | Tabelas `operacoes_fiscais` + `perfis_fiscais` (EMP, vigência); `grupo_tributario` no SKU; `PerfilFiscalResolver`; seed Simples = comportamento atual; Lucro Real inativo | Próxima |
+| **0** | Checklist: CRT ∉ {1,4} bloqueia sem perfil; PA/REV sem NCM 8 dígitos bloqueia; espelho compra expõe `v_bc` / `p_ipi` | **Feito** |
+| **1** | Tabelas `operacoes_fiscais` + `perfis_fiscais` (EMP, vigência); `grupo_tributario` no SKU; `PerfilFiscalResolver`; seed Simples = comportamento atual; Lucro Real inativo até contador ativar; checklist/emissão usam resolver; UX Empresas → Perfil fiscal | **Esta fatia** |
 | **2** | ORC `imposto_pct` consome perfil (ADR própria; motor R1–R20) | Depois |
 | **3** | Compra: perfil só sugere; OC estimativa pode usar perfil/TIPI como 3ª opção; confronto OC × XML | Depois |
 | **4** | Virada Lucro Real: ativar perfis + créditos do espelho na mesma data | Depois |
@@ -42,8 +42,19 @@ EMP:    regime/CRT vigentes; perfil só ativo com vigência válida
 
 - **NAT** (`naturezas_gerenciais`) = classificação de dinheiro — **não** é operação fiscal.  
 - **natOp / CFOP** = saída da operação/perfil — **não** reutilizar tabela NAT.  
-- **DANFE / prévia de venda:** não exibir BC/alíq./valores ICMS·IPI inventados (zeros) até a Fase 1 alimentar o XML.  
+- **DANFE / prévia de venda:** BC/alíq. ICMS só quando o perfil de regime normal alimenta o XML (Fase 1); Simples permanece sem inventar.  
 - **ORC:** `imposto_pct` comercial permanece desligado do SEFAZ até Fase 2.
+
+### Superfície Fase 1
+
+| Peça | Papel |
+|------|--------|
+| `operacoes_fiscais` (OFIS-) | Catálogo EMP: VENDA_PA / VENDA_REV + natOp + CFOP |
+| `perfis_fiscais` | Vigência + `aplica_crt` + CSOSN ou CST/alíquotas; NCM/grupo opcionais |
+| `produtos.grupo_tributario` | Gancho para exceção (resolução futura) |
+| `PerfilFiscalResolver` | NCM > grupo > default op > `FiscalSaidaDefaults` |
+| Seed canônico | CRT 1/4 ativo = CSOSN 102; CRT 3 sem perfil até `POST /perfis-fiscais/regime-normal` |
+| UX | Empresas → aba **Perfil fiscal** (só edita regime normal com `empresas.gerir`) |
 
 ## Proibido
 
@@ -52,15 +63,14 @@ EMP:    regime/CRT vigentes; perfil só ativo com vigência válida
 3. Emitir CRT 2/3 como CST 40 “isento” silencioso.  
 4. Fallback silencioso de NCM (`48211000`) na emissão quando o SKU PA/REV não tem NCM 8 dígitos.  
 5. Fundir com `naturezas_gerenciais` ou reutilizar o nome `natureza_*` para operação fiscal.  
-6. Colunas fiscais no DANFE de **venda** com valores inventados.  
+6. Colunas fiscais no DANFE de **venda** com valores inventados (zeros) fora do perfil.  
 7. Ligar ORC ao perfil sem ADR própria da Fase 2.
 
-## Fora de escopo (esta fatia)
+## Fora de escopo (Fases 2+)
 
-- Schema `operacoes_fiscais` / `perfis_fiscais`  
-- Cálculo ICMS/IPI/PIS/COFINS no `NfeXmlBuilder`  
-- Colunas BC/ICMS/IPI no DANFE de venda  
 - `imposto_pct` do ORC · SPED · motor fiscal externo  
+- Exceções NCM/grupo na UX (coluna e resolver já aceitam)  
+- PIS/COFINS com BC/alíquota cheia no XML (CST permanece; valores 0 até expansão)
 
 ## Aceite (Fase 0)
 
@@ -68,3 +78,12 @@ EMP:    regime/CRT vigentes; perfil só ativo com vigência válida
 - [x] Espelho compra: API + UI com BC ICMS, alíq. ICMS, alíq. IPI (cópia)  
 - [x] Checklist bloqueia CRT ≠ 1/4 e NCM inválido em PA/REV  
 - [x] Testes EntradaXmlAssist + emissão/checklist  
+
+## Aceite (Fase 1)
+
+- [x] Schema `operacoes_fiscais` + `perfis_fiscais` + `produtos.grupo_tributario`  
+- [x] Seed Simples canônico no onboarding e backfill  
+- [x] Checklist libera CRT 3 só com perfil CST completo  
+- [x] `NfeXmlBuilder` consome resolver (sem CST 40 silencioso)  
+- [x] API + aba Empresas → Perfil fiscal  
+- [x] Testes resolver + emissão CRT 3 com perfil  

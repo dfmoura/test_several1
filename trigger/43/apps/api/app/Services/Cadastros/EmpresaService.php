@@ -97,6 +97,8 @@ class EmpresaService
         'empresa_ativacoes',
         'empresa_certificados_a1',
         'empresa_fiscal_historicos',
+        'perfis_fiscais',
+        'operacoes_fiscais',
         'implantacao_aceites',
         'bens_patrimoniais',
         'orc_catalogo_papeis',

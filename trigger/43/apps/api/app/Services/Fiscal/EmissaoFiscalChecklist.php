@@ -24,6 +24,7 @@ class EmissaoFiscalChecklist
         private readonly FiscalEmissorPolicy $emissorPolicy,
         private readonly EstoqueSaidaVendaService $saidaVenda,
         private readonly NfeAutorizacaoService $nfeSefaz,
+        private readonly PerfilFiscalResolver $perfilFiscal,
     ) {}
 
     /**
@@ -244,16 +245,21 @@ class EmissaoFiscalChecklist
     }
 
     /**
-     * Regime normal sem perfil fiscal: não emitir CST 40 “isento” silencioso.
+     * Regime normal sem perfil fiscal completo: não emitir CST 40 “isento” silencioso.
      *
      * @return list<string>
      */
     private function pendenciasPerfilFiscalEmitente(Empresa $empresa): array
     {
-        $crt = (int) ($empresa->crt ?? 0);
-        if (in_array($crt, [1, 4], true)) {
+        if (! $this->perfilFiscal->exigePerfilConfigurado($empresa)) {
             return [];
         }
+
+        if ($this->perfilFiscal->perfilEmitenteCompleto($empresa)) {
+            return [];
+        }
+
+        $crt = (int) ($empresa->crt ?? 0);
 
         return [
             'Emitente NF-e: regime normal (CRT '.$crt.') exige perfil fiscal configurado — ver ADR_PERFIL_FISCAL_OPERACAO.',

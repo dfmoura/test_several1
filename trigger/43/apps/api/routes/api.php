@@ -12,6 +12,7 @@ use App\Http\Controllers\Api\V1\BacklogController;
 use App\Http\Controllers\Api\V1\CondicaoPagamentoSugestaoController;
 use App\Http\Controllers\Api\V1\CalendarioController;
 use App\Http\Controllers\Api\V1\DepartamentoController;
+use App\Http\Controllers\Api\V1\PerfilFiscalController;
 use App\Http\Controllers\Api\V1\DfeCaixaController;
 use App\Http\Controllers\Api\V1\NfseCaixaController;
 use App\Http\Controllers\Api\V1\NfeEntradaController;
@@ -163,6 +164,11 @@ Route::prefix('v1')->group(function () {
         Route::get('/empresas/{empresa}/certificado-a1', [EmpresaCertificadoA1Controller::class, 'show']);
         Route::post('/empresas/{empresa}/certificado-a1', [EmpresaCertificadoA1Controller::class, 'store']);
         Route::delete('/empresas/{empresa}/certificado-a1', [EmpresaCertificadoA1Controller::class, 'destroy']);
+
+        Route::get('/perfis-fiscais', [PerfilFiscalController::class, 'index']);
+        Route::get('/perfis-fiscais/diagnostico', [PerfilFiscalController::class, 'diagnostico']);
+        Route::post('/perfis-fiscais/seed-canonicos', [PerfilFiscalController::class, 'seedCanonicos']);
+        Route::post('/perfis-fiscais/regime-normal', [PerfilFiscalController::class, 'upsertRegimeNormal']);
 
         Route::get('/parametros', [ParametroController::class, 'index']);
         Route::put('/parametros', [ParametroController::class, 'upsert']);

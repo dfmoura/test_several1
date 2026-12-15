@@ -15,6 +15,7 @@ use App\Services\Cadastros\CondicaoPagamentoSugestaoService;
 use App\Services\Cadastros\DepartamentoService;
 use App\Services\Cadastros\NaturezaGerencialService;
 use App\Services\Codigo\CodigoGenerator;
+use App\Services\Fiscal\PerfilFiscalSeedService;
 use App\Services\Comercial\FacasMapaService;
 use App\Services\Comercial\Orcamento\OrcamentoCatalogoAdminService;
 use App\Services\Consulta\BrasilApiClient;
@@ -56,6 +57,7 @@ class EmpresaOnboardingService
         private readonly BemPatrimonialService $patrimonio,
         private readonly DepartamentoService $departamentos,
         private readonly CondicaoPagamentoSugestaoService $condicoesPagamento,
+        private readonly PerfilFiscalSeedService $perfisFiscais,
         private readonly EmpresaAtivacaoService $ativacao,
         private readonly NaturezaGerencialService $naturezas,
         private readonly BrasilApiClient $brasilApiClient,
@@ -174,6 +176,7 @@ class EmpresaOnboardingService
             $this->facas->seedFromJson(null, false, $empresa->id);
             $this->departamentos->ensureCanonicos($empresa);
             $this->condicoesPagamento->ensureCanonicos($empresa);
+            $this->perfisFiscais->ensureCanonicos($empresa);
             $this->patrimonio->seedModeloInicial($empresa);
             $this->ativacao->provisionar($empresa);
             $this->ativacao->herdarPagamentoDaConta($user, $empresa);

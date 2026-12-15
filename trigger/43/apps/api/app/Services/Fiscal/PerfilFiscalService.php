@@ -1,0 +1,263 @@
+<?php
+
+namespace App\Services\Fiscal;
+
+use App\Models\Empresa;
+use App\Models\OperacaoFiscal;
+use App\Models\PerfilFiscal;
+use App\Support\PadraoDecimal;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * CRUD / diagnóstico de perfil fiscal — ADR_PERFIL_FISCAL_OPERACAO Fase 1.
+ */
+class PerfilFiscalService
+{
+    public function __construct(
+        private readonly PerfilFiscalSeedService $seed,
+        private readonly PerfilFiscalResolver $resolver,
+    ) {}
+
+    /**
+     * @return array{
+     *   operacoes: list<array<string, mixed>>,
+     *   perfis: list<array<string, mixed>>,
+     *   diagnostico: array<string, mixed>
+     * }
+     */
+    public function painel(Empresa $empresa): array
+    {
+        $this->seed->ensureCanonicos($empresa);
+
+        $ops = OperacaoFiscal::query()
+            ->where('empresa_id', $empresa->id)
+            ->orderBy('finalidade')
+            ->orderBy('id')
+            ->get()
+            ->map(fn (OperacaoFiscal $o) => $this->operacaoOut($o))
+            ->all();
+
+        $perfis = PerfilFiscal::query()
+            ->with('operacao')
+            ->where('empresa_id', $empresa->id)
+            ->orderByDesc('vigencia_inicio')
+            ->orderByDesc('id')
+            ->get()
+            ->map(fn (PerfilFiscal $p) => $this->perfilOut($p))
+            ->all();
+
+        return [
+            'operacoes' => $ops,
+            'perfis' => $perfis,
+            'diagnostico' => $this->diagnostico($empresa),
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function diagnostico(Empresa $empresa): array
+    {
+        $exige = $this->resolver->exigePerfilConfigurado($empresa);
+        $completo = $this->resolver->perfilEmitenteCompleto($empresa);
+
+        return [
+            'crt' => (int) ($empresa->crt ?? 0),
+            'regime' => $empresa->regime,
+            'exige_perfil' => $exige,
+            'perfil_completo' => $completo,
+            'apto_emissao_regime' => ! $exige || $completo,
+            'mensagem' => $this->mensagemDiagnostico($exige, $completo, (int) ($empresa->crt ?? 0)),
+        ];
+    }
+
+    /**
+     * Ativa/atualiza o perfil default de regime normal (CRT 3) para uma finalidade.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    public function upsertRegimeNormal(Empresa $empresa, array $data): array
+    {
+        $this->seed->ensureCanonicos($empresa);
+
+        $finalidade = (string) ($data['finalidade'] ?? OperacaoFiscal::FINALIDADE_VENDA_PA);
+        if (! in_array($finalidade, OperacaoFiscal::FINALIDADES, true)) {
+            throw ValidationException::withMessages([
+                'finalidade' => 'Finalidade inválida (VENDA_PA ou VENDA_REV).',
+            ]);
+        }
+
+        $cst = preg_replace('/\D/', '', (string) ($data['cst_icms'] ?? '')) ?: '';
+        if (strlen($cst) < 2 || strlen($cst) > 3) {
+            throw ValidationException::withMessages([
+                'cst_icms' => 'CST ICMS obrigatório (2 ou 3 dígitos) para regime normal.',
+            ]);
+        }
+
+        $pIcms = array_key_exists('p_icms', $data) && $data['p_icms'] !== null && $data['p_icms'] !== ''
+            ? PadraoDecimal::roundHalfUp((string) $data['p_icms'], PadraoDecimal::SCALE_PERCENT)
+            : '0.0000';
+
+        if (in_array($cst, ['00', '10', '20'], true) && bccomp($pIcms, '0', PadraoDecimal::SCALE_PERCENT) <= 0) {
+            throw ValidationException::withMessages([
+                'p_icms' => 'Alíquota ICMS obrigatória para CST '.$cst.'.',
+            ]);
+        }
+
+        $op = OperacaoFiscal::query()
+            ->where('empresa_id', $empresa->id)
+            ->where('finalidade', $finalidade)
+            ->where('ativo', true)
+            ->first();
+
+        if ($op === null) {
+            throw ValidationException::withMessages([
+                'finalidade' => 'Operação fiscal canônica ausente — execute o seed.',
+            ]);
+        }
+
+        if (isset($data['cfop_interno']) || isset($data['cfop_interestadual']) || isset($data['nat_op'])) {
+            $op->fill([
+                'cfop_interno' => isset($data['cfop_interno'])
+                    ? (preg_replace('/\D/', '', (string) $data['cfop_interno']) ?: $op->cfop_interno)
+                    : $op->cfop_interno,
+                'cfop_interestadual' => isset($data['cfop_interestadual'])
+                    ? (preg_replace('/\D/', '', (string) $data['cfop_interestadual']) ?: $op->cfop_interestadual)
+                    : $op->cfop_interestadual,
+                'nat_op' => isset($data['nat_op'])
+                    ? mb_substr(trim((string) $data['nat_op']), 0, 60)
+                    : $op->nat_op,
+            ])->save();
+        }
+
+        $perfil = DB::transaction(function () use ($empresa, $op, $data, $cst, $pIcms) {
+            $hoje = now()->toDateString();
+            $aberto = PerfilFiscal::query()
+                ->where('empresa_id', $empresa->id)
+                ->where('operacao_fiscal_id', $op->id)
+                ->whereNull('ncm')
+                ->where(function ($q) {
+                    $q->whereNull('grupo_tributario')->orWhere('grupo_tributario', '');
+                })
+                ->whereNull('vigencia_fim')
+                ->get()
+                ->first(fn (PerfilFiscal $p) => $p->aplicaCrt(3));
+
+            if ($aberto) {
+                $aberto->update([
+                    'vigencia_fim' => $hoje,
+                    'ativo' => false,
+                ]);
+            }
+
+            return PerfilFiscal::query()->create([
+                'empresa_id' => $empresa->id,
+                'operacao_fiscal_id' => $op->id,
+                'vigencia_inicio' => $data['vigencia_inicio'] ?? $hoje,
+                'vigencia_fim' => null,
+                'ativo' => array_key_exists('ativo', $data) ? (bool) $data['ativo'] : true,
+                'aplica_crt' => [3],
+                'csosn' => null,
+                'cst_icms' => $cst,
+                'p_icms' => $pIcms,
+                'mod_bc' => isset($data['mod_bc']) ? (int) $data['mod_bc'] : 3,
+                'cst_pis' => $this->cst2($data['cst_pis'] ?? FiscalSaidaDefaults::CST_PIS),
+                'p_pis' => isset($data['p_pis'])
+                    ? PadraoDecimal::roundHalfUp((string) $data['p_pis'], PadraoDecimal::SCALE_PERCENT)
+                    : '0.0000',
+                'cst_cofins' => $this->cst2($data['cst_cofins'] ?? FiscalSaidaDefaults::CST_COFINS),
+                'p_cofins' => isset($data['p_cofins'])
+                    ? PadraoDecimal::roundHalfUp((string) $data['p_cofins'], PadraoDecimal::SCALE_PERCENT)
+                    : '0.0000',
+                'grupo_tributario' => null,
+                'ncm' => null,
+            ]);
+        });
+
+        $perfil->load('operacao');
+
+        return [
+            'perfil' => $this->perfilOut($perfil),
+            'diagnostico' => $this->diagnostico($empresa->fresh()),
+        ];
+    }
+
+    /**
+     * @return array{operacoes_criadas: int, perfis_criados: int, diagnostico: array<string, mixed>}
+     */
+    public function seedCanonicos(Empresa $empresa): array
+    {
+        $result = $this->seed->ensureCanonicos($empresa);
+
+        return [
+            ...$result,
+            'diagnostico' => $this->diagnostico($empresa),
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function operacaoOut(OperacaoFiscal $o): array
+    {
+        return [
+            'id' => $o->id,
+            'codigo' => $o->codigo,
+            'nome' => $o->nome,
+            'finalidade' => $o->finalidade,
+            'nat_op' => $o->nat_op,
+            'cfop_interno' => $o->cfop_interno,
+            'cfop_interestadual' => $o->cfop_interestadual,
+            'ativo' => (bool) $o->ativo,
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function perfilOut(PerfilFiscal $p): array
+    {
+        return [
+            'id' => $p->id,
+            'operacao_fiscal_id' => $p->operacao_fiscal_id,
+            'operacao_codigo' => $p->operacao?->codigo,
+            'operacao_finalidade' => $p->operacao?->finalidade,
+            'vigencia_inicio' => optional($p->vigencia_inicio)->toDateString(),
+            'vigencia_fim' => optional($p->vigencia_fim)->toDateString(),
+            'ativo' => (bool) $p->ativo,
+            'aplica_crt' => $p->aplica_crt,
+            'csosn' => $p->csosn,
+            'cst_icms' => $p->cst_icms,
+            'p_icms' => $p->p_icms !== null ? (string) $p->p_icms : null,
+            'mod_bc' => $p->mod_bc,
+            'cst_pis' => $p->cst_pis,
+            'p_pis' => $p->p_pis !== null ? (string) $p->p_pis : null,
+            'cst_cofins' => $p->cst_cofins,
+            'p_cofins' => $p->p_cofins !== null ? (string) $p->p_cofins : null,
+            'grupo_tributario' => $p->grupo_tributario,
+            'ncm' => $p->ncm,
+            'eh_default' => $p->ehDefaultOperacao(),
+        ];
+    }
+
+    private function mensagemDiagnostico(bool $exige, bool $completo, int $crt): string
+    {
+        if (! $exige) {
+            return 'Regime Simples/MEI: emissão usa perfil canônico ou defaults (CSOSN 102).';
+        }
+        if ($completo) {
+            return 'Perfil fiscal de regime normal ativo e completo para CRT '.$crt.'.';
+        }
+
+        return 'Regime normal (CRT '.$crt.') exige perfil fiscal com CST ICMS — configure em Empresas → Perfil fiscal.';
+    }
+
+    private function cst2(mixed $value): string
+    {
+        $d = preg_replace('/\D/', '', (string) ($value ?? '')) ?: '';
+
+        return strlen($d) === 2 ? $d : FiscalSaidaDefaults::CST_PIS;
+    }
+}
