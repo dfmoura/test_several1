@@ -46,7 +46,6 @@ import {
   statusOrcPill,
   type OrcOverrides,
 } from '../lib/orcamentoForm';
-import { linhagemLabel } from '../lib/orcamentoLinhagem';
 import { tipoOperacaoFromSnap, tipoServicoLabel } from '../lib/operacoesSaida';
 import { entregaComercialTexto } from '../lib/orcamentoFrete';
 import { especFromSnapshot } from '../lib/orcamentoGuiaProducao';
@@ -807,9 +806,6 @@ export function OrcamentoDetailPage() {
               <span className="orc-detail-status-label">Status</span>
               <div className="orc-detail-status-pills">
                 <StatusPill status={statusOrcPill(orc.status, orc.financeiro_status)} />
-                {linhagemLabel(orc.linhagem) ? (
-                  <StatusPill status={linhagemLabel(orc.linhagem)!} />
-                ) : null}
                 {produtoFlexorc.financeiro && orc.financeiro_status === 'LIBERADO' ? (
                   <StatusPill status="Liberado" />
                 ) : produtoFlexorc.financeiro &&
