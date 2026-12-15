@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { FormHelp } from '../components/FormHelp';
+import { IconCheck } from '../components/NavIcons';
 import { PageHeader } from '../components/PageHeader';
 import { StatusPill } from '../components/StatusPill';
 import { DocumentoFiscalPreviaCard } from '../components/DocumentoFiscalPrevia';
@@ -433,15 +434,15 @@ export function FaturamentoDetailPage() {
             </div>
           </div>
 
-          <div className="card" style={{ marginBottom: '1rem' }}>
+          <div className="card fat-nfe-emissao" style={{ marginBottom: '1rem' }}>
             <div className="card-body">
               <div className="panel-title">
                 <div className="form-group__label-row">
-                  <h3>Transporte na NF-e</h3>
-                  <FormHelp label="Sobre transporte na NF-e">
+                  <h3>Emissão NF-e</h3>
+                  <FormHelp label="Sobre emissão NF-e">
                     <p>
-                      Modalidade e transportador gravados no faturamento — alimentam a emissão
-                      SEFAZ. Volumes vêm das caixas da embalagem PA.
+                      Transporte: modalidade e transportador gravados no faturamento — alimentam
+                      a emissão SEFAZ. Volumes vêm das caixas da embalagem PA.
                     </p>
                     {pesoNaNota(fat) ? (
                       <p>
@@ -449,13 +450,29 @@ export function FaturamentoDetailPage() {
                         líquido e peso bruto.
                       </p>
                     ) : null}
+                    <p>
+                      Quantidade: padrão por rolo quando há embalagem PA. Casos pequenos usam
+                      etiqueta (UN). Cobrança e estoque continuam em etiquetas — a tabela Itens
+                      abaixo não muda.
+                    </p>
+                    {!fat.embalagem ? (
+                      <p>
+                        Sem embalagem PA confirmada na OP: a NF fica em etiqueta (UN), sem
+                        bobinas (ROLO). Embalar na OP antes se precisar de ROLO — não bloqueia o
+                        faturamento.
+                      </p>
+                    ) : null}
                   </FormHelp>
                 </div>
               </div>
-              {fat.pode_editar_transporte && hasPermission('faturamento.escrever') ? (
-                <>
-                  <div className="form-grid">
-                    <div className="form-group">
+
+              <div className="fat-nfe-block">
+                <div className="form-group__label-row fat-nfe-block__head">
+                  <strong>Transporte</strong>
+                </div>
+                {fat.pode_editar_transporte && hasPermission('faturamento.escrever') ? (
+                  <div className="fat-nfe-row">
+                    <div className="form-group fat-nfe-mod">
                       <label htmlFor="fat-det-mod-frete">Modalidade</label>
                       <select
                         id="fat-det-mod-frete"
@@ -469,70 +486,52 @@ export function FaturamentoDetailPage() {
                       </select>
                     </div>
                     <ParceiroCombobox
+                      className="fat-nfe-parceiro"
                       label="Transportadora"
                       papel="transportadora"
                       value={transportadorEdit}
                       onChange={setTransportadorEdit}
                       disabled={busy}
                       placeholder="Buscar transportadora…"
+                      showSummary={false}
                     />
-                  </div>
-                  <div className="btn-row" style={{ marginTop: '0.85rem' }}>
                     <button
                       type="button"
-                      className="btn btn-secondary"
+                      className="btn btn-secondary btn-sm fat-nfe-save"
                       disabled={busy}
                       onClick={() => void salvarTransporte()}
+                      title="Gravar transporte da NF-e"
+                      aria-label="Salvar transporte da NF-e"
                     >
-                      Salvar transporte
+                      <IconCheck />
+                      Salvar
                     </button>
                   </div>
-                </>
-              ) : (
-                <div className="detail-meta">
-                  <div>
-                    <span>Modalidade</span>
-                    <strong>{fat.mod_frete_label ?? '—'}</strong>
+                ) : (
+                  <div className="detail-meta">
+                    <div>
+                      <span>Modalidade</span>
+                      <strong>{fat.mod_frete_label ?? '—'}</strong>
+                    </div>
+                    <div>
+                      <span>Transportador</span>
+                      <strong>
+                        {fat.transportador
+                          ? `${fat.transportador.codigo} — ${fat.transportador.razao_social}`
+                          : '—'}
+                      </strong>
+                    </div>
                   </div>
-                  <div>
-                    <span>Transportador</span>
-                    <strong>
-                      {fat.transportador
-                        ? `${fat.transportador.codigo} — ${fat.transportador.razao_social}`
-                        : '—'}
-                    </strong>
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-
-          <div className="card" style={{ marginBottom: '1rem' }}>
-            <div className="card-body">
-              <div className="panel-title">
-                <div className="form-group__label-row">
-                  <h3>Quantidade na NF-e</h3>
-                  <FormHelp label="Sobre quantidade na NF-e">
-                    <p>
-                      Padrão: por rolo quando há embalagem PA. Casos pequenos (amostra, sem
-                      bobina) usam etiqueta (UN). Cobrança e estoque continuam em etiquetas — a
-                      tabela Itens abaixo não muda.
-                    </p>
-                    {!fat.embalagem ? (
-                      <p>
-                        Sem embalagem PA confirmada na OP: a NF fica em etiqueta (UN), sem
-                        bobinas (ROLO) e sem observação detalhada de med/modelo/composição.
-                        Embalar na OP antes se precisar de ROLO e obs. das bobinas — não
-                        bloqueia o faturamento.
-                      </p>
-                    ) : null}
-                  </FormHelp>
-                </div>
+                )}
               </div>
-              {fat.pode_editar_nfe_qtde_modo && hasPermission('faturamento.escrever') ? (
-                <>
-                  <div className="form-grid">
-                    <div className="form-group">
+
+              <div className="fat-nfe-block">
+                <div className="form-group__label-row fat-nfe-block__head">
+                  <strong>Quantidade</strong>
+                </div>
+                {fat.pode_editar_nfe_qtde_modo && hasPermission('faturamento.escrever') ? (
+                  <div className="fat-nfe-row">
+                    <div className="form-group fat-nfe-mod fat-nfe-mod--qtde">
                       <label htmlFor="fat-det-nfe-qtde">Modalidade</label>
                       <select
                         id="fat-det-nfe-qtde"
@@ -548,26 +547,28 @@ export function FaturamentoDetailPage() {
                         ))}
                       </select>
                     </div>
-                  </div>
-                  <div className="btn-row" style={{ marginTop: '0.85rem' }}>
                     <button
                       type="button"
-                      className="btn btn-secondary"
+                      className="btn btn-secondary btn-sm fat-nfe-save"
                       disabled={busy}
                       onClick={() => void salvarNfeQtdeModo()}
+                      title="Gravar quantidade da NF-e"
+                      aria-label="Salvar quantidade da NF-e"
                     >
-                      Salvar quantidade NF
+                      <IconCheck />
+                      Salvar
                     </button>
                   </div>
-                </>
-              ) : (
-                <div className="detail-meta">
-                  <div>
-                    <span>Modalidade</span>
-                    <strong>{fat.nfe_qtde_modo_label ?? '—'}</strong>
+                ) : (
+                  <div className="detail-meta">
+                    <div>
+                      <span>Modalidade</span>
+                      <strong>{fat.nfe_qtde_modo_label ?? '—'}</strong>
+                    </div>
                   </div>
-                </div>
-              )}
+                )}
+              </div>
+
               {(() => {
                 const nfeDocs = (fat.documentos_fiscais ?? []).filter((d) => d.tipo === 'NFE');
                 const ecoItens = nfeDocs.flatMap((d) => d.previa?.itens ?? []);

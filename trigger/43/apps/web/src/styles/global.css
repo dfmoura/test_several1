@@ -3549,6 +3549,64 @@ table.data-table td.acoes {
   font-size: 0.72rem;
 }
 
+/* FAT detalhe — emissão NF-e densa (transporte + qtde numa linha, Salvar btn-sm). */
+.fat-nfe-emissao .panel-title {
+  margin-bottom: 0.65rem;
+}
+
+.fat-nfe-block + .fat-nfe-block {
+  margin-top: 0.85rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid var(--border);
+}
+
+.fat-nfe-block__head {
+  margin-bottom: 0.45rem;
+}
+
+.fat-nfe-block__head strong {
+  font-size: 0.78rem;
+  font-weight: 650;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.fat-nfe-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.55rem 0.75rem;
+}
+
+.fat-nfe-row .form-group {
+  margin: 0;
+  min-width: 0;
+}
+
+.fat-nfe-mod {
+  flex: 0 1 11.5rem;
+  max-width: 14rem;
+}
+
+.fat-nfe-mod--qtde {
+  flex: 1 1 14rem;
+  max-width: 22rem;
+}
+
+.fat-nfe-parceiro {
+  flex: 1 1 14rem;
+  min-width: 12rem;
+}
+
+.fat-nfe-save {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  flex-shrink: 0;
+  align-self: flex-end;
+}
+
 .nf-qtde-eco {
   margin-top: 1rem;
   padding: 0.75rem 0.85rem;
