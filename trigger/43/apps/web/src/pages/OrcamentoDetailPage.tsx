@@ -4,9 +4,8 @@ import {
   facaDesenhoFromSnapshot,
   OrcamentoFacaDesenho,
 } from '../components/OrcamentoFacaDesenho';
-import { ModelosComposicaoTable } from '../components/ModelosComposicaoTable';
-import { modeloArteCaptionFromMedida } from '../components/ModeloArteOverlay';
 import { FacasComposicaoEditor } from '../components/FacasComposicaoEditor';
+import { normalizeModeloNatureza } from '../lib/modeloNatureza';
 import {
   calculoComItensDoOrcamento,
   facasFromSnapshot,
@@ -60,6 +59,7 @@ type ModeloCompSnap = {
   valor_arte?: number;
   arte_url?: string | null;
   tintas?: string[];
+  natureza?: string | null;
   decisao?: 'APROVADO' | 'REPROVADO' | null;
   decidido_em?: string | null;
 };
@@ -413,7 +413,6 @@ export function OrcamentoDetailPage() {
   const facaDesenho = facaDesenhoFromSnapshot(inputItem);
   const modelosComp = modelosFromSnap(inputItem);
   const facasComp = facasFromSnapshot(inputItem);
-  const faixasItem = itemFicha.result?.faixas ?? orc.result_snapshot?.faixas ?? [];
   const isRevendaItem = isRevendaSnap(inputItem);
   const specTiles = buildOrcSpecTiles(inputItem, isServico, isRevendaItem);
   const facaEscolhida = !isServico && !isRevendaItem && facasComp.length > 0;
@@ -1040,34 +1039,6 @@ export function OrcamentoDetailPage() {
               </div>
             ) : null}
           </div>
-          {modelosComp.length > 0 ? (
-            <ModelosComposicaoTable
-              variant="data"
-              className="orc-modelos-detalhe-page"
-              hint={null}
-              showValorArte
-              arteCaption={modeloArteCaptionFromMedida(String(inputItem.medida ?? ''))}
-              arteSaida={String(inputItem.saida_etiqueta ?? '')}
-              modelos={modelosComp.map((m, i) => ({
-                ordem: Number(m.ordem) || i + 1,
-                nome: String(m.nome ?? ''),
-                percentual: Number(m.percentual) || 0,
-                valor_arte: Math.max(0, Number(m.valor_arte) || 0),
-                arte_url: String(m.arte_url ?? '').trim() || null,
-                tintas: m.tintas,
-                decisao: m.decisao === 'APROVADO' || m.decisao === 'REPROVADO' ? m.decisao : null,
-              }))}
-              faixas={faixasItem.map((fx, i) => ({
-                key: i,
-                quantidade: Number(fx.quantidade) || 0,
-              }))}
-              quantidadesPorFaixa={
-                Array.isArray(inputItem.modelos_composicao_quantidades)
-                  ? (inputItem.modelos_composicao_quantidades as number[][])
-                  : undefined
-              }
-            />
-          ) : null}
           {orc.observacao ? (
             <p style={{ marginBottom: 0, marginTop: '0.85rem' }}>
               <strong>Obs. interna:</strong> {orc.observacao}
@@ -1094,6 +1065,7 @@ export function OrcamentoDetailPage() {
                   valor_arte: Math.max(0, Number(m.valor_arte) || 0),
                   arte_url: String(m.arte_url ?? '').trim() || null,
                   tintas: m.tintas,
+                  natureza: normalizeModeloNatureza(m.natureza),
                   decisao: m.decisao === 'APROVADO' || m.decisao === 'REPROVADO' ? m.decisao : null,
                 }))
           }
