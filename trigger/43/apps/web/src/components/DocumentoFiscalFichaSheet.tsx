@@ -60,12 +60,10 @@ function pct(v: string | number | null | undefined): string {
 }
 
 function tributosDoItem(it: DocumentoFiscalPreviaItem): string {
+  // BC/ICMS/IPI/alíq. ficam nas colunas da grade (layout DANFE). Aqui só o restante.
   const cst = `${it.origem ?? 0}/${it.csosn || '—'}`;
   const partes = [
     `ICMS ${cst}`,
-    `BC ${money(it.bc_icms)}`,
-    `ICMS ${money(it.v_icms)}`,
-    `IPI ${money(it.v_ipi)}`,
     it.cst_pis ? `PIS ${it.cst_pis}` : '',
     it.cst_cofins ? `COFINS ${it.cst_cofins}` : '',
   ];
@@ -492,23 +490,38 @@ function DanfeLayout({
             <col className="c-qtd" />
             <col className="c-vu" />
             <col className="c-vt" />
+            <col className="c-bc" />
+            <col className="c-vicms" />
+            <col className="c-vipi" />
+            <col className="c-alicms" />
+            <col className="c-alipi" />
           </colgroup>
           <thead>
             <tr className="danfe-items-id">
-              <th colSpan={9}>
+              <th colSpan={14}>
                 NF-e Nº {numero} · Série {serie}
               </th>
             </tr>
             <tr>
-              <th>Cód.</th>
-              <th>Descrição do produto / serviço</th>
-              <th>NCM/SH</th>
-              <th>CST</th>
-              <th>CFOP</th>
-              <th>Un</th>
-              <th>Quant.</th>
-              <th>V. unit.</th>
-              <th>V. total</th>
+              <th rowSpan={2}>Cód.</th>
+              <th rowSpan={2} className="danfe-th-desc">
+                Descrição do produto / serviço
+              </th>
+              <th rowSpan={2}>NCM/SH</th>
+              <th rowSpan={2}>CST</th>
+              <th rowSpan={2}>CFOP</th>
+              <th rowSpan={2}>Un</th>
+              <th rowSpan={2}>Quant.</th>
+              <th rowSpan={2}>V. unit.</th>
+              <th rowSpan={2}>V. total</th>
+              <th rowSpan={2}>B.CALC. ICMS</th>
+              <th rowSpan={2}>Valor ICMS</th>
+              <th rowSpan={2}>Valor IPI</th>
+              <th colSpan={2}>Alíquotas</th>
+            </tr>
+            <tr>
+              <th>ICMS</th>
+              <th>IPI</th>
             </tr>
           </thead>
           {itens.map((it) => (
@@ -525,9 +538,14 @@ function DanfeLayout({
                 <td className="num">{formatDecimalBr(it.quantidade, 4)}</td>
                 <td className="num">{formatDecimalBr(it.valor_unitario, 4)}</td>
                 <td className="num">{money(it.valor)}</td>
+                <td className="num">{money(it.bc_icms)}</td>
+                <td className="num">{money(it.v_icms)}</td>
+                <td className="num">{money(it.v_ipi)}</td>
+                <td className="num">{formatDecimalBr(it.p_icms ?? '0', 2)}</td>
+                <td className="num">{formatDecimalBr(it.p_ipi ?? '0', 2)}</td>
               </tr>
               <tr className="danfe-item-extra">
-                <td colSpan={9}>
+                <td colSpan={14}>
                   {it.informacoes_adicionais ? (
                     <span className="danfe-infad">Inf. adicionais: {it.informacoes_adicionais}</span>
                   ) : null}

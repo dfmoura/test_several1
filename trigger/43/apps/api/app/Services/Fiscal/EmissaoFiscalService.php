@@ -6,6 +6,7 @@ use App\Models\DocumentoFiscalSaida;
 use App\Models\Empresa;
 use App\Models\Faturamento;
 use App\Models\Parceiro;
+use App\Models\Produto;
 use App\Services\Codigo\CodigoGenerator;
 use App\Services\Estoque\EstoqueSaidaVendaService;
 use App\Support\PadraoDecimal;
@@ -36,6 +37,8 @@ class EmissaoFiscalService
         private readonly \App\Services\Fiscal\Sefaz\NfeEventoService $nfeEventos,
         private readonly \App\Services\Fiscal\Nfse\NfseEmissaoService $nfse,
         private readonly \App\Services\Fiscal\Nfse\NfseCancelamentoService $nfseCancelamento,
+        private readonly PerfilFiscalResolver $perfilFiscal,
+        private readonly NfeIcmsSaidaCalculo $icmsCalculo,
     ) {}
 
     public function checklist(): EmissaoFiscalChecklist
@@ -804,8 +807,8 @@ class EmissaoFiscalService
                 'valor' => (string) ($payload['valor_servico'] ?? $d->valor),
             ];
         } else {
-            $crt = (int) ($empresa?->crt ?? 1);
-            $simples = in_array($crt, [1, 4], true);
+            $ufEmp = strtoupper(trim((string) ($empresa?->uf ?? '')));
+            $ufDest = strtoupper(trim((string) ($destUf !== '' ? $destUf : ($parceiro?->uf ?? ''))));
             foreach (($payload['items'] ?? []) as $item) {
                 if (! is_array($item)) {
                     continue;
@@ -818,22 +821,36 @@ class EmissaoFiscalService
                     PadraoDecimal::SCALE_MONEY
                 );
                 $ibs = NfeIbsCbs::calcular($baseIbs);
-                $cstIcms = $simples
-                    ? (preg_replace('/\D/', '', (string) ($item['icms_situacao_tributaria'] ?? '')) ?: FiscalSaidaDefaults::CSOSN_SIMPLES)
-                    : '40';
+                $produto = $this->produtoPreviaItem($empresa, $item);
+                $familia = (string) ($item['familia_fiscal'] ?? $produto?->familia ?? 'PA-ETQ');
+                $trib = $empresa !== null
+                    ? $this->perfilFiscal->paraItem($empresa, $familia, $produto, $ufEmp, $ufDest !== '' ? $ufDest : $ufEmp)
+                    : null;
+                $csosnPayload = preg_replace('/\D/', '', (string) ($item['icms_situacao_tributaria'] ?? '')) ?: null;
+                $icms = $empresa !== null && $trib !== null
+                    ? $this->icmsCalculo->valores($empresa, $trib, $baseIbs, $csosnPayload ?: ($trib['csosn'] ?? null))
+                    : [
+                        'v_bc' => '0.00',
+                        'v_icms' => '0.00',
+                        'p_icms' => '0.00',
+                        'cst_ou_csosn' => $csosnPayload ?: FiscalSaidaDefaults::CSOSN_SIMPLES,
+                    ];
+                // IPI: XML de saída ainda não emite grupo IPI — eco fiel (0), sem inventar.
                 $itens[] = [
                     'numero' => $item['numero_item'] ?? count($itens) + 1,
                     'codigo' => $item['codigo_produto'] ?? null,
                     'descricao' => (string) ($item['descricao'] ?? ''),
                     'ncm' => (string) ($item['codigo_ncm'] ?? ''),
-                    'cfop' => (string) ($item['cfop'] ?? ''),
-                    'csosn' => $cstIcms,
-                    'origem' => (int) ($item['icms_origem'] ?? 0),
-                    'cst_pis' => (string) ($item['pis_situacao_tributaria'] ?? FiscalSaidaDefaults::CST_PIS),
-                    'cst_cofins' => (string) ($item['cofins_situacao_tributaria'] ?? FiscalSaidaDefaults::CST_COFINS),
-                    'bc_icms' => '0.00',
-                    'v_icms' => '0.00',
+                    'cfop' => (string) ($trib['cfop'] ?? $item['cfop'] ?? ''),
+                    'csosn' => $icms['cst_ou_csosn'],
+                    'origem' => (int) ($item['icms_origem'] ?? $produto?->origem ?? 0),
+                    'cst_pis' => (string) ($trib['cst_pis'] ?? $item['pis_situacao_tributaria'] ?? FiscalSaidaDefaults::CST_PIS),
+                    'cst_cofins' => (string) ($trib['cst_cofins'] ?? $item['cofins_situacao_tributaria'] ?? FiscalSaidaDefaults::CST_COFINS),
+                    'bc_icms' => $icms['v_bc'],
+                    'v_icms' => $icms['v_icms'],
+                    'p_icms' => $icms['p_icms'],
                     'v_ipi' => '0.00',
+                    'p_ipi' => '0.00',
                     'p_ibs_uf' => $ibs['p_uf'],
                     'p_ibs_mun' => $ibs['p_mun'],
                     'p_cbs' => $ibs['p_cbs'],
@@ -1093,6 +1110,27 @@ class EmissaoFiscalService
             ],
             'complemento' => (string) ($payload['informacoes_complementares'] ?? ''),
         ];
+    }
+
+    /**
+     * SKU da prévia pelo cProd do payload — mesma EMP do FAT.
+     *
+     * @param  array<string, mixed>  $item
+     */
+    private function produtoPreviaItem(?Empresa $empresa, array $item): ?Produto
+    {
+        if ($empresa === null) {
+            return null;
+        }
+        $codigo = trim((string) ($item['codigo_produto'] ?? ''));
+        if ($codigo === '') {
+            return null;
+        }
+
+        return Produto::query()
+            ->where('empresa_id', $empresa->id)
+            ->where('codigo', $codigo)
+            ->first();
     }
 
     /**

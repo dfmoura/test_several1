@@ -2892,7 +2892,9 @@ export type DocumentoFiscalPreviaItem = {
   cst_cofins?: string;
   bc_icms?: string;
   v_icms?: string;
+  p_icms?: string;
   v_ipi?: string;
+  p_ipi?: string;
   p_ibs_uf?: string;
   p_ibs_mun?: string;
   p_cbs?: string;

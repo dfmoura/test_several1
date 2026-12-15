@@ -9684,15 +9684,21 @@ tr.row-inactive td {
   font-size: 6.2pt;
 }
 
-.danfe-items col.c-cod { width: 11%; }
-.danfe-items col.c-desc { width: 28%; }
-.danfe-items col.c-ncm { width: 11%; }
-.danfe-items col.c-cst { width: 8%; }
-.danfe-items col.c-cfop { width: 8%; }
-.danfe-items col.c-un { width: 6%; }
-.danfe-items col.c-qtd { width: 9%; }
-.danfe-items col.c-vu { width: 9%; }
-.danfe-items col.c-vt { width: 10%; }
+/* Grade DANFE (layout SEFAZ): após V.total → BC ICMS · V.ICMS · V.IPI · Alíq. ICMS/IPI */
+.danfe-items col.c-cod { width: 6%; }
+.danfe-items col.c-desc { width: 22%; }
+.danfe-items col.c-ncm { width: 6.5%; }
+.danfe-items col.c-cst { width: 5%; }
+.danfe-items col.c-cfop { width: 4.5%; }
+.danfe-items col.c-un { width: 3%; }
+.danfe-items col.c-qtd { width: 6%; }
+.danfe-items col.c-vu { width: 7%; }
+.danfe-items col.c-vt { width: 7%; }
+.danfe-items col.c-bc { width: 7%; }
+.danfe-items col.c-vicms { width: 6.5%; }
+.danfe-items col.c-vipi { width: 6.5%; }
+.danfe-items col.c-alicms { width: 4.5%; }
+.danfe-items col.c-alipi { width: 4.5%; }
 
 .danfe-items thead {
   display: table-header-group;
@@ -9738,7 +9744,7 @@ tr.row-inactive td {
 }
 
 /* Grade DANFE: Cód./NCM/CST/CFOP/Un/qtde/valores centralizados; descrição à esquerda. */
-.danfe-items thead tr:last-child th:not(:nth-child(2)),
+.danfe-items thead th:not(.danfe-th-desc),
 .danfe-items tbody td:not(.desc) {
   text-align: center;
 }

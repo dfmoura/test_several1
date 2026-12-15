@@ -372,6 +372,13 @@ class EmissaoFiscalSaidaTest extends TestCase
         $this->assertNotNull($ok->json('data.documentos_fiscais.0.numero'));
         $this->assertTrue($ok->json('data.documentos_fiscais.0.xml_disponivel'));
         $this->assertSame(1, DocumentoFiscalSaida::query()->count());
+        // Simples: DANFE ecoa XML sem inventar BC/alíq. ICMS.
+        $prevSimples = $ok->json('data.documentos_fiscais.0.previa.itens.0');
+        $this->assertSame('0.00', $prevSimples['bc_icms'] ?? null);
+        $this->assertSame('0.00', $prevSimples['v_icms'] ?? null);
+        $this->assertSame('0.00', $prevSimples['p_icms'] ?? null);
+        $this->assertSame('0.00', $prevSimples['v_ipi'] ?? null);
+        $this->assertSame('0.00', $prevSimples['p_ipi'] ?? null);
     }
 
     public function test_download_xml_nfe_oficial_e_bloqueia_sem_xml(): void
@@ -1298,6 +1305,22 @@ class EmissaoFiscalSaidaTest extends TestCase
         $ok = $this->withHeaders($this->h())->postJson("/api/v1/pedidos/{$ped->id}/faturar");
         $ok->assertCreated();
         $this->assertSame('AUTORIZADO', $ok->json('data.documentos_fiscais.0.status'));
+
+        // Prévia DANFE ecoa o mesmo ICMS do XML (perfil CST 00 / 18%).
+        $item = $ok->json('data.documentos_fiscais.0.previa.itens.0');
+        $this->assertSame('00', $item['csosn'] ?? null);
+        $this->assertSame('18.00', $item['p_icms'] ?? null);
+        $this->assertSame('0.00', $item['p_ipi'] ?? null);
+        $this->assertSame('0.00', $item['v_ipi'] ?? null);
+        $bc = (string) ($item['bc_icms'] ?? '');
+        $vIcms = (string) ($item['v_icms'] ?? '');
+        $this->assertNotSame('', $bc);
+        $this->assertNotSame('0.00', $bc);
+        $esperado = \App\Support\PadraoDecimal::roundHalfUp(
+            bcmul($bc, bcdiv('18', '100', 8), 8),
+            \App\Support\PadraoDecimal::SCALE_MONEY
+        );
+        $this->assertSame($esperado, $vIcms);
     }
 
     public function test_fase0_ncm_ausente_bloqueia_emissao(): void

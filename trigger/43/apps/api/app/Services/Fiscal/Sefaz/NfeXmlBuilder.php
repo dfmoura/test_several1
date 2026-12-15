@@ -17,6 +17,7 @@ use App\Services\Fiscal\NfeItemTexto;
 use App\Services\Fiscal\FiscalSaidaTransporte;
 use App\Services\Fiscal\NfeChaveAcesso;
 use App\Services\Fiscal\NfePaQtdeModalidade;
+use App\Services\Fiscal\NfeIcmsSaidaCalculo;
 use App\Services\Fiscal\PerfilFiscalResolver;
 use App\Services\Producao\PaEmbalagemService;
 use App\Support\PadraoDecimal;
@@ -32,6 +33,7 @@ final class NfeXmlBuilder
         private readonly FiscalSaidaTransporte $transporte,
         private readonly NfePaQtdeModalidade $qtdeModo,
         private readonly PerfilFiscalResolver $perfilFiscal,
+        private readonly NfeIcmsSaidaCalculo $icmsCalculo,
     ) {}
 
     /**
@@ -328,74 +330,49 @@ final class NfeXmlBuilder
     }
 
     /**
-     * CSOSN com CRT 1/4 (ou perfil sem CST). Regime normal: CST do perfil — sem CST 40 silencioso.
+     * CSOSN com CRT 1/4. Regime normal: CST do perfil — sem CST 40 silencioso.
+     * Números via NfeIcmsSaidaCalculo (eco na prévia DANFE).
      *
      * @param  array<string, mixed>  $trib
      * @return array{xml: string, v_bc: string, v_icms: string}
      */
     private function icmsXml(Empresa $empresa, int $origem, string $csosn, array $trib, string $baseItem): array
     {
-        $crt = (int) ($empresa->crt ?? 1);
-        $cst = preg_replace('/\D/', '', (string) ($trib['cst_icms'] ?? '')) ?: '';
-        $usaCsosn = in_array($crt, [1, 4], true) || ($cst === '' && ($trib['csosn'] ?? null));
+        $calc = $this->icmsCalculo->valores($empresa, $trib, $baseItem, $csosn);
 
-        if ($usaCsosn && in_array($crt, [1, 4], true)) {
-            $cod = preg_replace('/\D/', '', $csosn) ?: FiscalSaidaDefaults::CSOSN_SIMPLES;
-            if (! in_array($cod, ['102', '103', '300', '400'], true)) {
-                $cod = FiscalSaidaDefaults::CSOSN_SIMPLES;
-            }
-
-            return [
-                'xml' => '<ICMS><ICMSSN102><orig>'.$origem.'</orig><CSOSN>'.$cod.'</CSOSN></ICMSSN102></ICMS>',
-                'v_bc' => '0.00',
-                'v_icms' => '0.00',
-            ];
-        }
-
-        if ($cst === '') {
+        if ($calc['grupo'] === 'incompleto') {
             throw new InvalidArgumentException(
                 'Regime normal sem CST ICMS no perfil fiscal — ver ADR_PERFIL_FISCAL_OPERACAO.'
             );
         }
 
-        $cst = str_pad(substr($cst, -2), 2, '0', STR_PAD_LEFT);
-        $pIcms = PadraoDecimal::roundHalfUp((string) ($trib['p_icms'] ?? '0'), PadraoDecimal::SCALE_PERCENT);
-        $modBc = (int) ($trib['mod_bc'] ?? 3);
+        $cst = $calc['cst_ou_csosn'];
+        $modBc = $calc['mod_bc'];
+        $vBc = $calc['v_bc'];
+        $vIcms = $calc['v_icms'];
+        $pIcms = $calc['p_icms'];
 
-        if (in_array($cst, ['40', '41', '50'], true)) {
-            return [
-                'xml' => '<ICMS><ICMS40><orig>'.$origem.'</orig><CST>'.$cst.'</CST></ICMS40></ICMS>',
-                'v_bc' => '0.00',
-                'v_icms' => '0.00',
-            ];
-        }
-
-        $vBc = $this->money($baseItem);
-        $vIcms = $this->money(bcmul($vBc, bcdiv($pIcms, '100', 8), 8));
-
-        if ($cst === '00') {
-            return [
-                'xml' => '<ICMS><ICMS00>'
-                    .'<orig>'.$origem.'</orig><CST>00</CST>'
-                    .'<modBC>'.$modBc.'</modBC>'
-                    .'<vBC>'.$vBc.'</vBC>'
-                    .'<pICMS>'.$this->money($pIcms).'</pICMS>'
-                    .'<vICMS>'.$vIcms.'</vICMS>'
-                    .'</ICMS00></ICMS>',
-                'v_bc' => $vBc,
-                'v_icms' => $vIcms,
-            ];
-        }
-
-        // Demais CSTs: ICMS90 com BC/alíquota do perfil (contador preenche).
-        return [
-            'xml' => '<ICMS><ICMS90>'
+        $xml = match ($calc['grupo']) {
+            'ICMSSN102' => '<ICMS><ICMSSN102><orig>'.$origem.'</orig><CSOSN>'.$cst.'</CSOSN></ICMSSN102></ICMS>',
+            'ICMS40' => '<ICMS><ICMS40><orig>'.$origem.'</orig><CST>'.$cst.'</CST></ICMS40></ICMS>',
+            'ICMS00' => '<ICMS><ICMS00>'
+                .'<orig>'.$origem.'</orig><CST>00</CST>'
+                .'<modBC>'.$modBc.'</modBC>'
+                .'<vBC>'.$vBc.'</vBC>'
+                .'<pICMS>'.$pIcms.'</pICMS>'
+                .'<vICMS>'.$vIcms.'</vICMS>'
+                .'</ICMS00></ICMS>',
+            default => '<ICMS><ICMS90>'
                 .'<orig>'.$origem.'</orig><CST>'.$cst.'</CST>'
                 .'<modBC>'.$modBc.'</modBC>'
                 .'<vBC>'.$vBc.'</vBC>'
-                .'<pICMS>'.$this->money($pIcms).'</pICMS>'
+                .'<pICMS>'.$pIcms.'</pICMS>'
                 .'<vICMS>'.$vIcms.'</vICMS>'
                 .'</ICMS90></ICMS>',
+        };
+
+        return [
+            'xml' => $xml,
             'v_bc' => $vBc,
             'v_icms' => $vIcms,
         ];
