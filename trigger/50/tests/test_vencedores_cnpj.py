@@ -186,7 +186,10 @@ def test_vencedores_lista_detalhe_homologacoes(client, db):
     assert item["qtd_compras"] >= 1
     assert item["pode_atualizar"] is True
     assert item["status_cache"] == "atualizado"
+    assert item["porte"] == "ME"
     assert "municipio" in item
+    fac = filtros.json().get("portes") or []
+    assert fac == ["ME", "EPP", "Demais", "Não informado"]
 
     # Paginação: página além do fim volta para a última válida
     p2 = client.get(
@@ -346,3 +349,96 @@ def test_vencedores_ordenacao_global_antes_da_pagina(client, db):
     assert nome.status_code == 200
     nomes = [i["nome_fornecedor"] for i in nome.json()["items"]]
     assert nomes == sorted(nomes, key=lambda s: (s or "").casefold())
+
+
+def test_vencedores_porte_canonico_filtro_e_sinonimos(client, db):
+    """Facetas sem duplicata; MICRO EMPRESA / EMPRESA DE PEQUENO PORTE → ME / EPP."""
+    from app.consultas.porte import norm_porte
+
+    assert norm_porte("MICRO EMPRESA") == "ME"
+    assert norm_porte("EMPRESA DE PEQUENO PORTE") == "EPP"
+    assert norm_porte("DEMAIS") == "Demais"
+    assert norm_porte("") == "Não informado"
+
+    _bootstrap_admin(client)
+    _, codigo = _filial_com_uasg(client, db)
+
+    contratacoes = [
+        {
+            **_CONTRATACOES[0],
+            "idCompra": "compra-porte-me",
+            "numeroCompra": "10/2026",
+            "numeroControlePNCP": "P-ME",
+        },
+        {
+            **_CONTRATACOES[0],
+            "idCompra": "compra-porte-epp",
+            "numeroCompra": "11/2026",
+            "numeroControlePNCP": "P-EPP",
+            "valorTotalHomologado": 2000.0,
+        },
+    ]
+    itens = [
+        {
+            **_ITENS[0],
+            "idCompraItem": "item-porte-me",
+            "idCompra": "compra-porte-me",
+        },
+        {
+            **_ITENS[0],
+            "idCompraItem": "item-porte-epp",
+            "idCompra": "compra-porte-epp",
+            "valorTotal": 2000.0,
+        },
+    ]
+    resultados = [
+        {
+            **_RESULTADOS[0],
+            "idCompraItem": "item-porte-me",
+            "idCompra": "compra-porte-me",
+            "niFornecedor": "44.444.444/0001-44",
+            "nomeRazaoSocialFornecedor": "MICRO SA",
+            "porteFornecedorNome": "MICRO EMPRESA",
+        },
+        {
+            **_RESULTADOS[0],
+            "idCompraItem": "item-porte-epp",
+            "idCompra": "compra-porte-epp",
+            "niFornecedor": "55.555.555/0001-55",
+            "nomeRazaoSocialFornecedor": "EPP SA",
+            "porteFornecedorNome": "EMPRESA DE PEQUENO PORTE",
+            "valorTotalHomologado": 2000.0,
+        },
+    ]
+    assert sincronizar_contratacoes_uasg(
+        db,
+        codigo_uasg=codigo,
+        data_inicial=date(2026, 1, 1),
+        data_final=date(2026, 12, 31),
+        contratacoes=contratacoes,
+        itens=itens,
+        resultados=resultados,
+    )["ok"] is True
+
+    fac = client.get("/api/consultas/vencedores-cnpj/filtros").json()
+    assert fac["portes"] == ["ME", "EPP", "Demais", "Não informado"]
+    assert len(fac["portes"]) == len(set(fac["portes"]))
+
+    me = client.get(
+        "/api/consultas/vencedores-cnpj",
+        params={"periodo": "ano_atual", "porte": "ME", "page_size": 50},
+    )
+    assert me.status_code == 200, me.text
+    nis_me = {i["cod_fornecedor"] for i in me.json()["items"]}
+    assert "44444444000144" in nis_me
+    assert "55555555000155" not in nis_me
+    assert all(i["porte"] == "ME" for i in me.json()["items"])
+
+    epp = client.get(
+        "/api/consultas/vencedores-cnpj",
+        params={"periodo": "ano_atual", "porte": "EPP", "page_size": 50},
+    )
+    assert epp.status_code == 200
+    nis_epp = {i["cod_fornecedor"] for i in epp.json()["items"]}
+    assert "55555555000155" in nis_epp
+    assert "44444444000144" not in nis_epp

@@ -19,6 +19,7 @@ from app.consultas.periodo import (
     contratacao_no_periodo,
     periodo_tudo,
 )
+from app.consultas.porte import norm_porte as _norm_porte
 from app.enriquecimento.service import contar_pendentes_cnpj
 from app.database import (
     Contratacao,
@@ -170,12 +171,21 @@ def _ids_compra_no_periodo(
         Contratacao.id_compra,
         Contratacao.ano,
         Contratacao.data_publicacao_pncp,
+        Contratacao.data_abertura_proposta_pncp,
+        Contratacao.data_encerramento_proposta_pncp,
     )
     if escopo_uasgs is not None:
         stmt = stmt.where(Contratacao.unidade_compradora.in_(escopo_uasgs))
     if periodo.modo in ("ano_atual", "ano_anterior") and periodo.ano is not None:
         stmt = stmt.where(Contratacao.ano == periodo.ano)
-    elif periodo.data_inicio is not None and periodo.data_fim is not None:
+    elif (
+        periodo.usa_eixo_data_pncp
+        and periodo.campo_data == "publicacao"
+        and periodo.data_inicio is not None
+        and periodo.data_fim is not None
+    ):
+        # Pré-filtro seguro só no eixo publicação (alinhado ao exercício).
+        # Abertura/encerramento podem cair fora do ano da contratação.
         stmt = stmt.where(
             Contratacao.ano.between(
                 periodo.data_inicio.year, periodo.data_fim.year
@@ -183,12 +193,14 @@ def _ids_compra_no_periodo(
         )
 
     out: set[str] = set()
-    for id_compra, ano, data_pub in db.execute(stmt).all():
+    for id_compra, ano, data_pub, data_ab, data_enc in db.execute(stmt).all():
         if not id_compra:
             continue
         if contratacao_no_periodo(
             ano=int(ano or 0),
             data_publicacao_pncp=data_pub,
+            data_abertura_proposta_pncp=data_ab,
+            data_encerramento_proposta_pncp=data_enc,
             periodo=periodo,
         ):
             out.add(str(id_compra))
@@ -1225,23 +1237,6 @@ def _comparativos_contratacao(
         _top_buckets(by_mod, label_key="modalidade", limit=limit),
         _top_buckets(by_sit, label_key="situacao", limit=limit),
     )
-
-
-_PORTE_CANONICO = {
-    "me": "ME",
-    "epp": "EPP",
-    "demais": "Demais",
-    "não informado": "Não informado",
-    "nao informado": "Não informado",
-}
-
-
-def _norm_porte(nome: str | None) -> str:
-    """Rótulo estável — unifica caixa de portes conhecidos e «Não informado»."""
-    s = (nome or "").strip()
-    if not s:
-        return "Não informado"
-    return _PORTE_CANONICO.get(s.casefold(), s)
 
 
 def _porte_dominante(itens: list[tuple[str, Decimal]]) -> str:

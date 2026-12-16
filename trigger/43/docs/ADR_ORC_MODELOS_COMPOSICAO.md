@@ -149,6 +149,19 @@ Proibido: o comercial gravar a decisão; exigir figura para decidir; recalcular 
 
 Âncora: `30000 ÷ 3 → [10000, 10000, 10000]`.
 
+## Emenda 2026-12-15b — equal-split alinhado a `etiq_por_rolo`
+
+**Decisão:** ao igualar artes (init / «Igualar artes» / fallback % iguais), se `etiq_por_rolo ≥ 1` e há **≥ 1 rolo cheio por arte**, reparte **rolos cheios** e converte de volta a etiquetas; resto parcial (`Q % etiq_por_rolo`) no último.
+
+| Exemplo | Resultado |
+|---------|-----------|
+| 30.000 ÷ 3 ÷ 1.000 | `[10000, 10000, 10000]` |
+| 25.000 ÷ 3 ÷ 1.000 | `[8000, 8000, 9000]` |
+| 30.500 ÷ 3 ÷ 1.000 | `[10000, 10000, 10500]` |
+| 100 ÷ 3 ÷ 1.000 | fallback `[33, 33, 34]` (rolos insuficientes) |
+
+UX: eco de bobinas por arte + aviso suave se a faixa não fecha em rolos cheios. **Não** altera R1–R20, `qtde_faturavel` nem TIT — só rateio operacional e preview (embalagem continua pós-OP).
+
 ## Rastreio
 
 - `App\Support\ModelosComposicao` · `ArteModeloUrl` · `OrcArteModeloService` · `OrcamentoValidationRules` · `OrcamentoAprovacaoService::dtoComercial` · `FaturamentoService::itensArte`

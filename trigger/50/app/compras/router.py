@@ -11,7 +11,11 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload
 
 from app.auth.deps import require_login
-from app.compras.sync_contratacoes import sincronizar_contratacoes_uasg
+from app.compras.sync_contratacoes import (
+    AtualizacaoRecenteError,
+    sincronizar_contratacao_por_id,
+    sincronizar_contratacoes_uasg,
+)
 from app.consultas.deps import periodo_query
 from app.consultas.periodo import PeriodoAplicado
 from app.database import (
@@ -105,7 +109,22 @@ class ContratacaoOut(BaseModel):
 class ContratacaoDetalheOut(ContratacaoOut):
     data_abertura_proposta_pncp: str | None = None
     data_encerramento_proposta_pncp: str | None = None
+    coletado_em: str | None = None
     itens: list[ItemOut] = []
+
+
+class AtualizarContratacaoBody(BaseModel):
+    """Atualização pontual — só Compras.gov/PNCP; não dispara cadeia noturna."""
+
+    forcar: bool = False
+    incluir_itens: bool = True
+    incluir_resultados: bool = True
+
+
+class AtualizarContratacaoOut(BaseModel):
+    ok: bool = True
+    sync: dict[str, Any]
+    detalhe: ContratacaoDetalheOut
 
 
 class ContratacoesListaOut(BaseModel):
@@ -408,28 +427,25 @@ def listar_contratacoes(
     )
 
 
-@router.get("/contratacoes/{contratacao_id}", response_model=ContratacaoDetalheOut)
-def detalhe_contratacao(
-    contratacao_id: int,
-    request: Request,
-    db: Session = Depends(get_db),
-    user: Annotated[Usuario, Depends(require_login)] = None,  # type: ignore[assignment]
-) -> ContratacaoDetalheOut:
-    c = db.scalar(
+def _carregar_contratacao_detalhe(
+    db: Session, contratacao_id: int
+) -> Contratacao | None:
+    return db.scalar(
         select(Contratacao)
         .where(Contratacao.id == contratacao_id)
         .options(
             joinedload(Contratacao.itens).joinedload(ItemContratacao.resultados)
         )
     )
-    if c is None:
-        raise HTTPException(status_code=404, detail="Contratação não encontrada.")
 
-    ctx, escopo = codigos_uasg_escopo_usuario(request, db, user)
-    _exigir_visao_filial(ctx)
-    if escopo is not None and c.unidade_compradora not in escopo:
-        raise HTTPException(status_code=403, detail="Fora do escopo do seu usuário.")
 
+def _montar_detalhe_contratacao(
+    db: Session,
+    c: Contratacao,
+    *,
+    user: Usuario,
+    ctx: ContextoEscopo,
+) -> ContratacaoDetalheOut:
     itens_out: list[ItemOut] = []
     tipos: set[str] = set()
     for it in c.itens or []:
@@ -494,12 +510,96 @@ def detalhe_contratacao(
         responsavel=resp,
         questionamento=quest,
     )
+    coletado = None
+    if c.coletado_em is not None:
+        coletado = c.coletado_em.isoformat(sep=" ", timespec="seconds")
     return ContratacaoDetalheOut(
         **base.model_dump(),
         data_abertura_proposta_pncp=c.data_abertura_proposta_pncp,
         data_encerramento_proposta_pncp=c.data_encerramento_proposta_pncp,
+        coletado_em=coletado,
         itens=itens_out,
     )
+
+
+def _exigir_contratacao_no_escopo(
+    request: Request,
+    db: Session,
+    user: Usuario,
+    contratacao_id: int,
+) -> tuple[Contratacao, ContextoEscopo]:
+    c = _carregar_contratacao_detalhe(db, contratacao_id)
+    if c is None:
+        raise HTTPException(status_code=404, detail="Contratação não encontrada.")
+    ctx, escopo = codigos_uasg_escopo_usuario(request, db, user)
+    _exigir_visao_filial(ctx)
+    if escopo is not None and c.unidade_compradora not in escopo:
+        raise HTTPException(status_code=403, detail="Fora do escopo do seu usuário.")
+    return c, ctx
+
+
+@router.get("/contratacoes/{contratacao_id}", response_model=ContratacaoDetalheOut)
+def detalhe_contratacao(
+    contratacao_id: int,
+    request: Request,
+    db: Session = Depends(get_db),
+    user: Annotated[Usuario, Depends(require_login)] = None,  # type: ignore[assignment]
+) -> ContratacaoDetalheOut:
+    c, ctx = _exigir_contratacao_no_escopo(request, db, user, contratacao_id)
+    return _montar_detalhe_contratacao(db, c, user=user, ctx=ctx)
+
+
+@router.post(
+    "/contratacoes/{contratacao_id}/atualizar",
+    response_model=AtualizarContratacaoOut,
+)
+def atualizar_contratacao_api(
+    contratacao_id: int,
+    request: Request,
+    body: AtualizarContratacaoBody | None = None,
+    db: Session = Depends(get_db),
+    user: Annotated[Usuario, Depends(require_login)] = None,  # type: ignore[assignment]
+) -> AtualizarContratacaoOut:
+    """Reconsulta esta contratação na API Compras.gov / PNCP (visão filial).
+
+    Não dispara coleta em massa nem fases QSA/IA. Idempotente via upsert.
+    """
+    body = body or AtualizarContratacaoBody()
+    c, ctx = _exigir_contratacao_no_escopo(request, db, user, contratacao_id)
+
+    from app.coleta.agendamento import job_em_andamento
+
+    if job_em_andamento():
+        raise HTTPException(
+            status_code=409,
+            detail="Coleta em andamento — aguarde o término para atualizar o registro.",
+        )
+
+    try:
+        sync = sincronizar_contratacao_por_id(
+            db,
+            id_compra=c.id_compra,
+            incluir_itens=body.incluir_itens,
+            incluir_resultados=body.incluir_resultados,
+            forcar=body.forcar,
+        )
+    except AtualizacaoRecenteError as exc:
+        raise HTTPException(
+            status_code=429,
+            detail=str(exc),
+            headers={"Retry-After": str(max(1, int(exc.retry_after_sec)))},
+        ) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+    # Reabre o detalhe após commit (itens/resultados atualizados).
+    c2 = _carregar_contratacao_detalhe(db, contratacao_id)
+    if c2 is None:
+        raise HTTPException(status_code=404, detail="Contratação não encontrada.")
+    detalhe = _montar_detalhe_contratacao(db, c2, user=user, ctx=ctx)
+    return AtualizarContratacaoOut(ok=True, sync=sync, detalhe=detalhe)
 
 
 @router.get("/resumo")

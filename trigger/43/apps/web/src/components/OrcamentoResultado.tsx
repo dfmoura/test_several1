@@ -892,8 +892,8 @@ function ComercialFaixasTable({
 
   if (modoServico) {
     return (
-      <div className="table-wrap">
-        <table className="data-table">
+      <div className="table-wrap orc-faixas-comerciais-wrap">
+        <table className="data-table orc-faixas-comerciais-table">
           <thead>
             <tr>
               <SortableTh
@@ -903,8 +903,9 @@ function ComercialFaixasTable({
                 sortDir={sortDir}
                 onSort={requestSort}
                 className="num"
+                label="Quantidade"
               >
-                Qtd.
+                Qtd
               </SortableTh>
               <SortableTh
                 column="etiqueta"
@@ -913,6 +914,7 @@ function ComercialFaixasTable({
                 sortDir={sortDir}
                 onSort={requestSort}
                 className="num"
+                label="Total das etiquetas"
               >
                 Total
               </SortableTh>
@@ -923,11 +925,20 @@ function ComercialFaixasTable({
                 sortDir={sortDir}
                 onSort={requestSort}
                 className="num"
+                label="Unitário"
               >
-                Unitário
+                Unit
               </SortableTh>
-              {(valorArtes ?? 0) > 0 ? <th className="num">Vlr. Arte</th> : null}
-              {facaNova ? <th className="num">{labelFaca}</th> : null}
+              {(valorArtes ?? 0) > 0 ? (
+                <th className="num" title="Valor da arte">
+                  Arte
+                </th>
+              ) : null}
+              {facaNova ? (
+                <th className="num" title={labelFaca}>
+                  {labelFaca}
+                </th>
+              ) : null}
               {mostrarFrete ? <th className="num">Frete</th> : null}
               <SortableTh
                 column="total"
@@ -982,8 +993,8 @@ function ComercialFaixasTable({
   const mostrarArtes = (valorArtes ?? 0) > 0;
   return (
     <>
-    <div className="table-wrap">
-      <table className="data-table">
+    <div className="table-wrap orc-faixas-comerciais-wrap">
+      <table className="data-table orc-faixas-comerciais-table">
         <thead>
           <tr>
             <SortableTh
@@ -993,8 +1004,12 @@ function ComercialFaixasTable({
               sortDir={sortDir}
               onSort={requestSort}
               className="num"
+              label="Etiquetas por rolo"
             >
-              Etiq. por rolo
+              <>
+                Etiq.
+                <span className="orc-faixas-th-sub">por rolo</span>
+              </>
             </SortableTh>
             <SortableTh
               column="rolos"
@@ -1034,8 +1049,9 @@ function ComercialFaixasTable({
               sortDir={sortDir}
               onSort={requestSort}
               className="num"
+              label="Unitário"
             >
-              Unitário
+              Unit
             </SortableTh>
             <SortableTh
               column="valor_rolo"
@@ -1044,8 +1060,12 @@ function ComercialFaixasTable({
               sortDir={sortDir}
               onSort={requestSort}
               className="num"
+              label="Valor do rolo"
             >
-              Valor rolo
+              <>
+                Valor
+                <span className="orc-faixas-th-sub">rolo</span>
+              </>
             </SortableTh>
             <SortableTh
               column="matriz"
@@ -1058,8 +1078,16 @@ function ComercialFaixasTable({
             >
               Matriz
             </SortableTh>
-            {mostrarArtes ? <th className="num">Vlr. Arte</th> : null}
-            {facaNova ? <th className="num">{labelFaca}</th> : null}
+            {mostrarArtes ? (
+              <th className="num" title="Valor da arte">
+                Arte
+              </th>
+            ) : null}
+            {facaNova ? (
+              <th className="num" title={labelFaca}>
+                {labelFaca}
+              </th>
+            ) : null}
             {mostrarFrete ? <th className="num">Frete</th> : null}
             <SortableTh
               column="total"

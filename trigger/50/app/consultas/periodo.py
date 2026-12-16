@@ -2,10 +2,12 @@
 
 Eixos oficiais:
 - ``ano_*`` → campo PNCP ``Contratacao.ano`` (exercício da compra)
-- ``quadrimestre`` / ``quadrimestre_atual`` / ``intervalo`` → publicação PNCP
-  (com fallback seguro quando a data não é parseável)
+- ``quadrimestre`` / ``quadrimestre_atual`` / ``intervalo`` → data PNCP
+  escolhida em ``campo_data`` (default: Encerramento), com fallback seguro
+  quando a data não é parseável
 
 Presets da UI: ano_atual | ano_anterior | quadrimestre | intervalo | tudo
+Campo de data: publicacao | abertura | encerramento (default)
 """
 
 from __future__ import annotations
@@ -34,6 +36,26 @@ PERIODOS_VALIDOS = frozenset(
     }
 )
 
+CAMPO_DATA_PUBLICACAO = "publicacao"
+CAMPO_DATA_ABERTURA = "abertura"
+CAMPO_DATA_ENCERRAMENTO = "encerramento"
+
+CAMPO_DATA_DEFAULT = CAMPO_DATA_ENCERRAMENTO
+
+CAMPOS_DATA_VALIDOS = frozenset(
+    {
+        CAMPO_DATA_PUBLICACAO,
+        CAMPO_DATA_ABERTURA,
+        CAMPO_DATA_ENCERRAMENTO,
+    }
+)
+
+CAMPO_DATA_ROTULOS = {
+    CAMPO_DATA_PUBLICACAO: "Publicação PNCP",
+    CAMPO_DATA_ABERTURA: "Abertura propostas",
+    CAMPO_DATA_ENCERRAMENTO: "Encerramento",
+}
+
 # Quadrimestre civil (jan–abr / mai–ago / set–dez) — padrão operacional OSC.
 _QUAD_MESES = {
     1: (1, 4, "Q1 (jan–abr)"),
@@ -54,10 +76,24 @@ class PeriodoAplicado:
     data_fim: date | None = None
     ano: int | None = None
     quadrimestre: int | None = None
+    campo_data: str = CAMPO_DATA_DEFAULT
 
     @property
     def ativo(self) -> bool:
         return self.modo != PERIODO_TUDO
+
+    @property
+    def campo_data_rotulo(self) -> str:
+        return CAMPO_DATA_ROTULOS.get(self.campo_data, self.campo_data)
+
+    @property
+    def usa_eixo_data_pncp(self) -> bool:
+        """True quando o recorte compara uma das datas PNCP (não o exercício)."""
+        return self.modo in (
+            PERIODO_QUADRIMESTRE,
+            PERIODO_QUADRIMESTRE_ATUAL,
+            PERIODO_INTERVALO,
+        )
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -67,11 +103,32 @@ class PeriodoAplicado:
             "data_fim": self.data_fim.isoformat() if self.data_fim else None,
             "ano": self.ano,
             "quadrimestre": self.quadrimestre,
+            "campo_data": self.campo_data,
+            "campo_data_rotulo": self.campo_data_rotulo,
         }
 
 
-def periodo_tudo() -> PeriodoAplicado:
-    return PeriodoAplicado(modo=PERIODO_TUDO, rotulo="Todo o histórico")
+def periodo_tudo(
+    *,
+    campo_data: str = CAMPO_DATA_DEFAULT,
+) -> PeriodoAplicado:
+    return PeriodoAplicado(
+        modo=PERIODO_TUDO,
+        rotulo="Todo o histórico",
+        campo_data=normalizar_campo_data(campo_data),
+    )
+
+
+def normalizar_campo_data(valor: str | None) -> str:
+    """Valida ``campo_data``; vazio → Encerramento (default de produto)."""
+    raw = (valor or "").strip().lower()
+    if not raw:
+        return CAMPO_DATA_DEFAULT
+    if raw not in CAMPOS_DATA_VALIDOS:
+        raise PeriodoError(
+            "campo_data inválido. Use: publicacao, abertura, encerramento."
+        )
+    return raw
 
 
 def _quadrimestre_de(hoje: date) -> int:
@@ -117,6 +174,7 @@ def montar_quadrimestre(
     q: int,
     *,
     modo: str = PERIODO_QUADRIMESTRE,
+    campo_data: str = CAMPO_DATA_DEFAULT,
 ) -> PeriodoAplicado:
     """Monta período canônico de um quadrimestre civil."""
     if q not in _QUAD_MESES:
@@ -130,11 +188,15 @@ def montar_quadrimestre(
         data_fim=fim,
         ano=ano,
         quadrimestre=q,
+        campo_data=normalizar_campo_data(campo_data),
     )
 
 
 def parse_data_publicacao(valor: str | None) -> date | None:
-    """Converte data de publicação armazenada (BR ou ISO) em ``date``."""
+    """Converte data PNCP armazenada (BR ou ISO) em ``date``.
+
+    Alias histórico — mesmo parser para publicação, abertura e encerramento.
+    """
     if valor is None:
         return None
     texto = str(valor).strip()
@@ -157,6 +219,22 @@ def parse_data_publicacao(valor: str | None) -> date | None:
     return None
 
 
+def valor_campo_data(
+    campo_data: str,
+    *,
+    data_publicacao_pncp: str | None = None,
+    data_abertura_proposta_pncp: str | None = None,
+    data_encerramento_proposta_pncp: str | None = None,
+) -> str | None:
+    """Retorna o texto bruto do campo PNCP escolhido."""
+    chave = normalizar_campo_data(campo_data)
+    if chave == CAMPO_DATA_ABERTURA:
+        return data_abertura_proposta_pncp
+    if chave == CAMPO_DATA_ENCERRAMENTO:
+        return data_encerramento_proposta_pncp
+    return data_publicacao_pncp
+
+
 def resolver_periodo(
     periodo: str | None = None,
     data_inicio: str | None = None,
@@ -164,6 +242,7 @@ def resolver_periodo(
     *,
     ano: int | str | None = None,
     quadrimestre: int | str | None = None,
+    campo_data: str | None = None,
     hoje: date | None = None,
 ) -> PeriodoAplicado:
     """Resolve query params → período canônico.
@@ -172,11 +251,13 @@ def resolver_periodo(
     Com datas e sem ``periodo`` → trata como ``intervalo``.
     ``quadrimestre`` + ``ano``/``quadrimestre`` (1–3) escolhe Q explícito.
     ``quadrimestre_atual`` = atalho para o Q corrente.
+    ``campo_data`` default = Encerramento (eixo de datas PNCP).
     """
     ref = hoje or date.today()
     modo = (periodo or "").strip().lower() or None
     ano_q = _parse_ano(ano)
     q_num = _parse_quadrimestre(quadrimestre)
+    eixo = normalizar_campo_data(campo_data)
 
     if data_inicio or data_fim:
         if modo and modo not in (PERIODO_INTERVALO, PERIODO_TUDO):
@@ -189,7 +270,7 @@ def resolver_periodo(
         modo = PERIODO_QUADRIMESTRE
 
     if modo is None:
-        return periodo_tudo()
+        return periodo_tudo(campo_data=eixo)
 
     if modo not in PERIODOS_VALIDOS:
         raise PeriodoError(
@@ -198,7 +279,7 @@ def resolver_periodo(
         )
 
     if modo == PERIODO_TUDO:
-        return periodo_tudo()
+        return periodo_tudo(campo_data=eixo)
 
     if modo == PERIODO_ANO_ATUAL:
         y = ref.year
@@ -208,6 +289,7 @@ def resolver_periodo(
             data_inicio=date(y, 1, 1),
             data_fim=date(y, 12, 31),
             ano=y,
+            campo_data=eixo,
         )
 
     if modo == PERIODO_ANO_ANTERIOR:
@@ -218,6 +300,7 @@ def resolver_periodo(
             data_inicio=date(y, 1, 1),
             data_fim=date(y, 12, 31),
             ano=y,
+            campo_data=eixo,
         )
 
     if modo == PERIODO_QUADRIMESTRE_ATUAL:
@@ -225,12 +308,13 @@ def resolver_periodo(
             ref.year,
             _quadrimestre_de(ref),
             modo=PERIODO_QUADRIMESTRE_ATUAL,
+            campo_data=eixo,
         )
 
     if modo == PERIODO_QUADRIMESTRE:
         y = ano_q if ano_q is not None else ref.year
         q = q_num if q_num is not None else _quadrimestre_de(ref)
-        return montar_quadrimestre(y, q, modo=PERIODO_QUADRIMESTRE)
+        return montar_quadrimestre(y, q, modo=PERIODO_QUADRIMESTRE, campo_data=eixo)
 
     # intervalo
     ini = _parse_iso_date(data_inicio, campo="data_inicio")
@@ -243,13 +327,16 @@ def resolver_periodo(
         rotulo=rotulo,
         data_inicio=ini,
         data_fim=fim,
+        campo_data=eixo,
     )
 
 
 def contratacao_no_periodo(
     *,
     ano: int,
-    data_publicacao_pncp: str | None,
+    data_publicacao_pncp: str | None = None,
+    data_abertura_proposta_pncp: str | None = None,
+    data_encerramento_proposta_pncp: str | None = None,
     periodo: PeriodoAplicado,
 ) -> bool:
     """True se a contratação entra no período aplicado."""
@@ -257,15 +344,27 @@ def contratacao_no_periodo(
         return True
 
     if periodo.modo in (PERIODO_ANO_ATUAL, PERIODO_ANO_ANTERIOR):
+        # Exercício da compra — independente do campo_data (eixo oficial ano_*).
         return int(ano or 0) == int(periodo.ano or 0)
 
-    # Quadrimestre / intervalo: eixo = publicação PNCP
+    # Quadrimestre / intervalo: eixo = campo_data (default Encerramento)
     if periodo.data_inicio is None or periodo.data_fim is None:
         return True
 
-    pub = parse_data_publicacao(data_publicacao_pncp)
-    if pub is not None:
-        return periodo.data_inicio <= pub <= periodo.data_fim
+    bruto = valor_campo_data(
+        periodo.campo_data,
+        data_publicacao_pncp=data_publicacao_pncp,
+        data_abertura_proposta_pncp=data_abertura_proposta_pncp,
+        data_encerramento_proposta_pncp=data_encerramento_proposta_pncp,
+    )
+    dt = parse_data_publicacao(bruto)
+    if dt is not None:
+        return periodo.data_inicio <= dt <= periodo.data_fim
+
+    # Sem data parseável no eixo escolhido: fallback só para publicação
+    # (compat histórico) usando o exercício completo dentro do recorte.
+    if periodo.campo_data != CAMPO_DATA_PUBLICACAO:
+        return False
 
     a = int(ano or 0)
     if a <= 0:

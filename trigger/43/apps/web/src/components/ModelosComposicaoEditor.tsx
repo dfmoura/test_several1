@@ -1,5 +1,7 @@
 import { useMemo } from 'react';
 import {
+  estimarRolos,
+  formatRolosEstimados,
   matrizQuantidadesModelos,
   somaValorArteModelos,
   type FaixaForm,
@@ -19,6 +21,8 @@ type Props = {
   modelos: ModeloComposicaoForm[];
   faixas: FaixaForm[];
   quantidades: number[][];
+  /** Contrato comercial de embalagem — eco de rolos (não altera preço). */
+  etiqPorRolo?: number | null;
   canWrite: boolean;
   onNomeChange: (index: number, nome: string) => void;
   onValorArteChange: (index: number, valorArte: number) => void;
@@ -56,6 +60,7 @@ export function ModelosComposicaoEditor({
   modelos,
   faixas,
   quantidades,
+  etiqPorRolo = null,
   canWrite,
   onNomeChange,
   onValorArteChange,
@@ -67,9 +72,10 @@ export function ModelosComposicaoEditor({
   medida,
   saidaEtiqueta,
 }: Props) {
+  const etiq = Math.max(0, Math.floor(Number(etiqPorRolo) || 0));
   const matriz = useMemo(
-    () => matrizQuantidadesModelos(faixas, modelos, quantidades),
-    [faixas, modelos, quantidades],
+    () => matrizQuantidadesModelos(faixas, modelos, quantidades, etiq > 0 ? etiq : null),
+    [faixas, modelos, quantidades, etiq],
   );
 
   const faixasOk: FaixaCol[] = useMemo(
@@ -99,7 +105,11 @@ export function ModelosComposicaoEditor({
             type="button"
             className="btn btn-secondary btn-sm"
             onClick={onEqualizar}
-            title="Divide cada faixa em partes iguais entre as artes"
+            title={
+              etiq >= 1
+                ? 'Divide cada faixa em partes iguais, alinhando a etiquetas por rolo quando possível'
+                : 'Divide cada faixa em partes iguais entre as artes'
+            }
           >
             Igualar artes
           </button>
@@ -116,6 +126,13 @@ export function ModelosComposicaoEditor({
               ? `Fechado · ${formatQtd(faixasOk[0].qs.reduce((s, q) => s + q, 0))} / ${formatQtd(faixasOk[0].quantidade)} · último modelo com resto`
               : 'Todas as faixas fechadas · cada coluna é independente'
             : 'Ajuste as quantidades nas faixas em aberto (cada coluna fecha sozinha)'}
+          {allOk && etiq >= 1 && faixasOk.length === 1 ? (
+            <span className="orc-modelos-fechamento-note">
+              {' '}
+              · etiq/rolo {formatQtd(etiq)} · faixa{' '}
+              {formatRolosEstimados(estimarRolos(faixasOk[0].quantidade, etiq))}
+            </span>
+          ) : null}
         </p>
       ) : null}
 
@@ -259,6 +276,11 @@ export function ModelosComposicaoEditor({
                       const invalid = qtd <= 0;
                       const editable = canWrite && !singleModel && !isRestoRow;
 
+                      const rolosHint =
+                        etiq >= 1 && qtd > 0
+                          ? formatRolosEstimados(estimarRolos(qtd, etiq))
+                          : null;
+
                       if (singleModel || isRestoRow) {
                         return (
                           <td
@@ -271,6 +293,11 @@ export function ModelosComposicaoEditor({
                             >
                               {formatQtd(qtd)}
                             </span>
+                            {rolosHint ? (
+                              <span className="orc-modelo-rolos-hint" title="Estimativa de bobinas">
+                                {rolosHint}
+                              </span>
+                            ) : null}
                           </td>
                         );
                       }
@@ -290,6 +317,11 @@ export function ModelosComposicaoEditor({
                             disabled={!editable}
                             aria-label={`Quantidade do modelo ${mi + 1} na faixa ${formatQtd(fx.quantidade)}`}
                           />
+                          {rolosHint ? (
+                            <span className="orc-modelo-rolos-hint" title="Estimativa de bobinas">
+                              {rolosHint}
+                            </span>
+                          ) : null}
                         </td>
                       );
                     })

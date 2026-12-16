@@ -31,11 +31,12 @@ echo "== 2) Backup estático na VM =="
 cd ~/osb-observatorio
 mkdir -p ~/backups
 STAMP=\$(date -u +%Y%m%dT%H%M%SZ)
-tar -czf ~/backups/pre-deploy-porte-\$STAMP.tgz \
+tar -czf ~/backups/pre-deploy-campo-data-\$STAMP.tgz \
   app/static/index.html app/static/style.css app/static/app.js \
+  app/consultas/periodo.py app/consultas/deps.py \
   app/consultas/router.py app/consultas/service.py app/consultas/distribuicao.py \
-  2>/dev/null || tar -czf ~/backups/pre-deploy-porte-\$STAMP.tgz app/static
-ls -lh ~/backups/pre-deploy-porte-\$STAMP.tgz
+  2>/dev/null || tar -czf ~/backups/pre-deploy-campo-data-\$STAMP.tgz app/static
+ls -lh ~/backups/pre-deploy-campo-data-\$STAMP.tgz
 "
 
 echo "== 3) Rsync código (preserva .env e data/) =="
@@ -65,8 +66,15 @@ echo '--- health interno ---'
 curl -sf http://127.0.0.1:8096/api/health; echo
 echo '--- health público ---'
 curl -sf https://${DOMAIN}/api/health; echo
+echo '--- scheduler (health.threads) ---'
+H=\$(curl -sf http://127.0.0.1:8096/api/health)
+echo \"\$H\"
+echo \"\$H\" | grep -q 'coleta-sched' && echo SCHED_OK || echo SCHED_MISSING
+echo \"\$H\" | grep -qE 'thread_viva.: ?true' && echo THREAD_OK || echo THREAD_MISSING
+echo '--- env jobs ---'
+docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile https exec -T app printenv | grep -E '^(COLETA_SCHEDULER|QSA_CNPJ_JOB_LIMIT|MERCADO_IA_JOB_LIMIT)=' | sort
 echo '--- assets ---'
-curl -s https://${DOMAIN}/ | grep -oE 'osb50-[0-9]+|ind-filtro-porte|ind-pane-evolucao|ind-evo-plot|Evolução por porte' | sort -u
+curl -s https://${DOMAIN}/ | grep -oE 'osb50-[0-9]+|ind-campo-data|compras-campo-data|Filtrar por|ind-filtro-porte|ind-pane-evolucao|ind-evo-gran-toggle' | sort -u
 echo '--- db ---'
 ls -lh data/observatorio.db
 "
@@ -75,5 +83,5 @@ echo
 echo "Deploy concluído."
 echo "  URL:     https://${DOMAIN}/"
 echo "  Health:  https://${DOMAIN}/api/health"
-echo "  Cache:   Ctrl+F5 (osb50-135)"
+echo "  Cache:   Ctrl+F5 (osb50-140)"
 echo "  Roteiro: TESTAR-AGORA.md"

@@ -1799,6 +1799,36 @@ table.data-table td.td-money {
   color: var(--text-soft);
 }
 
+.ind-campo-data-wrap {
+  flex: 0 0 auto;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
+}
+
+.ind-campo-data-wrap label {
+  white-space: nowrap;
+  margin: 0;
+}
+
+.ind-campo-data {
+  font: inherit;
+  font-size: 0.82rem;
+  padding: 0.4rem 0.55rem;
+  border: 1px solid var(--line);
+  border-radius: 0.45rem;
+  background: var(--surface);
+  color: var(--ink);
+  max-width: 14rem;
+  cursor: pointer;
+}
+
+.ind-campo-data:focus {
+  outline: 2px solid var(--focus, var(--accent, #3d5f14));
+  outline-offset: 1px;
+}
+
 .ind-periodo-campo input[type="date"] {
   font: inherit;
   font-size: 0.82rem;
@@ -1983,73 +2013,120 @@ table.data-table td.td-money {
   flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 0.65rem 1rem;
+  gap: 0.75rem 1.1rem;
   margin-top: 0.75rem;
 }
 
 .ind-evo-hint {
   margin: 0;
+  font-size: 0.82rem;
+  max-width: 36rem;
+  line-height: 1.4;
+}
+
+.ind-evo-toolbar-end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.65rem 1rem;
+}
+
+.ind-evo-gran-toggle {
+  display: inline-flex;
+  flex-wrap: wrap;
+  border: 1px solid var(--line);
+  border-radius: 0.45rem;
+  overflow: hidden;
+  background: var(--surface-sunk);
+}
+
+.ind-evo-gran-btn {
+  border: 0;
+  background: transparent;
+  color: var(--text-soft);
+  font: inherit;
   font-size: 0.78rem;
-  max-width: 40rem;
-  line-height: 1.35;
+  font-weight: 500;
+  padding: 0.4rem 0.7rem;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.ind-evo-gran-btn:hover {
+  color: var(--ink);
+}
+
+.ind-evo-gran-btn.active {
+  background: var(--ink);
+  color: #fff;
 }
 
 .ind-evo-legend {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.45rem 0.85rem;
+  gap: 0.5rem 0.95rem;
   align-items: center;
 }
 
 .ind-evo-legend-item {
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
-  font-size: 0.75rem;
+  gap: 0.4rem;
+  font-size: 0.8rem;
   color: var(--text-soft);
   font-weight: 500;
 }
 
 .ind-evo-swatch {
   display: inline-block;
-  width: 0.7rem;
-  height: 0.7rem;
+  width: 0.85rem;
+  height: 0.85rem;
   border-radius: 2px;
 }
 
 .ind-evo-chart {
-  margin-top: 0.85rem;
-  min-height: 14.5rem;
+  margin-top: 1rem;
+  min-height: 19rem;
 }
 
 .ind-evo-plot {
   display: flex;
   align-items: stretch;
-  gap: 0.35rem;
-  height: 14.5rem;
-  padding: 0.15rem 0.1rem 0;
+  justify-content: flex-start;
+  gap: 0.55rem;
+  width: max-content;
+  max-width: 100%;
+  min-width: min(100%, 22rem);
+  height: 19rem;
+  padding: 0.2rem 0.15rem 0;
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: thin;
 }
 
 .ind-evo-col {
-  flex: 1 1 0;
-  min-width: 2.35rem;
-  max-width: 4.75rem;
+  flex: 0 0 auto;
+  width: 3.6rem;
+  min-width: 3.25rem;
   display: flex;
   flex-direction: column;
   align-items: center;
   height: 100%;
-  gap: 0.28rem;
+  gap: 0.35rem;
+}
+
+.ind-evo-plot[data-cols="few"] .ind-evo-col {
+  width: 4.6rem;
+  min-width: 4.1rem;
 }
 
 .ind-evo-col-total {
   flex: 0 0 auto;
-  font-size: 0.68rem;
+  font-size: 0.8rem;
   font-weight: 600;
   color: var(--ink);
-  line-height: 1.1;
+  line-height: 1.15;
   max-width: 100%;
   white-space: nowrap;
   overflow: hidden;
@@ -2064,25 +2141,25 @@ table.data-table td.td-money {
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  border-bottom: 1px solid color-mix(in srgb, var(--ink) 12%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--ink) 14%, transparent);
 }
 
 .ind-evo-col-track {
-  width: 58%;
-  max-width: 2.15rem;
-  min-width: 0.85rem;
+  width: 72%;
+  max-width: 2.85rem;
+  min-width: 1.35rem;
   height: 100%;
   display: flex;
   flex-direction: column-reverse;
   justify-content: flex-start;
-  border-radius: 3px 3px 0 0;
+  border-radius: 4px 4px 0 0;
   overflow: hidden;
-  background: color-mix(in srgb, var(--surface-sunk, #e8ebe3) 55%, transparent);
+  background: color-mix(in srgb, var(--surface-sunk, #e8ebe3) 40%, transparent);
 }
 
 .ind-evo-seg {
   width: 100%;
-  min-height: 2px;
+  min-height: 3px;
   flex-shrink: 0;
 }
 
@@ -2093,26 +2170,27 @@ table.data-table td.td-money {
   background: transparent;
 }
 
+/* Paleta categórica — contraste legível (não só verdes). */
 .ind-evo-seg--me {
-  background: #3d5f14;
+  background: #1f6b4a;
 }
 
 .ind-evo-seg--epp {
-  background: #91c649;
+  background: #c4891a;
 }
 
 .ind-evo-seg--demais {
-  background: #6e9e28;
+  background: #3a6d9b;
 }
 
 .ind-evo-seg--ni,
 .ind-evo-seg--outro {
-  background: #b8c0a8;
+  background: #8b939c;
 }
 
 .ind-evo-col-label {
   flex: 0 0 auto;
-  font-size: 0.68rem;
+  font-size: 0.78rem;
   font-weight: 500;
   color: var(--text-soft);
   text-align: center;
@@ -2120,29 +2198,35 @@ table.data-table td.td-money {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  line-height: 1.15;
+  line-height: 1.2;
 }
 
 .ind-evo-footer {
-  margin: 0.75rem 0 0;
-  font-size: 0.75rem;
-  line-height: 1.35;
+  margin: 0.85rem 0 0;
+  font-size: 0.8rem;
+  line-height: 1.4;
 }
 
 @media (max-width: 640px) {
   .ind-evo-chart,
   .ind-evo-plot {
-    height: 13rem;
-    min-height: 13rem;
+    height: 16.5rem;
+    min-height: 16.5rem;
   }
 
   .ind-evo-col {
-    min-width: 2.1rem;
+    width: 3rem;
+    min-width: 2.85rem;
+  }
+
+  .ind-evo-plot[data-cols="few"] .ind-evo-col {
+    width: 3.6rem;
+    min-width: 3.25rem;
   }
 
   .ind-evo-col-total,
   .ind-evo-col-label {
-    font-size: 0.62rem;
+    font-size: 0.72rem;
   }
 }
 
@@ -2831,12 +2915,12 @@ button.link-vencedor:hover {
 #table-vencedores {
   table-layout: fixed;
   width: 100%;
-  min-width: 58rem;
+  min-width: 62rem;
 }
 
 #table-vencedores th.col-fornecedor,
 #table-vencedores td.col-fornecedor {
-  width: 26%;
+  width: 24%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2864,6 +2948,12 @@ button.link-vencedor:hover {
     monospace;
   font-size: 0.8rem;
   letter-spacing: 0.01em;
+}
+
+#table-vencedores th.col-porte,
+#table-vencedores td.col-porte {
+  width: 6.5rem;
+  white-space: nowrap;
 }
 
 #table-vencedores th.col-acao,

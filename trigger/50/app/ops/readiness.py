@@ -38,6 +38,17 @@ def avaliar_prontidao(db: Session) -> dict[str, Any]:
         or 0
     )
     n_coleta = int(db.scalar(select(func.count()).select_from(ExecucaoColeta)) or 0)
+    n_orfas = int(
+        db.scalar(
+            select(func.count())
+            .select_from(ExecucaoColeta)
+            .where(
+                ExecucaoColeta.situacao == "em_execucao",
+                ExecucaoColeta.terminado_em.is_(None),
+            )
+        )
+        or 0
+    )
 
     backups_dir = _backup_root()
     n_backups = 0
@@ -45,6 +56,22 @@ def avaliar_prontidao(db: Session) -> dict[str, Any]:
         n_backups = sum(1 for p in backups_dir.iterdir() if p.is_dir())
 
     data_ok = config.DATA_DIR.is_dir() and os_access_writable(config.DATA_DIR)
+
+    sched_ok = True
+    sched_detalhe = "COLETA_SCHEDULER=0 (cron externo ou manual)"
+    if config.COLETA_SCHEDULER:
+        try:
+            from app.coleta.agendamento import disparador_status
+
+            st = disparador_status()
+            sched_ok = bool(st.get("thread_viva"))
+            sched_detalhe = (
+                f"thread_viva={st.get('thread_viva')} "
+                f"job={st.get('job_em_andamento')}"
+            )
+        except Exception as exc:  # noqa: BLE001
+            sched_ok = False
+            sched_detalhe = str(exc)[:160]
 
     itens = [
         {
@@ -76,6 +103,16 @@ def avaliar_prontidao(db: Session) -> dict[str, Any]:
             "id": "coleta",
             "titulo": "Pelo menos uma execução de coleta",
             **_check(n_coleta >= 1, f"{n_coleta} execução(ões)"),
+        },
+        {
+            "id": "coleta_scheduler",
+            "titulo": "Disparador in-process vivo (se habilitado)",
+            **_check(sched_ok, sched_detalhe),
+        },
+        {
+            "id": "coleta_orfas",
+            "titulo": "Sem execuções órfãs em_execucao",
+            **_check(n_orfas == 0, f"{n_orfas} órfã(s)"),
         },
         {
             "id": "backup_local",

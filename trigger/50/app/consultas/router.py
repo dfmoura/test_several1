@@ -155,6 +155,11 @@ def get_evolucao_porte(
         max_length=80,
         description="Filtro opcional de porte (ME|EPP|Demais|Não informado).",
     ),
+    granularidade: str | None = Query(
+        None,
+        max_length=20,
+        description="Buckets do gráfico: mes | quadrimestre | ano (default conforme período).",
+    ),
 ) -> dict[str, Any]:
     """Evolução temporal de homologadas por porte — matriz e filial."""
     ctx, escopo = codigos_uasg_escopo_usuario(request, db, user)
@@ -163,6 +168,7 @@ def get_evolucao_porte(
         escopo_uasgs=escopo,
         periodo=periodo_aplicado,
         porte=normalizar_filtro_porte(porte),
+        granularidade=granularidade,
     )
     out["escopo_modo"] = ctx.modo
     out["escopo_rotulo"] = ctx.rotulo
@@ -246,7 +252,11 @@ def listar_vencedores_cnpj(
         None,
         description="Cache: atualizado | vencido | pendente | cpf | invalido",
     ),
-    porte: str | None = Query(None, max_length=80),
+    porte: str | None = Query(
+        None,
+        max_length=80,
+        description="Porte canônico: ME|EPP|Demais|Não informado (sinônimos PNCP aceitos).",
+    ),
     uf: str | None = Query(None, min_length=2, max_length=2),
     codigo_uasg: str | None = Query(None, max_length=10),
     modalidade_codigo: list[str] | None = Query(None),

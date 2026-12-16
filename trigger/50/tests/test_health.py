@@ -11,6 +11,9 @@ def test_health_ok(client):
     body = r.json()
     assert body["status"] == "ok"
     assert body["checks"]["database"]["ok"] is True
+    assert "coleta_scheduler" in body["checks"]
+    # Em testes COLETA_SCHEDULER=0 → habilitado false, ok true.
+    assert body["checks"]["coleta_scheduler"]["ok"] is True
     assert body["fase"] == "9"
     assert body.get("power_bi") is False
     assert body.get("analytics") == "nativo"

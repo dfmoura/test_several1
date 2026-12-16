@@ -617,6 +617,7 @@ export function OrcamentoFormPage() {
         prev.faixas,
         modelos,
         base,
+        prev.etiq_por_rolo,
       );
       return {
         ...prev,
@@ -717,6 +718,7 @@ export function OrcamentoFormPage() {
       const modelos_composicao_quantidades = equalizarMatrizTodasFaixas(
         prev.faixas,
         prev.modelos,
+        prev.etiq_por_rolo,
       );
       return {
         ...prev,
@@ -751,6 +753,7 @@ export function OrcamentoFormPage() {
           faixas,
           prev.modelos,
           prev.modelos_composicao,
+          prev.etiq_por_rolo,
         ),
       };
     });
@@ -769,6 +772,7 @@ export function OrcamentoFormPage() {
           faixas,
           prev.modelos,
           prev.modelos_composicao,
+          prev.etiq_por_rolo,
         ),
       };
     });
@@ -1923,6 +1927,17 @@ export function OrcamentoFormPage() {
                   onCommit={(v) => setField('etiq_por_rolo', v === '' ? 1 : v)}
                   disabled={!canWrite}
                 />
+                {form.faixas.some(
+                  (f) =>
+                    f.quantidade > 0 &&
+                    form.etiq_por_rolo >= 1 &&
+                    Math.floor(f.quantidade) % form.etiq_por_rolo !== 0,
+                ) ? (
+                  <p className="form-hint">
+                    Quantidade não fecha em rolos cheios — a embalagem terá 1 rolo parcial (Σ
+                    etiquetas intacta).
+                  </p>
+                ) : null}
               </div>
               <div className="form-group">
                 <label>Tubete *</label>
@@ -2297,6 +2312,7 @@ export function OrcamentoFormPage() {
                   modelos={form.modelos_composicao}
                   faixas={form.faixas}
                   quantidades={form.modelos_composicao_quantidades}
+                  etiqPorRolo={form.etiq_por_rolo}
                   canWrite={canWrite}
                   onNomeChange={setModeloComposicaoNome}
                   onValorArteChange={setModeloValorArte}

@@ -1,9 +1,17 @@
 /**
- * Rateio de etiquetas por arte (matriz × equal-split inteiro).
+ * Rateio de etiquetas por arte (matriz × equal-split inteiro × etiq/rolo).
  * Sem deps de formulário — testável e espelhado em App\Support\ModelosComposicao.
  */
 
 export type PctRow = { percentual: number };
+
+export type RolosEstimados = {
+  etiqPorRolo: number;
+  cheios: number;
+  resto: number;
+  /** Bobinas físicas (CEILING) — espelho da embalagem PA. */
+  bobinas: number;
+};
 
 /** % equal-split canônico (2 casas nos primeiros; último fecha 100). */
 export function equalSplitPercentuais(nModelos: number): number[] {
@@ -19,8 +27,8 @@ export function equalSplitPercentuais(nModelos: number): number[] {
   return out;
 }
 
-/** Equal-split inteiro numa faixa; resto no último modelo. */
-export function alocarEqualSplitQuantidades(faixaTotal: number, nModelos: number): number[] {
+/** Equal-split inteiro puro; resto no último modelo. */
+function alocarEqualSplitQuantidadesPlain(faixaTotal: number, nModelos: number): number[] {
   const total = Math.max(0, Math.floor(faixaTotal) || 0);
   const n = Math.max(1, Math.floor(nModelos) || 1);
   if (n === 1) return [total];
@@ -28,6 +36,72 @@ export function alocarEqualSplitQuantidades(faixaTotal: number, nModelos: number
   const qs = Array.from({ length: n }, () => base);
   qs[n - 1] = total - base * (n - 1);
   return qs;
+}
+
+/**
+ * Equal-split de etiquetas.
+ * Com `etiqPorRolo` ≥ 1 e rolos cheios ≥ N artes: reparte rolos cheios
+ * (ex.: 25.000 ÷ 3 ÷ 1.000 → 8.000 / 8.000 / 9.000) e o resto parcial no último.
+ * Sem rolos suficientes por arte → equal-split puro (ex.: 100 ÷ 3).
+ */
+export function alocarEqualSplitQuantidades(
+  faixaTotal: number,
+  nModelos: number,
+  etiqPorRolo?: number | null,
+): number[] {
+  const total = Math.max(0, Math.floor(faixaTotal) || 0);
+  const n = Math.max(1, Math.floor(nModelos) || 1);
+  if (n === 1) return [total];
+
+  const e = Math.max(0, Math.floor(Number(etiqPorRolo) || 0));
+  if (e >= 1 && total > 0) {
+    const nFullRolls = Math.floor(total / e);
+    const partial = total % e;
+    if (nFullRolls >= n) {
+      const rolls = alocarEqualSplitQuantidadesPlain(nFullRolls, n);
+      const qs = rolls.map((r) => r * e);
+      qs[n - 1] += partial;
+      if (qs.every((q) => q > 0)) return qs;
+    }
+  }
+
+  return alocarEqualSplitQuantidadesPlain(total, n);
+}
+
+/** Estimativa de bobinas (mesma lógica de embalagem: CEILING). */
+export function estimarRolos(qtd: number, etiqPorRolo: number): RolosEstimados {
+  const e = Math.max(1, Math.floor(etiqPorRolo) || 1);
+  const q = Math.max(0, Math.floor(qtd) || 0);
+  if (q === 0) return { etiqPorRolo: e, cheios: 0, resto: 0, bobinas: 0 };
+  const cheios = Math.floor(q / e);
+  const resto = q % e;
+  return {
+    etiqPorRolo: e,
+    cheios,
+    resto,
+    bobinas: resto === 0 ? cheios : cheios + 1,
+  };
+}
+
+/** Texto curto para UX (eco embalagem). */
+export function formatRolosEstimados(est: RolosEstimados): string {
+  if (est.bobinas <= 0) return '0 rolos';
+  if (est.resto === 0) {
+    return `${est.bobinas.toLocaleString('pt-BR')} rolo${est.bobinas === 1 ? '' : 's'}`;
+  }
+  const cheiosTxt =
+    est.cheios > 0
+      ? `${est.cheios.toLocaleString('pt-BR')}×${est.etiqPorRolo.toLocaleString('pt-BR')}`
+      : null;
+  const parcial = `1×${est.resto.toLocaleString('pt-BR')}`;
+  return cheiosTxt ? `${cheiosTxt} + ${parcial}` : parcial;
+}
+
+/** Faixa com resto parcial em relação a etiq/rolo. */
+export function faixaTemRoloParcial(qtd: number, etiqPorRolo: number): boolean {
+  const e = Math.max(0, Math.floor(etiqPorRolo) || 0);
+  const q = Math.max(0, Math.floor(qtd) || 0);
+  return e >= 1 && q > 0 && q % e !== 0;
 }
 
 /** % iguais ao equal-split canônico → preferir inteiros (evita 9999/9999/10002). */
@@ -51,18 +125,19 @@ export function reconciliarMatrizFaixaRow(quantidades: number[], faixaTotal: num
 }
 
 /**
- * Aloca Q sem matriz: equal-split inteiro se % canônicos iguais;
+ * Aloca Q sem matriz: equal-split (com etiq/rolo) se % canônicos iguais;
  * senão floor(Q×pct/100) + resto no último (rateio desigual legado).
  */
 export function alocarQuantidadesPorPercentual(
   quantidadeTotal: number,
   rows: PctRow[],
+  etiqPorRolo?: number | null,
 ): number[] {
   const q = Math.max(0, Math.floor(quantidadeTotal) || 0);
   const n = rows.length;
   if (n === 0) return [];
   if (isEqualSplitPercentuais(rows)) {
-    return alocarEqualSplitQuantidades(q, n);
+    return alocarEqualSplitQuantidades(q, n, etiqPorRolo);
   }
   const out: number[] = [];
   let alocado = 0;
@@ -81,12 +156,13 @@ export function alocarQuantidadesPorPercentual(
 
 /**
  * Sincroniza matriz faixas×modelos.
- * Linha com N correto: reconcilia. N mudou / ausente: equal-split inteiro.
+ * Linha com N correto: reconcilia. N mudou / ausente: equal-split (opcional etiq/rolo).
  */
 export function syncMatrizQuantidades(
   prev: number[][] | undefined,
   faixaQuantidades: number[],
   nModelos: number,
+  etiqPorRolo?: number | null,
 ): number[][] {
   const n = Math.max(1, Math.floor(nModelos) || 1);
   return faixaQuantidades.map((fq, fi) => {
@@ -95,7 +171,7 @@ export function syncMatrizQuantidades(
     if (Array.isArray(prevRow) && prevRow.length === n) {
       return reconciliarMatrizFaixaRow(prevRow, total);
     }
-    return alocarEqualSplitQuantidades(total, n);
+    return alocarEqualSplitQuantidades(total, n, etiqPorRolo);
   });
 }
 
@@ -103,10 +179,10 @@ export function syncMatrizQuantidades(
 export function equalizarMatrizTodasFaixasQtds(
   faixaQuantidades: number[],
   nModelos: number,
+  etiqPorRolo?: number | null,
 ): number[][] {
-  const n = Math.max(1, Math.floor(nModelos) || 1);
   return faixaQuantidades.map((fq) =>
-    alocarEqualSplitQuantidades(Math.max(0, Math.floor(fq) || 0), n),
+    alocarEqualSplitQuantidades(Math.max(0, Math.floor(fq) || 0), nModelos, etiqPorRolo),
   );
 }
 

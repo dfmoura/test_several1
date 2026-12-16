@@ -1,4 +1,4 @@
-"""Período dos indicadores — resolução e filtro por exercício/publicação."""
+"""Período dos indicadores — resolução e filtro por exercício/data PNCP."""
 
 from __future__ import annotations
 
@@ -7,6 +7,9 @@ from datetime import date
 import pytest
 
 from app.consultas.periodo import (
+    CAMPO_DATA_ABERTURA,
+    CAMPO_DATA_ENCERRAMENTO,
+    CAMPO_DATA_PUBLICACAO,
     PeriodoError,
     contratacao_no_periodo,
     parse_data_publicacao,
@@ -17,6 +20,31 @@ from app.consultas.periodo import (
 def test_resolver_omitido_e_tudo():
     assert resolver_periodo(None).modo == "tudo"
     assert resolver_periodo("tudo").rotulo == "Todo o histórico"
+    assert resolver_periodo(None).campo_data == CAMPO_DATA_ENCERRAMENTO
+
+
+def test_resolver_campo_data_default_e_explicito():
+    p = resolver_periodo("intervalo", "2026-01-01", "2026-03-31")
+    assert p.campo_data == CAMPO_DATA_ENCERRAMENTO
+    assert p.campo_data_rotulo == "Encerramento"
+    assert p.usa_eixo_data_pncp is True
+
+    pub = resolver_periodo(
+        "intervalo",
+        "2026-01-01",
+        "2026-03-31",
+        campo_data="publicacao",
+    )
+    assert pub.campo_data == CAMPO_DATA_PUBLICACAO
+    assert "Publicação" in pub.campo_data_rotulo
+
+    ab = resolver_periodo("quadrimestre_atual", campo_data="abertura")
+    assert ab.campo_data == CAMPO_DATA_ABERTURA
+
+
+def test_resolver_campo_data_invalido():
+    with pytest.raises(PeriodoError):
+        resolver_periodo("ano_atual", campo_data="foo")
 
 
 def test_resolver_ano_atual_e_anterior():
@@ -27,6 +55,7 @@ def test_resolver_ano_atual_e_anterior():
     assert atual.data_inicio == date(2026, 1, 1)
     assert atual.data_fim == date(2026, 12, 31)
     assert "2026" in atual.rotulo
+    assert atual.usa_eixo_data_pncp is False
 
     ant = resolver_periodo("ano_anterior", hoje=hoje)
     assert ant.ano == 2025
@@ -111,7 +140,11 @@ def test_contratacao_no_periodo_ano():
 
 
 def test_contratacao_no_periodo_quadrimestre_por_publicacao():
-    p = resolver_periodo("quadrimestre_atual", hoje=date(2026, 10, 22))
+    p = resolver_periodo(
+        "quadrimestre_atual",
+        hoje=date(2026, 10, 22),
+        campo_data="publicacao",
+    )
     assert contratacao_no_periodo(
         ano=2026,
         data_publicacao_pncp="15/10/2026 10:00",
@@ -126,3 +159,43 @@ def test_contratacao_no_periodo_quadrimestre_por_publicacao():
     assert not contratacao_no_periodo(
         ano=2026, data_publicacao_pncp=None, periodo=p
     )
+
+
+def test_contratacao_no_periodo_default_encerramento():
+    p = resolver_periodo("quadrimestre_atual", hoje=date(2026, 10, 22))
+    assert p.campo_data == CAMPO_DATA_ENCERRAMENTO
+    # Só publicação no Q3 — fora no eixo Encerramento
+    assert not contratacao_no_periodo(
+        ano=2026,
+        data_publicacao_pncp="15/10/2026 10:00",
+        data_encerramento_proposta_pncp="15/05/2026 10:00",
+        periodo=p,
+    )
+    assert contratacao_no_periodo(
+        ano=2026,
+        data_publicacao_pncp="15/05/2026 10:00",
+        data_encerramento_proposta_pncp="15/10/2026 10:00",
+        periodo=p,
+    )
+
+
+def test_contratacao_no_periodo_abertura():
+    p = resolver_periodo(
+        "intervalo",
+        "2026-05-01",
+        "2026-05-31",
+        campo_data="abertura",
+    )
+    assert contratacao_no_periodo(
+        ano=2026,
+        data_abertura_proposta_pncp="10/05/2026 09:00",
+        data_encerramento_proposta_pncp="01/06/2026 09:00",
+        periodo=p,
+    )
+    assert not contratacao_no_periodo(
+        ano=2026,
+        data_abertura_proposta_pncp="01/06/2026 09:00",
+        periodo=p,
+    )
+    # Sem abertura → fora (sem fallback de exercício)
+    assert not contratacao_no_periodo(ano=2026, periodo=p)

@@ -27,6 +27,14 @@ def periodo_query(
     quadrimestre: int | None = Query(
         None, ge=1, le=3, description="Q1–Q3 (modo quadrimestre)."
     ),
+    campo_data: str | None = Query(
+        None,
+        description=(
+            "Eixo de data PNCP para quadrimestre/intervalo: "
+            "publicacao | abertura | encerramento (default). "
+            "Ano atual/anterior continuam no exercício (Contratacao.ano)."
+        ),
+    ),
 ) -> PeriodoAplicado:
     try:
         return resolver_periodo(
@@ -35,6 +43,7 @@ def periodo_query(
             data_fim,
             ano=ano,
             quadrimestre=quadrimestre,
+            campo_data=campo_data,
         )
     except PeriodoError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc

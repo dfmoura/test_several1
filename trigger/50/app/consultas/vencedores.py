@@ -19,6 +19,12 @@ from sqlalchemy.orm import Session
 from app import config as app_config
 from app.compras.normalizers import fmt_valor_br, normalizar_ni
 from app.consultas.periodo import PeriodoAplicado, contratacao_no_periodo
+from app.consultas.porte import (
+    PORTES_ORDEM,
+    norm_porte,
+    normalizar_filtro_porte,
+    portes_faceta,
+)
 from app.database import Contratacao, Fornecedor, ItemContratacao, ResultadoItem
 from app.enriquecimento.cnpj import (
     TIPO_CNAE_SECUNDARIO,
@@ -37,6 +43,7 @@ VENCEDORES_SORT_KEYS = frozenset(
         "itens",
         "compras",
         "valor",
+        "porte",
         "municipio",
         "atualizacao",
     }
@@ -58,6 +65,8 @@ def _vencedor_sort_value(row: dict[str, Any], key: str) -> Any:
         return int(row.get("qtd_compras") or 0)
     if key == "valor":
         return row.get("valor_total_homologado")
+    if key == "porte":
+        return row.get("porte") or ""
     if key == "municipio":
         mun = row.get("municipio")
         if not mun:
@@ -271,6 +280,8 @@ def _ids_compra_no_recorte(
         Contratacao.id_compra,
         Contratacao.ano,
         Contratacao.data_publicacao_pncp,
+        Contratacao.data_abertura_proposta_pncp,
+        Contratacao.data_encerramento_proposta_pncp,
     )
     if escopo_uasgs is not None:
         stmt = stmt.where(Contratacao.unidade_compradora.in_(escopo_uasgs))
@@ -283,7 +294,12 @@ def _ids_compra_no_recorte(
     if periodo.ativo:
         if periodo.modo in ("ano_atual", "ano_anterior") and periodo.ano is not None:
             stmt = stmt.where(Contratacao.ano == periodo.ano)
-        elif periodo.data_inicio is not None and periodo.data_fim is not None:
+        elif (
+            periodo.usa_eixo_data_pncp
+            and periodo.campo_data == "publicacao"
+            and periodo.data_inicio is not None
+            and periodo.data_fim is not None
+        ):
             stmt = stmt.where(
                 Contratacao.ano.between(
                     periodo.data_inicio.year, periodo.data_fim.year
@@ -291,12 +307,14 @@ def _ids_compra_no_recorte(
             )
 
     out: set[str] = set()
-    for id_compra, ano, data_pub in db.execute(stmt).all():
+    for id_compra, ano, data_pub, data_ab, data_enc in db.execute(stmt).all():
         if not id_compra:
             continue
         if not contratacao_no_periodo(
             ano=int(ano or 0),
             data_publicacao_pncp=data_pub,
+            data_abertura_proposta_pncp=data_ab,
+            data_encerramento_proposta_pncp=data_enc,
             periodo=periodo,
         ):
             continue
@@ -376,9 +394,8 @@ def listar_filtros_vencedores(
         ids_ok = None
 
     nis: set[str] = set()
-    portes_brutos: set[str] = set()
     if ids_ok is not None and not ids_ok:
-        return {**base, "ufs": [], "portes": []}
+        return {**base, "ufs": [], "portes": portes_faceta()}
 
     stmt = select(
         ResultadoItem.ni_fornecedor,
@@ -389,12 +406,10 @@ def listar_filtros_vencedores(
     )
     if ids_ok is not None:
         stmt = stmt.where(ResultadoItem.id_compra.in_(list(ids_ok)))
-    for ni_raw, porte in db.execute(stmt).all():
+    for ni_raw, _porte in db.execute(stmt).all():
         ni = normalizar_ni(ni_raw)
         if ni:
             nis.add(ni)
-        if porte and str(porte).strip():
-            portes_brutos.add(str(porte).strip())
 
     ufs: list[str] = []
     if nis:
@@ -412,22 +427,12 @@ def listar_filtros_vencedores(
             ).all()
             if u
         ]
-        for (porte,) in db.execute(
-            select(Fornecedor.porte)
-            .where(
-                Fornecedor.ni.in_(list(nis)),
-                Fornecedor.porte.is_not(None),
-                Fornecedor.porte != "",
-            )
-            .distinct()
-        ).all():
-            if porte and str(porte).strip():
-                portes_brutos.add(str(porte).strip())
 
     return {
         **base,
         "ufs": [{"sigla": u, "nome": _UF_NOMES.get(u, u)} for u in ufs],
-        "portes": sorted(portes_brutos, key=lambda s: s.upper()),
+        # Canônico estável (ME|EPP|Demais|Não informado) — sem duplicatas PNCP.
+        "portes": portes_faceta(),
     }
 
 
@@ -527,22 +532,20 @@ def listar_vencedores(
     status_filtro = (status or "").strip().lower() or None
     if status_filtro in ("todos", "all", ""):
         status_filtro = None
-    porte_filtro = (porte or "").strip() or None
-    if porte_filtro in ("todos", "all", ""):
-        porte_filtro = None
+    porte_filtro = normalizar_filtro_porte(porte)
     uf_filtro = (uf or "").strip().upper() or None
 
     items: list[dict[str, Any]] = []
     resumo = {"atualizado": 0, "vencido": 0, "pendente": 0, "cpf": 0, "invalido": 0}
-    portes_brutos: list[str] = []
 
     for ni, bucket in agg.items():
         forn = fornecedores.get(ni)
         st = _status_cache(forn, ni=ni)
         nome = bucket["nome_fornecedor"] or (forn.razao_social if forn else None)
-        porte_txt = (forn.porte if forn and forn.porte else None) or bucket.get(
+        porte_raw = (forn.porte if forn and forn.porte else None) or bucket.get(
             "porte_resultado"
         )
+        porte_txt = norm_porte(porte_raw)
 
         if q_norm:
             nome_l = (nome or "").lower()
@@ -554,14 +557,8 @@ def listar_vencedores(
             forn_uf = ((forn.uf if forn else None) or "").strip().upper()
             if forn_uf != uf_filtro:
                 continue
-        if porte_txt:
-            portes_brutos.append(porte_txt)
-        if porte_filtro:
-            if porte_filtro == "_vazio_":
-                if porte_txt:
-                    continue
-            elif (porte_txt or "").strip().upper() != porte_filtro.strip().upper():
-                continue
+        if porte_filtro and porte_txt != porte_filtro:
+            continue
 
         resumo[st] = resumo.get(st, 0) + 1
         if status_filtro and st != status_filtro:
@@ -609,7 +606,7 @@ def listar_vencedores(
         "limit": limit_safe,
         "offset": offset_safe,
         "resumo": resumo,
-        "portes": sorted(set(portes_brutos), key=lambda s: s.upper()),
+        "portes": list(PORTES_ORDEM),
         "cache_dias": cache_dias,
         "periodo_aplicado": periodo.to_dict(),
         "fonte_canonica": "resultados_item",

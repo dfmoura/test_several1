@@ -31,10 +31,14 @@ import {
 export {
   alocarEqualSplitQuantidades,
   equalSplitPercentuais,
+  estimarRolos,
+  faixaTemRoloParcial,
+  formatRolosEstimados,
   isEqualSplitPercentuais,
   percentuaisFromQuantidadesFaixa,
   reconciliarMatrizFaixaRow,
 } from './modelosComposicaoQuantidades';
+export type { RolosEstimados } from './modelosComposicaoQuantidades';
 
 export type { OrcOverrides } from './orcamentoParametrosAjuste';
 
@@ -613,7 +617,7 @@ export function somaValorArteModelos(rows: ModeloComposicaoForm[]): number {
 
 /**
  * Sincroniza a matriz de quantidades com faixas × modelos.
- * Linha com N correto: reconcilia resto. N mudou / ausente: equal-split inteiro.
+ * Linha com N correto: reconcilia resto. N mudou / ausente: equal-split (etiq/rolo).
  * Matriz = fonte da verdade; % da composição é só eco (não realoca por % aqui).
  */
 export function syncModelosComposicaoQuantidades(
@@ -621,11 +625,13 @@ export function syncModelosComposicaoQuantidades(
   faixas: FaixaForm[],
   modelos: number,
   _composicao?: ModeloComposicaoForm[],
+  etiqPorRolo?: number | null,
 ): number[][] {
   return syncMatrizQuantidades(
     prev,
     faixas.map((f) => f.quantidade),
     modelos,
+    etiqPorRolo,
   );
 }
 
@@ -634,6 +640,7 @@ export function matrizQuantidadesModelos(
   faixas: FaixaForm[],
   rows: ModeloComposicaoForm[],
   matriz?: number[][],
+  etiqPorRolo?: number | null,
 ): number[][] {
   return faixas.map((f, fi) => {
     const total = Math.max(0, Math.floor(f.quantidade) || 0);
@@ -641,7 +648,7 @@ export function matrizQuantidadesModelos(
     if (Array.isArray(row) && row.length === rows.length) {
       return reconciliarMatrizFaixaRow(row, total);
     }
-    return alocarQuantidadePorModelo(total, rows).map((r) => r.quantidade);
+    return alocarQuantidadePorModelo(total, rows, etiqPorRolo).map((r) => r.quantidade);
   });
 }
 
@@ -662,11 +669,16 @@ export function syncPercentualReferencia(
   return composicao;
 }
 
-/** Equal-split em todas as faixas com Q > 0. */
-export function equalizarMatrizTodasFaixas(faixas: FaixaForm[], nModelos: number): number[][] {
+/** Equal-split em todas as faixas com Q > 0 (opcional: alinhar a etiq/rolo). */
+export function equalizarMatrizTodasFaixas(
+  faixas: FaixaForm[],
+  nModelos: number,
+  etiqPorRolo?: number | null,
+): number[][] {
   return equalizarMatrizTodasFaixasQtds(
     faixas.map((f) => f.quantidade),
     nModelos,
+    etiqPorRolo,
   );
 }
 
@@ -797,14 +809,15 @@ export function validarModelosComposicao(
 }
 
 /**
- * Aloca Q sem matriz: equal-split inteiro se % canônicos iguais;
+ * Aloca Q sem matriz: equal-split (com etiq/rolo) se % canônicos iguais;
  * senão floor(Q×pct/100) + resto no último (rateio desigual legado).
  */
 export function alocarQuantidadePorModelo(
   quantidadeTotal: number,
   rows: ModeloComposicaoForm[],
+  etiqPorRolo?: number | null,
 ): Array<ModeloComposicaoForm & { quantidade: number }> {
-  const qs = alocarQuantidadesPorPercentual(quantidadeTotal, rows);
+  const qs = alocarQuantidadesPorPercentual(quantidadeTotal, rows, etiqPorRolo);
   return rows.map((r, i) => ({ ...r, quantidade: qs[i] ?? 0 }));
 }
 
@@ -935,11 +948,13 @@ export function formFromSnapshot(
   const matrizRaw = Array.isArray(snap.modelos_composicao_quantidades)
     ? (snap.modelos_composicao_quantidades as number[][])
     : undefined;
+  const etiqPorRoloSnap = Number(snap.etiq_por_rolo) || 1000;
   const modelos_composicao_quantidades = syncModelosComposicaoQuantidades(
     matrizRaw,
     faixasRaw,
     modelos,
     modelos_composicao,
+    etiqPorRoloSnap,
   );
 
   return {
@@ -1181,6 +1196,7 @@ export function cloneOrcFormItem(source: OrcForm, catalog: OrcCatalogo | null): 
         source.faixas,
         source.modelos,
         source.modelos_composicao,
+        source.etiq_por_rolo,
       ),
     facas: source.facas.map((f) => ({ ...f })),
     overrides: { ...source.overrides },
@@ -1363,6 +1379,7 @@ export function payloadFromForm(form: OrcForm): Record<string, unknown> {
       form.faixas,
       form.modelos_composicao,
       form.modelos_composicao_quantidades,
+      form.etiq_por_rolo,
     ),
     colunas: form.colunas,
     etiq_por_rolo: form.etiq_por_rolo,

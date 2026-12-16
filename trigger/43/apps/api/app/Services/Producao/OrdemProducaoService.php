@@ -2256,10 +2256,15 @@ class OrdemProducaoService
             return $qs;
         }
 
-        $aloc = ModelosComposicao::alocarQuantidades($total, array_values(array_filter(
-            $comp,
-            static fn ($r) => is_array($r)
-        )));
+        $etiqPorRolo = max(0, (int) ($spec['etiq_por_rolo'] ?? 0));
+        $aloc = ModelosComposicao::alocarQuantidades(
+            $total,
+            array_values(array_filter(
+                $comp,
+                static fn ($r) => is_array($r)
+            )),
+            $etiqPorRolo > 0 ? $etiqPorRolo : null,
+        );
 
         return array_map(
             static fn (array $r) => (int) ($r['quantidade'] ?? 0),

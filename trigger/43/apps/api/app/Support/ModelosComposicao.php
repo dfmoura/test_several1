@@ -240,12 +240,11 @@ final class ModelosComposicao
     }
 
     /**
-     * Equal-split inteiro de etiquetas; resto no último modelo.
-     * Ex.: 30000 ÷ 3 → [10000, 10000, 10000] (não 9999/9999/10002 via %).
+     * Equal-split inteiro puro; resto no último modelo.
      *
      * @return list<int>
      */
-    public static function equalSplitQuantidades(int $quantidadeTotal, int $modelos): array
+    private static function equalSplitQuantidadesPlain(int $quantidadeTotal, int $modelos): array
     {
         $total = max(0, $quantidadeTotal);
         $n = max(1, $modelos);
@@ -258,6 +257,52 @@ final class ModelosComposicao
         $qs[$n - 1] = $total - $base * ($n - 1);
 
         return $qs;
+    }
+
+    /**
+     * Equal-split de etiquetas.
+     * Com etiq/rolo ≥ 1 e rolos cheios ≥ N artes: reparte rolos cheios
+     * (ex.: 25000÷3÷1000 → [8000,8000,9000]); resto parcial no último.
+     * Sem rolos suficientes por arte → equal-split puro (ex.: 30000÷3 → 10000×3).
+     *
+     * @return list<int>
+     */
+    public static function equalSplitQuantidades(
+        int $quantidadeTotal,
+        int $modelos,
+        ?int $etiqPorRolo = null,
+    ): array {
+        $total = max(0, $quantidadeTotal);
+        $n = max(1, $modelos);
+        if ($n === 1) {
+            return [$total];
+        }
+
+        $e = max(0, (int) ($etiqPorRolo ?? 0));
+        if ($e >= 1 && $total > 0) {
+            $nFullRolls = intdiv($total, $e);
+            $partial = $total % $e;
+            if ($nFullRolls >= $n) {
+                $rolls = self::equalSplitQuantidadesPlain($nFullRolls, $n);
+                $qs = [];
+                foreach ($rolls as $r) {
+                    $qs[] = $r * $e;
+                }
+                $qs[$n - 1] += $partial;
+                $ok = true;
+                foreach ($qs as $q) {
+                    if ($q <= 0) {
+                        $ok = false;
+                        break;
+                    }
+                }
+                if ($ok) {
+                    return $qs;
+                }
+            }
+        }
+
+        return self::equalSplitQuantidadesPlain($total, $n);
     }
 
     /**
@@ -552,14 +597,17 @@ final class ModelosComposicao
     }
 
     /**
-     * Aloca quantidade sem matriz: equal-split inteiro se % canônicos iguais;
+     * Aloca quantidade sem matriz: equal-split (com etiq/rolo) se % canônicos iguais;
      * senão floor(Q×pct/100) + resto no último (rateio desigual legado).
      *
      * @param  list<array{ordem?: int, nome?: string, percentual: float|int|string, valor_arte?: float|int|string, arte_url?: string|null, tintas?: list<string>|mixed}>  $composicao
      * @return list<array{ordem: int, nome: string, percentual: float, valor_arte: float, arte_url: ?string, tintas: list<string>, quantidade: int}>
      */
-    public static function alocarQuantidades(int $quantidadeTotal, array $composicao): array
-    {
+    public static function alocarQuantidades(
+        int $quantidadeTotal,
+        array $composicao,
+        ?int $etiqPorRolo = null,
+    ): array {
         $q = max(0, $quantidadeTotal);
         $rows = array_values($composicao);
         $n = count($rows);
@@ -568,7 +616,7 @@ final class ModelosComposicao
         }
 
         $qs = self::isEqualSplitIntent($rows)
-            ? self::equalSplitQuantidades($q, $n)
+            ? self::equalSplitQuantidades($q, $n, $etiqPorRolo)
             : null;
 
         $out = [];

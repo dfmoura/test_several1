@@ -11,7 +11,7 @@
     href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600;8..60,700&display=swap"
     rel="stylesheet"
   />
-    <link rel="stylesheet" href="/static/style.css?v=osb50-135" />
+    <link rel="stylesheet" href="/static/style.css?v=osb50-140" />
 </head>
 <body>
   <!-- ===== AUTH (layout UX trigger/23 — sem Power BI) ===== -->
@@ -373,6 +373,19 @@
                     >
                       Tudo
                     </button>
+                  </div>
+                  <div class="ind-periodo-campo ind-campo-data-wrap">
+                    <label for="ind-campo-data">Filtrar por</label>
+                    <select
+                      id="ind-campo-data"
+                      class="ind-campo-data"
+                      title="Data PNCP do recorte em Quadrimestre/Intervalo. Ano atual/anterior usam o exercício da compra."
+                      aria-label="Tipo de data do filtro de período"
+                    >
+                      <option value="encerramento" selected>Encerramento</option>
+                      <option value="abertura">Abertura propostas</option>
+                      <option value="publicacao">Publicação PNCP</option>
+                    </select>
                   </div>
                   <!-- Slot único: rótulo | De–Até | ano+slider Q -->
                   <div class="ind-periodo-slot" id="ind-periodo-slot">
@@ -836,14 +849,50 @@
                 >
                   <div class="ind-evo-toolbar">
                     <p class="ind-evo-hint muted" id="ind-evo-hint">
-                      Homologadas por porte no período · colunas = publicação PNCP ·
+                      Homologadas por porte no período · colunas = data PNCP do filtro ·
                       quantidade = contratações · valor = homologado da contratação
                     </p>
-                    <div
-                      class="ind-evo-legend"
-                      id="ind-evo-legend"
-                      aria-label="Legenda de portes"
-                    ></div>
+                    <div class="ind-evo-toolbar-end">
+                      <div
+                        class="ind-evo-gran-toggle"
+                        id="ind-evo-gran-toggle"
+                        role="tablist"
+                        aria-label="Granularidade das colunas"
+                      >
+                        <button
+                          type="button"
+                          class="ind-evo-gran-btn"
+                          role="tab"
+                          data-gran="mes"
+                          aria-selected="false"
+                        >
+                          Mês
+                        </button>
+                        <button
+                          type="button"
+                          class="ind-evo-gran-btn"
+                          role="tab"
+                          data-gran="quadrimestre"
+                          aria-selected="false"
+                        >
+                          Quadrimestre
+                        </button>
+                        <button
+                          type="button"
+                          class="ind-evo-gran-btn"
+                          role="tab"
+                          data-gran="ano"
+                          aria-selected="false"
+                        >
+                          Ano
+                        </button>
+                      </div>
+                      <div
+                        class="ind-evo-legend"
+                        id="ind-evo-legend"
+                        aria-label="Legenda de portes"
+                      ></div>
+                    </div>
                   </div>
                   <div
                     id="ind-evo-chart"
@@ -991,6 +1040,19 @@
                     >
                       Tudo
                     </button>
+                  </div>
+                  <div class="ind-periodo-campo ind-campo-data-wrap">
+                    <label for="consol-campo-data">Filtrar por</label>
+                    <select
+                      id="consol-campo-data"
+                      class="ind-campo-data"
+                      title="Data PNCP do recorte em Quadrimestre/Intervalo. Ano atual/anterior usam o exercício da compra."
+                      aria-label="Tipo de data do filtro de período"
+                    >
+                      <option value="encerramento" selected>Encerramento</option>
+                      <option value="abertura">Abertura propostas</option>
+                      <option value="publicacao">Publicação PNCP</option>
+                    </select>
                   </div>
                   <div class="ind-periodo-slot" id="consol-periodo-slot">
                     <p
@@ -1207,6 +1269,19 @@
                     <button type="button" class="ind-periodo-btn" role="tab" aria-selected="false" data-periodo="quadrimestre">Quadrimestre</button>
                     <button type="button" class="ind-periodo-btn" role="tab" aria-selected="false" data-periodo="intervalo">Intervalo</button>
                     <button type="button" class="ind-periodo-btn" role="tab" aria-selected="false" data-periodo="tudo">Tudo</button>
+                  </div>
+                  <div class="ind-periodo-campo ind-campo-data-wrap">
+                    <label for="compras-campo-data">Filtrar por</label>
+                    <select
+                      id="compras-campo-data"
+                      class="ind-campo-data"
+                      title="Data PNCP do recorte em Quadrimestre/Intervalo. Ano atual/anterior usam o exercício da compra."
+                      aria-label="Tipo de data do filtro de período"
+                    >
+                      <option value="encerramento" selected>Encerramento</option>
+                      <option value="abertura">Abertura propostas</option>
+                      <option value="publicacao">Publicação PNCP</option>
+                    </select>
                   </div>
                   <div class="ind-periodo-slot" id="compras-periodo-slot">
                     <p class="ind-periodo-rotulo muted" id="compras-periodo-rotulo" aria-live="polite">—</p>
@@ -1616,6 +1691,19 @@
                     <button type="button" class="ind-periodo-btn" role="tab" aria-selected="false" data-periodo="intervalo">Intervalo</button>
                     <button type="button" class="ind-periodo-btn" role="tab" aria-selected="false" data-periodo="tudo">Tudo</button>
                   </div>
+                  <div class="ind-periodo-campo ind-campo-data-wrap">
+                    <label for="vencedores-campo-data">Filtrar por</label>
+                    <select
+                      id="vencedores-campo-data"
+                      class="ind-campo-data"
+                      title="Data PNCP do recorte em Quadrimestre/Intervalo. Ano atual/anterior usam o exercício da compra."
+                      aria-label="Tipo de data do filtro de período"
+                    >
+                      <option value="encerramento" selected>Encerramento</option>
+                      <option value="abertura">Abertura propostas</option>
+                      <option value="publicacao">Publicação PNCP</option>
+                    </select>
+                  </div>
                   <div class="ind-periodo-slot" id="vencedores-periodo-slot">
                     <p class="ind-periodo-rotulo muted" id="vencedores-periodo-rotulo" aria-live="polite">—</p>
                     <form id="form-vencedores-periodo-intervalo" class="ind-periodo-intervalo" hidden aria-label="Intervalo personalizado">
@@ -1682,19 +1770,12 @@
                   </div>
                   <div class="form-group compras-fg-compact">
                     <label for="vencedores-filtro-porte">Porte</label>
-                    <select id="vencedores-filtro-porte" title="Porte do fornecedor">
+                    <select id="vencedores-filtro-porte" title="Porte do fornecedor (canônico PNCP)">
                       <option value="">Todos</option>
-                      <option value="_vazio_">Não informado</option>
-                    </select>
-                  </div>
-                  <div class="form-group compras-fg-compact">
-                    <label for="vencedores-filtro-status">Status cache</label>
-                    <select id="vencedores-filtro-status" title="Status do enriquecimento CNPJ">
-                      <option value="">Todos</option>
-                      <option value="vencido">Cache vencido</option>
-                      <option value="pendente">Pendente</option>
-                      <option value="atualizado">Atualizado</option>
-                      <option value="cpf">CPF (sem QSA)</option>
+                      <option value="ME">ME</option>
+                      <option value="EPP">EPP</option>
+                      <option value="Demais">Demais</option>
+                      <option value="Não informado">Não informado</option>
                     </select>
                   </div>
                   <div class="form-group compras-fg-q">
@@ -1737,6 +1818,7 @@
                       <tr>
                         <th class="sortable col-fornecedor" data-sort="nome">Fornecedor</th>
                         <th class="sortable col-ni" data-sort="ni">CNPJ / CPF</th>
+                        <th class="sortable col-porte" data-sort="porte" title="Porte canônico (ME · EPP · Demais)">Porte</th>
                         <th class="sortable col-num" data-sort="itens" title="Clique no número para ver as homologações">Itens</th>
                         <th class="sortable col-num" data-sort="compras">Compras</th>
                         <th class="sortable col-num col-money" data-sort="valor">Valor hom.</th>
@@ -3065,6 +3147,15 @@
         <div class="modal-compras-actions">
           <button
             type="button"
+            class="btn btn-secondary btn-sm"
+            id="btn-compras-atualizar-api"
+            hidden
+            title="Reconsulta só esta contratação na API Compras.gov / PNCP (não dispara coleta em massa)"
+          >
+            Atualizar da API
+          </button>
+          <button
+            type="button"
             class="btn btn-primary btn-sm"
             id="btn-compras-acompanhar"
             hidden
@@ -3287,6 +3378,6 @@
     </div>
   </dialog>
 
-  <script src="/static/app.js?v=osb50-135" defer></script>
+  <script src="/static/app.js?v=osb50-140" defer></script>
 </body>
 </html>

@@ -24,17 +24,27 @@ from app.consultas.periodo import (
     PeriodoAplicado,
     parse_data_publicacao,
     periodo_tudo,
+    valor_campo_data,
 )
 from app.database import Contratacao, ResultadoItem
 
-# Rótulos estáveis — alinhados a ``service._PORTE_CANONICO`` / PNCP.
+# Rótulos estáveis — fonte única para Início, Evolução e CNPJs vencedores.
 PORTES_ORDEM = ("ME", "EPP", "Demais", "Não informado")
 _PORTE_CANONICO = {
     "me": "ME",
+    "microempresa": "ME",
+    "micro empresa": "ME",
+    "micro-empresa": "ME",
     "epp": "EPP",
+    "empresa de pequeno porte": "EPP",
+    "empresa pequeno porte": "EPP",
+    "pequeno porte": "EPP",
     "demais": "Demais",
+    "demais empresas": "Demais",
     "não informado": "Não informado",
     "nao informado": "Não informado",
+    "ni": "Não informado",
+    "_vazio_": "Não informado",
 }
 _MES_ABREV = {
     1: "jan",
@@ -68,6 +78,11 @@ def normalizar_filtro_porte(porte: str | None) -> str | None:
     if not raw or raw.casefold() in {"todos", "all", "*"}:
         return None
     return norm_porte(raw)
+
+
+def portes_faceta(_brutos: set[str] | list[str] | None = None) -> list[str]:
+    """Opções estáveis do filtro (ME|EPP|Demais|Não informado) — UX previsível."""
+    return list(PORTES_ORDEM)
 
 
 def _porte_dominante(itens: list[tuple[str, Decimal]]) -> str:
@@ -181,8 +196,16 @@ def restringir_ids_por_porte(
     return ids_periodo & matching
 
 
-def _granularidade(periodo: PeriodoAplicado) -> str:
-    """``mes`` dentro de ano/Q/intervalo curto; ``ano`` no histórico longo."""
+GRANULARIDADES_VALIDAS = frozenset({"mes", "quadrimestre", "ano"})
+_QUAD_ROTULO = {1: "Q1", 2: "Q2", 3: "Q3"}
+
+
+def _quad_de_mes(month: int) -> int:
+    return (int(month) - 1) // 4 + 1
+
+
+def granularidade_default(periodo: PeriodoAplicado) -> str:
+    """Default de produto: mês em recortes curtos; Tudo → quadrimestre."""
     if periodo.modo in (
         PERIODO_ANO_ATUAL,
         PERIODO_ANO_ANTERIOR,
@@ -196,32 +219,64 @@ def _granularidade(periodo: PeriodoAplicado) -> str:
             + (periodo.data_fim.month - periodo.data_inicio.month)
             + 1
         )
-        return "mes" if months <= 24 else "ano"
+        return "mes" if months <= 24 else "quadrimestre"
     if periodo.modo == PERIODO_TUDO:
-        return "ano"
+        return "quadrimestre"
     return "mes"
+
+
+def normalizar_granularidade(
+    valor: str | None,
+    *,
+    periodo: PeriodoAplicado,
+) -> str:
+    """Valida pedida pela UI; vazio → default do período."""
+    raw = (valor or "").strip().lower()
+    if not raw:
+        return granularidade_default(periodo)
+    if raw not in GRANULARIDADES_VALIDAS:
+        return granularidade_default(periodo)
+    return raw
+
+
+# Alias histórico (testes / callers internos).
+def _granularidade(periodo: PeriodoAplicado) -> str:
+    return granularidade_default(periodo)
 
 
 def _bucket_temporal(
     *,
     ano: int | None,
-    data_publicacao_pncp: str | None,
+    data_eixo: str | None,
     granularidade: str,
+    permitir_fallback_ano: bool = True,
 ) -> tuple[str, str] | None:
     """Retorna ``(chave_ordem, rotulo)`` ou ``None`` se impossível datar."""
-    pub = parse_data_publicacao(data_publicacao_pncp)
-    if granularidade == "mes":
-        if pub is not None:
-            chave = f"{pub.year:04d}-{pub.month:02d}"
-            rotulo = f"{_MES_ABREV.get(pub.month, month_abbr[pub.month])}/{pub.year}"
+    dt = parse_data_publicacao(data_eixo)
+    gran = granularidade if granularidade in GRANULARIDADES_VALIDAS else "mes"
+
+    if gran == "mes":
+        if dt is not None:
+            chave = f"{dt.year:04d}-{dt.month:02d}"
+            rotulo = f"{_MES_ABREV.get(dt.month, month_abbr[dt.month])}/{dt.year}"
             return chave, rotulo
         y = int(ano or 0)
-        if y <= 0:
+        if not permitir_fallback_ano or y <= 0:
             return None
-        # Sem data de publicação: concentra no exercício (jan) — transparente na UI.
+        # Sem data no eixo: concentra no exercício (jan) — transparente na UI.
         return f"{y:04d}-01", f"jan/{y}*"
+
+    if gran == "quadrimestre":
+        if dt is not None:
+            q = _quad_de_mes(dt.month)
+            return f"{dt.year:04d}-Q{q}", f"{_QUAD_ROTULO[q]}/{dt.year}"
+        y = int(ano or 0)
+        if not permitir_fallback_ano or y <= 0:
+            return None
+        return f"{y:04d}-Q1", f"Q1/{y}*"
+
     # ano
-    y = pub.year if pub is not None else int(ano or 0)
+    y = dt.year if dt is not None else (int(ano or 0) if permitir_fallback_ano else 0)
     if y <= 0:
         return None
     return f"{y:04d}", str(y)
@@ -245,12 +300,39 @@ def _meses_no_periodo(periodo: PeriodoAplicado) -> list[tuple[str, str]]:
     return out
 
 
+def _quads_no_periodo(periodo: PeriodoAplicado) -> list[tuple[str, str]]:
+    """Eixo completo de quadrimestres civis no recorte com datas."""
+    if periodo.data_inicio is None or periodo.data_fim is None:
+        return []
+    out: list[tuple[str, str]] = []
+    y, q = periodo.data_inicio.year, _quad_de_mes(periodo.data_inicio.month)
+    y1, q1 = periodo.data_fim.year, _quad_de_mes(periodo.data_fim.month)
+    while (y, q) <= (y1, q1):
+        out.append((f"{y:04d}-Q{q}", f"{_QUAD_ROTULO[q]}/{y}"))
+        if q == 3:
+            y, q = y + 1, 1
+        else:
+            q += 1
+    return out
+
+
+def _anos_no_periodo(periodo: PeriodoAplicado) -> list[tuple[str, str]]:
+    """Eixo completo de anos civis no recorte com datas."""
+    if periodo.data_inicio is None or periodo.data_fim is None:
+        return []
+    out: list[tuple[str, str]] = []
+    for y in range(periodo.data_inicio.year, periodo.data_fim.year + 1):
+        out.append((f"{y:04d}", str(y)))
+    return out
+
+
 def evolucao_porte(
     db: Session,
     *,
     escopo_uasgs: list[str] | None,
     periodo: PeriodoAplicado | None = None,
     porte: str | None = None,
+    granularidade: str | None = None,
 ) -> dict[str, Any]:
     """Série temporal de homologadas por porte predominante.
 
@@ -261,12 +343,14 @@ def evolucao_porte(
 
     periodo = periodo or periodo_tudo()
     porte_f = normalizar_filtro_porte(porte)
-    gran = _granularidade(periodo)
+    gran = normalizar_granularidade(granularidade, periodo=periodo)
+    gran_rotulo = {"mes": "mês", "quadrimestre": "quadrimestre", "ano": "ano"}[gran]
 
     empty = {
         "periodo_aplicado": periodo.to_dict(),
         "porte_filtro": porte_f,
         "granularidade": gran,
+        "granularidade_default": granularidade_default(periodo),
         "portes": list(PORTES_ORDEM) if porte_f is None else [porte_f],
         "pontos": [],
         "totais": {
@@ -277,7 +361,10 @@ def evolucao_porte(
         "serie": "homologado",
         "fonte": "sqlite_nativo",
         "interpretacao": {
-            "eixo": "Publicação PNCP (mês) ou exercício (ano)",
+            "eixo": f"{periodo.campo_data_rotulo} · buckets por {gran_rotulo}",
+            "campo_data": periodo.campo_data,
+            "campo_data_rotulo": periodo.campo_data_rotulo,
+            "granularidade": gran,
             "porte": (
                 "Predominante por valor dos itens 07.3; "
                 "homologada sem 07.3 → Não informado"
@@ -305,6 +392,8 @@ def evolucao_porte(
         Contratacao.id_compra,
         Contratacao.ano,
         Contratacao.data_publicacao_pncp,
+        Contratacao.data_abertura_proposta_pncp,
+        Contratacao.data_encerramento_proposta_pncp,
         Contratacao.valor_total_homologado,
     ).where(or_(Contratacao.existe_resultado.is_(True), tem_resultado))
     if escopo_uasgs is not None:
@@ -326,8 +415,13 @@ def evolucao_porte(
     acc: dict[str, dict[str, dict[str, float | int]]] = {}
     rotulos: dict[str, str] = {}
     totais = {p: {"total": 0, "valor": 0.0} for p in portes_ativos}
+    # Séries mensais acompanham o eixo do filtro; ano_* usa publicação + fallback exercício.
+    eixo_bucket = (
+        periodo.campo_data if periodo.usa_eixo_data_pncp else "publicacao"
+    )
+    fallback_ano = eixo_bucket == "publicacao"
 
-    for id_compra, ano, data_pub, valor_ctr in rows:
+    for id_compra, ano, data_pub, data_ab, data_enc, valor_ctr in rows:
         if not id_compra:
             continue
         key_c = str(id_compra)
@@ -342,10 +436,17 @@ def evolucao_porte(
             else:
                 continue
 
+        data_eixo = valor_campo_data(
+            eixo_bucket,
+            data_publicacao_pncp=data_pub,
+            data_abertura_proposta_pncp=data_ab,
+            data_encerramento_proposta_pncp=data_enc,
+        )
         bucket = _bucket_temporal(
             ano=int(ano or 0) if ano is not None else None,
-            data_publicacao_pncp=data_pub,
+            data_eixo=data_eixo,
             granularidade=gran,
+            permitir_fallback_ano=fallback_ano,
         )
         if bucket is None:
             continue
@@ -370,9 +471,25 @@ def evolucao_porte(
             )
         totais[p]["total"] = int(totais[p]["total"]) + 1
 
-    # Eixo: preenche meses vazios no recorte com datas; senão só buckets com dado.
+    # Eixo: preenche buckets vazios no recorte com datas; senão só buckets com dado.
     if gran == "mes" and periodo.data_inicio and periodo.data_fim:
         eixo = _meses_no_periodo(periodo)
+        for chave, rotulo in eixo:
+            rotulos.setdefault(chave, rotulo)
+            acc.setdefault(
+                chave, {pp: {"total": 0, "valor": 0.0} for pp in portes_ativos}
+            )
+        chaves = [c for c, _ in eixo]
+    elif gran == "quadrimestre" and periodo.data_inicio and periodo.data_fim:
+        eixo = _quads_no_periodo(periodo)
+        for chave, rotulo in eixo:
+            rotulos.setdefault(chave, rotulo)
+            acc.setdefault(
+                chave, {pp: {"total": 0, "valor": 0.0} for pp in portes_ativos}
+            )
+        chaves = [c for c, _ in eixo]
+    elif gran == "ano" and periodo.data_inicio and periodo.data_fim:
+        eixo = _anos_no_periodo(periodo)
         for chave, rotulo in eixo:
             rotulos.setdefault(chave, rotulo)
             acc.setdefault(

@@ -311,3 +311,65 @@ def test_coleta_pontual_por_codigo_uasg(client, db):
     )
     assert miss.status_code == 400
     assert "999999" in miss.json()["detail"]
+
+
+def test_abandonar_execucoes_orfas(db):
+    from datetime import datetime, timedelta
+
+    from app.coleta.agendamento import abandonar_execucoes_orfas
+    from app.database import ExecucaoColeta, TarefaColeta
+
+    antigo = datetime.utcnow() - timedelta(hours=48)
+    exe = ExecucaoColeta(
+        origem="agendado",
+        modulo="07",
+        situacao="em_execucao",
+        iniciado_em=antigo,
+        terminado_em=None,
+        total_tarefas=1,
+    )
+    db.add(exe)
+    db.flush()
+    db.add(
+        TarefaColeta(
+            execucao_id=exe.id,
+            codigo_uasg="123456",
+            modulo="07",
+            data_inicial="2026-01-01",
+            data_final="2026-01-31",
+            situacao="em_execucao",
+            iniciado_em=antigo,
+        )
+    )
+    db.commit()
+    eid = exe.id
+
+    out = abandonar_execucoes_orfas(db, max_age_hours=6)
+    assert eid in out["abandonadas"]
+    db.refresh(exe)
+    assert exe.situacao == "cancelada"
+    assert exe.terminado_em is not None
+
+
+def test_garantir_scheduler_vivo_reinicia(monkeypatch):
+    from app.coleta import agendamento as ag
+
+    monkeypatch.setattr(ag, "COLETA_SCHEDULER", True)
+    monkeypatch.setattr(ag, "_scheduler_thread", None)
+    monkeypatch.setattr(ag, "abandonar_execucoes_orfas", lambda **_k: {"abandonadas": []})
+
+    started = []
+
+    def fake_start(*, poll_sec=None):
+        started.append(poll_sec)
+        # marca thread "viva" falsa via objeto simples
+        class _T:
+            def is_alive(self):
+                return True
+
+        ag._scheduler_thread = _T()
+
+    monkeypatch.setattr(ag, "_start_scheduler_locked", fake_start)
+    assert ag.garantir_scheduler_vivo() is True
+    assert len(started) == 1
+    assert ag.garantir_scheduler_vivo() is False  # já vivo

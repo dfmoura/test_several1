@@ -2595,6 +2595,7 @@
   const IND_PERIODO_KEY = "osb50_ind_periodo";
   const IND_PERIODO_INI_KEY = "osb50_ind_periodo_ini";
   const IND_PERIODO_FIM_KEY = "osb50_ind_periodo_fim";
+  const IND_CAMPO_DATA_KEY = "osb50_ind_campo_data";
   const IND_QUAD_ANO_KEY = "osb50_ind_quad_ano";
   const IND_QUAD_Q_KEY = "osb50_ind_quad_q";
   const IND_QUAD_LABELS = {
@@ -2609,6 +2610,26 @@
     "intervalo",
     "tudo",
   ]);
+  /** Eixo de data PNCP (quadrimestre/intervalo). Default de produto: Encerramento. */
+  const CAMPO_DATA_DEFAULT = "encerramento";
+  const CAMPO_DATA_OK = new Set(["publicacao", "abertura", "encerramento"]);
+  const CAMPO_DATA_LABELS = {
+    publicacao: "Publicação PNCP",
+    abertura: "Abertura propostas",
+    encerramento: "Encerramento",
+  };
+
+  function readCampoData(storageKey) {
+    const raw = (sessionStorage.getItem(storageKey) || CAMPO_DATA_DEFAULT).trim();
+    return CAMPO_DATA_OK.has(raw) ? raw : CAMPO_DATA_DEFAULT;
+  }
+
+  function syncCampoDataSelect(selectId, valor) {
+    const el = $(selectId);
+    if (!el) return;
+    const v = CAMPO_DATA_OK.has(valor) ? valor : CAMPO_DATA_DEFAULT;
+    if (el.value !== v) el.value = v;
+  }
 
   function indQuadCorrente(d = new Date()) {
     return Math.floor(d.getMonth() / 4) + 1;
@@ -2622,6 +2643,7 @@
     if (raw === "quadrimestre_atual") raw = "quadrimestre";
     return IND_PERIODOS_OK.has(raw) ? raw : "ano_atual";
   })();
+  let indCampoData = readCampoData(IND_CAMPO_DATA_KEY);
   let indQuadAno = (() => {
     const n = Number(sessionStorage.getItem(IND_QUAD_ANO_KEY));
     return Number.isFinite(n) && n >= 2000 && n <= 2100
@@ -2636,7 +2658,14 @@
   let indEvoCache = null;
   const IND_ANALISE_KEY = "osb50_ind_analise";
   const IND_PORTE_KEY = "osb50_ind_porte";
+  const IND_EVO_GRAN_KEY = "osb50_ind_evo_gran";
   const IND_ANALISES_OK = new Set(["comparativos", "geo", "evolucao"]);
+  const IND_EVO_GRAN_OK = new Set(["mes", "quadrimestre", "ano"]);
+  const IND_EVO_GRAN_LABEL = {
+    mes: "mês",
+    quadrimestre: "quadrimestre",
+    ano: "ano",
+  };
   let indAnalise = (() => {
     const raw = sessionStorage.getItem(IND_ANALISE_KEY) || "comparativos";
     return IND_ANALISES_OK.has(raw) ? raw : "comparativos";
@@ -2645,6 +2674,11 @@
     const raw = (sessionStorage.getItem(IND_PORTE_KEY) || "").trim();
     const ok = new Set(["", "ME", "EPP", "Demais", "Não informado"]);
     return ok.has(raw) ? raw : "";
+  })();
+  /** Preferência explícita; vazio → default do backend conforme o período. */
+  let indEvoGran = (() => {
+    const raw = (sessionStorage.getItem(IND_EVO_GRAN_KEY) || "").trim();
+    return IND_EVO_GRAN_OK.has(raw) ? raw : "";
   })();
   let indLenteUnidade = false;
 
@@ -2702,6 +2736,22 @@
     if (indPorteFiltro) params.set("porte", indPorteFiltro);
     else params.delete("porte");
     return params;
+  }
+
+  function indEvoParams() {
+    const params = indPorteParams();
+    if (indEvoGran) params.set("granularidade", indEvoGran);
+    else params.delete("granularidade");
+    return params;
+  }
+
+  function syncIndEvoGranToggle(active) {
+    const gran = IND_EVO_GRAN_OK.has(active) ? active : indEvoGran || "mes";
+    document.querySelectorAll("#ind-evo-gran-toggle .ind-evo-gran-btn").forEach((btn) => {
+      const on = btn.dataset.gran === gran;
+      btn.classList.toggle("active", on);
+      btn.setAttribute("aria-selected", on ? "true" : "false");
+    });
   }
 
   function syncIndAnaliseToggle() {
@@ -3639,6 +3689,7 @@
       btn.classList.toggle("active", on);
       btn.setAttribute("aria-selected", on ? "true" : "false");
     });
+    syncCampoDataSelect("ind-campo-data", indCampoData);
 
     const rotulo = $("ind-periodo-rotulo");
     const formInt = $("form-ind-periodo-intervalo");
@@ -3679,6 +3730,7 @@
   function indPeriodoParams() {
     const params = new URLSearchParams();
     params.set("periodo", indPeriodo);
+    params.set("campo_data", indCampoData);
     if (indPeriodo === "intervalo") {
       const ini =
         $("ind-data-inicio")?.value ||
@@ -3928,20 +3980,29 @@
     if (!data) {
       chart.innerHTML = '<p class="ind-bars-empty">Sem dados para o escopo.</p>';
       if (foot) foot.textContent = "";
+      syncIndEvoGranToggle(indEvoGran || "mes");
       return;
     }
     const portes = data.portes || [];
+    const granAtiva = IND_EVO_GRAN_OK.has(data.granularidade)
+      ? data.granularidade
+      : indEvoGran || "mes";
+    syncIndEvoGranToggle(granAtiva);
     renderIndEvolucaoLegend(portes);
     if (hint) {
-      const gran = data.granularidade === "ano" ? "ano" : "mês";
+      const gran = IND_EVO_GRAN_LABEL[granAtiva] || granAtiva;
       const filtro = data.porte_filtro
         ? ` · filtro ${data.porte_filtro}`
         : "";
       const lenteTxt = indLenteUnidade
         ? "visão filial"
         : "visão rede (matriz)";
+      const eixoTxt =
+        data.interpretacao?.campo_data_rotulo ||
+        CAMPO_DATA_LABELS[indCampoData] ||
+        "data PNCP";
       hint.textContent =
-        `Homologadas por porte · colunas = ${gran} (publicação PNCP)${filtro} · ${lenteTxt} · ` +
+        `Homologadas por porte · colunas = ${gran} (${eixoTxt})${filtro} · ${lenteTxt} · ` +
         (indMetrica === "valor"
           ? "métrica valor homologado"
           : "métrica quantidade de contratações");
@@ -3958,8 +4019,9 @@
       if (foot) foot.textContent = "";
       return;
     }
+    const fewCols = pontos.length <= 8 ? "few" : "many";
     // Colunas empilhadas em pé (matriz e filial) — leitura mais leve que barras deitadas.
-    chart.innerHTML = `<div class="ind-evo-plot" role="list">${pontos
+    chart.innerHTML = `<div class="ind-evo-plot" data-cols="${fewCols}" role="list">${pontos
       .map((pt) => {
         const segs = [];
         let soma = 0;
@@ -4001,7 +4063,7 @@
 
   async function ensureIndEvolucaoLoaded(force = false) {
     if (indAnalise !== "evolucao" && !force) return;
-    const qs = indPorteParams();
+    const qs = indEvoParams();
     if (
       indPeriodo === "intervalo" &&
       (!qs.get("data_inicio") || !qs.get("data_fim"))
@@ -4449,6 +4511,7 @@
   const CONSOL_PERIODO_KEY = "osb50_consol_periodo";
   const CONSOL_PERIODO_INI_KEY = "osb50_consol_periodo_ini";
   const CONSOL_PERIODO_FIM_KEY = "osb50_consol_periodo_fim";
+  const CONSOL_CAMPO_DATA_KEY = "osb50_consol_campo_data";
   const CONSOL_QUAD_ANO_KEY = "osb50_consol_quad_ano";
   const CONSOL_QUAD_Q_KEY = "osb50_consol_quad_q";
   const CONSOL_PERIODOS_OK = IND_PERIODOS_OK;
@@ -4458,6 +4521,7 @@
     if (raw === "quadrimestre_atual") raw = "quadrimestre";
     return CONSOL_PERIODOS_OK.has(raw) ? raw : "ano_atual";
   })();
+  let consolCampoData = readCampoData(CONSOL_CAMPO_DATA_KEY);
   let consolQuadAno = (() => {
     const n = Number(sessionStorage.getItem(CONSOL_QUAD_ANO_KEY));
     return Number.isFinite(n) && n >= 2000 && n <= 2100
@@ -4482,6 +4546,7 @@
         btn.classList.toggle("active", on);
         btn.setAttribute("aria-selected", on ? "true" : "false");
       });
+    syncCampoDataSelect("consol-campo-data", consolCampoData);
 
     const rotulo = $("consol-periodo-rotulo");
     const formInt = $("form-consol-periodo-intervalo");
@@ -4522,6 +4587,7 @@
   function consolPeriodoParams() {
     const params = new URLSearchParams();
     params.set("periodo", consolPeriodo);
+    params.set("campo_data", consolCampoData);
     if (consolPeriodo === "intervalo") {
       const ini =
         $("consol-data-inicio")?.value ||
@@ -4785,6 +4851,19 @@
     }
     loadConsolidadoFiliais();
   });
+  $("consol-campo-data")?.addEventListener("change", () => {
+    const next = ($("consol-campo-data")?.value || "").trim();
+    if (!CAMPO_DATA_OK.has(next) || next === consolCampoData) return;
+    consolCampoData = next;
+    sessionStorage.setItem(CONSOL_CAMPO_DATA_KEY, consolCampoData);
+    syncConsolPeriodoUi();
+    if (consolPeriodo === "intervalo") {
+      const ini = $("consol-data-inicio")?.value;
+      const fim = $("consol-data-fim")?.value;
+      if (!ini || !fim) return;
+    }
+    loadConsolidadoFiliais();
+  });
   $("form-consol-periodo-intervalo")?.addEventListener("submit", (ev) => {
     ev.preventDefault();
     const ini = $("consol-data-inicio")?.value;
@@ -4941,6 +5020,20 @@
     loadIndicadores();
   });
 
+  $("ind-evo-gran-toggle")?.addEventListener("click", (ev) => {
+    const btn = ev.target.closest(".ind-evo-gran-btn");
+    if (!btn?.dataset.gran) return;
+    const next = btn.dataset.gran;
+    if (!IND_EVO_GRAN_OK.has(next)) return;
+    const atual = indEvoGran || indEvoCache?.granularidade || "";
+    if (next === atual) return;
+    indEvoGran = next;
+    sessionStorage.setItem(IND_EVO_GRAN_KEY, indEvoGran);
+    syncIndEvoGranToggle(indEvoGran);
+    indEvoCache = null;
+    ensureIndEvolucaoLoaded(true);
+  });
+
   $("btn-ind-rede-brasil")?.addEventListener("click", () => indRedeFocarUf(null));
 
   $("btn-ind-rede-fs")?.addEventListener("click", async () => {
@@ -4984,6 +5077,21 @@
       }
       persistIndQuad();
     }
+    syncIndPeriodoUi();
+    if (indPeriodo === "intervalo") {
+      const ini = $("ind-data-inicio")?.value;
+      const fim = $("ind-data-fim")?.value;
+      if (!ini || !fim) return;
+    }
+    loadIndicadores();
+  });
+  $("ind-campo-data")?.addEventListener("change", () => {
+    const next = ($("ind-campo-data")?.value || "").trim();
+    if (!CAMPO_DATA_OK.has(next) || next === indCampoData) return;
+    indCampoData = next;
+    sessionStorage.setItem(IND_CAMPO_DATA_KEY, indCampoData);
+    indEvoCache = null;
+    IND_GEO.periodoKey = "";
     syncIndPeriodoUi();
     if (indPeriodo === "intervalo") {
       const ini = $("ind-data-inicio")?.value;
@@ -5052,6 +5160,7 @@
   const COMPRAS_PERIODO_KEY = "osb50_compras_periodo";
   const COMPRAS_PERIODO_INI_KEY = "osb50_compras_periodo_ini";
   const COMPRAS_PERIODO_FIM_KEY = "osb50_compras_periodo_fim";
+  const COMPRAS_CAMPO_DATA_KEY = "osb50_compras_campo_data";
   const COMPRAS_QUAD_ANO_KEY = "osb50_compras_quad_ano";
   const COMPRAS_QUAD_Q_KEY = "osb50_compras_quad_q";
   const COMPRAS_PERIODOS_OK = new Set([
@@ -5067,6 +5176,7 @@
     if (raw === "quadrimestre_atual") raw = "quadrimestre";
     return COMPRAS_PERIODOS_OK.has(raw) ? raw : "ano_atual";
   })();
+  let comprasCampoData = readCampoData(COMPRAS_CAMPO_DATA_KEY);
   let comprasQuadAno = (() => {
     const n = Number(sessionStorage.getItem(COMPRAS_QUAD_ANO_KEY));
     return Number.isFinite(n) && n >= 2000 && n <= 2100
@@ -5263,6 +5373,7 @@
         btn.classList.toggle("active", on);
         btn.setAttribute("aria-selected", on ? "true" : "false");
       });
+    syncCampoDataSelect("compras-campo-data", comprasCampoData);
     const rotulo = $("compras-periodo-rotulo");
     const formInt = $("form-compras-periodo-intervalo");
     const quadWrap = $("compras-periodo-quad-wrap");
@@ -5309,6 +5420,7 @@
   function comprasPeriodoParams() {
     const params = new URLSearchParams();
     params.set("periodo", comprasPeriodo);
+    params.set("campo_data", comprasCampoData);
     if (comprasPeriodo === "intervalo") {
       const ini =
         $("compras-data-inicio")?.value ||
@@ -5554,6 +5666,21 @@
 
   let comprasModalResponsavel = null;
   let comprasModalQuestionamento = null;
+  let comprasAtualizandoApi = false;
+  /** Após 429 (cooldown), o próximo clique envia ``forcar: true``. */
+  let comprasAtualizarForcarProximo = false;
+
+  function syncBtnComprasAtualizarApi() {
+    const btn = $("btn-compras-atualizar-api");
+    if (!btn) return;
+    if (!comprasModalId || !isVisaoFilial()) {
+      btn.hidden = true;
+      return;
+    }
+    btn.hidden = false;
+    btn.disabled = !!comprasAtualizandoApi;
+    btn.textContent = comprasAtualizandoApi ? "Atualizando…" : "Atualizar da API";
+  }
 
   function syncBtnComprasAcompanhar() {
     const btn = $("btn-compras-acompanhar");
@@ -5686,6 +5813,7 @@
     comprasModalAcompanhada = !!body.acompanhada_por_mim;
     comprasModalResponsavel = body.responsavel || null;
     comprasModalQuestionamento = body.questionamento || null;
+    syncBtnComprasAtualizarApi();
     syncBtnComprasAcompanhar();
     syncBtnComprasQuestionamento();
     $("modal-compras-titulo").textContent =
@@ -5715,6 +5843,7 @@
       ["Encerramento", body.data_encerramento_proposta_pncp],
       ["Valor estimado", body.valor_total_estimado],
       ["Valor homologado", body.valor_total_homologado],
+      ["Coletado em", body.coletado_em],
     ]);
     dlPairs($("modal-compras-orgao"), [
       ["UASG", body.unidade_compradora],
@@ -5774,11 +5903,82 @@
     comprasModalAcompanhada = false;
     comprasModalResponsavel = null;
     comprasModalQuestionamento = null;
+    comprasAtualizandoApi = false;
+    syncBtnComprasAtualizarApi();
     syncBtnComprasAcompanhar();
     syncBtnComprasQuestionamento();
     if (!dlg) return;
     if (typeof dlg.close === "function") dlg.close();
     else dlg.removeAttribute("open");
+  }
+
+  function aplicarDetalheCompraNaLista(detalhe) {
+    if (!detalhe?.id) return;
+    const idx = comprasLastItems.findIndex((c) => c.id === detalhe.id);
+    if (idx < 0) return;
+    const prev = comprasLastItems[idx];
+    comprasLastItems[idx] = {
+      ...prev,
+      numero: detalhe.numero ?? prev.numero,
+      modalidade_descricao: detalhe.modalidade_descricao ?? prev.modalidade_descricao,
+      processo: detalhe.processo ?? prev.processo,
+      situacao: detalhe.situacao ?? prev.situacao,
+      valor_total_estimado: detalhe.valor_total_estimado ?? prev.valor_total_estimado,
+      valor_total_homologado: detalhe.valor_total_homologado ?? prev.valor_total_homologado,
+      data_publicacao_pncp: detalhe.data_publicacao_pncp ?? prev.data_publicacao_pncp,
+      numero_controle_pncp: detalhe.numero_controle_pncp ?? prev.numero_controle_pncp,
+      total_itens: detalhe.total_itens ?? prev.total_itens,
+      tipos_item: detalhe.tipos_item ?? prev.tipos_item,
+      acompanhada_por_mim: detalhe.acompanhada_por_mim ?? prev.acompanhada_por_mim,
+      responsavel: detalhe.responsavel ?? prev.responsavel,
+      questionamento: detalhe.questionamento ?? prev.questionamento,
+    };
+    renderComprasTabela();
+  }
+
+  async function atualizarCompraDaApi({ forcar = false } = {}) {
+    if (!comprasModalId || !isVisaoFilial() || comprasAtualizandoApi) return;
+    const id = comprasModalId;
+    const force = !!(forcar || comprasAtualizarForcarProximo);
+    comprasAtualizarForcarProximo = false;
+    comprasAtualizandoApi = true;
+    syncBtnComprasAtualizarApi();
+    flashUnidade("Atualizando contratação na API Compras.gov…");
+    try {
+      const { res, body } = await api(`/api/compras/contratacoes/${id}/atualizar`, {
+        method: "POST",
+        body: JSON.stringify({ forcar: force }),
+      });
+      if (!res.ok) {
+        if (res.status === 429 && !force) {
+          comprasAtualizarForcarProximo = true;
+          flashUnidade(
+            (typeof body?.detail === "string" ? body.detail : null) ||
+              "Atualização recente — clique de novo para forçar.",
+          );
+          return;
+        }
+        flashUnidade(
+          (typeof body?.detail === "string" ? body.detail : null) ||
+            "Falha ao atualizar da API.",
+        );
+        return;
+      }
+      const sync = body.sync || {};
+      const partes = [
+        `${Number(sync.itens) || 0} item(ns)`,
+        `${Number(sync.resultados) || 0} resultado(s)`,
+      ];
+      if (sync.coletado_em) partes.push(`coletado ${sync.coletado_em}`);
+      flashUnidade(`Atualizado · ${partes.join(" · ")}`);
+      if (body.detalhe) aplicarDetalheCompraNaLista(body.detalhe);
+      await abrirDetalheCompra(id);
+    } catch (err) {
+      flashUnidade(err?.message || "Não foi possível atualizar da API.");
+    } finally {
+      comprasAtualizandoApi = false;
+      syncBtnComprasAtualizarApi();
+    }
   }
 
   function _atualizarDlCampo(ident, label, valor) {
@@ -6018,6 +6218,13 @@
     comprasIrPagina(comprasPage + 1);
   });
   $("modal-compras-fechar")?.addEventListener("click", () => fecharModalCompras());
+  $("btn-compras-atualizar-api")?.addEventListener("click", (ev) => {
+    ev.preventDefault();
+    ev.stopPropagation();
+    // 2º clique durante cooldown (flash 429) → forçar.
+    const forcar = !!ev.shiftKey;
+    atualizarCompraDaApi({ forcar });
+  });
   $("btn-compras-questionamento")?.addEventListener("click", (ev) => {
     ev.preventDefault();
     acaoQuestionamentoCompra();
@@ -6043,6 +6250,20 @@
     if (comprasPeriodo === "quadrimestre") persistComprasQuad();
     syncComprasPeriodoUi();
     if (comprasPeriodo === "intervalo") return;
+    comprasPage = 1;
+    loadCompras();
+  });
+  $("compras-campo-data")?.addEventListener("change", () => {
+    const next = ($("compras-campo-data")?.value || "").trim();
+    if (!CAMPO_DATA_OK.has(next) || next === comprasCampoData) return;
+    comprasCampoData = next;
+    sessionStorage.setItem(COMPRAS_CAMPO_DATA_KEY, comprasCampoData);
+    syncComprasPeriodoUi();
+    if (comprasPeriodo === "intervalo") {
+      const ini = $("compras-data-inicio")?.value;
+      const fim = $("compras-data-fim")?.value;
+      if (!ini || !fim) return;
+    }
     comprasPage = 1;
     loadCompras();
   });
@@ -7185,10 +7406,12 @@
   const VENCEDORES_PERIODO_KEY = "osb50_vencedores_periodo";
   const VENCEDORES_PERIODO_INI_KEY = "osb50_vencedores_periodo_ini";
   const VENCEDORES_PERIODO_FIM_KEY = "osb50_vencedores_periodo_fim";
+  const VENCEDORES_CAMPO_DATA_KEY = "osb50_vencedores_campo_data";
   const VENCEDORES_QUAD_ANO_KEY = "osb50_vencedores_quad_ano";
   const VENCEDORES_QUAD_Q_KEY = "osb50_vencedores_quad_q";
   const VENCEDORES_PAGE_SIZE = 50;
-  const VENCEDORES_COLS = 8;
+  const VENCEDORES_COLS = 9;
+  const VENCEDORES_PORTES = ["ME", "EPP", "Demais", "Não informado"];
   const VENCEDORES_SVG_REFRESH =
     '<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 1.5a6.5 6.5 0 0 0-5.7 3.4V3.25a.75.75 0 0 0-1.5 0v3.5c0 .41.34.75.75.75h3.5a.75.75 0 0 0 0-1.5H3.48A5 5 0 1 1 3 8a.75.75 0 0 0-1.5 0A6.5 6.5 0 1 0 8 1.5z"/></svg>';
   let vencedoresPeriodo = (() => {
@@ -7196,6 +7419,7 @@
     if (raw === "quadrimestre_atual") raw = "quadrimestre";
     return COMPRAS_PERIODOS_OK.has(raw) ? raw : "ano_atual";
   })();
+  let vencedoresCampoData = readCampoData(VENCEDORES_CAMPO_DATA_KEY);
   let vencedoresQuadAno = (() => {
     const n = Number(sessionStorage.getItem(VENCEDORES_QUAD_ANO_KEY));
     return Number.isFinite(n) && n >= 2000 && n <= 2100
@@ -7260,6 +7484,7 @@
         btn.classList.toggle("active", on);
         btn.setAttribute("aria-selected", on ? "true" : "false");
       });
+    syncCampoDataSelect("vencedores-campo-data", vencedoresCampoData);
     const rotulo = $("vencedores-periodo-rotulo");
     const formInt = $("form-vencedores-periodo-intervalo");
     const quadWrap = $("vencedores-periodo-quad-wrap");
@@ -7306,6 +7531,7 @@
   function vencedoresPeriodoParams() {
     const params = new URLSearchParams();
     params.set("periodo", vencedoresPeriodo);
+    params.set("campo_data", vencedoresCampoData);
     if (vencedoresPeriodo === "intervalo") {
       const ini =
         $("vencedores-data-inicio")?.value ||
@@ -7385,12 +7611,15 @@
     const porteEl = $("vencedores-filtro-porte");
     if (porteEl) {
       const cur = porteEl.value;
-      const extras = (body.portes || [])
-        .map((p) => `<option value="${escHtml(p)}">${escHtml(p)}</option>`)
-        .join("");
+      const portes =
+        Array.isArray(body.portes) && body.portes.length
+          ? body.portes
+          : VENCEDORES_PORTES;
       porteEl.innerHTML =
-        '<option value="">Todos</option><option value="_vazio_">Não informado</option>' +
-        extras;
+        '<option value="">Todos</option>' +
+        portes
+          .map((p) => `<option value="${escHtml(p)}">${escHtml(p)}</option>`)
+          .join("");
       if (cur) porteEl.value = cur;
     }
     vencedoresFiltrosCarregados = true;
@@ -7401,12 +7630,10 @@
     const uasg = $("vencedores-filtro-uasg")?.value?.trim();
     const uf = $("vencedores-filtro-uf")?.value?.trim();
     const porte = $("vencedores-filtro-porte")?.value?.trim();
-    const status = $("vencedores-filtro-status")?.value?.trim();
     const q = $("vencedores-filtro-q")?.value?.trim();
     if (uasg) params.set("codigo_uasg", uasg);
     if (uf) params.set("uf", uf);
     if (porte) params.set("porte", porte);
-    if (status) params.set("status", status);
     if (q) params.set("q", q);
     (multiSelectOf("#vencedores-filtro-modalidade")?.getValues() || []).forEach(
       (cod) => {
@@ -7529,6 +7756,7 @@
           <td class="col-ni mono" title="${escHtml(fmtCnpjCpf(ni))}">${escHtml(
             fmtCnpjCpf(ni),
           )}</td>
+          <td class="col-porte">${escHtml(r.porte || "Não informado")}</td>
           <td class="col-num">
             <button type="button" class="link-vencedor btn-vencedor-homolog" data-ni="${escHtml(
               ni,
@@ -8041,6 +8269,20 @@
     vencedoresPage = 1;
     syncVencedoresPeriodoUi();
     if (vencedoresPeriodo === "intervalo") return;
+    loadVencedores();
+  });
+  $("vencedores-campo-data")?.addEventListener("change", () => {
+    const next = ($("vencedores-campo-data")?.value || "").trim();
+    if (!CAMPO_DATA_OK.has(next) || next === vencedoresCampoData) return;
+    vencedoresCampoData = next;
+    sessionStorage.setItem(VENCEDORES_CAMPO_DATA_KEY, vencedoresCampoData);
+    syncVencedoresPeriodoUi();
+    if (vencedoresPeriodo === "intervalo") {
+      const ini = $("vencedores-data-inicio")?.value;
+      const fim = $("vencedores-data-fim")?.value;
+      if (!ini || !fim) return;
+    }
+    vencedoresPage = 1;
     loadVencedores();
   });
   $("form-vencedores-periodo-intervalo")?.addEventListener("submit", (ev) => {

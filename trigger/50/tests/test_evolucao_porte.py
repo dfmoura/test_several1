@@ -205,6 +205,7 @@ def test_evolucao_porte_e_filtro_comparativos(client, db):
     assert evo.status_code == 200, evo.text
     body = evo.json()
     assert body["granularidade"] == "mes"
+    assert body["granularidade_default"] == "mes"
     assert body["serie"] == "homologado"
     assert body["totais"]["ME"]["total"] == 1
     assert body["totais"]["EPP"]["total"] == 1
@@ -213,6 +214,33 @@ def test_evolucao_porte_e_filtro_comparativos(client, db):
     por_chave = {p["chave"]: p for p in body["pontos"]}
     assert por_chave["2026-02"]["series"]["ME"]["total"] == 1
     assert por_chave["2026-05"]["series"]["EPP"]["total"] == 1
+
+    evo_q = client.get(
+        "/api/consultas/evolucao-porte",
+        params={"periodo": "ano_atual", "granularidade": "quadrimestre"},
+    )
+    assert evo_q.status_code == 200, evo_q.text
+    body_q = evo_q.json()
+    assert body_q["granularidade"] == "quadrimestre"
+    por_q = {p["chave"]: p for p in body_q["pontos"]}
+    assert por_q["2026-Q1"]["series"]["ME"]["total"] == 1
+    assert por_q["2026-Q2"]["series"]["EPP"]["total"] == 1
+
+    evo_ano = client.get(
+        "/api/consultas/evolucao-porte",
+        params={"periodo": "ano_atual", "granularidade": "ano"},
+    ).json()
+    assert evo_ano["granularidade"] == "ano"
+    por_ano = {p["chave"]: p for p in evo_ano["pontos"]}
+    assert por_ano["2026"]["series"]["ME"]["total"] == 1
+    assert por_ano["2026"]["series"]["EPP"]["total"] == 1
+
+    evo_tudo = client.get(
+        "/api/consultas/evolucao-porte",
+        params={"periodo": "tudo"},
+    ).json()
+    assert evo_tudo["granularidade"] == "quadrimestre"
+    assert evo_tudo["granularidade_default"] == "quadrimestre"
 
     evo_me = client.get(
         "/api/consultas/evolucao-porte",

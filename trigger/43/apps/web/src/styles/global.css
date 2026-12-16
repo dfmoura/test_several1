@@ -5878,6 +5878,17 @@ table.data-table td.acoes {
   font-weight: 650;
 }
 
+.orc-modelo-rolos-hint {
+  display: block;
+  margin-top: 0.15rem;
+  font-size: 0.7rem;
+  font-weight: 550;
+  color: var(--text-muted);
+  line-height: 1.2;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
 .orc-modelo-resto-hint {
   display: block;
   margin-top: 0.2rem;
@@ -6052,6 +6063,51 @@ table.data-table td.acoes {
   margin: 0 0 0.85rem;
   font-size: 0.85rem;
   color: var(--text-muted);
+}
+
+/**
+ * Faixas da Proposta comercial (staff) — densifica no mesmo idioma da
+ * `.orc-pub-faixas-table` (cliente), sem alterar o `data-table` global.
+ * Objetivo: caber Etiq./rolo → Total sem scroll horizontal em viewport típico.
+ */
+table.data-table.orc-faixas-comerciais-table {
+  font-size: 0.8rem;
+}
+
+table.data-table.orc-faixas-comerciais-table th,
+table.data-table.orc-faixas-comerciais-table td {
+  padding: 0.35rem 0.4rem;
+}
+
+table.data-table.orc-faixas-comerciais-table th {
+  font-size: 0.66rem;
+  letter-spacing: 0.03em;
+  line-height: 1.2;
+  vertical-align: bottom;
+}
+
+table.data-table.orc-faixas-comerciais-table .th-sort-btn {
+  padding: 0.35rem 0.4rem;
+  gap: 0.22rem;
+  align-items: flex-end;
+}
+
+table.data-table.orc-faixas-comerciais-table .th-sort-label {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.02rem;
+  line-height: 1.15;
+}
+
+.orc-faixas-th-sub {
+  display: block;
+  font-size: 0.58rem;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  text-transform: none;
+  color: var(--text-muted);
+  opacity: 0.9;
 }
 
 /* Multi-item (ADR_ORC_ITENS): resumo do documento + detalhe por item */

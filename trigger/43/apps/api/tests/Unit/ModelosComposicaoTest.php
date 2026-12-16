@@ -150,6 +150,27 @@ class ModelosComposicaoTest extends TestCase
         );
     }
 
+    public function test_equal_split_alinha_etiq_por_rolo(): void
+    {
+        $this->assertSame(
+            [10000, 10000, 10000],
+            ModelosComposicao::equalSplitQuantidades(30000, 3, 1000),
+        );
+        $this->assertSame(
+            [8000, 8000, 9000],
+            ModelosComposicao::equalSplitQuantidades(25000, 3, 1000),
+        );
+        $this->assertSame(
+            [10000, 10000, 10500],
+            ModelosComposicao::equalSplitQuantidades(30500, 3, 1000),
+        );
+        // Poucos rolos vs artes → equal-split puro.
+        $this->assertSame(
+            [33, 33, 34],
+            ModelosComposicao::equalSplitQuantidades(100, 3, 1000),
+        );
+    }
+
     public function test_alocar_percentuais_iguais_usa_inteiros_nao_floor_pct(): void
     {
         $out = ModelosComposicao::alocarQuantidades(30000, [
