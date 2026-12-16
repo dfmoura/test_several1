@@ -153,7 +153,7 @@ O que faltava era o **detalhe físico por item** nas observações (padrão Exac
 |-------|----------|
 | `infAdProd` (por item FAT) | `N BOB · med … · material · cores · acab · modelo … · M CX · tubete … · saida … · caixa … · comp: axQUN+bxRUN` |
 | `infCpl` | Pedido/FAT + eco curto `N BOB · M CX` (sem repetir o detalhe do item) |
-| Amarrio | embalagem via `pedido_item_id` da linha; se o PED tem só 1 embalagem, fallback nela |
+| Amarrio | embalagem via `pedido_item_id` da linha; se o PED tem só 1 embalagem, fallback nela. Com split fiscal por modelo (`ADR_NFE_ITENS_POR_MODELO.md`), `qCom`/`infAdProd` filtram bobinas por `modelo_ordem`. |
 | Volumes | Σ caixas de **todas** as embalagens confirmadas do PED |
 | Spec | `medida` / `papel` / `cores` / `acabamento` / `modelos_composicao` do `PedidoItem.especificacao` |
 
@@ -206,4 +206,8 @@ A face Elgin descreve o **volume físico**, não o pedido inteiro.
 | Kit PED | Ordem de impressão: **item → modelo → caixa → bobina** |
 | Truncamento | Hero ≤ 2 linhas; nunca cortar lista de modelos em silêncio |
 
-**Proibido (inalterado):** explodir SKU por arte/bobina; mudar `qCom`/preço/TIT; alterar formato QR `BOB:`/`CX:`; segundo escritor de saldo.
+**Proibido (inalterado):** explodir SKU por arte/bobina; mudar preço/TIT; alterar formato QR `BOB:`/`CX:`; segundo escritor de saldo.
+
+## Emenda 2026-12-15 — NF-e por modelo
+
+Quando a NF-e expandir um job em N `det` (um por arte), cada linha usa só as bobinas daquele `modelo_ordem`. Job multi-modelo **sem** `modelo_ordem` nas bobinas → modalidade **ETIQUETA** (não ROLO) até reembalar. Totais comerciais e `SAIDA_VENDA` agregados permanecem. Norma: `ADR_NFE_ITENS_POR_MODELO.md`.

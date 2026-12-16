@@ -269,8 +269,7 @@ class EmissaoFiscalSaidaTest extends TestCase
                 'etiq_por_rolo' => 1000,
                 'saida_etiqueta' => 'ESQUERDA',
                 'modelos_composicao' => [
-                    ['nome' => 'Frente'],
-                    ['nome' => 'Verso'],
+                    ['nome' => 'Padrão'],
                 ],
             ],
         ]);
@@ -330,6 +329,19 @@ class EmissaoFiscalSaidaTest extends TestCase
         $ped = $this->criarPedidoProduzido([
             'valor_matriz' => '340.00',
             'valor_total' => '3840.00',
+            'especificacao' => [
+                'medida' => '100X50',
+                'papel' => 'Couchê',
+                'cores' => 4,
+                'acabamento' => 'Verniz',
+                'tubete' => '3"',
+                'etiq_por_rolo' => 1000,
+                'saida_etiqueta' => 'ESQUERDA',
+                'modelos_composicao' => [
+                    ['nome' => 'Frente'],
+                    ['nome' => 'Verso'],
+                ],
+            ],
         ]);
         $ok = $this->withHeaders($this->h())->postJson("/api/v1/pedidos/{$ped->id}/faturar");
         $ok->assertCreated();
@@ -339,18 +351,124 @@ class EmissaoFiscalSaidaTest extends TestCase
         $this->assertContains('Matriz / clichê', $descricoesFat);
 
         $items = $ok->json('data.documentos_fiscais.0.envio_hub.items');
-        $this->assertCount(1, $items);
-        $this->assertSame('100X50 · Couchê · 4 cor(es) · Verniz', $items[0]['descricao']);
-        $this->assertSame(3840.0, (float) $items[0]['valor_bruto']);
+        // Frente + Verso → 2 det PA; matriz embutida no unitário (ADR_NFE_ITENS_POR_MODELO).
+        $this->assertCount(2, $items);
+        $this->assertStringStartsWith('Frente', (string) $items[0]['descricao']);
+        $this->assertStringStartsWith('Verso', (string) $items[1]['descricao']);
+        $this->assertSame(1920.0, (float) $items[0]['valor_bruto']);
+        $this->assertSame(1920.0, (float) $items[1]['valor_bruto']);
         $this->assertSame(3840.0, (float) $ok->json('data.documentos_fiscais.0.envio_hub.valor_total'));
         $previa = $ok->json('data.documentos_fiscais.0.previa.itens');
-        $this->assertCount(1, $previa);
-        $this->assertSame('100X50 · Couchê · 4 cor(es) · Verniz', $previa[0]['descricao']);
-        $this->assertSame(3840.0, (float) $previa[0]['valor']);
+        $this->assertCount(2, $previa);
+        $this->assertSame(1920.0, (float) $previa[0]['valor']);
+        $this->assertSame(1920.0, (float) $previa[1]['valor']);
         $infCplMatriz = (string) $ok->json('data.documentos_fiscais.0.envio_hub.informacoes_adicionais_contribuinte');
         $this->assertStringContainsString('Fatura ', $infCplMatriz);
         $this->assertStringNotContainsString('matriz/clichê', $infCplMatriz);
-        $this->assertStringNotContainsString('por fora do valor da nota', $infCplMatriz);
+        // FAT comercial continua com 1 linha de etiqueta + matriz (não “FAT por arte”).
+        $descricoesFatPa = collect($ok->json('data.itens'))
+            ->filter(fn ($i) => ! str_starts_with((string) ($i['descricao'] ?? ''), 'Matriz')
+                && ! str_starts_with((string) ($i['descricao'] ?? ''), 'Arte')
+                && ! str_starts_with((string) ($i['descricao'] ?? ''), 'Ferramental'))
+            ->values();
+        $this->assertCount(1, $descricoesFatPa);
+    }
+
+    public function test_nfe_um_det_por_modelo_com_bobinas_etiquetadas(): void
+    {
+        $ped = $this->criarPedidoProduzido([
+            'especificacao' => [
+                'medida' => '100X50',
+                'papel' => 'Couchê',
+                'cores' => 4,
+                'acabamento' => 'Verniz',
+                'tubete' => '3"',
+                'etiq_por_rolo' => 1000,
+                'saida_etiqueta' => 'ESQUERDA',
+                'modelos_composicao' => [
+                    ['ordem' => 1, 'nome' => 'Frente', 'percentual' => 50],
+                    ['ordem' => 2, 'nome' => 'Verso', 'percentual' => 50],
+                ],
+            ],
+        ]);
+        $item = $ped->itens->first();
+        $op = \App\Models\OrdemProducao::query()->create([
+            'empresa_id' => $this->empresa->id,
+            'codigo' => 'OP-2026-NFE-MOD',
+            'pedido_id' => $ped->id,
+            'pedido_item_id' => $item->id,
+            'status' => \App\Models\OrdemProducao::STATUS_CONCLUIDA,
+            'qtde_planejada' => '10000.0000',
+            'qtde_boa' => '10000.0000',
+            'qtde_refugo' => '0.0000',
+            'resultado_modelos' => [
+                ['ordem' => 1, 'nome' => 'Frente', 'qtde_boa' => '5000.0000', 'qtde_refugo' => '0'],
+                ['ordem' => 2, 'nome' => 'Verso', 'qtde_boa' => '5000.0000', 'qtde_refugo' => '0'],
+            ],
+            'concluida_em' => now(),
+        ]);
+        $emb = \App\Models\PaEmbalagem::query()->create([
+            'empresa_id' => $this->empresa->id,
+            'codigo' => 'EMB-NFE-MOD',
+            'pedido_id' => $ped->id,
+            'pedido_item_id' => $item->id,
+            'ordem_producao_id' => $op->id,
+            'status' => \App\Models\PaEmbalagem::STATUS_CONFIRMADA,
+            'qtde_etiquetas' => '10000.0000',
+            'qtde_bobinas' => 10,
+            'qtde_caixas' => 2,
+            'etiq_por_rolo' => 1000,
+            'rolos_por_caixa' => 5,
+            'tubete' => '3"',
+            'saida_etiqueta' => 'ESQUERDA',
+            'origem' => \App\Models\PaEmbalagem::ORIGEM_MANUAL,
+            'confirmada_em' => now(),
+        ]);
+        for ($i = 1; $i <= 5; $i++) {
+            \App\Models\PaEmbalagemBobina::query()->create([
+                'empresa_id' => $this->empresa->id,
+                'embalagem_id' => $emb->id,
+                'sequencia' => $i,
+                'codigo' => sprintf('EMB-NFE-MOD-B%03d', $i),
+                'qtde_etiquetas' => '1000.0000',
+                'modelo_ordem' => 1,
+                'modelo_nome' => 'Frente',
+            ]);
+        }
+        for ($i = 6; $i <= 10; $i++) {
+            \App\Models\PaEmbalagemBobina::query()->create([
+                'empresa_id' => $this->empresa->id,
+                'embalagem_id' => $emb->id,
+                'sequencia' => $i,
+                'codigo' => sprintf('EMB-NFE-MOD-B%03d', $i),
+                'qtde_etiquetas' => '1000.0000',
+                'modelo_ordem' => 2,
+                'modelo_nome' => 'Verso',
+            ]);
+        }
+
+        $ok = $this->withHeaders($this->h())->postJson("/api/v1/pedidos/{$ped->id}/faturar", [
+            'nfe_qtde_modo' => 'ROLO',
+        ]);
+        $ok->assertCreated()->assertJsonPath('data.nfe_qtde_modo', 'ROLO');
+
+        $items = $ok->json('data.documentos_fiscais.0.envio_hub.items');
+        $this->assertCount(2, $items);
+        $this->assertStringStartsWith('Frente', (string) $items[0]['descricao']);
+        $this->assertStringStartsWith('Verso', (string) $items[1]['descricao']);
+        $this->assertSame(5.0, (float) $items[0]['quantidade_comercial']);
+        $this->assertSame(5.0, (float) $items[1]['quantidade_comercial']);
+        $this->assertSame('RL', $items[0]['unidade_comercial']);
+        $this->assertSame('RL', $items[1]['unidade_comercial']);
+        $this->assertSame(3500.0, (float) $items[0]['valor_bruto'] + (float) $items[1]['valor_bruto']);
+        $this->assertSame('5 rolos com 1000 etiquetas', $items[0]['informacoes_adicionais_produto'] ?? null);
+        $this->assertSame('5 rolos com 1000 etiquetas', $items[1]['informacoes_adicionais_produto'] ?? null);
+
+        // Estoque / TIT: 1 FAT comercial, valor total intacto.
+        $this->assertSame('3500.00', $ok->json('data.valor_bruto'));
+        $this->assertCount(1, collect($ok->json('data.itens'))->filter(
+            fn ($i) => str_contains((string) ($i['descricao'] ?? ''), '100X50')
+        ));
         foreach ($items as $it) {
             $this->assertStringNotContainsString('clichê', mb_strtolower((string) ($it['descricao'] ?? '')));
             $this->assertStringNotContainsString('matriz', mb_strtolower((string) ($it['descricao'] ?? '')));

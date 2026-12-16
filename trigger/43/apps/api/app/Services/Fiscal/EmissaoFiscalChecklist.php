@@ -83,6 +83,7 @@ class EmissaoFiscalChecklist
         if ($precisaNfe) {
             $pendencias = array_merge($pendencias, $this->pendenciasPerfilFiscalEmitente($empresa));
             $pendencias = array_merge($pendencias, $this->pendenciasNcmItensNfe($empresa, $pedido, $itensFat));
+            $pendencias = array_merge($pendencias, $this->pendenciasModelosNfe($pedido, $itensFat));
         }
 
         $pendenciasCadastro = array_values(array_unique(array_filter($pendencias)));
@@ -305,6 +306,50 @@ class EmissaoFiscalChecklist
             $ncm = preg_replace('/\D/', '', (string) ($produto->ncm ?? '')) ?: '';
             if (strlen($ncm) !== 8) {
                 $pendencias[] = 'SKU '.$produto->codigo.': NCM de 8 dígitos obrigatório para emitir NF-e.';
+            }
+        }
+
+        return array_values(array_unique($pendencias));
+    }
+
+    /**
+     * Σ qtde por modelo deve bater com a qtde faturável antes de emitir.
+     *
+     * @param  list<array<string, mixed>>  $itensFat
+     * @return list<string>
+     */
+    private function pendenciasModelosNfe(Pedido $pedido, array $itensFat): array
+    {
+        $pedido->loadMissing(['itens.ordensProducao']);
+        $porItem = $pedido->itens->keyBy('id');
+        $pendencias = [];
+
+        foreach ($itensFat as $linha) {
+            $desc = (string) ($linha['descricao'] ?? '');
+            $fam = (string) ($linha['familia_fiscal'] ?? '');
+            if (! FaturamentoItem::eLinhaDeEstoque($desc, $fam)) {
+                continue;
+            }
+            if (! NfePaQtdeModalidade::ehFamiliaPa($fam)) {
+                continue;
+            }
+            $pedidoItemId = isset($linha['pedido_item_id']) ? (int) $linha['pedido_item_id'] : 0;
+            $item = $pedidoItemId > 0 ? $porItem->get($pedidoItemId) : null;
+            if ($item === null) {
+                continue;
+            }
+            $qtde = PadraoDecimal::roundHalfUp((string) ($linha['qtde'] ?? '0'), PadraoDecimal::SCALE_QTY);
+            $modelos = NfeModelosFiscais::doPedidoItem($item, $qtde);
+            if (count($modelos) < 2) {
+                continue;
+            }
+            $soma = '0';
+            foreach ($modelos as $m) {
+                $soma = bcadd($soma, (string) ($m['qtde'] ?? '0'), PadraoDecimal::SCALE_QTY);
+            }
+            $soma = PadraoDecimal::roundHalfUp($soma, PadraoDecimal::SCALE_QTY);
+            if (bccomp($soma, $qtde, PadraoDecimal::SCALE_QTY) !== 0) {
+                $pendencias[] = 'Quantidades por modelo ('.$soma.') diferem da quantidade faturável ('.$qtde.'). Ajuste o fecho da OP antes de emitir.';
             }
         }
 

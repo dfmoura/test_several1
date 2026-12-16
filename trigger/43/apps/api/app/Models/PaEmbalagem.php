@@ -125,27 +125,27 @@ class PaEmbalagem extends Model
      *
      * @param  array<string, mixed>|null  $especOverride
      */
-    public function textoFiscalModo(string $modo, ?array $especOverride = null): string
+    public function textoFiscalModo(string $modo, ?array $especOverride = null, ?int $modeloOrdem = null): string
     {
         return $modo === 'ROLO'
-            ? $this->textoFiscalModoRolo($especOverride)
-            : $this->textoFiscalModoEtiqueta($especOverride);
+            ? $this->textoFiscalModoRolo($especOverride, $modeloOrdem)
+            : $this->textoFiscalModoEtiqueta($especOverride, $modeloOrdem);
     }
 
     /**
      * @param  array<string, mixed>|null  $especOverride
      */
-    public function textoFiscalModoEtiqueta(?array $especOverride = null): string
+    public function textoFiscalModoEtiqueta(?array $especOverride = null, ?int $modeloOrdem = null): string
     {
-        return $this->composicaoBobinasTexto() ?? '';
+        return $this->composicaoBobinasTexto($modeloOrdem) ?? '';
     }
 
     /**
      * @param  array<string, mixed>|null  $especOverride
      */
-    public function textoFiscalModoRolo(?array $especOverride = null): string
+    public function textoFiscalModoRolo(?array $especOverride = null, ?int $modeloOrdem = null): string
     {
-        return $this->composicaoBobinasTexto() ?? '';
+        return $this->composicaoBobinasTexto($modeloOrdem) ?? '';
     }
 
     /**
@@ -211,10 +211,11 @@ class PaEmbalagem extends Model
      * Agrega bobinas por qtde de etiquetas — cheios vs resto, bem legível.
      * Ex.: "3 rolos com 1000 etiquetas + 1 rolo com 250 etiquetas"
      * Fonte: bobinas confirmadas; se vazias, etiq_por_rolo do ORC/embalagem.
+     * Com $modeloOrdem, só bobinas daquele modelo (NF-e por arte).
      */
-    public function composicaoBobinasTexto(): ?string
+    public function composicaoBobinasTexto(?int $modeloOrdem = null): ?string
     {
-        $grupos = $this->gruposEtiquetasPorRolo();
+        $grupos = $this->gruposEtiquetasPorRolo($modeloOrdem);
         if ($grupos === []) {
             return null;
         }
@@ -229,19 +230,67 @@ class PaEmbalagem extends Model
     }
 
     /**
-     * @return array<string, int> qtde etiquetas => quantidade de rolos
+     * Bobinas do modelo (ou todas se $modeloOrdem null).
+     *
+     * @return \Illuminate\Support\Collection<int, \App\Models\PaEmbalagemBobina>
      */
-    private function gruposEtiquetasPorRolo(): array
+    public function bobinasDoModelo(?int $modeloOrdem = null)
     {
         $this->loadMissing('bobinas');
-        if (! $this->bobinas->isEmpty()) {
+        if ($modeloOrdem === null || $modeloOrdem < 1) {
+            return $this->bobinas;
+        }
+
+        return $this->bobinas->filter(
+            fn ($b) => (int) ($b->modelo_ordem ?? 0) === $modeloOrdem
+        )->values();
+    }
+
+    public function qtdeBobinasDoModelo(?int $modeloOrdem = null): int
+    {
+        if ($modeloOrdem === null || $modeloOrdem < 1) {
+            return (int) $this->qtde_bobinas;
+        }
+        $bobinas = $this->bobinasDoModelo($modeloOrdem);
+        if ($bobinas->isNotEmpty()) {
+            return $bobinas->count();
+        }
+
+        return 0;
+    }
+
+    public function temBobinasComModelo(): bool
+    {
+        $this->loadMissing('bobinas');
+        foreach ($this->bobinas as $b) {
+            if ((int) ($b->modelo_ordem ?? 0) > 0) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @return array<string, int> qtde etiquetas => quantidade de rolos
+     */
+    private function gruposEtiquetasPorRolo(?int $modeloOrdem = null): array
+    {
+        $this->loadMissing('bobinas');
+        $bobinas = $this->bobinasDoModelo($modeloOrdem);
+        if ($bobinas->isNotEmpty()) {
             $grupos = [];
-            foreach ($this->bobinas as $b) {
+            foreach ($bobinas as $b) {
                 $fmt = self::fmtQtdeCurta((string) $b->qtde_etiquetas);
                 $grupos[$fmt] = ($grupos[$fmt] ?? 0) + 1;
             }
 
             return $grupos;
+        }
+
+        // Sem filtro de modelo: fallback plano etiq_por_rolo. Com filtro e sem bobinas → vazio.
+        if ($modeloOrdem !== null && $modeloOrdem > 0) {
+            return [];
         }
 
         // Fallback: mesma lógica do embalar (cheias de etiq_por_rolo + resto).

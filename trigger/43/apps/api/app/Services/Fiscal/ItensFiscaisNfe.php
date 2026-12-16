@@ -4,9 +4,11 @@ namespace App\Services\Fiscal;
 
 use App\Models\FaturamentoItem;
 use App\Support\PadraoDecimal;
+use InvalidArgumentException;
 
 /**
  * NF-e descreve o PA/REV. Matriz/clichê, faca e arte ficam no FAT e entram no unitário do acabado.
+ * Após consolidar, PA com N≥2 modelos vira N `det` — ADR_NFE_ITENS_POR_MODELO.
  */
 final class ItensFiscaisNfe
 {
@@ -49,6 +51,127 @@ final class ItensFiscaisNfe
         }
 
         return array_values(array_merge($mercadorias, $outros));
+    }
+
+    /**
+     * Um `det` por modelo (mesmo cProd). Sem N≥2 artes → linha intacta.
+     *
+     * @param  list<array<string, mixed>>  $linhas
+     * @return list<array<string, mixed>>
+     */
+    public static function expandirPorModelo(array $linhas): array
+    {
+        $out = [];
+        foreach ($linhas as $linha) {
+            if (! is_array($linha)) {
+                continue;
+            }
+            $fam = isset($linha['familia_fiscal']) ? (string) $linha['familia_fiscal'] : null;
+            $modelos = $linha['modelos_fiscais'] ?? null;
+            if (
+                ! NfePaQtdeModalidade::ehFamiliaPa($fam)
+                || ! is_array($modelos)
+                || count($modelos) < 2
+            ) {
+                unset($linha['modelos_fiscais']);
+                $out[] = $linha;
+                continue;
+            }
+
+            $qtdeLinha = PadraoDecimal::roundHalfUp((string) ($linha['qtde'] ?? '0'), PadraoDecimal::SCALE_QTY);
+            $soma = '0';
+            $validos = [];
+            foreach ($modelos as $m) {
+                if (! is_array($m)) {
+                    continue;
+                }
+                $q = PadraoDecimal::roundHalfUp((string) ($m['qtde'] ?? '0'), PadraoDecimal::SCALE_QTY);
+                if (bccomp($q, '0', PadraoDecimal::SCALE_QTY) <= 0) {
+                    continue;
+                }
+                $nome = trim((string) ($m['nome'] ?? ''));
+                $ordem = (int) ($m['ordem'] ?? (count($validos) + 1));
+                if ($nome === '') {
+                    $nome = 'Modelo '.$ordem;
+                }
+                $validos[] = [
+                    'ordem' => $ordem > 0 ? $ordem : count($validos) + 1,
+                    'nome' => $nome,
+                    'qtde' => $q,
+                ];
+                $soma = bcadd($soma, $q, PadraoDecimal::SCALE_QTY);
+            }
+
+            if (count($validos) < 2) {
+                unset($linha['modelos_fiscais']);
+                $out[] = $linha;
+                continue;
+            }
+
+            $soma = PadraoDecimal::roundHalfUp($soma, PadraoDecimal::SCALE_QTY);
+            if (bccomp($soma, $qtdeLinha, PadraoDecimal::SCALE_QTY) !== 0) {
+                throw new InvalidArgumentException(
+                    'Quantidades por modelo ('.$soma.') diferem da quantidade faturável ('.$qtdeLinha.'). Ajuste o fecho da OP ou a embalagem antes de emitir.'
+                );
+            }
+
+            $valorTotal = PadraoDecimal::roundHalfUp((string) ($linha['valor'] ?? '0'), PadraoDecimal::SCALE_MONEY);
+            $restoValor = $valorTotal;
+            $baseDesc = trim((string) ($linha['descricao_pedido'] ?? $linha['descricao'] ?? ''));
+            $n = count($validos);
+            foreach ($validos as $i => $m) {
+                $ultimo = $i === $n - 1;
+                if ($ultimo || bccomp($qtdeLinha, '0', PadraoDecimal::SCALE_QTY) === 0) {
+                    $share = $restoValor;
+                } else {
+                    $share = PadraoDecimal::roundHalfUp(
+                        bcmul(
+                            $valorTotal,
+                            bcdiv($m['qtde'], $qtdeLinha, 8),
+                            PadraoDecimal::SCALE_MONEY + 4
+                        ),
+                        PadraoDecimal::SCALE_MONEY
+                    );
+                    if (bccomp($share, $restoValor, PadraoDecimal::SCALE_MONEY) > 0) {
+                        $share = $restoValor;
+                    }
+                }
+                $restoValor = PadraoDecimal::roundHalfUp(
+                    bcsub($restoValor, $share, PadraoDecimal::SCALE_MONEY + 2),
+                    PadraoDecimal::SCALE_MONEY
+                );
+
+                // Nome do modelo primeiro: sobrevive ao truncamento de 120 chars do xProd.
+                $descPedido = $baseDesc !== ''
+                    ? $m['nome'].' · '.$baseDesc
+                    : $m['nome'];
+                $filho = $linha;
+                unset($filho['modelos_fiscais']);
+                $filho['modelo_ordem'] = $m['ordem'];
+                $filho['modelo_nome'] = $m['nome'];
+                $filho['qtde'] = $m['qtde'];
+                $filho['valor'] = $share;
+                $filho['descricao_pedido'] = $descPedido;
+                $filho['descricao'] = NfeItemTexto::xProd(
+                    is_object($linha['produto'] ?? null)
+                        ? trim((string) ($linha['produto']->descricao_fiscal ?? ''))
+                        : '',
+                    $descPedido,
+                    is_object($linha['produto'] ?? null)
+                        ? (string) ($linha['produto']->codigo ?? '')
+                        : null
+                );
+                if (bccomp($m['qtde'], '0', PadraoDecimal::SCALE_QTY) > 0) {
+                    $filho['preco_unitario'] = PadraoDecimal::roundHalfUp(
+                        bcdiv($share, $m['qtde'], PadraoDecimal::SCALE_NF_UNIT + 4),
+                        PadraoDecimal::SCALE_NF_UNIT
+                    );
+                }
+                $out[] = $filho;
+            }
+        }
+
+        return $out;
     }
 
     public static function temSetup(array $linhas): bool

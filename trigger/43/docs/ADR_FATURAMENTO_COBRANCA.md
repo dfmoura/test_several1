@@ -45,7 +45,7 @@ Desconto do documento: `docs/ADR_DESCONTO_DOCUMENTO_ORC_PED_FAT.md`.
 | **Baixa PA/REV só na NF oficial** | Estudo: estoque na autorização Focus. `ENTRADA_PA` da OP permanece até lá. Stub/prévia não baixam. |
 | **1 FAT vigente : 1 PED** | Fase 1 alinhada a 1 PED : 1 item. Parcial (UC-FIS-004) fica para quando houver NF. Estorno (emenda) libera novo FAT no mesmo PED. |
 | **SoD** | `faturamento.escrever` ≠ `producao.escrever`. PRODUÇÃO não fatura. |
-| **NF-e = PA** | FAT continua com matriz/faca/arte (TIT/comissão). A NF-e/DANFE lista só PA/REV; o setup entra no unitário do acabado (`ItensFiscaisNfe`). Sem linha “Matriz / clichê” no XML. |
+| **NF-e = PA** | FAT continua com matriz/faca/arte (TIT/comissão). A NF-e/DANFE lista só PA/REV; o setup entra no unitário do acabado (`ItensFiscaisNfe`). Sem linha “Matriz / clichê” no XML. Com N≥2 modelos no job, a nota lista **um `det` por modelo** (mesmo `cProd`) — `ADR_NFE_ITENS_POR_MODELO.md`. |
 | **Ficha de cobrança** | Irmã da DANFE no mesmo FAT (`/cobranca/{titulo}/ficha`). Uma ficha por TIT: descrição, saldo ao vivo, QR só do PIX/boleto real da COB. Sem QR na DANFE. Na expedição as duas fichas saem no kit com o romaneio e as etiquetas PA (`ADR_ENTREGA_EXPEDICAO` BL-114). |
 
 ### Natureza gerencial

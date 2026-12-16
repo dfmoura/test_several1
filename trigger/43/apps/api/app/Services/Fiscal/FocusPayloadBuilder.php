@@ -353,22 +353,35 @@ class FocusPayloadBuilder
      */
     public function itensParaPayload(iterable $rows): array
     {
+        if ($rows instanceof \Illuminate\Support\Collection) {
+            $rows->loadMissing(['pedidoItem.ordensProducao', 'pedidoItem.produtoPa']);
+        } elseif (is_array($rows)) {
+            (new \Illuminate\Database\Eloquent\Collection($rows))
+                ->loadMissing(['pedidoItem.ordensProducao', 'pedidoItem.produtoPa']);
+        }
+
         $out = [];
         foreach ($rows as $i) {
             $pedidoItem = $i->pedidoItem;
-            $out[] = [
+            $qtde = (string) $i->qtde;
+            $familia = $i->familia_fiscal ?: $pedidoItem?->familia_fiscal;
+            $linha = [
                 'id' => $i->id,
                 'pedido_item_id' => $i->pedido_item_id,
                 'descricao' => $i->descricao,
                 'unidade' => $i->unidade,
-                'qtde' => (string) $i->qtde,
+                'qtde' => $qtde,
                 'preco_unitario' => (string) $i->preco_unitario,
                 'valor' => (string) $i->valor,
-                'familia_fiscal' => $i->familia_fiscal ?: $pedidoItem?->familia_fiscal,
+                'familia_fiscal' => $familia,
                 'especificacao' => is_array($pedidoItem?->especificacao) ? $pedidoItem->especificacao : [],
                 'produto_pa_id' => $pedidoItem?->produto_pa_id,
                 'produto' => $pedidoItem?->produtoPa,
             ];
+            if (NfePaQtdeModalidade::ehFamiliaPa($familia !== null ? (string) $familia : null)) {
+                $linha['modelos_fiscais'] = NfeModelosFiscais::doPedidoItem($pedidoItem, $qtde);
+            }
+            $out[] = $linha;
         }
 
         return $out;
@@ -376,13 +389,22 @@ class FocusPayloadBuilder
 
     /**
      * Itens da NF-e: só PA/REV. Setup (matriz/faca/arte) some da grade e entra no unitário.
+     * Depois: N `det` por modelo quando houver N≥2 artes.
      *
      * @param  list<FaturamentoItem>|iterable<int, FaturamentoItem>  $rows
      * @return list<array<string, mixed>>
      */
     public function itensFiscaisParaPayload(iterable $rows, ?Faturamento $fat = null): array
     {
-        $itens = ItensFiscaisNfe::consolidar($this->itensParaPayload($rows));
+        try {
+            $itens = ItensFiscaisNfe::expandirPorModelo(
+                ItensFiscaisNfe::consolidar($this->itensParaPayload($rows))
+            );
+        } catch (\InvalidArgumentException $e) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'nfe_modelos' => [$e->getMessage()],
+            ]);
+        }
         if ($fat === null) {
             return $itens;
         }

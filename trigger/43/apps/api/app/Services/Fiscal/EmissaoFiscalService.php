@@ -5,6 +5,7 @@ namespace App\Services\Fiscal;
 use App\Models\DocumentoFiscalSaida;
 use App\Models\Empresa;
 use App\Models\Faturamento;
+use App\Models\FaturamentoItem;
 use App\Models\Parceiro;
 use App\Models\Produto;
 use App\Services\Codigo\CodigoGenerator;
@@ -54,8 +55,30 @@ class EmissaoFiscalService
      */
     public function planejar(Empresa $empresa, Faturamento $fat): void
     {
-        $fat->loadMissing(['itens.pedidoItem.produtoPa', 'pedido', 'parceiro', 'titulos', 'empresa']);
-        $grupos = $this->agruparItens($fat);
+        $fat->loadMissing([
+            'itens.pedidoItem.produtoPa',
+            'itens.pedidoItem.ordensProducao',
+            'pedido',
+            'parceiro',
+            'titulos',
+            'empresa',
+        ]);
+
+        try {
+            $grupos = $this->agruparItens($fat);
+        } catch (ValidationException $e) {
+            // Divergência de modelos é só fiscal: FAT/TIT/COB já podem ter cobrado no banco.
+            // Não rebentar a transação do faturar — DFS em ERRO até o fecho bater.
+            $msgs = $e->errors()['nfe_modelos'] ?? [];
+            if ($msgs === []) {
+                throw $e;
+            }
+            $this->planejarNfeErroModelos($empresa, $fat, implode(' ', $msgs));
+            $this->sincronizarNfStatus($fat);
+
+            return;
+        }
+
         foreach ($grupos as $tipo => $itens) {
             if ($itens === []) {
                 continue;
@@ -107,6 +130,52 @@ class EmissaoFiscalService
         }
 
         $this->sincronizarNfStatus($fat);
+    }
+
+    /**
+     * FAT commitável; NF-e fica ERRO até quantidades por modelo baterem com o faturável.
+     */
+    private function planejarNfeErroModelos(Empresa $empresa, Faturamento $fat, string $mensagem): void
+    {
+        $precisaNfe = false;
+        $valor = '0.00';
+        foreach ($fat->itens as $i) {
+            $fam = $i->familia_fiscal ?: $i->pedidoItem?->familia_fiscal;
+            if (FiscalSaidaDefaults::tipoDeFamilia($fam) !== 'NFE') {
+                continue;
+            }
+            if (FaturamentoItem::eLinhaDeSetup((string) $i->descricao)) {
+                continue;
+            }
+            $precisaNfe = true;
+            $valor = bcadd($valor, (string) $i->valor, PadraoDecimal::SCALE_MONEY);
+        }
+        if (! $precisaNfe) {
+            return;
+        }
+        $existe = DocumentoFiscalSaida::query()
+            ->where('faturamento_id', $fat->id)
+            ->where('tipo', DocumentoFiscalSaida::TIPO_NFE)
+            ->exists();
+        if ($existe) {
+            return;
+        }
+
+        $ano = (int) now()->year;
+        DocumentoFiscalSaida::query()->create([
+            'empresa_id' => $empresa->id,
+            'codigo' => $this->codigos->nextCode($empresa->id, 'DFS-'.$ano, 5),
+            'faturamento_id' => $fat->id,
+            'pedido_id' => $fat->pedido_id,
+            'parceiro_id' => $fat->parceiro_id,
+            'tipo' => DocumentoFiscalSaida::TIPO_NFE,
+            'modelo' => DocumentoFiscalSaida::MODELO_NFE,
+            'status' => DocumentoFiscalSaida::STATUS_ERRO,
+            'ref' => $this->ref($empresa, $fat, DocumentoFiscalSaida::TIPO_NFE),
+            'valor' => PadraoDecimal::roundHalfUp($valor, PadraoDecimal::SCALE_MONEY),
+            'mensagem' => mb_substr($mensagem, 0, 500),
+            'criado_por' => Auth::id(),
+        ]);
     }
 
     /**

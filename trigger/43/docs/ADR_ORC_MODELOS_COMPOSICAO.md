@@ -38,8 +38,8 @@ modelos_composicao_quantidades[faixa][modelo]  →  PED/OP (fonte da verdade)
 ```
 
 - Sem tabela SQL nova (JSON no snapshot, auditável com o ORC).
-- Um item de serviço / PED (não N linhas fiscais por arte no dia 1 — alinhado a `CADASTRO_PRODUTOS_VENDA.txt`).
-- FAT: uma linha por arte com `valor_arte > 0` (`Arte — {nome}`), fixo do job — como faca/matriz.
+- Um item de serviço / PED (grão comercial intacto — alinhado a `CADASTRO_PRODUTOS_VENDA.txt`). A NF-e pode listar **N `det`** do mesmo `PA-ETQ` (um por modelo) — `ADR_NFE_ITENS_POR_MODELO.md`.
+- FAT: uma linha comercial de etiqueta por job; mais uma linha por arte com `valor_arte > 0` (`Arte — {nome}`), fixo do job — como faca/matriz. Sem “FAT por arte”.
 - Comissão: base continua só em etiquetas — artes **fora** da base (como faca/matriz/frete).
 - Proposta pública ao cliente **exibe** a composição (nome + % + valor da arte quando > 0).
 
@@ -77,7 +77,7 @@ modelos_composicao_quantidades[faixa][modelo]  →  PED/OP (fonte da verdade)
 
 1. Alterar o motor para precificar por % ou diluir `valor_arte` em papel/hora-máquina.
 2. Guardar composição só em `observacao` livre.
-3. SKU-por-arte no dia 1 sem ADR.
+3. SKU-por-arte sem ADR de cadastro (NF-e por modelo ≠ novo SKU — `ADR_NFE_ITENS_POR_MODELO.md`).
 4. Incluir artes na base de comissão do vendedor.
 5. Confundir EMP / stage com “modelo”.
 6. Embutir SVG/data-URL no snapshot público (XSS / tamanho).

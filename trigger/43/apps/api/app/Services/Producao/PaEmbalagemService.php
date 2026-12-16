@@ -774,14 +774,18 @@ class PaEmbalagemService
     /**
      * @param  array<string, mixed>|null  $especOverride
      */
-    public function textoFiscalModo(?PaEmbalagem $emb, string $modo, ?array $especOverride = null): ?string
-    {
+    public function textoFiscalModo(
+        ?PaEmbalagem $emb,
+        string $modo,
+        ?array $especOverride = null,
+        ?int $modeloOrdem = null,
+    ): ?string {
         if (! $emb) {
             return null;
         }
 
         $emb->loadMissing(['bobinas']);
-        $texto = trim($emb->textoFiscalModo($modo, $especOverride));
+        $texto = trim($emb->textoFiscalModo($modo, $especOverride, $modeloOrdem));
         if ($texto === '') {
             return null;
         }

@@ -115,3 +115,5 @@ fecho por modelo
 ```
 
 Não: menu “Na máquina” · FAT por arte · sobrescrever matriz comercial do item.
+
+A NF-e pode projetar **N `det`** (um por modelo) a partir de `resultado_modelos` / readequação / composição — sem repartir o FAT. Norma: `ADR_NFE_ITENS_POR_MODELO.md`.

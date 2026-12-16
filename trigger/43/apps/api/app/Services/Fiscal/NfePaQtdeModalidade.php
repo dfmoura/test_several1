@@ -89,6 +89,9 @@ final class NfePaQtdeModalidade
     public function sugerir(Empresa $empresa, Pedido $pedido): string
     {
         $embs = $this->embalagem->confirmadasDoPedido($empresa, $pedido);
+        if ($this->multiModeloSemTagBobina($pedido, $embs)) {
+            return self::MODO_ETIQUETA;
+        }
         foreach ($embs as $emb) {
             if ((int) $emb->qtde_bobinas < 1) {
                 continue;
@@ -154,6 +157,13 @@ final class NfePaQtdeModalidade
                 'nfe_qtde_modo' => ['Para emitir por rolo, confirme a embalagem PA (bobinas) na OP.'],
             ]);
         }
+        if ($this->multiModeloSemTagBobina($pedido, $embs)) {
+            throw ValidationException::withMessages([
+                'nfe_qtde_modo' => [
+                    'Job com vários modelos sem bobina etiquetada por arte. Use ETIQUETA ou reembaralhe (1 bobina = 1 modelo).',
+                ],
+            ]);
+        }
         foreach ($embs as $emb) {
             if ((int) $emb->qtde_bobinas < 1) {
                 continue;
@@ -169,12 +179,57 @@ final class NfePaQtdeModalidade
     }
 
     /**
-     * Bobinas com qtde de etiquetas distinta (ex.: 35×1000 + 1×500).
+     * Multi-arte na NF exige modelo_ordem nas bobinas para ROLO.
+     *
+     * @param  Collection<int, PaEmbalagem>  $embs
      */
-    public function bobinasHeterogeneas(PaEmbalagem $emb): bool
+    public function multiModeloSemTagBobina(Pedido $pedido, Collection $embs): bool
+    {
+        $pedido->loadMissing('itens');
+        $precisa = false;
+        foreach ($pedido->itens as $item) {
+            if ($item->status === PedidoItem::STATUS_CANCELADO) {
+                continue;
+            }
+            if (NfeModelosFiscais::itemTemMultiplosModelos($item)) {
+                $precisa = true;
+                break;
+            }
+        }
+        if (! $precisa) {
+            return false;
+        }
+        foreach ($embs as $emb) {
+            if ((int) $emb->qtde_bobinas < 1) {
+                continue;
+            }
+            $emb->loadMissing('bobinas');
+            // Multi-arte + ROLO: toda bobina precisa de modelo_ordem (não basta “alguma”).
+            if ($emb->bobinas->isEmpty()) {
+                return true;
+            }
+            foreach ($emb->bobinas as $b) {
+                if ((int) ($b->modelo_ordem ?? 0) < 1) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Bobinas com qtde de etiquetas distinta (ex.: 35×1000 + 1×500).
+     * Com $modeloOrdem, avalia só as bobinas daquele modelo.
+     */
+    public function bobinasHeterogeneas(PaEmbalagem $emb, ?int $modeloOrdem = null): bool
     {
         $emb->loadMissing('bobinas');
-        if ($emb->bobinas->isEmpty()) {
+        $bobinas = $emb->bobinasDoModelo($modeloOrdem);
+        if ($bobinas->isEmpty()) {
+            if ($modeloOrdem !== null && $modeloOrdem > 0) {
+                return false;
+            }
             $porRolo = (int) ($emb->etiq_por_rolo ?? 0);
             $total = PadraoDecimal::roundHalfUp((string) ($emb->qtde_etiquetas ?? '0'), PadraoDecimal::SCALE_QTY);
             $nBob = (int) ($emb->qtde_bobinas ?? 0);
@@ -191,7 +246,7 @@ final class NfePaQtdeModalidade
         }
 
         $vistas = [];
-        foreach ($emb->bobinas as $b) {
+        foreach ($bobinas as $b) {
             $q = PadraoDecimal::roundHalfUp((string) $b->qtde_etiquetas, PadraoDecimal::SCALE_QTY);
             $vistas[$q] = true;
         }
@@ -222,6 +277,10 @@ final class NfePaQtdeModalidade
     public function aplicarItem(array $linha, Collection $embs, string $modo): array
     {
         $pedidoItemId = isset($linha['pedido_item_id']) ? (int) $linha['pedido_item_id'] : null;
+        $modeloOrdem = isset($linha['modelo_ordem']) ? (int) $linha['modelo_ordem'] : null;
+        if ($modeloOrdem !== null && $modeloOrdem < 1) {
+            $modeloOrdem = null;
+        }
         $fam = strtoupper(trim((string) ($linha['familia_fiscal'] ?? '')));
         // Só PA leva embalagem → infAdProd. REV/SVC/setup não herdam bobina/medida da etiqueta
         // (PED misto: 1 embalagem do job PA não pode virar obs do ribbon).
@@ -242,13 +301,27 @@ final class NfePaQtdeModalidade
             ];
         }
 
+        $nBobModelo = $emb->qtdeBobinasDoModelo($modeloOrdem);
+        // Split por modelo sem bobinas daquele modelo → mantém qtde em etiquetas.
+        if ($modeloOrdem !== null && $nBobModelo < 1) {
+            return [
+                'linha' => $linha,
+                'inf_ad' => $this->embalagem->textoFiscalModo(
+                    $emb,
+                    self::MODO_ETIQUETA,
+                    $espec,
+                    $modeloOrdem
+                ),
+            ];
+        }
+
         if ($modo === self::MODO_ROLO) {
             // Defesa em profundidade: se chegar heterogeneidade, emite em milheiro.
-            if ($this->bobinasHeterogeneas($emb)) {
-                return $this->aplicarMilheiro($linha, $emb, $espec);
+            if ($this->bobinasHeterogeneas($emb, $modeloOrdem)) {
+                return $this->aplicarMilheiro($linha, $emb, $espec, $modeloOrdem);
             }
             $bruto = PadraoDecimal::roundHalfUp((string) ($linha['valor'] ?? '0'), PadraoDecimal::SCALE_MONEY);
-            $qRolos = (string) (int) $emb->qtde_bobinas;
+            $qRolos = (string) ($modeloOrdem !== null ? $nBobModelo : (int) $emb->qtde_bobinas);
             $unit = $this->vUnComCompativel($qRolos, $bruto);
             $linha['qtde'] = PadraoDecimal::roundHalfUp($qRolos, PadraoDecimal::SCALE_QTY);
             $linha['unidade'] = self::UNIDADE_ROLO;
@@ -256,14 +329,24 @@ final class NfePaQtdeModalidade
 
             return [
                 'linha' => $linha,
-                'inf_ad' => $this->embalagem->textoFiscalModo($emb, self::MODO_ROLO, $espec),
+                'inf_ad' => $this->embalagem->textoFiscalModo(
+                    $emb,
+                    self::MODO_ROLO,
+                    $espec,
+                    $modeloOrdem
+                ),
             ];
         }
 
         // ETIQUETA: qCom permanece; bobinas só em obs.
         return [
             'linha' => $linha,
-            'inf_ad' => $this->embalagem->textoFiscalModo($emb, self::MODO_ETIQUETA, $espec),
+            'inf_ad' => $this->embalagem->textoFiscalModo(
+                $emb,
+                self::MODO_ETIQUETA,
+                $espec,
+                $modeloOrdem
+            ),
         ];
     }
 
@@ -274,10 +357,21 @@ final class NfePaQtdeModalidade
      * @param  array<string, mixed>|null  $espec
      * @return array{linha: array<string, mixed>, inf_ad: ?string}
      */
-    private function aplicarMilheiro(array $linha, PaEmbalagem $emb, ?array $espec): array
-    {
+    private function aplicarMilheiro(
+        array $linha,
+        PaEmbalagem $emb,
+        ?array $espec,
+        ?int $modeloOrdem = null,
+    ): array {
         $bruto = PadraoDecimal::roundHalfUp((string) ($linha['valor'] ?? '0'), PadraoDecimal::SCALE_MONEY);
-        $totalEtiq = PadraoDecimal::roundHalfUp((string) ($emb->qtde_etiquetas ?? $linha['qtde'] ?? '0'), PadraoDecimal::SCALE_QTY);
+        if ($modeloOrdem !== null && $modeloOrdem > 0) {
+            $totalEtiq = PadraoDecimal::roundHalfUp((string) ($linha['qtde'] ?? '0'), PadraoDecimal::SCALE_QTY);
+        } else {
+            $totalEtiq = PadraoDecimal::roundHalfUp(
+                (string) ($emb->qtde_etiquetas ?? $linha['qtde'] ?? '0'),
+                PadraoDecimal::SCALE_QTY
+            );
+        }
         $qMil = PadraoDecimal::roundHalfUp(
             bcdiv($totalEtiq, '1000', PadraoDecimal::SCALE_QTY + 4),
             PadraoDecimal::SCALE_QTY
@@ -285,7 +379,12 @@ final class NfePaQtdeModalidade
         if (bccomp($qMil, '0', PadraoDecimal::SCALE_QTY) <= 0) {
             return [
                 'linha' => $linha,
-                'inf_ad' => $this->embalagem->textoFiscalModo($emb, self::MODO_ETIQUETA, $espec),
+                'inf_ad' => $this->embalagem->textoFiscalModo(
+                    $emb,
+                    self::MODO_ETIQUETA,
+                    $espec,
+                    $modeloOrdem
+                ),
             ];
         }
         $unit = $this->vUnComCompativel($qMil, $bruto);
@@ -295,7 +394,12 @@ final class NfePaQtdeModalidade
 
         return [
             'linha' => $linha,
-            'inf_ad' => $this->embalagem->textoFiscalModo($emb, self::MODO_ETIQUETA, $espec),
+            'inf_ad' => $this->embalagem->textoFiscalModo(
+                $emb,
+                self::MODO_ETIQUETA,
+                $espec,
+                $modeloOrdem
+            ),
         ];
     }
 
