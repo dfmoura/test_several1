@@ -82,8 +82,16 @@ const COMPONENTE_LABELS: Record<string, string> = {
   MANUAL: 'Extra',
 };
 
-/** Ordem dos grupos em «O que sai do estoque» e na ficha impressa. Tubete fora do kit. */
-export const OP_COMPONENTE_ORDEM = ['PAPEL', 'TINTA', 'ACABAMENTO', 'CAIXA', 'MANUAL'] as const;
+/** Tubete (pacote) e caixa (embalagem PA) — fora do kit / fichas / A buscar. */
+export const OP_COMPONENTES_FORA_DO_KIT = ['TUBETE', 'CAIXA'] as const;
+
+/** Ordem dos grupos em «O que sai do estoque» e na ficha impressa. */
+export const OP_COMPONENTE_ORDEM = ['PAPEL', 'TINTA', 'ACABAMENTO', 'MANUAL'] as const;
+
+export function opComponenteForaDoKit(componente: string | null | undefined): boolean {
+  const key = (componente ?? '').trim().toUpperCase();
+  return (OP_COMPONENTES_FORA_DO_KIT as readonly string[]).includes(key);
+}
 
 /** Jornada humana da OP (kit → máquina → sobra → fechar). */
 export type OpJornadaPasso = 'pegar' | 'entregar' | 'produzir' | 'devolver' | 'fechar';

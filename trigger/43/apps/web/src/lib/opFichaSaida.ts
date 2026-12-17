@@ -18,6 +18,7 @@ import {
 } from './producaoPick';
 import {
   OP_COMPONENTE_ORDEM,
+  opComponenteForaDoKit,
   opComponenteLabel,
   opKitEstado,
   opKitEstadoLabel,
@@ -345,7 +346,7 @@ function apontadosDaTela(op: OrdemProducao, presentes: Set<string>): ApontadoGui
   ];
   return lista.filter((a) => {
     const comp = (a.componente ?? '').trim().toUpperCase();
-    return comp !== 'TUBETE' && !presentes.has(comp);
+    return !opComponenteForaDoKit(comp) && !presentes.has(comp);
   });
 }
 
@@ -353,7 +354,7 @@ export function fichaSaidaEstoque(op: OrdemProducao): FichaSaidaGrupo[] {
   const map = new Map<string, OrdemProducaoMaterial[]>();
   for (const m of op.materiais ?? []) {
     const key = (m.componente ?? 'OUTRO').trim().toUpperCase() || 'OUTRO';
-    if (key === 'TUBETE') continue;
+    if (opComponenteForaDoKit(key)) continue;
     const arr = map.get(key) ?? [];
     arr.push(m);
     map.set(key, arr);

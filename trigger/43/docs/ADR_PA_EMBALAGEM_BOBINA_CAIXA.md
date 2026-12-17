@@ -211,3 +211,7 @@ A face Elgin descreve o **volume físico**, não o pedido inteiro.
 ## Emenda 2026-12-15 — NF-e por modelo
 
 Quando a NF-e expandir um job em N `det` (um por arte), cada linha usa só as bobinas daquele `modelo_ordem`. Job multi-modelo **sem** `modelo_ordem` nas bobinas → modalidade **ETIQUETA** (não ROLO) até reembalar. Totais comerciais e `SAIDA_VENDA` agregados permanecem. Norma: `ADR_NFE_ITENS_POR_MODELO.md`.
+
+## Emenda 2026-12-17 — caixa só na embalagem PA
+
+A caixa de expedição **não** é item do kit da OP (`SAIDA_PRODUCAO`). O ORC continua estimando `qtde_caixas` / medida no snapshot; a escolha canônica do SKU `EMB-CX` e da quantidade real permanece neste ADR (pós-`CONCLUIDA`). Kit/fichas/A buscar tratam `CAIXA` como fora do kit (`ADR_OP_FICHA_KIT`). Dedup na NF oficial (unidades já baixadas como componente CAIXA) permanece para OPs legadas.

@@ -435,9 +435,14 @@ class OrdemProducaoService
                     'complementar' => ['Requisite a saída planejada antes de complementar.'],
                 ]);
             }
-            if (strtoupper((string) $matPendente->componente) === 'TUBETE') {
+            if (OrdemProducaoMaterial::foraDoKit((string) $matPendente->componente)) {
+                $comp = strtoupper(trim((string) $matPendente->componente));
                 throw ValidationException::withMessages([
-                    'material_id' => ['Tubete não sai pelo kit da ordem. A baixa é manual, por pacote.'],
+                    'material_id' => [
+                        $comp === 'CAIXA'
+                            ? 'Caixa não sai pelo kit da ordem. Confirme na embalagem após concluir.'
+                            : 'Tubete não sai pelo kit da ordem. A baixa é manual, por pacote.',
+                    ],
                 ]);
             }
             $produtoId = (int) $matPendente->produto_id;
@@ -769,10 +774,7 @@ class OrdemProducaoService
             ->where('qtde_planejada', '>', 0)
             ->orderBy('ordem')
             ->get()
-            ->reject(function (OrdemProducaoMaterial $mat): bool {
-                // Tubete fora do kit/baixa da OP — pacote = ajuste manual depois.
-                return strtoupper((string) $mat->componente) === 'TUBETE';
-            })
+            ->reject(fn (OrdemProducaoMaterial $mat): bool => OrdemProducaoMaterial::foraDoKit((string) $mat->componente))
             ->values();
 
         if ($pendentes->isEmpty()) {
@@ -2570,7 +2572,10 @@ class OrdemProducaoService
             $out['handoff'] = $this->coleta->handoffToOut($o);
             $out['pode_entregar_insumos'] = in_array($o->status, OrdemProducao::STATUSES_ABERTOS, true)
                 && $o->insumos_entregues_em === null
-                && $o->materiais->contains(fn (OrdemProducaoMaterial $m) => $m->saida_movimento_id !== null);
+                && $o->materiais->contains(
+                    fn (OrdemProducaoMaterial $m) => $m->saida_movimento_id !== null
+                        && ! OrdemProducaoMaterial::foraDoKit((string) $m->componente)
+                );
             $out['ficha_retirada'] = $this->coleta->fichaDe($emp, $o, $dispon['materiais']);
             $out['fecho_modelos'] = $this->modelosParaFecho($o);
             $out['pode_fechar'] = in_array($o->status, OrdemProducao::STATUSES_ABERTOS, true)
@@ -2614,13 +2619,13 @@ class OrdemProducaoService
                 ->keyBy('produto_id');
 
         $linhasComFaltante = 0;
-        // Tubete: polegada na ficha; fora do kit/estoque da OP (baixa manual por pacote).
+        // Tubete/caixa: fora do kit (pacote · embalagem PA). Legado só é ocultado.
         // OPs antigas sem plano: «Passa» → hidrata partida_prevista a partir da SAIDA.
         foreach ($o->materiais as $matHidrata) {
             $this->garantirPartidaPrevistaHidratada($empresa, $o, $matHidrata);
         }
         $materiais = $o->materiais
-            ->filter(fn (OrdemProducaoMaterial $m) => strtoupper(trim((string) $m->componente)) !== 'TUBETE')
+            ->filter(fn (OrdemProducaoMaterial $m) => ! OrdemProducaoMaterial::foraDoKit((string) $m->componente))
             ->values()
             ->map(function (OrdemProducaoMaterial $m) use ($empresa, $o, $saldos, &$linhasComFaltante) {
             $pendente = $m->saida_movimento_id === null
@@ -2817,6 +2822,7 @@ class OrdemProducaoService
             $temSaida = OrdemProducaoMaterial::query()
                 ->where('ordem_producao_id', $op->id)
                 ->whereNotNull('saida_movimento_id')
+                ->noKit()
                 ->exists();
             if (! $temSaida) {
                 throw ValidationException::withMessages([

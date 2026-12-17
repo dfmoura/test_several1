@@ -476,6 +476,10 @@ class ProducaoPedOpEstoqueTest extends TestCase
             collect($show->json('data.materiais'))->firstWhere('componente', 'TUBETE'),
             'Tubete não entra no kit/estoque da OP'
         );
+        $this->assertNull(
+            collect($show->json('data.materiais'))->firstWhere('componente', 'CAIXA'),
+            'Caixa não entra no kit — embalagem PA após concluir'
+        );
 
         EstoqueSaldo::query()->updateOrCreate(
             ['empresa_id' => $this->empresa->id, 'produto_id' => $this->mp->id],

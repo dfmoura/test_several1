@@ -148,7 +148,8 @@ class ProducaoApontamentoChaoTest extends TestCase
             'qtde_retorno' => '0',
             'qtde_perda' => '0',
             'unidade' => 'UN',
-            'componente' => 'CAIXA',
+            'componente' => 'MANUAL',
+            'origem_texto' => 'extra apontamento',
             'ordem' => 1,
         ]);
 

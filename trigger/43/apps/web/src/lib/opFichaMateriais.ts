@@ -11,6 +11,7 @@ import { formatQtdeMaterial } from './producaoPick';
 import { faixaDoItem, snapInput, specOperacional } from './producaoFicha';
 import {
   OP_COMPONENTE_ORDEM,
+  opComponenteForaDoKit,
   opKitEstado,
   opKitEstadoLabel,
   opKitNome,
@@ -146,7 +147,7 @@ function qtdeSaidaFisica(m: OrdemProducaoMaterial, ordem: OrdemProducao): string
 /** Só linhas com saída lógica — o que pode sair fisicamente. */
 export function insumosComSaidaLogica(ordem: OrdemProducao): OpFichaMateriaisInsumo[] {
   const linhas = (ordem.materiais ?? [])
-    .filter((m) => (m.componente ?? '').trim().toUpperCase() !== 'TUBETE')
+    .filter((m) => !opComponenteForaDoKit(m.componente))
     .filter(materialComSaidaLogica)
     .sort((a, b) => {
       const ca = ordemComponente(a.componente ?? '');

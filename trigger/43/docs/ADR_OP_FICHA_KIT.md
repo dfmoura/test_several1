@@ -187,4 +187,18 @@ Guia apontada (acabamento sem linha de kit) não participa. Fecho da OP (papel j
 
 Bobina com largura **maior** que o papel do PED pode entrar no kit (mesmo SKU, grupos M2): baixa continua **inteira**; sobras (refile + comprimento) nascem como volumes novos no retorno, com local e etiqueta. Medida exata permanece no caminho atual. Norma: [`ADR_PRODUCAO_PARTIDA_BOBINA.md`](ADR_PRODUCAO_PARTIDA_BOBINA.md). Sem segundo writer.
 
+## Emenda 2026-12-17 — caixa fora do kit
+
+Caixa deixa de nascer como linha de `materiais[]` e some da superfície do kit (OP, Imprimir lista, Ficha da OP, A buscar), no mesmo padrão do tubete.
+
+| Camada | Decisão |
+|--------|---------|
+| Derive | `OpBomDeriver` não cria `CAIXA` nem `nao_casados` de caixa; `qtde_caixas` / medida ficam no snapshot |
+| Kit / API | `OrdemProducaoMaterial::foraDoKit` (`TUBETE`, `CAIXA`) — payload, requisitar, confirmar-pendentes, fila |
+| Canônico | SKU `EMB-CX` + qtde na embalagem PA após `CONCLUIDA` (`ADR_PA_EMBALAGEM_BOBINA_CAIXA`) |
+| Legado | Linha `CAIXA` no banco permanece; só é ocultada e bloqueada na baixa do kit |
+| Intactos | Estimativa “Caixas” em quanto rodar; `pa_embalagens`; dedup `SAIDA_VENDA` se já houve baixa antiga |
+
+**Proibido:** hide só na tela; apagar MOV/linhas já baixadas; segundo escritor.
+
 Alterar esta ADR exige decisão explícita (produção + estoque + UX).

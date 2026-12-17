@@ -14,7 +14,7 @@ OP = o que produzir + kit + fechar
 ## Faça
 
 - Vocabulário humano: falta pegar · já saiu · sem estoque · devolver sobra · perda do volume · etiquetas boas · rolos reais · caixas.
-- Kit = **azulejos**. Cada um mostra **quanto a OP precisa**. Bobina: **metro linear do papel (largura × colunas) + m²**. Papel/acabamento: lista e FEFO só volumes dessa largura; cobertura ≥ necessidade (pode sobrar, não faltar). Na OP o carrinho começa vazio — sugestão FEFO ≠ escolha («Usar sugestão»). Em A buscar o happy path FEFO permanece. **Confirmar saída com `estoque.escrever`** (OP ou A buscar) — só depois que **papel e acabamento** do kit têm SKU + saldo (gate no motor; complementar após perda não reabre). **Fechar a ordem só com `producao.escrever`**, na própria OP. Bobina na prateleira = **volumes** (baixa em m²); o resto = unidades. Filtro = lote do volume.
+- Kit = **azulejos** (papel · tinta · acabamento · extra). **Tubete e caixa fora do kit** — tubete = pacote; caixa = embalagem PA após `CONCLUIDA`. Cada azulejo mostra **quanto a OP precisa**. Bobina: **metro linear do papel (largura × colunas) + m²**. Papel/acabamento: lista e FEFO só volumes dessa largura; cobertura ≥ necessidade (pode sobrar, não faltar). Na OP o carrinho começa vazio — sugestão FEFO ≠ escolha («Usar sugestão»). Em A buscar o happy path FEFO permanece. **Confirmar saída com `estoque.escrever`** (OP ou A buscar) — só depois que **papel e acabamento** do kit têm SKU + saldo (gate no motor; complementar após perda não reabre). **Fechar a ordem só com `producao.escrever`**, na própria OP. Bobina na prateleira = **volumes** (baixa em m²); o resto = unidades. Filtro = lote do volume.
 - **Perda do volume** na OP: botão **Perdeu** no registro que saiu → `avaria_lotes` + complementar. Sem AJU, sem segundo writer.
 - Extra = acrescentar no kit (mesma confirmação no estoque).
 - 1 kit por OP.
@@ -32,5 +32,6 @@ OP = o que produzir + kit + fechar
 - Recolocar o menu **Na máquina** ou a grade de consumo (saiu, rasgou, sobra, perda, usou) no fecho.
 - Recolocar botões separados **Retirada · volumes** / **Materiais · retirada** na toolbar da OP.
 - Tratar perda de volume só em A buscar (superfície canônica = OP no registro do volume).
+- Recolocar grupo **Caixa** no kit / Imprimir lista / Ficha da OP (canônico = embalagem PA).
 
 Se a tarefa exigir violar isto → parar e citar `docs/ADR_OP_FICHA_KIT.md`.

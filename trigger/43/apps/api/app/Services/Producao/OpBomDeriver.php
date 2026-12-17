@@ -9,8 +9,6 @@ use App\Models\Pedido;
 use App\Models\PedidoItem;
 use App\Models\Produto;
 use App\Services\Comercial\Orcamento\OrcamentoCatalogo;
-use App\Support\CaixaMedida;
-use App\Support\InsumoEscolhaRelacao;
 use App\Support\PadraoDecimal;
 use InvalidArgumentException;
 
@@ -121,27 +119,9 @@ class OpBomDeriver
         // da OP nem baixa automática — consumo por pacote é ajuste manual depois
         // (ADR_CADASTRO_INSUMO_VOLUME · ORC só diâmetro).
 
-        if ($ctx['caixas'] > 0) {
-            $match = $this->matchCaixa($empresa, $ctx['caixa_medida'], $usedProdutoIds);
-            if ($match) {
-                $out[] = [
-                    'produto_id' => (int) $match->id,
-                    'qtde' => PadraoDecimal::roundHalfUp((string) $ctx['caixas'], PadraoDecimal::SCALE_QTY),
-                    'unidade' => (string) ($match->unidade_interna ?: 'UN'),
-                    'componente' => 'CAIXA',
-                    'origem_texto' => $ctx['caixa_medida'] !== '' ? $ctx['caixa_medida'] : 'caixa',
-                    'match_score' => (int) ($match->getAttribute('_score') ?? 0),
-                ];
-            } else {
-                $naoCasados[] = [
-                    'componente' => 'CAIXA',
-                    'origem_texto' => $ctx['caixa_medida'] !== '' ? $ctx['caixa_medida'] : 'caixa',
-                    'qtde' => $this->qtdeSnapshot($ctx['caixas']),
-                    'unidade' => 'UN',
-                    'motivo' => 'Nenhum SKU de caixa (EMB) cadastrado nesta empresa.',
-                ];
-            }
-        }
+        // Caixa: qtde/medida ficam no snapshot para sugerir na embalagem PA depois de
+        // CONCLUIDA. Não vira linha do kit nem SAIDA_PRODUCAO — SKU EMB-CX confirma
+        // em PaEmbalagem e baixa na NF (ADR_PA_EMBALAGEM_BOBINA_CAIXA).
 
         if ($ctx['acab_m2'] > 0 && ($ctx['acabamento_produto_id'] > 0 || $this->acabamentoConsomeBobina($ctx['acabamento']))) {
             $acabSku = $this->produtoDoSnapshot($empresa, $ctx['acabamento_produto_id']);
@@ -369,57 +349,6 @@ class OpBomDeriver
         return mb_strtoupper($nome, 'UTF-8') !== 'REBOBINAÇÃO';
     }
 
-    /**
-     * @param  list<int>  $excludeIds
-     */
-    private function matchCaixa(Empresa $empresa, string $medida, array $excludeIds): ?Produto
-    {
-        $candidatos = Produto::query()
-            ->where('empresa_id', $empresa->id)
-            ->where('situacao', 'ATIVO')
-            ->where('familia', 'EMB')
-            ->where(function ($q) {
-                $q->where('codigo', 'like', 'EMB-CX%')
-                    ->orWhere('descricao_fiscal', 'like', '%CAIXA%');
-            })
-            ->when($excludeIds !== [], fn ($q) => $q->whereNotIn('id', $excludeIds))
-            ->orderBy('codigo')
-            ->get(['id', 'codigo', 'descricao_fiscal', 'descricao_comercial', 'unidade_interna', 'familia', 'atributos', 'fator_conversao']);
-
-        if ($candidatos->isEmpty()) {
-            return null;
-        }
-
-        $best = null;
-        $bestScore = 0;
-        $aprovada = InsumoEscolhaRelacao::rotuloMedidaCaixa($medida);
-        foreach ($candidatos as $p) {
-            $attrs = is_array($p->atributos) ? $p->atributos : null;
-            $porMedida = CaixaMedida::casaAtributos($attrs, $medida);
-            if ($porMedida === false) {
-                continue;
-            }
-            if ($porMedida === true) {
-                $score = 30;
-            } else {
-                $texto = trim(($p->codigo ?? '').' '.($p->descricao_fiscal ?? '').' '.($p->descricao_comercial ?? ''));
-                if (! InsumoEscolhaRelacao::caixaCompativel($medida, $texto)) {
-                    continue;
-                }
-                $rotulo = InsumoEscolhaRelacao::rotuloMedidaCaixa($medida, $texto);
-                $score = $rotulo !== null && $rotulo === $aprovada ? 20 : 10;
-            }
-            if ($score <= $bestScore) {
-                continue;
-            }
-            $bestScore = $score;
-            $p->setAttribute('_score', $score);
-            $best = $p;
-        }
-
-        return $best;
-    }
-
     private function produtoDoSnapshot(Empresa $empresa, int $id): ?Produto
     {
         if ($id < 1) {
@@ -431,21 +360,5 @@ class OpBomDeriver
             ->whereKey($id)
             ->where('situacao', 'ATIVO')
             ->first(['id', 'codigo', 'descricao_fiscal', 'descricao_comercial', 'unidade_interna', 'familia', 'grupo_id', 'atributos', 'fator_conversao']);
-    }
-
-    private function normalize(string $text): string
-    {
-        $t = mb_strtoupper(trim($text), 'UTF-8');
-        $t = strtr($t, [
-            'Á' => 'A', 'À' => 'A', 'Â' => 'A', 'Ã' => 'A',
-            'É' => 'E', 'Ê' => 'E',
-            'Í' => 'I',
-            'Ó' => 'O', 'Ô' => 'O', 'Õ' => 'O',
-            'Ú' => 'U',
-            'Ç' => 'C',
-            '²' => '2',
-        ]);
-
-        return $t;
     }
 }

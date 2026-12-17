@@ -49,6 +49,7 @@ import {
 import {
   hrefFichaEstoque,
   OP_COMPONENTE_ORDEM,
+  opComponenteForaDoKit,
   opComponenteLabel,
   opKitEstado,
   opKitEstadoLabel,
@@ -425,11 +426,10 @@ function colunasVolume(args: {
  * Insumos já apontados no kit da ordem, grupo a grupo.
  * Cada item escolhido fica numa linha, dentro da largura do cartão.
  * Bobina: o que a ordem precisa em m² e metro linear, abatido pela escolha.
- * Caixa sem lote: escolha entre os SKUs da medida aprovada.
- * Tubete não entra no kit/estoque da OP — polegada fica na ficha; baixa é manual depois.
+ * Tubete e caixa fora do kit — pacote e embalagem PA (pós-conclusão).
  */
 function materiaisDoKit(linhas: OrdemProducaoMaterial[] | undefined): OrdemProducaoMaterial[] {
-  return (linhas ?? []).filter((m) => (m.componente ?? '').trim().toUpperCase() !== 'TUBETE');
+  return (linhas ?? []).filter((m) => !opComponenteForaDoKit(m.componente));
 }
 
 export function OpInsumosReservados({ op, podeEstoque, canWrite, onOp }: Props) {
@@ -443,7 +443,7 @@ export function OpInsumosReservados({ op, podeEstoque, canWrite, onOp }: Props) 
     ];
     return lista.filter((a) => {
       const comp = (a.componente ?? '').trim().toUpperCase();
-      return comp !== 'TUBETE' && !tem.has(comp);
+      return !opComponenteForaDoKit(comp) && !tem.has(comp);
     });
   }, [materiais, op.disponibilidade]);
   const assinatura = useMemo(

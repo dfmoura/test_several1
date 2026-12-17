@@ -42,6 +42,7 @@ OP CONCLUIDA (ENTRADA_PA flat em etiquetas)
 - Face BOB: hero = modelo daquele rolo. Face CX: conteúdo por modelo; `MISTA` se >1 arte.
 - Kit: impressão item → modelo → caixa → bobina. Truncar com `+N`, nunca em silêncio.
 - NF-e com N≥2 artes: um `det` por modelo (`ADR_NFE_ITENS_POR_MODELO`); ROLO exige bobina com `modelo_ordem`. Sem FAT/SKU por arte.
+- Caixa de estoque **só** aqui (pós-`CONCLUIDA`) — não no kit da OP / fichas / A buscar.
 
 ## Não faça
 
@@ -53,5 +54,6 @@ OP CONCLUIDA (ENTRADA_PA flat em etiquetas)
 - Inventar rolos sem embalagem confirmada.
 - Repetir a lista de todas as artes em toda face (hero = volume na mão).
 - Misturar artes no mesmo tubete.
+- Recolocar componente `CAIXA` no kit da OP (`OpBomDeriver` / `materiais[]`).
 
 Se a tarefa exigir violar isto → parar e citar `docs/ADR_PA_EMBALAGEM_BOBINA_CAIXA.md`.

@@ -197,7 +197,8 @@ class ProducaoColetaDirigidaTest extends TestCase
             'qtde_retorno' => '0',
             'qtde_perda' => '0',
             'unidade' => 'UN',
-            'componente' => 'CAIXA',
+            'componente' => 'MANUAL',
+            'origem_texto' => 'extra unidade',
             'ordem' => 2,
         ]);
 
@@ -307,9 +308,66 @@ class ProducaoColetaDirigidaTest extends TestCase
         $candidatoIds = collect($papel['retirada']['candidatos'])->pluck('lote_id')->all();
         $this->assertContains($this->loteSemValidade->id, $candidatoIds);
 
-        $caixa = collect($show->json('data.materiais'))->firstWhere('componente', 'CAIXA');
-        $this->assertFalse($caixa['retirada']['controla_lote']);
-        $this->assertSame([], $caixa['retirada']['volumes']);
+        $extra = collect($show->json('data.materiais'))->firstWhere('componente', 'MANUAL');
+        $this->assertNotNull($extra);
+        $this->assertFalse($extra['retirada']['controla_lote']);
+        $this->assertSame([], $extra['retirada']['volumes']);
+        $this->assertNull(collect($show->json('data.materiais'))->firstWhere('componente', 'CAIXA'));
+    }
+
+    public function test_caixa_fora_do_kit_oculta_e_bloqueia_baixa(): void
+    {
+        Sanctum::actingAs($this->user);
+
+        $skuCx = Produto::query()->create([
+            'empresa_id' => $this->empresa->id,
+            'codigo' => 'EMB-CX-KIT',
+            'familia' => 'EMB',
+            'descricao_fiscal' => 'CAIXA LEGADO KIT',
+            'unidade_comercial' => 'UN',
+            'unidade_interna' => 'UN',
+            'fator_conversao' => '1',
+            'situacao' => 'ATIVO',
+            'controla_lote' => false,
+        ]);
+        EstoqueSaldo::query()->create([
+            'empresa_id' => $this->empresa->id,
+            'produto_id' => $skuCx->id,
+            'qtde' => '10.0000',
+            'unidade' => 'UN',
+            'custo_medio' => '1.000000',
+        ]);
+
+        $matCx = OrdemProducaoMaterial::query()->create([
+            'empresa_id' => $this->empresa->id,
+            'ordem_producao_id' => $this->op->id,
+            'produto_id' => $skuCx->id,
+            'qtde_planejada' => '2.0000',
+            'qtde_requisitada' => '0',
+            'qtde_consumida' => '0',
+            'qtde_retorno' => '0',
+            'qtde_perda' => '0',
+            'unidade' => 'UN',
+            'componente' => 'CAIXA',
+            'origem_texto' => '500x300x300',
+            'ordem' => 9,
+        ]);
+
+        $show = $this->withHeaders($this->h())->getJson("/api/v1/ordens-producao/{$this->op->id}");
+        $show->assertOk();
+        $this->assertNull(collect($show->json('data.materiais'))->firstWhere('id', $matCx->id));
+        $this->assertNull(collect($show->json('data.materiais'))->firstWhere('componente', 'CAIXA'));
+
+        $fail = $this->withHeaders($this->h())->postJson(
+            "/api/v1/ordens-producao/{$this->op->id}/requisitar",
+            ['material_id' => $matCx->id, 'qtde' => '2']
+        );
+        $fail->assertStatus(422);
+        $this->assertStringContainsString(
+            'embalagem',
+            mb_strtolower((string) $fail->json('message').json_encode($fail->json('errors')))
+        );
+        $this->assertSame(0, bccomp((string) $matCx->fresh()->qtde_requisitada, '0', 4));
     }
 
     public function test_estoque_confirmar_pendentes_baixa_tudo_com_fefo(): void
@@ -624,7 +682,7 @@ class ProducaoColetaDirigidaTest extends TestCase
         $this->assertSame('100.0000', $res->json('data.volumes.0.qtde_retirar'));
     }
 
-    public function test_caixa_rejeita_quantidade_fracionada_e_aceita_inteira(): void
+    public function test_unidade_sem_lote_rejeita_quantidade_fracionada_e_aceita_inteira(): void
     {
         Sanctum::actingAs($this->user);
 
