@@ -306,4 +306,16 @@ O residual «Produção 100 m · 21 m²» após perda grande **é o motor certo*
 
 Sem segundo writer · sem endpoint extra de preview · espelho TS só para UX (fonte da verdade = PHP).
 
+## Emenda 2026-12-17d — Passa pós-perda sem fantasma
+
+Com plano pendente e sobra/refile zerados pela perda, a UI **não** reinventa «O que volta» a partir de Saiu−Precisa.
+
+| Decisão | Motivo |
+|---------|--------|
+| **Fallback KPI só sem plano** | `OpRetornoBobinas`: se `partida_prevista` pendente existe, grade = corpos do plano (0 = nada a devolver) |
+| **Passa do balanço = Σ `area_retorno`** | Com plano oficial; KPI Saiu−Precisa só antes da hidratação |
+| **`aplicarAvaria` limpa `bobinas` + `area_retorno`** | JSON do plano não deixa corpo fantasma |
+
+Sem segundo writer · sem mudar prioridade dos baldes.
+
 Alterar esta ADR exige decisão explícita (produção + estoque + UX). Sem segundo writer e sem explodir SKU.

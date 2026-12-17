@@ -199,5 +199,7 @@ class PartidaBobinaTest extends TestCase
         $this->assertSame('11.5000', $r['baldes']['producao']);
         $this->assertNull($r['plano']['sobra']);
         $this->assertSame('35.0000', $r['plano']['area_consumida']);
+        $this->assertSame('0.0000', $r['plano']['area_retorno']);
+        $this->assertArrayNotHasKey('bobinas', $r['plano']);
     }
 }

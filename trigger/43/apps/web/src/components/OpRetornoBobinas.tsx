@@ -15,6 +15,7 @@ import {
   enderecoLocalRetorno,
   resumoVolumeGerado,
   rotuloBobinaRetorno,
+  temPartidaPendente,
   volumesGeradosDevolvidos,
   type BobinaRetornoUi,
 } from '../lib/partidaUi';
@@ -122,15 +123,18 @@ export function OpRetornoBobinas({
   onErr,
 }: Props) {
   const doPlano = useMemo(() => bobinasDoPlano(material), [material]);
+  // Plano oficial pendente manda — mesmo com 0 bobinas (Passa comida pela perda).
+  // Fallback KPI só enquanto a API ainda não hidratou o JSON.
+  const planoOficial = temPartidaPendente(material);
   const doPassa = useMemo(
     () =>
-      doPlano.length > 0
+      doPlano.length > 0 || planoOficial
         ? []
         : bobinasDoPassa({ passaM2, passaM, larguraMm, baixados }),
-    [doPlano.length, passaM2, passaM, larguraMm, baixados],
+    [doPlano.length, planoOficial, passaM2, passaM, larguraMm, baixados],
   );
   const bobinas = doPlano.length > 0 ? doPlano : doPassa;
-  const temPassa = passaM2 > 1e-4;
+  const temPassa = bobinas.length > 0;
   const [locais, setLocais] = useState<LocalSaldo[]>([]);
   const [escolha, setEscolha] = useState<Record<string, string>>({});
   const [etiquetasIds, setEtiquetasIds] = useState<number[]>([]);
@@ -411,13 +415,25 @@ export function OpRetornoBobinas({
     <div className="orc-faixas-bloco op-insumo-retorno" style={{ marginTop: '0.5rem' }}>
       <p className="form-hint" style={{ marginTop: 0, marginBottom: '0.35rem' }}>
         <strong>O que volta ao estoque</strong>
-        {bobinas.length > 1
-          ? ` — ${bobinas.length} bobinas (${bobinas.map((b) => rotuloTipo(b.tipo)).join(' + ')}) · ${formatQtdePick(passaM2 > 0 ? passaM2 : bobinas.reduce((a, b) => a + parseQtdeDigitada(b.qtde), 0), 'm²')}`
-          : temPassa
-            ? ` — ${formatQtdePick(passaM2, 'm²')}${
-                passaM != null && passaM > 1e-4 ? ` · ${formatQtdePick(passaM, 'm')}` : ''
-              }`
-            : ''}
+        {(() => {
+          const areaBobinas = bobinas.reduce((a, b) => a + parseQtdeDigitada(b.qtde), 0);
+          const area = areaBobinas > 1e-4 ? areaBobinas : passaM2;
+          const metros =
+            passaM != null && passaM > 1e-4 && Math.abs(area - passaM2) < 1e-3
+              ? passaM
+              : larguraMm > 0 && area > 1e-4
+                ? area / (larguraMm / 1000)
+                : null;
+          if (bobinas.length > 1) {
+            return ` — ${bobinas.length} bobinas (${bobinas.map((b) => rotuloTipo(b.tipo)).join(' + ')}) · ${formatQtdePick(area, 'm²')}`;
+          }
+          if (temPassa) {
+            return ` — ${formatQtdePick(area, 'm²')}${
+              metros != null && metros > 1e-4 ? ` · ${formatQtdePick(metros, 'm')}` : ''
+            }`;
+          }
+          return '';
+        })()}
         . A faixa da produção já foi consumida (não vira volume). Cada linha abaixo é uma bobina
         física (mesmo SKU). O <strong>Local</strong> vem pré-preenchido com o do volume que saiu —
         confira, confirme e imprima as etiquetas (face VOL:).

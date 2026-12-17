@@ -489,6 +489,9 @@ final class PartidaBobina
             ],
         ];
         $out['status'] = (string) ($plano['status'] ?? 'pendente');
+        // Corpos a devolver acompanham sobra/refile — sem bobina fantasma pós-perda.
+        $out['area_retorno'] = self::areaRetorno($out);
+        unset($out['bobinas']);
 
         return [
             'plano' => $out,

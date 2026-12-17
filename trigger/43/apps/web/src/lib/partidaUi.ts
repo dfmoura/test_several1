@@ -30,6 +30,21 @@ export function enderecoLocalRetorno(
   return Number(escolha[chave] ?? 0);
 }
 
+/** Há plano oficial pendente (mesmo sem corpo a devolver — ex.: Passa toda virada perda). */
+export function temPartidaPendente(m: OrdemProducaoMaterial): boolean {
+  return (m.partida_prevista ?? []).some((p) => p.status === 'pendente');
+}
+
+/**
+ * Passa efetiva a devolver quando o plano existe: Σ area_retorno (não Saiu−Precisa).
+ * `null` = ainda sem plano → UI usa o KPI do balanço.
+ */
+export function passaRetornoDoPlanoM2(m: OrdemProducaoMaterial): number | null {
+  const pend = (m.partida_prevista ?? []).filter((p) => p.status === 'pendente');
+  if (pend.length === 0) return null;
+  return pend.reduce((acc, p) => acc + parseQtdeDigitada(p.area_retorno), 0);
+}
+
 /**
  * Desdobra partida_prevista pendente em 1 linha por corpo (refile e/ou sobra).
  * Fonte canônica da grade «O que volta» — nunca agrega as duas em um único volume.

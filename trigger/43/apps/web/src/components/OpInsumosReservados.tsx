@@ -61,7 +61,7 @@ import {
   opKitNome,
   parseQtdeDigitada,
 } from '../lib/producaoUi';
-import { bobinasRetornoPendentes } from '../lib/partidaUi';
+import { bobinasRetornoPendentes, passaRetornoDoPlanoM2 } from '../lib/partidaUi';
 type VolumeLinha = { lote_id: number; qtde: string };
 
 type Props = {
@@ -193,8 +193,19 @@ function BalancoPapel({
   linhas: Array<{ vol?: OpRetiradaVolume; qtde: string | number }>;
   saiu?: boolean;
 }) {
-  const saldo = balancoMetragem(material, op, linhas);
-  if (!saldo) return null;
+  const saldoBase = balancoMetragem(material, op, linhas);
+  if (!saldoBase) return null;
+  // Com plano oficial: Passa = Σ area_retorno (não Saiu−Precisa — evita fantasma pós-perda).
+  const passaPlano = saiu ? passaRetornoDoPlanoM2(material) : null;
+  const L = larguraMmDoMaterial(material) || larguraMmNecessidadeOp(material, op);
+  const saldo =
+    passaPlano == null
+      ? saldoBase
+      : {
+          ...saldoBase,
+          passaM2: passaPlano,
+          passaM: L > 0 ? passaPlano / (L / 1000) : saldoBase.passaM,
+        };
   let nRetorno = bobinasRetornoPendentes(material).length;
   if (nRetorno <= 0) {
     // Antes da saída: preview nos volumes escolhidos.
@@ -1290,7 +1301,7 @@ export function OpInsumosReservados({ op, podeEstoque, canWrite, onOp }: Props) 
                 const un = unidadeExibicao(m.unidade || m.retirada?.unidade);
                 const peca = unidadeContada(m.unidade || m.retirada?.unidade);
                 const metragem = insumoComMetragem(m);
-                const balancoSaiu =
+                const balancoSaiuBase =
                   estado === 'ja_saiu' && metragem
                     ? balancoMetragem(
                         m,
@@ -1301,6 +1312,19 @@ export function OpInsumosReservados({ op, podeEstoque, canWrite, onOp }: Props) 
                         })),
                       )
                     : null;
+                const passaPlanoM2 =
+                  estado === 'ja_saiu' && metragem ? passaRetornoDoPlanoM2(m) : null;
+                const Lpassa = larguraMmDoMaterial(m) || papelMm;
+                const balancoSaiu =
+                  balancoSaiuBase == null
+                    ? null
+                    : passaPlanoM2 == null
+                      ? balancoSaiuBase
+                      : {
+                          ...balancoSaiuBase,
+                          passaM2: passaPlanoM2,
+                          passaM: Lpassa > 0 ? passaPlanoM2 / (Lpassa / 1000) : null,
+                        };
                 const polegada = rotuloPolegada(
                   m.origem_texto ?? m.produto?.descricao_comercial ?? m.produto?.descricao_fiscal,
                 );

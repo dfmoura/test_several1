@@ -197,6 +197,7 @@ Bobina com largura **maior** que o papel do PED pode entrar no kit (mesmo SKU, g
 | **Passa · local do pai** | `devolverMaterial` completa locais omitidos com `endereco_id` do volume pai (`completarLocaisComPadraoDoPai`); UX pré-preenche Local (L0012 → sobra) em `OpRetornoBobinas` / `OpEscolhaOverlay` — override explícito permanece |
 | **Apontar perda** | Exceção (não compete com Desfazer / Devolver Passa): link «Apontar perda…» abaixo da grade · só volumes ainda em `volumes_a_devolver` · motor `/avaria` + Substituir · bloqueia Desfazer até resolver |
 | **Perda · quantidade** | Campo **vazio** ao abrir (não pré-preenche o restante) · preview Passa→Refile→Produção · quadro residual «após perda» quando feriu produção · norma [`ADR_PRODUCAO_PARTIDA_BOBINA.md`](ADR_PRODUCAO_PARTIDA_BOBINA.md) emenda 2026-12-17c |
+| **Passa pós-perda** | Com plano pendente, «O que volta» e o KPI Passa usam Σ `area_retorno` — **não** reinventam Passa via Saiu−Precisa (emenda 2026-12-17d) |
 | **volumes_baixados** | Líquido por lote (`SAIDA_PRODUCAO − ENTRADA_SOBRA`) · uma linha por volume com qtde &gt; 0 · grade do kit após desfazer + nova saída sem histórico/PRT fantasma |
 
 **Proibido:** apagar `SAIDA_PRODUCAO`; desfazer com perda apontada sem resolver; segundo writer; hide só na UX.
