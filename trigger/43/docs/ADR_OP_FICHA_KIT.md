@@ -196,8 +196,9 @@ Bobina com largura **maior** que o papel do PED pode entrar no kit (mesmo SKU, g
 | **Local bobina retorno** | Chave estável `{pai}-{refile\|sobra}` (preview Passa e plano oficial) |
 | **Passa · local do pai** | `devolverMaterial` completa locais omitidos com `endereco_id` do volume pai (`completarLocaisComPadraoDoPai`); UX pré-preenche Local (L0012 → sobra) em `OpRetornoBobinas` / `OpEscolhaOverlay` — override explícito permanece |
 | **Apontar perda** | CTA `btn-icon` + `IconPerda` (mesmo motor `/avaria`) |
+| **volumes_baixados** | Líquido por lote (`SAIDA_PRODUCAO − ENTRADA_SOBRA`) · uma linha por volume com qtde &gt; 0 · grade do kit após desfazer + nova saída sem histórico/PRT fantasma |
 
-**Proibido:** apagar `SAIDA_PRODUCAO`; desfazer com perda apontada sem resolver; segundo writer.
+**Proibido:** apagar `SAIDA_PRODUCAO`; desfazer com perda apontada sem resolver; segundo writer; hide só na UX.
 
 ## Emenda 2026-12-17 — caixa fora do kit
 

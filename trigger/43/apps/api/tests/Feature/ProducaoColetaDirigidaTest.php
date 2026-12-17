@@ -591,6 +591,74 @@ class ProducaoColetaDirigidaTest extends TestCase
         $this->assertSame(0, bccomp((string) $this->loteVencido->fresh()->qtde, $qtdePaiAntes, 4));
     }
 
+    public function test_volumes_baixados_liquidos_apos_desfazer_e_nova_saida(): void
+    {
+        Sanctum::actingAs($this->user);
+
+        $item = PedidoItem::query()->findOrFail($this->op->pedido_item_id);
+        $item->especificacao = ['largura_cm' => '5.25', 'colunas' => 4];
+        $item->save();
+        $this->matPapel->qtde_planejada = '80.0000';
+        $this->matPapel->save();
+
+        $this->withHeaders($this->h())->postJson(
+            "/api/v1/ordens-producao/{$this->op->id}/requisitar",
+            [
+                'material_id' => $this->matPapel->id,
+                'volumes' => [
+                    ['lote_id' => $this->loteVencido->id, 'qtde' => '100.0000'],
+                ],
+            ]
+        )->assertOk();
+
+        $show = $this->withHeaders($this->h())->getJson("/api/v1/ordens-producao/{$this->op->id}");
+        $papel = collect($show->json('data.materiais'))->firstWhere('componente', 'PAPEL');
+        $aDev = collect($papel['retirada']['volumes_a_devolver'] ?? [])
+            ->firstWhere('lote_id', $this->loteVencido->id);
+        $qtdeDev = (string) ($aDev['qtde_partida_retorno'] ?? $aDev['qtde_retirar']);
+
+        $this->withHeaders($this->h())->postJson(
+            "/api/v1/estoque/retiradas/{$this->op->id}/devolver",
+            [
+                'material_id' => $this->matPapel->id,
+                'motivo' => 'Passa — guardar sobra',
+                'volumes' => [
+                    ['lote_id' => $this->loteVencido->id, 'qtde' => $qtdeDev],
+                ],
+            ]
+        )->assertOk();
+
+        $this->withHeaders($this->h())->postJson(
+            "/api/v1/estoque/retiradas/{$this->op->id}/desfazer-saida",
+            ['motivo' => 'Refazer escolha']
+        )->assertOk();
+
+        // Pai de volta na prateleira para a nova saída.
+        $this->loteVencido->refresh();
+        $this->assertGreaterThan(0, (float) $this->loteVencido->qtde);
+
+        $this->withHeaders($this->h())->postJson(
+            "/api/v1/ordens-producao/{$this->op->id}/requisitar",
+            [
+                'material_id' => $this->matPapel->id,
+                'volumes' => [
+                    ['lote_id' => $this->loteVencido->id, 'qtde' => (string) $this->loteVencido->qtde],
+                ],
+            ]
+        )->assertOk();
+
+        $show2 = $this->withHeaders($this->h())->getJson("/api/v1/ordens-producao/{$this->op->id}");
+        $papel2 = collect($show2->json('data.materiais'))->firstWhere('componente', 'PAPEL');
+        $baixados = collect($papel2['retirada']['volumes_baixados'] ?? []);
+        // Uma linha líquida do volume pai — sem PRT fantasma nem VIR duplicado.
+        $this->assertCount(1, $baixados);
+        $this->assertSame($this->loteVencido->id, (int) $baixados->first()['lote_id']);
+        $codigos = $baixados->pluck('codigo')->filter()->all();
+        foreach ($codigos as $cod) {
+            $this->assertStringNotContainsString('PRT-', (string) $cod);
+        }
+    }
+
     public function test_saida_bloqueada_enquanto_acabamento_sem_sku(): void
     {
         Sanctum::actingAs($this->user);

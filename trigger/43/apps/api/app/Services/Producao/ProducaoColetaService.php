@@ -621,18 +621,22 @@ class ProducaoColetaService
     }
 
     /**
-     * Volumes já baixados nesta OP para o SKU (inclui complementar).
+     * Volumes efetivamente baixados nesta OP para o SKU (líquido por lote).
+     * SAIDA_PRODUCAO − ENTRADA_SOBRA: uma linha por volume com qtde &gt; 0.
+     * Evita lixo após desfazer + nova saída (histórico de MOV não vira grade operacional).
      *
      * @return list<array<string, mixed>>
      */
     public function volumesBaixados(Empresa $empresa, OrdemProducao $op, int $produtoId): array
     {
-        $itens = EstoqueMovimentoItem::query()
-            ->with([
-                'produto:id,codigo,descricao_fiscal,descricao_comercial',
-                'lote.endereco:id,codigo',
-                'movimento:id,codigo,tipo,ordem_producao_id,empresa_id,created_at,observacao',
-            ])
+        $with = [
+            'produto:id,codigo,descricao_fiscal,descricao_comercial',
+            'lote.endereco:id,codigo',
+            'movimento:id,codigo,tipo,ordem_producao_id,empresa_id,created_at,observacao',
+        ];
+
+        $saidas = EstoqueMovimentoItem::query()
+            ->with($with)
             ->where('produto_id', $produtoId)
             ->whereHas('movimento', function ($q) use ($empresa, $op) {
                 $q->where('empresa_id', $empresa->id)
@@ -643,21 +647,63 @@ class ProducaoColetaService
             ->orderBy('ordem')
             ->get();
 
+        $entradas = EstoqueMovimentoItem::query()
+            ->where('produto_id', $produtoId)
+            ->whereHas('movimento', function ($q) use ($empresa, $op) {
+                $q->where('empresa_id', $empresa->id)
+                    ->where('ordem_producao_id', $op->id)
+                    ->where('tipo', EstoqueMovimento::TIPO_ENTRADA_SOBRA);
+            })
+            ->get(['lote_id', 'qtde']);
+
+        /** @var array<string, string> $agg chave L{id}|S => qtde líquida */
+        $agg = [];
+        /** @var array<string, EstoqueMovimentoItem> $meta última SAIDA (exibição / movimento) */
+        $meta = [];
+
+        foreach ($saidas as $item) {
+            $lid = $item->lote_id ? (int) $item->lote_id : 0;
+            $key = $lid > 0 ? 'L'.$lid : 'S';
+            $q = PadraoDecimal::roundHalfUp((string) $item->qtde, PadraoDecimal::SCALE_QTY);
+            $agg[$key] = isset($agg[$key])
+                ? PadraoDecimal::roundHalfUp(bcadd($agg[$key], $q, PadraoDecimal::SCALE_QTY + 4), PadraoDecimal::SCALE_QTY)
+                : $q;
+            $meta[$key] = $item;
+        }
+
+        foreach ($entradas as $item) {
+            $lid = $item->lote_id ? (int) $item->lote_id : 0;
+            $key = $lid > 0 ? 'L'.$lid : 'S';
+            if (! isset($agg[$key])) {
+                continue;
+            }
+            $q = PadraoDecimal::roundHalfUp((string) $item->qtde, PadraoDecimal::SCALE_QTY);
+            $agg[$key] = PadraoDecimal::roundHalfUp(
+                bcsub($agg[$key], $q, PadraoDecimal::SCALE_QTY + 4),
+                PadraoDecimal::SCALE_QTY
+            );
+        }
+
         $out = [];
         $ordem = 1;
-        foreach ($itens as $item) {
+        foreach ($agg as $key => $qtde) {
+            if (bccomp($qtde, '0', PadraoDecimal::SCALE_QTY) <= 0) {
+                continue;
+            }
+            /** @var EstoqueMovimentoItem $item */
+            $item = $meta[$key];
             $lote = $item->lote;
             if ($lote) {
-                $linha = $this->volumeToOut($lote, (string) $item->qtde, false, 'BAIXADO', $ordem);
+                $linha = $this->volumeToOut($lote, $qtde, false, 'BAIXADO', $ordem);
                 // Após SAIDA o writer zera comprimento no lote — reconstitui C da área baixada × L
                 // para a medida do kit («O que sai») não aparecer como «155 mm × 0 m».
-                $linha = $this->reidratarComprimentoBaixado($linha, (string) $item->qtde);
+                $linha = $this->reidratarComprimentoBaixado($linha, $qtde);
             } else {
                 $linha = [
                     'lote_id' => null,
                     'codigo' => null,
                     'qtde_volume' => null,
-                    'qtde_retirar' => (string) $item->qtde,
+                    'qtde_retirar' => $qtde,
                     'unidade' => $item->unidade,
                     'data_entrada' => null,
                     'data_validade' => null,
