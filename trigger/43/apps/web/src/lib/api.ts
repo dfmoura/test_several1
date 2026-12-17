@@ -3428,6 +3428,15 @@ export type EntregaFilaItem = {
   bloqueios?: string[];
 };
 
+export type OpPartidaAvariaAplicada = {
+  qtde?: string | null;
+  baldes?: {
+    sobra?: string | null;
+    refile?: string | null;
+    producao?: string | null;
+  } | null;
+};
+
 export type OpPartidaPreview = {
   tipo?: 'partida' | 'sobra_comprimento' | string;
   L_p: string;
@@ -3448,6 +3457,8 @@ export type OpPartidaPreview = {
     area_m2?: string;
     qtde: string;
   } | null;
+  /** Presente após «Apontar perda» rebuild no motor. */
+  avaria_aplicada?: OpPartidaAvariaAplicada | null;
 };
 
 export type OpRetiradaVolume = {
@@ -3554,6 +3565,7 @@ export type OrdemProducaoMaterial = {
     area_retorno?: string | null;
     refile?: OpPartidaPreview['refile'];
     sobra?: OpPartidaPreview['sobra'];
+    avaria_aplicada?: OpPartidaAvariaAplicada | null;
     /** Grade: 1 bobina por corpo (refile / sobra). */
     bobinas?: Array<{
       chave: string;

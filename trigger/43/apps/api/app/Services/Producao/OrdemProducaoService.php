@@ -3137,6 +3137,8 @@ class OrdemProducaoService
                 'partida_prevista' => array_values(array_map(
                     static function (array $row): array {
                         $bobinas = PartidaBobina::bobinasRetorno($row);
+                        $avaria = is_array($row['avaria_aplicada'] ?? null) ? $row['avaria_aplicada'] : null;
+                        $baldes = is_array($avaria['baldes'] ?? null) ? $avaria['baldes'] : null;
 
                         return [
                             'tipo' => (string) ($row['tipo'] ?? PartidaBobina::TIPO_PARTIDA),
@@ -3156,6 +3158,23 @@ class OrdemProducaoService
                             'volumes_gerados' => is_array($row['volumes_gerados'] ?? null)
                                 ? array_values($row['volumes_gerados'])
                                 : [],
+                            // Auditoria da perda no plano (ADR: Sobra → Refile → Produção).
+                            'avaria_aplicada' => $avaria === null ? null : [
+                                'qtde' => isset($avaria['qtde'])
+                                    ? PadraoDecimal::roundHalfUp((string) $avaria['qtde'], PadraoDecimal::SCALE_QTY)
+                                    : null,
+                                'baldes' => $baldes === null ? null : [
+                                    'sobra' => isset($baldes['sobra'])
+                                        ? PadraoDecimal::roundHalfUp((string) $baldes['sobra'], PadraoDecimal::SCALE_QTY)
+                                        : '0.0000',
+                                    'refile' => isset($baldes['refile'])
+                                        ? PadraoDecimal::roundHalfUp((string) $baldes['refile'], PadraoDecimal::SCALE_QTY)
+                                        : '0.0000',
+                                    'producao' => isset($baldes['producao'])
+                                        ? PadraoDecimal::roundHalfUp((string) $baldes['producao'], PadraoDecimal::SCALE_QTY)
+                                        : '0.0000',
+                                ],
+                            ],
                         ];
                     },
                     is_array($m->partida_prevista) ? $m->partida_prevista : []

@@ -2186,6 +2186,9 @@ class ProducaoColetaDirigidaTest extends TestCase
         $this->assertSame('pendente', $planoAv['status'] ?? null);
         $this->assertEqualsWithDelta($sobraAntes - 10.0, (float) ($planoAv['sobra']['qtde'] ?? 0), 0.02);
         $this->assertEqualsWithDelta($prodAntes, (float) ($planoAv['area_consumida'] ?? 0), 0.02);
+        $this->assertEqualsWithDelta(10.0, (float) ($planoAv['avaria_aplicada']['qtde'] ?? 0), 0.02);
+        $this->assertEqualsWithDelta(10.0, (float) ($planoAv['avaria_aplicada']['baldes']['sobra'] ?? 0), 0.02);
+        $this->assertEqualsWithDelta(0.0, (float) ($planoAv['avaria_aplicada']['baldes']['producao'] ?? 0), 0.02);
 
         $aDev = collect($papelAv['retirada']['volumes_a_devolver'] ?? [])
             ->firstWhere('lote_id', $this->loteVencido->id);
@@ -2258,5 +2261,11 @@ class ProducaoColetaDirigidaTest extends TestCase
         $plano = $papelAv['partida_prevista'][0] ?? null;
         $this->assertNull($plano['sobra'] ?? null);
         $this->assertLessThan(80.0, (float) ($plano['area_consumida'] ?? 80));
+        $this->assertGreaterThan(0.0, (float) ($plano['avaria_aplicada']['baldes']['producao'] ?? 0));
+        $this->assertEqualsWithDelta(
+            (float) $qAvaria,
+            (float) ($plano['avaria_aplicada']['qtde'] ?? 0),
+            0.02
+        );
     }
 }

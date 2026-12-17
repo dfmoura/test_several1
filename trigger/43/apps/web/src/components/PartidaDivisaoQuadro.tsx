@@ -33,6 +33,7 @@ type Linha = { key: string; destino: string; L: string; C: string; m2: string; v
  * Quadro canônico da partida/Passa: 1 consome (só se C_u>0) + N que voltam.
  * Não inventa bobina de estoque para a faixa de produção (ADR: SAIDA do pai inteiro).
  * Com N planos de medida exata: uma linha de consumo total + uma linha por bobina física.
+ * Após perda no plano: rótulo «após perda» — residual ≠ divisão original.
  */
 export function PartidaDivisaoQuadro({
   preview,
@@ -50,6 +51,8 @@ export function PartidaDivisaoQuadro({
   let L_n: string | null = null;
   let L_p: string | null = null;
   let C_pMax = 0;
+  let perdaProd = 0;
+  let perdaTotal = 0;
 
   for (const p of lista) {
     const cu = parseQtdeDigitada(p.C_u);
@@ -60,13 +63,21 @@ export function PartidaDivisaoQuadro({
     if (!L_p && p.L_p) L_p = p.L_p;
     const cp = parseQtdeDigitada(p.C_p);
     if (cp > C_pMax) C_pMax = cp;
+    const av = p.avaria_aplicada;
+    if (av) {
+      perdaTotal += parseQtdeDigitada(av.qtde);
+      perdaProd += parseQtdeDigitada(av.baldes?.producao);
+    }
   }
+
+  const aposPerda = perdaTotal > 1e-6;
+  const feriuProducao = perdaProd > 1e-6;
 
   // Produção só quando há consumo real — C_u "0.00" não abre linha fantasma.
   if (somaCu > 1e-6 && L_n) {
     linhas.push({
       key: 'producao',
-      destino: 'Produção (consome)',
+      destino: feriuProducao ? 'Produção (após perda)' : 'Produção (consome)',
       L: mm(L_n),
       C: metros(String(somaCu)),
       m2: somaCons > 1e-6 ? formatQtdePick(somaCons, 'm²') : '—',
@@ -119,12 +130,19 @@ export function PartidaDivisaoQuadro({
         : `${mm(L_p)} × ${metros(String(C_pMax))}`
       : null;
 
+  const tituloEfetivo = aposPerda ? `${titulo} · residual após perda` : titulo;
+
   return (
     <div className={className ?? 'orc-faixas-bloco'} style={{ marginTop: '0.4rem' }}>
       <p className="form-hint" style={{ marginTop: 0, marginBottom: '0.3rem' }}>
-        <strong>{titulo}</strong>
+        <strong>{tituloEfetivo}</strong>
         {pai ? ` — ${pai}` : ''}
         . A produção consome a faixa do papel; cada linha de volta é uma bobina física (mesmo SKU).
+        {feriuProducao
+          ? ` Perda já descontou ${formatQtdePick(perdaProd, 'm²')} da faixa de produção — estes metros/m² são o que resta alocado.`
+          : aposPerda
+            ? ' Perda já descontou o que voltaria (Passa/refile); a produção alocada permanece.'
+            : null}
       </p>
       <div className="table-wrap op-insumo-linha">
         <table className="data-table" style={{ fontSize: '0.9rem' }}>
@@ -144,7 +162,9 @@ export function PartidaDivisaoQuadro({
                     title={
                       l.volta
                         ? 'Retorna ao estoque após confirmar'
-                        : 'Não gera volume de estoque'
+                        : feriuProducao
+                          ? 'Residual após perda — não é a divisão original da bobina'
+                          : 'Não gera volume de estoque'
                     }
                   >
                     {l.destino}

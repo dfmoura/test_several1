@@ -699,6 +699,7 @@ export function OpEscolhaOverlay({
                               area_retorno: p.area_retorno,
                               refile: p.refile,
                               sobra: p.sobra,
+                              avaria_aplicada: p.avaria_aplicada ?? null,
                             }))}
                             titulo="Divisão — o que volta são as linhas abaixo"
                           />

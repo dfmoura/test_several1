@@ -47,6 +47,11 @@ import {
   type VolumePickMarca,
 } from '../lib/producaoPick';
 import {
+  baldesDoPlanoPartida,
+  impactoPerdaPartida,
+  type BaldesAreaM2,
+} from '../lib/partidaPerdaImpacto';
+import {
   hrefFichaEstoque,
   OP_COMPONENTE_ORDEM,
   opComponenteForaDoKit,
@@ -477,14 +482,22 @@ export function OpInsumosReservados({ op, podeEstoque, canWrite, onOp }: Props) 
     loteId: number;
     /** Restante ainda fora (m² / unidade canônica do MOV). */
     restaM2: number;
-    /** Valor digitado: metros se bobina com L; senão unidade do MOV. */
+    /** Valor digitado: metros se bobina com L; senão unidade do MOV. Vazio = obrigatório digitar. */
     qtdeInput: string;
     label: string;
     unidade: string;
     /** Largura mm do volume — se > 0, input em metros lineares. */
     larguraMm: number;
+    /** Baldes do plano pendente do pai — preview Sobra→Refile→Produção. */
+    baldes?: BaldesAreaM2 | null;
     /** Vários volumes elegíveis — seletor na exceção. */
-    opcoes?: Array<{ loteId: number; label: string; restaM2: number; larguraMm: number }>;
+    opcoes?: Array<{
+      loteId: number;
+      label: string;
+      restaM2: number;
+      larguraMm: number;
+      baldes?: BaldesAreaM2 | null;
+    }>;
   } | null>(null);
   const [motivoPerda, setMotivoPerda] = useState('');
   const [catalogoOverlay, setCatalogoOverlay] = useState<OpRetiradaVolume[]>([]);
@@ -1456,6 +1469,7 @@ export function OpInsumosReservados({ op, podeEstoque, canWrite, onOp }: Props) 
                             area_retorno: p.area_retorno,
                             refile: p.refile,
                             sobra: p.sobra,
+                            avaria_aplicada: p.avaria_aplicada ?? null,
                           });
                           // N planos (Passa exata ou partida): um quadro — consumo total + cada VOL:.
                           const passaExata = pend.filter(
@@ -1746,30 +1760,44 @@ export function OpInsumosReservados({ op, podeEstoque, canWrite, onOp }: Props) 
                                       parseQtdeDigitada(vol.largura_mm) ||
                                       (metragem ? larguraMmDoMaterial(m) : 0);
                                     const emMetros = metragem && L > 0;
+                                    const baldesDe = (lote: number): BaldesAreaM2 | null => {
+                                      const plano = (m.partida_prevista ?? []).find(
+                                        (p) =>
+                                          p.status === 'pendente' &&
+                                          Number(p.lote_pai_id) === lote,
+                                      );
+                                      return plano ? baldesDoPlanoPartida(plano) : null;
+                                    };
                                     setPerda({
                                       materialId: m.id,
                                       loteId,
                                       restaM2: resta,
-                                      qtdeInput: emMetros
-                                        ? String(m2ParaMetros(resta, L) ?? resta)
-                                        : String(resta),
+                                      // Vazio de propósito: pré-preencher o restante inteiro era armadilha
+                                      // (um Enter registrava bobina quase toda como perda).
+                                      qtdeInput: '',
                                       label: formatLotePick(vol),
                                       unidade: un,
                                       larguraMm: emMetros ? L : 0,
+                                      baldes: baldesDe(loteId),
                                       opcoes:
                                         elegiveis.length > 1
-                                          ? elegiveis.map((v) => ({
-                                              loteId: v.lote_id as number,
-                                              label: formatLotePick(v),
-                                              restaM2: Math.max(
-                                                0,
-                                                parseQtdeDigitada(v.qtde_retirar || v.qtde_volume) -
-                                                  parseQtdeDigitada(v.qtde_avaria),
-                                              ),
-                                              larguraMm:
-                                                parseQtdeDigitada(v.largura_mm) ||
-                                                (metragem ? larguraMmDoMaterial(m) : 0),
-                                            }))
+                                          ? elegiveis.map((v) => {
+                                              const id = v.lote_id as number;
+                                              return {
+                                                loteId: id,
+                                                label: formatLotePick(v),
+                                                restaM2: Math.max(
+                                                  0,
+                                                  parseQtdeDigitada(
+                                                    v.qtde_retirar || v.qtde_volume,
+                                                  ) - parseQtdeDigitada(v.qtde_avaria),
+                                                ),
+                                                larguraMm:
+                                                  parseQtdeDigitada(v.largura_mm) ||
+                                                  (metragem ? larguraMmDoMaterial(m) : 0),
+                                                baldes: baldesDe(id),
+                                              };
+                                            })
                                           : undefined,
                                     });
                                   }}
@@ -2038,8 +2066,9 @@ export function OpInsumosReservados({ op, podeEstoque, canWrite, onOp }: Props) 
                 <p className="op-escolha__tipo">Perda</p>
                 <h2 id="op-perda-title">{perda.label}</h2>
                 <p className="muted op-escolha__hint">
-                  Exceção: volume já saído e danificado (não volta à prateleira). Bloqueia «Desfazer
-                  saída» até substituir. Happy path continua Desfazer / Devolver Passa.
+                  Exceção: volume já saído e danificado (não volta à prateleira). A perda come
+                  primeiro Passa/refile; só depois reduz a produção alocada. Bloqueia «Desfazer
+                  saída» até substituir.
                 </p>
               </div>
               <button
@@ -2076,9 +2105,8 @@ export function OpInsumosReservados({ op, podeEstoque, canWrite, onOp }: Props) 
                               label: opt.label,
                               restaM2: opt.restaM2,
                               larguraMm: emMetros ? opt.larguraMm : 0,
-                              qtdeInput: emMetros
-                                ? String(m2ParaMetros(opt.restaM2, opt.larguraMm) ?? opt.restaM2)
-                                : String(opt.restaM2),
+                              baldes: opt.baldes ?? null,
+                              qtdeInput: '',
                             }
                           : prev,
                       );
@@ -2093,14 +2121,13 @@ export function OpInsumosReservados({ op, podeEstoque, canWrite, onOp }: Props) 
                 </div>
               ) : null}
               <p className="muted" style={{ marginTop: 0 }}>
-                Pode ser parte do volume (primeiro a Passa/refile). O restante segue para devolver ou
-                nova perda.
+                Informe só o danificado (não o volume inteiro). Teto = ainda fora.
                 {perda.larguraMm > 0
-                  ? ` Restante fora: ${formatQtdePick(
+                  ? ` Máx. ${formatQtdePick(
                       m2ParaMetros(perda.restaM2, perda.larguraMm) ?? perda.restaM2,
                       'm',
                     )} (${formatQtdePick(perda.restaM2, 'm²')}).`
-                  : ` Restante fora: ${formatQtdePick(perda.restaM2, perda.unidade)}.`}
+                  : ` Máx. ${formatQtdePick(perda.restaM2, perda.unidade)}.`}
               </p>
               <div className="form-group">
                 <label htmlFor="op-perda-qtde">
@@ -2112,6 +2139,15 @@ export function OpInsumosReservados({ op, podeEstoque, canWrite, onOp }: Props) 
                   value={perda.qtdeInput}
                   disabled={busy}
                   autoFocus
+                  placeholder={
+                    perda.larguraMm > 0
+                      ? `Ex.: 50 (máx. ${formatDecimalBr(
+                          String(m2ParaMetros(perda.restaM2, perda.larguraMm) ?? perda.restaM2),
+                          1,
+                          { stripTrailingZeros: true },
+                        )})`
+                      : undefined
+                  }
                   onChange={(e) =>
                     setPerda((prev) => (prev ? { ...prev, qtdeInput: e.target.value } : prev))
                   }
@@ -2126,6 +2162,55 @@ export function OpInsumosReservados({ op, podeEstoque, canWrite, onOp }: Props) 
                   </p>
                 ) : null}
               </div>
+              {(() => {
+                const digitado = parseQtdeDigitada(perda.qtdeInput);
+                if (digitado <= 0) return null;
+                const qM2 =
+                  perda.larguraMm > 0
+                    ? (metrosParaM2(digitado, perda.larguraMm) ?? 0)
+                    : digitado;
+                if (qM2 <= 0) return null;
+                if (!perda.baldes) {
+                  return (
+                    <p className="form-hint" style={{ marginTop: 0 }}>
+                      Perda de {formatQtdePick(Math.min(qM2, perda.restaM2), 'm²')} neste volume.
+                    </p>
+                  );
+                }
+                const impacto = impactoPerdaPartida(perda.baldes, Math.min(qM2, perda.restaM2));
+                const L = perda.larguraMm;
+                const fmt = (m2: number) =>
+                  L > 0
+                    ? `${formatQtdePick(m2ParaMetros(m2, L) ?? m2, 'm')} · ${formatQtdePick(m2, 'm²')}`
+                    : formatQtdePick(m2, perda.unidade);
+                return (
+                  <div
+                    className={impacto.feriuProducao ? 'alert alert-warning' : 'form-hint'}
+                    style={{ marginTop: 0 }}
+                    role={impacto.feriuProducao ? 'status' : undefined}
+                  >
+                    <strong>Impacto na divisão</strong>
+                    <ul style={{ margin: '0.35rem 0 0', paddingLeft: '1.1rem' }}>
+                      {impacto.take.sobra > 1e-6 ? (
+                        <li>Passa −{fmt(impacto.take.sobra)}</li>
+                      ) : null}
+                      {impacto.take.refile > 1e-6 ? (
+                        <li>Refile −{fmt(impacto.take.refile)}</li>
+                      ) : null}
+                      {impacto.take.producao > 1e-6 ? (
+                        <li>
+                          Produção −{fmt(impacto.take.producao)}
+                          {impacto.feriuProducao
+                            ? ` → resta ${fmt(impacto.resto.producao)} alocado (abaixo do Precisa)`
+                            : null}
+                        </li>
+                      ) : (
+                        <li>Produção intacta ({fmt(impacto.resto.producao)})</li>
+                      )}
+                    </ul>
+                  </div>
+                );
+              })()}
               <div className="form-group">
                 <label htmlFor="op-perda-motivo">Motivo</label>
                 <input
@@ -2143,7 +2228,11 @@ export function OpInsumosReservados({ op, podeEstoque, canWrite, onOp }: Props) 
                 <button
                   type="button"
                   className="btn btn-primary"
-                  disabled={busy || motivoPerda.trim().length < 3}
+                  disabled={
+                    busy ||
+                    motivoPerda.trim().length < 3 ||
+                    parseQtdeDigitada(perda.qtdeInput) <= 0
+                  }
                   onClick={() => void confirmarPerdaVolume()}
                 >
                   Registrar perda

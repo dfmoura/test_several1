@@ -292,4 +292,18 @@ Sem segundo writer · sem wizard novo para complementar · ciclo sobra+complemen
 
 Sem segundo writer · sem MOV de avaria · sem misturar com `qtde_perda` do fecho.
 
+## Emenda 2026-12-17c — Perda: transparência UX (sem mudar baldes)
+
+O residual «Produção 100 m · 21 m²» após perda grande **é o motor certo** (produção ferida). O erro de produto era UX: diálogo pré-preenchia o restante inteiro e o quadro parecia divisão original.
+
+| Decisão | Motivo |
+|---------|--------|
+| **Motor intacto** | Prioridade Sobra → Refile → Produção permanece |
+| **Quantidade da perda vazia ao abrir** | Obriga digitar o danificado; evita registrar bobina quase toda por acidente |
+| **Preview de impacto** no diálogo | Mostra Passa/Refile/Produção que serão cortados **antes** de confirmar |
+| **`avaria_aplicada` no DTO** do plano | UI sabe que o quadro é residual |
+| **Quadro «após perda»** | Rótulo + hint quando `baldes.producao` &gt; 0 — não confundir com Precisa original |
+
+Sem segundo writer · sem endpoint extra de preview · espelho TS só para UX (fonte da verdade = PHP).
+
 Alterar esta ADR exige decisão explícita (produção + estoque + UX). Sem segundo writer e sem explodir SKU.
