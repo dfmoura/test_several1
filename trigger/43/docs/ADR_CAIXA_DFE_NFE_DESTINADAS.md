@@ -59,7 +59,7 @@ Compras → Caixa DF-e (estacionária, gate F5_DFE_CX)
 - Par mental: ambas tratam NF emitidas **contra** o CNPJ da EMP — caixa = carregadas (aguardam ou em vínculo); vinculadas = pós-conferência na OC. Evitar “destinadas/recebidas” na UI (jargão SEFAZ / colide com receber mercadoria).  
 - Não painel/cockpit; não hub fiscal genérico de administração.  
 - Pré-requisitos de implantação aceitos na EMP: `F0_A1` · `F5_COMPRAS` · `F5_NFE_ENT`.  
-- Upload manual na OC permanece plano B eterno.
+- Upload manual na OC permanece plano B eterno; **Depositar XML** na caixa (mesma inbox do A1) cobre go-live sem sync.
 - **Download do XML** na lista (`GET …/dfe-documentos/{id}/xml`) quando já estiver no cofre — arquivo oficial; sem nova ida ao AN; escopo `empresa_id` + `compras.ler`.
 
 ### Modelo (diretriz)
@@ -174,6 +174,31 @@ Emissão oficial de NF-e/NFS-e de **saída** permanece no hub Focus (`ADR_EMISSA
 | Transportador ausente / sem XML / PF → ícone neutro, sem ação | Evita falso positivo e cadastro inválido |
 
 Alterar este ADR exige alinhamento explícito às ADRs de compras/estoque/A1 e ao estudo 32.
+
+---
+
+## Emenda — depósito manual de XML na Caixa
+
+**Data:** 2026-12-17
+
+Go-live com processo de compras ainda instável: o XML chega por e-mail/arquivo **antes** do hábito de sync A1. Decisão: **Depositar XML** na mesma caixa (inbox), reusando o motor de `DfeImportXmlLocalService` — sem segundo writer, sem auto-receber.
+
+| Escolha | Motivo |
+|---------|--------|
+| `POST /dfe-documentos/depositar-xml` (1..N arquivos) | Mesmo cofre/`dfe_documentos` do sync SEFAZ |
+| Destinatário = CNPJ da EMP | Isolamento; rejeita XML de outra empresa |
+| Situação `DISPONIVEL` + `tem_xml` | Pronto para amarrar → assist → `receber()` |
+| Origem `deposito-manual` no `resumo` | Distinto de `import-xml-local` (artisan) e do sync AN |
+| Não marca `primeira_hidratacao_completa` | Depósito ≠ hidratação DF-e |
+| Upload na OC permanece | Plano B eterno (F5_NFE_ENT) — fluxo direto na ordem |
+
+```
+Depositar XML (manual) ─┐
+Atualizar do fisco (A1) ─┼─→ Caixa → amarrar OC → assist → receber()
+Upload na OC (direto)   ─┘
+```
+
+**Proibido nesta fatia:** auto-receber no depósito; entrada sem OC; inventar segundo escritor de saldo.
 
 ---
 

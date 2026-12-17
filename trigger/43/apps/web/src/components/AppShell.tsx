@@ -162,7 +162,7 @@ const NAV_GROUPS: NavGroup[] = [
         label: 'Caixa de NF-e',
         icon: IconCompras,
         permission: 'compras.ler',
-        title: 'Notas contra o CNPJ da empresa, carregadas do fisco — aguardam vínculo à OC',
+        title: 'Notas contra o CNPJ (fisco A1 ou XML depositado) — amarrar à OC para receber',
         isActivePath: (pathname) =>
           pathname === '/compras/nfe-destinadas' || pathname.startsWith('/compras/nfe-destinadas/'),
       },

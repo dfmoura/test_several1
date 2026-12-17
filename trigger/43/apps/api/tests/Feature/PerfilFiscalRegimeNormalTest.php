@@ -135,6 +135,33 @@ class PerfilFiscalRegimeNormalTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.diagnostico.completo_venda_pa', true)
             ->assertJsonPath('data.diagnostico.completo_venda_rev', false)
-            ->assertJsonPath('data.diagnostico.apto_emissao_regime', true);
+            ->assertJsonPath('data.diagnostico.apto_emissao_regime', true)
+            ->assertJsonStructure([
+                'data' => [
+                    'aptidao_go_live' => [
+                        'apto',
+                        'itens',
+                        'pendencias',
+                        'avisos',
+                    ],
+                ],
+            ]);
+    }
+
+    public function test_aptidao_go_live_endpoint(): void
+    {
+        Sanctum::actingAs($this->admin);
+
+        $this->withHeader('X-Empresa-Id', (string) $this->empresa->id)
+            ->getJson('/api/v1/perfis-fiscais/aptidao-go-live')
+            ->assertOk()
+            ->assertJsonPath('data.apto', false)
+            ->assertJsonStructure([
+                'data' => [
+                    'itens' => [
+                        ['id', 'ok', 'obrigatorio', 'titulo', 'detalhe'],
+                    ],
+                ],
+            ]);
     }
 }

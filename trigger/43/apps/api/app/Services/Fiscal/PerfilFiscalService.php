@@ -17,13 +17,15 @@ class PerfilFiscalService
     public function __construct(
         private readonly PerfilFiscalSeedService $seed,
         private readonly PerfilFiscalResolver $resolver,
+        private readonly AptidaoFiscalGoLiveService $aptidaoGoLive,
     ) {}
 
     /**
      * @return array{
      *   operacoes: list<array<string, mixed>>,
      *   perfis: list<array<string, mixed>>,
-     *   diagnostico: array<string, mixed>
+     *   diagnostico: array<string, mixed>,
+     *   aptidao_go_live: array<string, mixed>
      * }
      */
     public function painel(Empresa $empresa): array
@@ -51,6 +53,7 @@ class PerfilFiscalService
             'operacoes' => $ops,
             'perfis' => $perfis,
             'diagnostico' => $this->diagnostico($empresa),
+            'aptidao_go_live' => $this->aptidaoGoLive->paraEmpresa($empresa),
         ];
     }
 

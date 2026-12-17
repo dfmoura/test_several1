@@ -379,7 +379,7 @@ final class ImplantacaoCatalogo
             [
                 'codigo' => 'F5_DFE_CX',
                 'nome' => 'Caixa de NF-e (DF-e)',
-                'porque' => 'Caixa das NF-e emitidas contra o CNPJ da EMP e carregadas do fisco; amarrar à OC só o que quiser — sem Focus, sem auto-receber.',
+                'porque' => 'Caixa das NF-e contra o CNPJ (fisco A1 ou depósito manual de XML); amarrar à OC só o que quiser — sem Focus, sem auto-receber.',
                 'onda' => 5,
                 'superficie' => self::SUPERFICIE_ERP,
                 'elo' => false,

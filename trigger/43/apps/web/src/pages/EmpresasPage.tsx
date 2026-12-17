@@ -155,10 +155,26 @@ type PerfilFiscalLinha = {
   eh_default: boolean;
 };
 
+type AptidaoGoLiveItem = {
+  id: string;
+  ok: boolean;
+  obrigatorio: boolean;
+  titulo: string;
+  detalhe: string;
+};
+
+type AptidaoGoLive = {
+  apto: boolean;
+  itens: AptidaoGoLiveItem[];
+  pendencias: string[];
+  avisos: string[];
+};
+
 type PerfilFiscalPainel = {
   operacoes: PerfilFiscalOperacao[];
   perfis: PerfilFiscalLinha[];
   diagnostico: PerfilFiscalDiagnostico;
+  aptidao_go_live?: AptidaoGoLive;
 };
 
 type ExclusaoPreflight = {
@@ -1764,6 +1780,31 @@ export function EmpresasPage() {
                     >
                       {perfilPainel.diagnostico.mensagem}
                     </div>
+                    {perfilPainel.aptidao_go_live ? (
+                      <div className="produto-orientacao" style={{ marginBottom: '0.85rem' }}>
+                        <p className="produto-orientacao-lead">
+                          <strong>Aptidão go-live</strong>
+                          {perfilPainel.aptidao_go_live.apto
+                            ? ' — pronta para ensaio de venda/compra'
+                            : ' — há itens obrigatórios pendentes'}
+                        </p>
+                        <ul
+                          className="form-hint"
+                          style={{ margin: 0, paddingLeft: '1.1rem' }}
+                          aria-label="Checklist de aptidão fiscal"
+                        >
+                          {perfilPainel.aptidao_go_live.itens.map((item) => (
+                            <li key={item.id}>
+                              {item.ok ? 'OK' : item.obrigatorio ? 'Pendente' : 'Aviso'}
+                              {' · '}
+                              {item.titulo}
+                              {' — '}
+                              {item.detalhe}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    ) : null}
                     {perfilPainel.perfis?.length ? (
                       <div className="produto-orientacao" style={{ marginBottom: '0.85rem' }}>
                         <p className="produto-orientacao-lead">

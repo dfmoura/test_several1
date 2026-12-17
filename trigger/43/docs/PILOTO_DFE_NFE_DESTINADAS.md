@@ -16,7 +16,7 @@ Objetivo: colocar a caixa em produção **sem estragar** estoque, fila ou o AN (
 - [ ] A1 da EMP piloto **apto**; `APP_KEY` preservada se dados cifrados já existem
 - [ ] Containers `app` + **`queue`** + **`scheduler`** saudáveis; `failed_jobs` limpo se residual
 - [ ] Gate `F5_DFE_CX` aceito **só** na EMP piloto (pré-reqs `F0_A1` · `F5_COMPRAS` · `F5_NFE_ENT`)
-- [ ] Plano B lembrado: upload XML na OC
+- [ ] Plano B lembrado: **Depositar XML** na caixa e/ou upload XML na OC
 
 Se a instalação ainda está em homolog e o piloto precisa de NF reais: virar stage com o script oficial **antes** do clique de sync — não “apontar AN prod no app homolog”.
 
@@ -41,7 +41,7 @@ Se a instalação ainda está em homolog e o piloto precisa de NF reais: virar s
 
 Escolher **uma** NF destinada:
 
-1. Se sem XML completo → **Buscar XML** (se falhar: upload na OC e registrar gap)
+1. Se sem XML completo → **Buscar XML** (se falhar: **Depositar XML** na caixa ou upload na OC e registrar gap)
 2. **Amarrar** a OC ABERTA/PARCIAL → assist existente
 3. Conferência humana → **`receber()`**
 4. Conferir MOV / espelho / TIT iguais ao fluxo manual
@@ -65,5 +65,5 @@ Só após pass do piloto:
 
 - Martelar **Atualizar** (reinicia 656)
 - Consultar AN produção com app em homolog “só para ver nota”
-- Desligar upload na OC
-- Entrada sem OC / auto-receber no sync
+- Desligar upload na OC ou Depositar XML na caixa
+- Entrada sem OC / auto-receber no sync ou no depósito

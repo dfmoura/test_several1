@@ -3256,6 +3256,8 @@ export type Faturamento = {
   titulos?: Titulo[];
   adiantamento?: { id: number; codigo: string; valor: string; status: string } | null;
   documentos_fiscais?: DocumentoFiscalSaida[];
+  /** Checklist pré-emissão (mesmo contrato do preview do PED). */
+  checklist_emissao?: FiscalPreview;
   created_at: string | null;
 };
 

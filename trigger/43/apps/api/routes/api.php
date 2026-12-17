@@ -167,6 +167,7 @@ Route::prefix('v1')->group(function () {
 
         Route::get('/perfis-fiscais', [PerfilFiscalController::class, 'index']);
         Route::get('/perfis-fiscais/diagnostico', [PerfilFiscalController::class, 'diagnostico']);
+        Route::get('/perfis-fiscais/aptidao-go-live', [PerfilFiscalController::class, 'aptidaoGoLive']);
         Route::post('/perfis-fiscais/seed-canonicos', [PerfilFiscalController::class, 'seedCanonicos']);
         Route::post('/perfis-fiscais/regime-normal', [PerfilFiscalController::class, 'upsertRegimeNormal']);
 
@@ -291,8 +292,9 @@ Route::prefix('v1')->group(function () {
         Route::post('/ordens-compra/{ordemCompra}/receber', [EstoqueController::class, 'receber']);
         Route::post('/ordens-compra/{ordemCompra}/receber/xml/preview', [EstoqueController::class, 'receberXmlPreview']);
 
-        // Caixa DF-e (BL-090) — leitura local; sync SEFAZ = BL-091
+        // Caixa DF-e (BL-090) — leitura local; sync SEFAZ = BL-091; depósito manual XML
         Route::get('/dfe-documentos', [DfeCaixaController::class, 'index']);
+        Route::post('/dfe-documentos/depositar-xml', [DfeCaixaController::class, 'depositarXml']);
         Route::get('/dfe-documentos/{dfeDocumento}', [DfeCaixaController::class, 'show']);
         Route::get('/dfe-documentos/{dfeDocumento}/xml', [DfeCaixaController::class, 'downloadXml']);
         Route::post('/dfe-documentos/{dfeDocumento}/amarrar', [DfeCaixaController::class, 'amarrar']);

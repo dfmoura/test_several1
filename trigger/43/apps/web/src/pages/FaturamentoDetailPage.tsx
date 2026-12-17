@@ -5,6 +5,7 @@ import { IconCheck } from '../components/NavIcons';
 import { PageHeader } from '../components/PageHeader';
 import { StatusPill } from '../components/StatusPill';
 import { DocumentoFiscalPreviaCard } from '../components/DocumentoFiscalPrevia';
+import { FiscalPendenciasBlock } from '../components/FiscalPendenciasBlock';
 import { ParceiroCombobox } from '../components/ParceiroCombobox';
 import { VoltarLink } from '../components/VoltarLink';
 import { api, type Faturamento, type Parceiro } from '../lib/api';
@@ -640,6 +641,14 @@ export function FaturamentoDetailPage() {
                     </FormHelp>
                   </div>
                 </div>
+                {fat.checklist_emissao ? (
+                  <FiscalPendenciasBlock
+                    pendencias={fat.checklist_emissao.pendencias}
+                    avisos={fat.checklist_emissao.avisos}
+                    apto={fat.checklist_emissao.apto_emissao}
+                    titlePendencias="Pendências para emitir / reenviar"
+                  />
+                ) : null}
                 <div className="nf-previa-list">
                   {fat.documentos_fiscais?.map((d) => (
                     <DocumentoFiscalPreviaCard

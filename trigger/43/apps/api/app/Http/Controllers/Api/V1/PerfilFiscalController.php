@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Models\Empresa;
 use App\Models\OperacaoFiscal;
+use App\Services\Fiscal\AptidaoFiscalGoLiveService;
 use App\Services\Fiscal\PerfilFiscalService;
 use App\Support\PadraoDecimal;
 use Illuminate\Http\JsonResponse;
@@ -15,7 +16,10 @@ use Illuminate\Http\Request;
  */
 class PerfilFiscalController extends Controller
 {
-    public function __construct(private readonly PerfilFiscalService $service) {}
+    public function __construct(
+        private readonly PerfilFiscalService $service,
+        private readonly AptidaoFiscalGoLiveService $aptidaoGoLive,
+    ) {}
 
     public function index(Request $request): JsonResponse
     {
@@ -29,6 +33,15 @@ class PerfilFiscalController extends Controller
         $this->authorizeRead($request);
 
         return response()->json(['data' => $this->service->diagnostico($this->empresa())]);
+    }
+
+    public function aptidaoGoLive(Request $request): JsonResponse
+    {
+        $this->authorizeRead($request);
+
+        return response()->json([
+            'data' => $this->aptidaoGoLive->paraEmpresa($this->empresa()),
+        ]);
     }
 
     public function seedCanonicos(Request $request): JsonResponse

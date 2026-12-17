@@ -477,6 +477,10 @@ class FaturamentoService
             ] : null;
             $out['snapshot'] = $f->snapshot;
             $out['documentos_fiscais'] = $this->emissao->documentosOut($f);
+            $empCheck = Empresa::query()->find($f->empresa_id);
+            if ($empCheck) {
+                $out['checklist_emissao'] = $this->emissao->checklist()->paraFaturamento($empCheck, $f);
+            }
             $out['criado_por'] = Faturamento::userStampFrom($f->criador);
             $out['estornado_por'] = Faturamento::userStampFrom($f->estornadoPor);
             if ($f->pedido_id) {

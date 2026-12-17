@@ -4,6 +4,7 @@ import { FormHelp } from '../components/FormHelp';
 import { PageHeader } from '../components/PageHeader';
 import { StatusPill } from '../components/StatusPill';
 import { DocumentoFiscalPreviaCard } from '../components/DocumentoFiscalPrevia';
+import { FiscalPendenciasBlock } from '../components/FiscalPendenciasBlock';
 import { IconCheck } from '../components/NavIcons';
 import { NumericInput } from '../components/NumericInput';
 import { ParceiroCombobox } from '../components/ParceiroCombobox';
@@ -970,16 +971,12 @@ export function PedidoDetailPage() {
                                 }`
                               : ' — aguardando prontidão fiscal da empresa.'}
                         </p>
-                        {preview.fiscal.avisos.map((a) => (
-                          <p key={a} className="form-hint">
-                            {a}
-                          </p>
-                        ))}
-                        {preview.fiscal.pendencias.map((p) => (
-                          <p key={p} className="form-hint">
-                            {p}
-                          </p>
-                        ))}
+                        <FiscalPendenciasBlock
+                          pendencias={preview.fiscal.pendencias}
+                          avisos={preview.fiscal.avisos}
+                          apto={preview.fiscal.apto_emissao}
+                          titlePendencias="Pendências fiscais para emitir"
+                        />
                       </div>
                     ) : null}
                     {preview.bloqueios?.map((b) => (

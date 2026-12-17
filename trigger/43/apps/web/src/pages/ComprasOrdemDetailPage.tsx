@@ -742,6 +742,13 @@ export function ComprasOrdemDetailPage() {
       }
     }
 
+    if (!xmlPreview && !xmlContent) {
+      const ok = window.confirm(
+        'Confirmar recebimento sem XML?\n\nEstoque e títulos a pagar serão gerados, mas o espelho fiscal desta NF não será guardado. Prefira anexar o XML ou usar a Caixa de NF-e.',
+      );
+      if (!ok) return;
+    }
+
     setReceiving(true);
     try {
       const itens = (oc.itens ?? [])
@@ -836,7 +843,7 @@ export function ComprasOrdemDetailPage() {
         setMsg(
           nfe?.xml_armazenado
             ? `Entrada conferida: ${titulosMsg}. Espelho fiscal da NF ${nfe.numero ?? nfNumero} guardado.`
-            : `Entrada conferida: ${titulosMsg}.`,
+            : `Entrada conferida: ${titulosMsg}. Atenção: sem espelho fiscal (XML não foi anexado).`,
         );
       });
       setXmlPreview(null);
@@ -1274,7 +1281,7 @@ export function ComprasOrdemDetailPage() {
                     ) : null}
 
                     <div className="form-group" style={{ marginBottom: '1rem' }}>
-                      <label>XML da NF-e (opcional)</label>
+                      <label>XML da NF-e (recomendado)</label>
                       <input
                         ref={fileRef}
                         type="file"
@@ -1283,10 +1290,25 @@ export function ComprasOrdemDetailPage() {
                         onChange={(e) => void onXmlFile(e.target.files?.[0] ?? null)}
                       />
                       {xmlLoading && <div className="muted">Lendo XML…</div>}
-                      <p className="muted" style={{ marginTop: '0.35rem' }}>
-                        Sem XML a entrada operacional segue; não fica matéria-prima fiscal desta
-                        nota.
-                      </p>
+                      {xmlPreview ? (
+                        <p className="muted" style={{ marginTop: '0.35rem' }}>
+                          XML carregado — o espelho fiscal será guardado na confirmação. Alternativa:{' '}
+                          <Link to="/compras/nfe-destinadas">Caixa de NF-e</Link>.
+                        </p>
+                      ) : (
+                        <div
+                          className="alert alert-warning fiscal-pendencias"
+                          style={{ marginTop: '0.5rem' }}
+                        >
+                          <strong>Sem XML nesta conferência</strong>
+                          <p style={{ margin: '0.35rem 0 0' }}>
+                            Estoque e título a pagar seguem normalmente, mas <strong>não nasce</strong>{' '}
+                            o espelho fiscal (matéria-prima do livro). Prefira anexar o XML ou amarrar
+                            pela <Link to="/compras/nfe-destinadas">Caixa de NF-e</Link> antes de
+                            confirmar.
+                          </p>
+                        </div>
+                      )}
                     </div>
 
                     {xmlPreview && xmlPreview.warnings.length > 0 && (

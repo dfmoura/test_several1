@@ -207,6 +207,9 @@ export function ComprasNfeDestinadasPage() {
   const [syncing, setSyncing] = useState(false);
   const [syncErro, setSyncErro] = useState<string | null>(null);
   const [acaoErro, setAcaoErro] = useState<string | null>(null);
+  const [depositando, setDepositando] = useState(false);
+  const [depositoMsg, setDepositoMsg] = useState<string | null>(null);
+  const depositInputRef = useRef<HTMLInputElement | null>(null);
   const [amarrarDoc, setAmarrarDoc] = useState<DfeDocumento | null>(null);
   const [ocs, setOcs] = useState<OrdemCompra[]>([]);
   const [ocId, setOcId] = useState('');
@@ -279,6 +282,7 @@ export function ComprasNfeDestinadasPage() {
 
   const handleAtualizar = async () => {
     setSyncErro(null);
+    setDepositoMsg(null);
     setSyncing(true);
     try {
       const res = await api.post<{ data: DfeSyncEstado }>('/dfe-sync', {});
@@ -291,6 +295,56 @@ export function ComprasNfeDestinadasPage() {
         setSyncErro(err instanceof Error ? err.message : 'Não foi possível enfileirar o sync.');
       }
       setSyncing(false);
+    }
+  };
+
+  const handleDepositarXml = async (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    setAcaoErro(null);
+    setDepositoMsg(null);
+    setDepositando(true);
+    try {
+      const fd = new FormData();
+      const list = Array.from(files);
+      if (list.length === 1) {
+        fd.append('file', list[0]);
+      } else {
+        for (const f of list) fd.append('files[]', f);
+      }
+      const res = await api.postForm<{
+        data: {
+          criados: number;
+          atualizados: number;
+          erros: Array<{ arquivo: string; motivo: string }>;
+          sync: DfeSyncEstado;
+        };
+      }>('/dfe-documentos/depositar-xml', fd);
+      setSync(res.data.sync);
+      const partes: string[] = [];
+      if (res.data.criados > 0) partes.push(`${res.data.criados} nova(s)`);
+      if (res.data.atualizados > 0) partes.push(`${res.data.atualizados} atualizada(s)`);
+      let msg = partes.length > 0
+        ? `XML na caixa: ${partes.join(', ')}. Amarrar à OC para receber — não lança estoque sozinho.`
+        : 'Depósito concluído.';
+      if (res.data.erros.length > 0) {
+        msg += ` ${res.data.erros.length} arquivo(s) com erro.`;
+        setAcaoErro(res.data.erros.map((e) => `${e.arquivo}: ${e.motivo}`).join(' · '));
+      }
+      setDepositoMsg(msg);
+      void load(q, situacao, de, ate);
+    } catch (err: unknown) {
+      if (err instanceof ApiError) {
+        const detalhe =
+          err.details?.files?.[0] ??
+          (Array.isArray(err.details?.files) ? err.details.files.join(' · ') : null) ??
+          err.message;
+        setAcaoErro(detalhe);
+      } else {
+        setAcaoErro(err instanceof Error ? err.message : 'Falha ao depositar XML.');
+      }
+    } finally {
+      setDepositando(false);
+      if (depositInputRef.current) depositInputRef.current.value = '';
     }
   };
 
@@ -519,18 +573,38 @@ export function ComprasNfeDestinadasPage() {
       <PageHeader
         variant="list"
         title="Caixa de NF-e"
-        description="Notas do fisco contra o CNPJ — amarrar à OC e receber na ordem."
+        description="Notas contra o CNPJ (fisco ou XML depositado) — amarrar à OC e receber na ordem."
         actions={
           podeEscrever ? (
-            <button
-              type="button"
-              className="btn btn-primary"
-              disabled={syncRodando || sync?.pode_sincronizar === false}
-              title={sync?.sync_bloqueio ?? undefined}
-              onClick={() => void handleAtualizar()}
-            >
-              {syncRodando ? 'Atualizando…' : 'Atualizar do fisco'}
-            </button>
+            <>
+              <input
+                ref={depositInputRef}
+                type="file"
+                accept=".xml,text/xml,application/xml"
+                multiple
+                hidden
+                aria-hidden
+                onChange={(e) => void handleDepositarXml(e.target.files)}
+              />
+              <button
+                type="button"
+                className="btn btn-secondary"
+                disabled={depositando || syncRodando}
+                title="Coloca o XML na caixa sem lançar estoque. Depois amarre à OC e receba."
+                onClick={() => depositInputRef.current?.click()}
+              >
+                {depositando ? 'Depositando…' : 'Depositar XML'}
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={syncRodando || sync?.pode_sincronizar === false}
+                title={sync?.sync_bloqueio ?? undefined}
+                onClick={() => void handleAtualizar()}
+              >
+                {syncRodando ? 'Atualizando…' : 'Atualizar do fisco'}
+              </button>
+            </>
           ) : undefined
         }
       />
@@ -563,6 +637,12 @@ export function ComprasNfeDestinadasPage() {
                 {sync.sync_bloqueio}
               </p>
             )}
+          </div>
+        )}
+
+        {depositoMsg && (
+          <div className="nfe-destinadas-sync-hint" role="status">
+            {depositoMsg}
           </div>
         )}
 
@@ -767,25 +847,27 @@ export function ComprasNfeDestinadasPage() {
                 </>
               ) : sync?.sync_bloqueio ? (
                 <>
-                  {sync.sync_bloqueio} Enquanto isso, use o upload de XML na{' '}
+                  {sync.sync_bloqueio} Enquanto isso, use{' '}
+                  <strong>Depositar XML</strong> ou o upload na{' '}
                   <Link to="/compras/ordens">ordem de compra</Link>.
                 </>
               ) : nenhumDocumentoFisco ? (
                 <>
-                  Nenhuma nota carregada nesta caixa. Em homologação o fisco costuma não liberar
-                  documentos; em produção aparecem as NF-e emitidas contra o CNPJ. Plano B:{' '}
-                  <Link to="/compras/ordens">upload do XML na ordem de compra</Link>.
+                  Nenhuma nota nesta caixa. Use <strong>Depositar XML</strong> (e-mail/arquivo) ou{' '}
+                  <strong>Atualizar do fisco</strong> (A1). Em homologação o fisco costuma não
+                  liberar documentos. Também vale o upload na{' '}
+                  <Link to="/compras/ordens">ordem de compra</Link>.
                 </>
               ) : sync?.pode_sincronizar ? (
                 <>
-                  Nenhuma NF-e carregada neste filtro. Clique em Atualizar do fisco para trazer
-                  documentos à caixa (em segundo plano).
+                  Nenhuma NF-e neste filtro. Depositar XML ou Atualizar do fisco (em segundo plano),
+                  depois amarrar à OC.
                 </>
               ) : (
                 <>
-                  Nenhuma NF-e carregada neste filtro. Em ambientes locais o sync com o fisco fica
-                  desligado — use o upload de XML na <Link to="/compras/ordens">ordem de compra</Link>
-                  .
+                  Nenhuma NF-e neste filtro. Em ambiente local o sync com o fisco fica desligado —
+                  use <strong>Depositar XML</strong> ou o upload na{' '}
+                  <Link to="/compras/ordens">ordem de compra</Link>.
                 </>
               )}
             </div>

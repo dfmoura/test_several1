@@ -9,17 +9,21 @@ use App\Models\OrdemCompra;
 use App\Services\Compras\DfeAmarrarService;
 use App\Services\Compras\DfeCaixaService;
 use App\Services\Compras\DfeFornecedorCadastroService;
+use App\Services\Compras\DfeImportXmlLocalService;
 use App\Services\Compras\DfeSyncService;
 use App\Services\Compras\DfeTransportadorCadastroService;
 use App\Services\Compras\DfeXmlCompletoService;
 use App\Support\ListPeriodo;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
- * Caixa DF-e — leitura (BL-090) · sync (BL-091) · amarrar (BL-092) · XML completo (BL-093).
+ * Caixa DF-e — leitura (BL-090) · sync (BL-091) · amarrar (BL-092) · XML completo (BL-093)
+ * · depósito manual de XML (mesmo cofre; sem auto-receber).
  */
 class DfeCaixaController extends Controller
 {
@@ -30,6 +34,7 @@ class DfeCaixaController extends Controller
         private readonly DfeXmlCompletoService $xmlCompleto,
         private readonly DfeFornecedorCadastroService $fornecedorCadastro,
         private readonly DfeTransportadorCadastroService $transportadorCadastro,
+        private readonly DfeImportXmlLocalService $xmlDeposito,
     ) {}
 
     public function index(Request $request): JsonResponse
@@ -102,6 +107,62 @@ class DfeCaixaController extends Controller
         return response()->json([
             'data' => $this->sync->enfileirar($this->empresa()),
         ]);
+    }
+
+    /**
+     * Deposita XML(s) na caixa (inbox). Não amarra OC e não chama receber().
+     */
+    public function depositarXml(Request $request): JsonResponse
+    {
+        $this->authorizeWrite($request);
+
+        $request->validate([
+            'file' => ['nullable', 'file', 'max:'.DfeImportXmlLocalService::MAX_FILE_KB],
+            'files' => ['nullable', 'array', 'min:1', 'max:'.DfeImportXmlLocalService::MAX_FILES],
+            'files.*' => ['file', 'max:'.DfeImportXmlLocalService::MAX_FILE_KB],
+        ]);
+
+        $files = $this->collectUploadedXmlFiles($request);
+        if ($files === []) {
+            throw ValidationException::withMessages([
+                'files' => ['Envie ao menos um arquivo XML da NF-e.'],
+            ]);
+        }
+
+        try {
+            $out = $this->xmlDeposito->depositarUploads($this->empresa(), $files);
+        } catch (\InvalidArgumentException $e) {
+            throw ValidationException::withMessages([
+                'files' => [$e->getMessage()],
+            ]);
+        }
+
+        if ($out['criados'] + $out['atualizados'] === 0) {
+            $motivos = array_map(
+                static fn (array $e): string => $e['arquivo'].': '.$e['motivo'],
+                $out['erros'],
+            );
+            throw ValidationException::withMessages([
+                'files' => $motivos !== []
+                    ? $motivos
+                    : ['Nenhum XML pôde ser depositado na caixa.'],
+            ]);
+        }
+
+        $documentos = array_map(
+            fn ($doc) => $this->service->toOut($doc),
+            $out['documentos'],
+        );
+
+        return response()->json([
+            'data' => [
+                'criados' => $out['criados'],
+                'atualizados' => $out['atualizados'],
+                'erros' => $out['erros'],
+                'documentos' => $documentos,
+                'sync' => $this->sync->syncEstadoEnriquecido($this->empresa()),
+            ],
+        ], 201);
     }
 
     public function amarrar(Request $request, DfeDocumento $dfeDocumento): JsonResponse
@@ -277,5 +338,33 @@ class DfeCaixaController extends Controller
         if ($oc->empresa_id !== $this->empresa()->id) {
             abort(404);
         }
+    }
+
+    /**
+     * @return list<UploadedFile>
+     */
+    private function collectUploadedXmlFiles(Request $request): array
+    {
+        $files = [];
+        if ($request->hasFile('file')) {
+            $one = $request->file('file');
+            if ($one instanceof UploadedFile) {
+                $files[] = $one;
+            }
+        }
+        if ($request->hasFile('files')) {
+            $batch = $request->file('files');
+            if ($batch instanceof UploadedFile) {
+                $files[] = $batch;
+            } elseif (is_array($batch)) {
+                foreach ($batch as $f) {
+                    if ($f instanceof UploadedFile) {
+                        $files[] = $f;
+                    }
+                }
+            }
+        }
+
+        return $files;
     }
 }

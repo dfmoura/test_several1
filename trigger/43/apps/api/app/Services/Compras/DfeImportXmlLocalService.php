@@ -6,16 +6,26 @@ use App\Models\DfeDocumento;
 use App\Models\DfeSyncEstado;
 use App\Models\Empresa;
 use App\Services\Fiscal\NfeCompraExtractor;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Throwable;
 
 /**
- * Importa XMLs oficiais (nfeProc) para a caixa DF-e — só notebook / ERP_STAGE=local.
- * Reusa o mesmo cofre e metadados do sync SEFAZ; não chama o Ambiente Nacional.
- * Norma: docs/ADR_CAIXA_DFE_NFE_DESTINADAS.md (plano B local enriquecido).
+ * Deposita XMLs oficiais (nfeProc) na caixa DF-e — mesmo cofre/metadados do sync SEFAZ.
+ * Usado por: artisan `dfe:importar-xml-pasta` (stage local) e API depósito manual (todos os stages).
+ * Não chama o Ambiente Nacional. Não lança estoque/TIT (só inbox → amarrar → assist → receber).
+ * Norma: docs/ADR_CAIXA_DFE_NFE_DESTINADAS.md
  */
 class DfeImportXmlLocalService
 {
+    public const MAX_FILE_KB = 5120;
+
+    public const MAX_FILES = 20;
+
+    public const ORIGEM_LOCAL = 'import-xml-local';
+
+    public const ORIGEM_MANUAL = 'deposito-manual';
+
     public function __construct(
         private readonly NfeCompraExtractor $extractor,
         private readonly DfeTransporteMetaService $transporteMeta,
@@ -58,10 +68,17 @@ class DfeImportXmlLocalService
                     continue;
                 }
 
-                $resultado = $this->importarXml($empresa, $xml, $cnpjEmp, $exigirDestinoEmp, $nome);
-                if ($resultado === 'criado') {
+                $out = $this->importarXml(
+                    $empresa,
+                    $xml,
+                    $cnpjEmp,
+                    $exigirDestinoEmp,
+                    $nome,
+                    self::ORIGEM_LOCAL,
+                );
+                if ($out['resultado'] === 'criado') {
                     $criados++;
-                } elseif ($resultado === 'atualizado') {
+                } elseif ($out['resultado'] === 'atualizado') {
                     $atualizados++;
                 } else {
                     $ignorados++;
@@ -71,13 +88,75 @@ class DfeImportXmlLocalService
             }
         }
 
-        $this->atualizarEstadoSync($empresa, $criados + $atualizados);
+        $this->atualizarEstadoSyncLocal($empresa, $criados + $atualizados);
 
         return compact('criados', 'atualizados', 'ignorados', 'erros');
     }
 
     /**
-     * @return 'criado'|'atualizado'|'ignorado'
+     * Depósito produto (UI/API) — 1..N arquivos. Destinatário = CNPJ da EMP sempre.
+     *
+     * @param  list<UploadedFile>  $files
+     * @return array{
+     *   criados: int,
+     *   atualizados: int,
+     *   erros: list<array{arquivo: string, motivo: string}>,
+     *   documentos: list<DfeDocumento>
+     * }
+     */
+    public function depositarUploads(Empresa $empresa, array $files): array
+    {
+        if ($files === []) {
+            throw new \InvalidArgumentException('Envie ao menos um arquivo XML.');
+        }
+
+        if (count($files) > self::MAX_FILES) {
+            throw new \InvalidArgumentException(
+                'No máximo '.self::MAX_FILES.' arquivos por depósito.',
+            );
+        }
+
+        $criados = 0;
+        $atualizados = 0;
+        $erros = [];
+        $documentos = [];
+        $cnpjEmp = preg_replace('/\D/', '', (string) $empresa->cnpj) ?: '';
+
+        foreach ($files as $file) {
+            $nome = $file->getClientOriginalName() ?: 'nfe.xml';
+            try {
+                $xml = $file->get();
+                if ($xml === false || trim((string) $xml) === '') {
+                    $erros[] = ['arquivo' => $nome, 'motivo' => 'Arquivo vazio ou ilegível.'];
+                    continue;
+                }
+
+                $out = $this->importarXml(
+                    $empresa,
+                    (string) $xml,
+                    $cnpjEmp,
+                    true,
+                    $nome,
+                    self::ORIGEM_MANUAL,
+                );
+                if ($out['resultado'] === 'criado') {
+                    $criados++;
+                } else {
+                    $atualizados++;
+                }
+                $documentos[] = $out['documento'];
+            } catch (Throwable $e) {
+                $erros[] = ['arquivo' => $nome, 'motivo' => $e->getMessage()];
+            }
+        }
+
+        $this->registrarDepositoManual($empresa, $criados + $atualizados);
+
+        return compact('criados', 'atualizados', 'erros', 'documentos');
+    }
+
+    /**
+     * @return array{resultado: 'criado'|'atualizado', documento: DfeDocumento}
      */
     public function importarXml(
         Empresa $empresa,
@@ -85,7 +164,8 @@ class DfeImportXmlLocalService
         ?string $cnpjEmp = null,
         bool $exigirDestinoEmp = true,
         ?string $rotuloArquivo = null,
-    ): string {
+        string $origem = self::ORIGEM_LOCAL,
+    ): array {
         $cnpjEmp ??= preg_replace('/\D/', '', (string) $empresa->cnpj) ?: '';
 
         try {
@@ -146,7 +226,7 @@ class DfeImportXmlLocalService
             'xml_sha256' => $sha,
             'resumo' => [
                 'schema' => 'procNFe_v4.00.xsd',
-                'origem' => 'import-xml-local',
+                'origem' => $origem,
                 'arquivo' => $rotuloArquivo,
             ],
         ];
@@ -160,19 +240,19 @@ class DfeImportXmlLocalService
             }
             $row->fill($payload)->save();
 
-            return 'atualizado';
+            return ['resultado' => 'atualizado', 'documento' => $row->fresh()];
         }
 
         $nsu = $this->nsuLocalEstavel($chave);
 
-        DfeDocumento::query()->create([
+        $novo = DfeDocumento::query()->create([
             ...$payload,
             'empresa_id' => $empresa->id,
             'nsu' => $nsu,
             'situacao' => DfeDocumento::SITUACAO_DISPONIVEL,
         ]);
 
-        return 'criado';
+        return ['resultado' => 'criado', 'documento' => $novo];
     }
 
     /**
@@ -183,7 +263,7 @@ class DfeImportXmlLocalService
         return 'L'.substr($chave, -15);
     }
 
-    private function atualizarEstadoSync(Empresa $empresa, int $processados): void
+    private function atualizarEstadoSyncLocal(Empresa $empresa, int $processados): void
     {
         if ($processados <= 0) {
             return;
@@ -207,6 +287,36 @@ class DfeImportXmlLocalService
             'ultima_sync_em' => now(),
             'primeira_hidratacao_completa' => true,
             'ano_alvo_hidratacao' => (int) now()->year,
+        ])->save();
+    }
+
+    /**
+     * Mensagem operacional leve — não marca hidratação DF-e nem finge sync SEFAZ.
+     */
+    private function registrarDepositoManual(Empresa $empresa, int $processados): void
+    {
+        if ($processados <= 0) {
+            return;
+        }
+
+        $estado = DfeSyncEstado::query()->firstOrCreate(
+            ['empresa_id' => $empresa->id],
+            [
+                'ultimo_nsu' => '0',
+                'sync_status' => DfeSyncEstado::STATUS_IDLE,
+                'ano_alvo_hidratacao' => (int) now()->year,
+            ],
+        );
+
+        if ($estado->sync_status === DfeSyncEstado::STATUS_RUNNING) {
+            return;
+        }
+
+        $estado->fill([
+            'sync_mensagem' => sprintf(
+                'Depósito manual: %d XML na caixa (sem lançar estoque — amarre à OC para receber).',
+                $processados,
+            ),
         ])->save();
     }
 }
