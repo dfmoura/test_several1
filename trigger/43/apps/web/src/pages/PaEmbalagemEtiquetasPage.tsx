@@ -93,7 +93,7 @@ function itemCurto(item: FaceItem | null | undefined): string | null {
 
 /**
  * Etiquetas de identificação BOB/CX — mídia Elgin 50×40.
- * Hierarquia: modelo/produto (hero) → QR compacto + meta densa à direita.
+ * Layout: QR compacto no topo · modelo/produto + meta em largura total.
  */
 export function PaEmbalagemEtiquetasPage() {
   const qrImg = volumeEtiquetaQrImgSize();

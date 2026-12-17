@@ -317,8 +317,9 @@ Não altera: entrada, saldo, MOV, Guardar por QR, isolamento `empresa_id`.
 
 Na Elgin 50×40 o operador lê a identidade à distância de braço; o leitor só confirma.
 
-- **Princípio:** tipografia (SKU / `L####` / modelo PA) é o herói; QR é acessório de scan — sem roubar a coluna de meta.
-- **Métricas canônicas** (`VOLUME_ETIQUETA_FACE` em `volumeEtiquetaPrint.ts`): VOL ≈ 16 mm · END ≈ 17 mm · PA BOB/CX ≈ 15,5 mm; quiet zone 2 módulos; raster único via `volumeEtiquetaQrOptions()`.
+- **Princípio:** tipografia (SKU / `L####` / modelo PA) é o herói; QR é acessório de scan.
+- **Layout:** QR compacto **no topo** (centrado); texto **em largura total** (borda a borda), com wrap — sem coluna lateral que corte a meta.
+- **Métricas canônicas** (`VOLUME_ETIQUETA_FACE` em `volumeEtiquetaPrint.ts`): VOL / END / PA ≈ **12 mm**; quiet zone 2 módulos; raster único via `volumeEtiquetaQrOptions()`.
 - CSS espelha via `--etiq-vol-qr` / `--etiq-vao-qr` / `--etiq-pa-qr` (injetados em `enableVolumeEtiquetaPrintMode`).
 - **Não altera:** mídia 50×40, payloads `VOL:` / `END:` / `BOB:` / `CX:`, HRI, ficha A4 de entrada, motor de estoque.
 

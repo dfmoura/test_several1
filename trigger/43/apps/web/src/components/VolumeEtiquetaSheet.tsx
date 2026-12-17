@@ -18,7 +18,7 @@ type Props = {
 
 /**
  * Face física 50×40 mm — Elgin L42 Pro Full.
- * Hierarquia: SKU/lote/dim legíveis · QR VOL acessório · HRI fallback.
+ * Layout: QR compacto no topo · SKU/lote/dim em largura total · HRI fallback.
  * Sem vão: localização é volátil (Guardar / vínculo na tela) — ADR F3/F4.
  */
 export function VolumeEtiquetaSheet({

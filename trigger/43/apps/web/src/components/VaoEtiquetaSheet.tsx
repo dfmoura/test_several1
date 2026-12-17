@@ -8,7 +8,7 @@ type Props = {
 
 /**
  * Face física 50×40 mm do local — Elgin L42 Pro Full (mesmo canal do volume).
- * Hierarquia: L#### herói · QR END:… acessório (Guardar).
+ * Layout: QR END compacto no topo · L#### + nome em largura total (Guardar).
  */
 export function VaoEtiquetaSheet({ endereco, qrDataUrl }: Props) {
   const nome = endereco.nome?.trim() ?? '';

@@ -6,11 +6,11 @@
  * Canal: browser `window.print()` (sem DomPDF / ZPL no monólito).
  * No driver Windows: papel/etiqueta 50×40 mm, escala 100%, sem “ajustar à página”.
  *
- * Hierarquia da face: texto legível (SKU / L#### / modelo) é o herói;
- * QR é acessório de confirmação — mínimo confiável no chão, sem roubar a coluna de meta.
+ * Hierarquia da face: QR compacto no topo · texto em largura total (borda a borda).
+ * Texto (SKU / L#### / modelo) é o herói; QR só confirma no leitor.
  * Volume (F3): SKU + lote + dim + NF · QR VOL + HRI — sem vão impresso.
  * Local (F4): código L#### · QR END — mesma mídia/driver.
- * PA: hero do volume · QR BOB/CX compacto · meta densa.
+ * PA: QR BOB/CX · hero + meta em largura total.
  */
 
 /** Famílias de face na mesma mídia 50×40. */
@@ -19,14 +19,12 @@ export type EtiquetaFaceKind = 'vol' | 'vao' | 'pa';
 /**
  * Métricas de QR por face (mm no layout CSS).
  * Fonte única — `enableVolumeEtiquetaPrintMode` espelha em CSS vars.
+ * Empilhado (QR topo): ~12 mm libera a faixa de texto em 50 mm de largura.
  */
 export const VOLUME_ETIQUETA_FACE = {
-  /** Bobina MP — braço curto; prioriza meta (SKU/lote/dim). */
-  vol: { qrMm: 16 },
-  /** Local — um pouco maior (prateleira); código L#### continua herói. */
-  vao: { qrMm: 17 },
-  /** BOB/CX — densidade alta; já validado no canal. */
-  pa: { qrMm: 15.5 },
+  vol: { qrMm: 12 },
+  vao: { qrMm: 12 },
+  pa: { qrMm: 12 },
 } as const;
 
 export const VOLUME_ETIQUETA_PRINTER = {
@@ -34,10 +32,10 @@ export const VOLUME_ETIQUETA_PRINTER = {
   widthMm: 50,
   heightMm: 40,
   /**
-   * Raster do QR (px). Sobreamostrado p/ 203 dpi nas faces (maior = 17 mm ≈ 136 px).
+   * Raster do QR (px). Sobreamostrado p/ 203 dpi (12 mm ≈ 96 px no papel).
    * O tamanho impresso vem do CSS (`--etiq-*-qr`), não deste valor.
    */
-  qrRenderPx: 220,
+  qrRenderPx: 192,
   /** Quiet zone em módulos (ISO sugere 4; 2 = compromisso térmico sem inflar a caixa). */
   qrQuietModules: 2,
   bodyClass: 'etiqueta-volume-print-mode',
