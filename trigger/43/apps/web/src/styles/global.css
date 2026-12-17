@@ -6805,27 +6805,47 @@ table.data-table.orc-faixas-comerciais-table .th-sort-label {
   font-size: 0.82rem;
 }
 
-/* OC / PO do cliente — edição fora do meta strip (padrão input-action). */
-.ped-pedido-cliente-edit {
-  margin-top: 0.85rem;
-  padding-top: 0.85rem;
-  border-top: 1px solid var(--border);
-  max-width: 28rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
+/* OC / desconto — edição in-place no meta strip (mesma densidade do modo leitura). */
+.ped-detail-resumo .orc-detail-meta > .ped-meta-edit {
+  align-items: center;
 }
 
-.ped-pedido-cliente-edit > label {
-  font-size: 0.72rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--text-muted);
+.ped-detail-resumo .ped-meta-edit-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  min-width: 0;
 }
 
-.ped-pedido-cliente-edit .form-hint {
-  margin: 0;
+.ped-detail-resumo .ped-meta-edit-controls .input {
+  width: 7.25rem;
+  max-width: min(42vw, 11rem);
+  height: 1.85rem;
+  padding: 0.15rem 0.45rem;
+  font-size: 0.8rem;
+  line-height: 1.25;
+}
+
+.ped-detail-resumo .ped-meta-edit--oc .ped-meta-edit-controls .input {
+  width: 9.5rem;
+  max-width: min(48vw, 13rem);
+}
+
+.ped-detail-resumo .ped-meta-edit-motivo {
+  margin-top: 0.4rem;
+  max-width: 22rem;
+}
+
+.ped-detail-resumo .ped-meta-edit-motivo .input {
+  width: 100%;
+  height: 1.85rem;
+  padding: 0.2rem 0.5rem;
+  font-size: 0.8rem;
+}
+
+.ped-detail-resumo .orc-lock-note {
+  margin-top: 0.45rem;
+  font-size: 0.8rem;
 }
 
 .ped-detail-resumo .ped-detail-total strong {

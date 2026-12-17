@@ -289,8 +289,15 @@ export function PedidoDetailPage() {
     pedido?.pode_editar_desconto &&
       (hasPermission('orcamento.escrever') || hasPermission('faturamento.escrever')),
   );
+  const descontoGravado = pedido ? descontoDoPedido(pedido) : 0;
+  const pedidoClienteGravado = pedido?.pedido_cliente?.trim() ?? '';
+  const pedidoClienteDirty =
+    podeEditarPedidoCliente &&
+    (pedidoClienteEdit.trim() || '') !== pedidoClienteGravado;
+  const descontoDirty =
+    podeEditarDesconto && Math.abs(descontoEdit - descontoGravado) > 0.00001;
   const fechamentoPedido = descontoAplicadoNoTotal(
-    podeEditarDesconto ? descontoEdit : pedido ? descontoDoPedido(pedido) : 0,
+    podeEditarDesconto ? descontoEdit : descontoGravado,
     somaItens,
   );
   const descontoAplicado = fechamentoPedido.desconto;
@@ -416,12 +423,45 @@ export function PedidoDetailPage() {
                     <strong>{condicaoTexto}</strong>
                   </div>
                 ) : null}
-                {!podeEditarPedidoCliente ? (
-                  <div>
-                    <span>Pedido / OC do cliente</span>
-                    <strong>{pedido.pedido_cliente?.trim() ? pedido.pedido_cliente : '—'}</strong>
-                  </div>
-                ) : null}
+                <div className={podeEditarPedidoCliente ? 'ped-meta-edit ped-meta-edit--oc' : undefined}>
+                  <span className="form-group__label-row">
+                    Pedido / OC do cliente
+                    {podeEditarPedidoCliente ? (
+                      <FormHelp label="Sobre pedido / OC do cliente">
+                        <p>
+                          Referência externa do comprador — entra nos Dados adicionais da NF-e.
+                        </p>
+                      </FormHelp>
+                    ) : null}
+                  </span>
+                  {podeEditarPedidoCliente ? (
+                    <div className="ped-meta-edit-controls">
+                      <input
+                        id="ped-pedido-cliente"
+                        className="input"
+                        value={pedidoClienteEdit}
+                        onChange={(e) => setPedidoClienteEdit(e.target.value)}
+                        maxLength={60}
+                        placeholder="Nº da OC / PO"
+                        disabled={busy}
+                        autoComplete="off"
+                        aria-label="Pedido / OC do cliente"
+                      />
+                      <button
+                        type="button"
+                        className="btn-icon"
+                        disabled={busy || !pedidoClienteDirty}
+                        onClick={() => void salvarPedidoCliente()}
+                        title="Gravar referência do comprador (PO / OC)"
+                        aria-label="Salvar pedido / OC do cliente"
+                      >
+                        <IconCheck />
+                      </button>
+                    </div>
+                  ) : (
+                    <strong>{pedidoClienteGravado || '—'}</strong>
+                  )}
+                </div>
                 {pedido.orcamento?.codigo ? (
                   <div>
                     <span>Orçamento</span>
@@ -444,12 +484,45 @@ export function PedidoDetailPage() {
                     </strong>
                   </div>
                 ) : null}
-                {!podeEditarDesconto ? (
-                  <div>
-                    <span>Desconto do documento</span>
+                <div className={podeEditarDesconto ? 'ped-meta-edit ped-meta-edit--desconto' : undefined}>
+                  <span className="form-group__label-row">
+                    Desconto do documento
+                    {podeEditarDesconto ? (
+                      <FormHelp label="Sobre o desconto do documento">
+                        <p>
+                          Fecha o líquido do pedido e o faturamento. Não altera preço travado das
+                          etiquetas. Indisponível após faturar (use estorno).
+                        </p>
+                      </FormHelp>
+                    ) : null}
+                  </span>
+                  {podeEditarDesconto ? (
+                    <div className="ped-meta-edit-controls">
+                      <NumericInput
+                        id="ped-desconto"
+                        className="input"
+                        min={0}
+                        step="0.01"
+                        value={descontoEdit}
+                        onCommit={(v) => setDescontoEdit(v === '' ? 0 : Math.max(0, v))}
+                        disabled={busy}
+                        aria-label="Desconto do documento em reais"
+                      />
+                      <button
+                        type="button"
+                        className="btn-icon"
+                        disabled={busy || !descontoDirty || motivoDesconto.trim().length < 3}
+                        onClick={() => void salvarDesconto()}
+                        title="Gravar desconto do documento"
+                        aria-label="Salvar desconto do documento"
+                      >
+                        <IconCheck />
+                      </button>
+                    </div>
+                  ) : (
                     <strong>{formatCurrency(descontoAplicado)}</strong>
-                  </div>
-                ) : null}
+                  )}
+                </div>
                 <div className="ped-detail-total">
                   <span className="form-group__label-row">
                     {PED_TOTAL_LABEL}{' '}
@@ -477,81 +550,20 @@ export function PedidoDetailPage() {
                 ) : null}
               </div>
 
-              {podeEditarPedidoCliente ? (
-                <div className="ped-pedido-cliente-edit">
-                  <div className="form-group__label-row">
-                    <label htmlFor="ped-pedido-cliente">Pedido / OC do cliente</label>
-                    <FormHelp label="Sobre pedido / OC do cliente">
-                      <p>
-                        Referência externa do comprador — entra nos Dados adicionais da NF-e.
-                      </p>
-                    </FormHelp>
-                  </div>
-                  <div className="input-action">
-                    <input
-                      id="ped-pedido-cliente"
-                      className="input"
-                      value={pedidoClienteEdit}
-                      onChange={(e) => setPedidoClienteEdit(e.target.value)}
-                      maxLength={60}
-                      placeholder="Nº da OC / PO do cliente"
-                      disabled={busy}
-                      autoComplete="off"
-                    />
-                    <button
-                      type="button"
-                      className="btn btn-secondary btn-sm"
-                      disabled={busy}
-                      onClick={() => void salvarPedidoCliente()}
-                      title="Gravar referência do comprador (PO / OC)"
-                    >
-                      <IconCheck />
-                      Salvar
-                    </button>
-                  </div>
-                </div>
-              ) : null}
-
-              {podeEditarDesconto ? (
-                <div className="ped-pedido-cliente-edit">
-                  <div className="form-group__label-row">
-                    <label htmlFor="ped-desconto">Desconto do documento (R$)</label>
-                    <FormHelp label="Sobre o desconto do documento">
-                      <p>
-                        Fecha o líquido do pedido e o faturamento. Não altera preço travado das
-                        etiquetas. Indisponível após faturar (use estorno).
-                      </p>
-                    </FormHelp>
-                  </div>
-                  <div className="input-action">
-                    <NumericInput
-                      id="ped-desconto"
-                      min={0}
-                      step="0.01"
-                      value={descontoEdit}
-                      onCommit={(v) => setDescontoEdit(v === '' ? 0 : Math.max(0, v))}
-                      disabled={busy}
-                    />
-                    <button
-                      type="button"
-                      className="btn btn-secondary btn-sm"
-                      disabled={busy}
-                      onClick={() => void salvarDesconto()}
-                      title="Gravar desconto do documento"
-                    >
-                      <IconCheck />
-                      Salvar
-                    </button>
-                  </div>
+              {podeEditarDesconto && descontoDirty ? (
+                <div className="ped-meta-edit-motivo">
+                  <label htmlFor="ped-desconto-motivo" className="sr-only">
+                    Motivo do ajuste de desconto
+                  </label>
                   <input
+                    id="ped-desconto-motivo"
                     className="input"
                     value={motivoDesconto}
                     onChange={(e) => setMotivoDesconto(e.target.value)}
                     maxLength={255}
-                    placeholder="Motivo do ajuste (obrigatório)"
+                    placeholder="Motivo do ajuste (obrigatório para gravar)"
                     disabled={busy}
                     autoComplete="off"
-                    style={{ marginTop: '0.5rem' }}
                   />
                 </div>
               ) : null}
