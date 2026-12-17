@@ -141,6 +141,22 @@ export function OpRetornoBobinas({
   /** Uma tentativa de hidratar por material — evita loop GET↔onOp. */
   const hidratouMat = useRef<number | null>(null);
 
+  /** Locais cadastrados + os do volume pai (ex.: L0012) se a lista vier incompleta. */
+  const locaisEfetivos = useMemo(() => {
+    const map = new Map<number, LocalSaldo>();
+    for (const l of locais) {
+      if (l.id > 0) map.set(l.id, l);
+    }
+    for (const v of baixados) {
+      const id = v.endereco?.id ?? 0;
+      if (id <= 0 || map.has(id)) continue;
+      map.set(id, { id, codigo: v.endereco?.codigo ?? String(id) });
+    }
+    return [...map.values()].sort((a, b) =>
+      (rotuloLocal(a) || a.codigo).localeCompare(rotuloLocal(b) || b.codigo, 'pt-BR'),
+    );
+  }, [locais, baixados]);
+
   useEffect(() => {
     let vivo = true;
     void api
@@ -159,6 +175,25 @@ export function OpRetornoBobinas({
   useEffect(() => {
     hidratouMat.current = null;
   }, [material.id]);
+
+  // Happy path: Local da sobra = local do volume que saiu (L0012 → sobra).
+  useEffect(() => {
+    if (bobinas.length === 0) return;
+    setEscolha((prev) => {
+      let mudou = false;
+      const next = { ...prev };
+      for (const b of bobinas) {
+        const chave = chaveLocalRetorno(b.lote_pai_id, b.tipo);
+        if (Number(next[chave] ?? 0) > 0) continue;
+        const pai = baixados.find((v) => v.lote_id === b.lote_pai_id && !v.avariado);
+        const id = pai?.endereco?.id ?? 0;
+        if (id <= 0) continue;
+        next[chave] = String(id);
+        mudou = true;
+      }
+      return mudou ? next : prev;
+    });
+  }, [bobinas, baixados]);
 
   // Reidrata CTA Imprimir a partir de volumes_gerados (sobrevive a remount/refresh).
   useEffect(() => {
@@ -344,12 +379,12 @@ export function OpRetornoBobinas({
                   }}
                 >
                   <option value="">Escolher local</option>
-                  {locais.length === 0 ? (
+                  {locaisEfetivos.length === 0 ? (
                     <option value="" disabled>
                       Nenhum local cadastrado
                     </option>
                   ) : null}
-                  {locais.map((l) => (
+                  {locaisEfetivos.map((l) => (
                     <option key={l.id} value={String(l.id)}>
                       {rotuloLocal(l) || l.codigo}
                     </option>
@@ -373,10 +408,16 @@ export function OpRetornoBobinas({
               }`
             : ''}
         . A faixa da produção já foi consumida (não vira volume). Cada linha abaixo é uma bobina
-        física (mesmo SKU). Informe o <strong>Local</strong> de cada uma, confirme e imprima as
-        etiquetas (face VOL: sem local).
+        física (mesmo SKU). O <strong>Local</strong> vem pré-preenchido com o do volume que saiu —
+        confira, confirme e imprima as etiquetas (face VOL:).
         {hidratando ? ' Atualizando plano…' : ''}
       </p>
+      {bobinas.length > 0 && locaisEfetivos.length === 0 ? (
+        <p className="form-hint" role="alert" style={{ marginTop: 0 }}>
+          Não há local cadastrado. Marque o local do volume no mapa de estoque ou cadastre um
+          endereço antes de devolver.
+        </p>
+      ) : null}
 
       {linhas.length > 0 ? (
         <div className="table-wrap op-insumo-linha">

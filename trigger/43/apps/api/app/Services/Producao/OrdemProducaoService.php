@@ -1473,6 +1473,13 @@ class OrdemProducaoService
             /** @var array<string, int> locaisPorChave "paiId-tipo" => endereco_id */
             $locaisPorChave = $this->locaisRetornoDoPayload($data);
             if ($planosPendentes !== []) {
+                // Happy path: se o payload omite local, herda o endereço do volume pai (L0012 → sobra).
+                $locaisPorChave = $this->completarLocaisComPadraoDoPai(
+                    $empresa,
+                    $planosPendentes,
+                    $alocacoes,
+                    $locaisPorChave,
+                );
                 $this->assertLocaisPartidaCompletos($planosPendentes, $locaisPorChave, $alocacoes);
             }
 
@@ -1793,6 +1800,38 @@ class OrdemProducaoService
             return [];
         }
 
+        $mapa = $this->completarLocaisComPadraoDoPai($empresa, $planosPendentes, $alocacoes, []);
+        $out = [];
+        foreach ($mapa as $chave => $endId) {
+            $parts = explode('-', $chave, 2);
+            if (count($parts) !== 2) {
+                continue;
+            }
+            $out[] = [
+                'lote_pai_id' => (int) $parts[0],
+                'tipo' => $parts[1],
+                'endereco_id' => $endId,
+            ];
+        }
+
+        return $out;
+    }
+
+    /**
+     * Completa locais de refile/sobra com o endereço do volume pai quando o payload omite.
+     * Canônico do Passa: sobra volta ao mesmo lugar de onde a bobina saiu (ex.: L0012).
+     *
+     * @param  array<int, array<string, mixed>>  $planosPendentes
+     * @param  list<array{lote_id?: int, qtde?: string}>  $alocacoes
+     * @param  array<string, int>  $locaisPorChave
+     * @return array<string, int>
+     */
+    private function completarLocaisComPadraoDoPai(
+        Empresa $empresa,
+        array $planosPendentes,
+        array $alocacoes,
+        array $locaisPorChave,
+    ): array {
         $pais = [];
         foreach ($alocacoes as $aloc) {
             $lid = (int) ($aloc['lote_id'] ?? 0);
@@ -1801,10 +1840,9 @@ class OrdemProducaoService
             }
         }
         if ($pais === []) {
-            return [];
+            return $locaisPorChave;
         }
 
-        $out = [];
         $semLocal = [];
         foreach (array_keys($pais) as $paiId) {
             $pai = EstoqueLote::query()
@@ -1812,10 +1850,6 @@ class OrdemProducaoService
                 ->whereKey($paiId)
                 ->first(['id', 'codigo', 'endereco_id']);
             $endId = (int) ($pai?->endereco_id ?? 0);
-            if ($endId <= 0) {
-                $semLocal[] = $pai?->codigo ?: (string) $paiId;
-                continue;
-            }
             $plano = $planosPendentes[$paiId];
             foreach (['refile', 'sobra'] as $tipo) {
                 $geo = is_array($plano[$tipo] ?? null) ? $plano[$tipo] : null;
@@ -1825,23 +1859,27 @@ class OrdemProducaoService
                 if (bccomp((string) ($geo['qtde'] ?? '0'), '0', PadraoDecimal::SCALE_QTY) <= 0) {
                     continue;
                 }
-                $out[] = [
-                    'lote_pai_id' => $paiId,
-                    'tipo' => $tipo,
-                    'endereco_id' => $endId,
-                ];
+                $chave = $paiId.'-'.$tipo;
+                if (($locaisPorChave[$chave] ?? 0) > 0) {
+                    continue;
+                }
+                if ($endId <= 0) {
+                    $semLocal[] = $pai?->codigo ?: (string) $paiId;
+                    continue;
+                }
+                $locaisPorChave[$chave] = $endId;
             }
         }
         if ($semLocal !== []) {
             throw ValidationException::withMessages([
                 'locais' => [
                     'O volume '.($semLocal[0]).' não tem local de origem. '
-                    .'Marque o local no mapa ou devolva em «O que volta ao estoque» com local explícito.',
+                    .'Marque o local no mapa ou informe o local da sobra em «O que volta ao estoque».',
                 ],
             ]);
         }
 
-        return $out;
+        return $locaisPorChave;
     }
 
     /**

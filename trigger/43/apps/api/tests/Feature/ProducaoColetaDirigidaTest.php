@@ -1588,6 +1588,60 @@ class ProducaoColetaDirigidaTest extends TestCase
         $this->assertNotContains($this->loteVencido->id, $aDevolver);
     }
 
+    public function test_devolver_passa_herda_local_do_volume_pai_sem_payload(): void
+    {
+        Sanctum::actingAs($this->user);
+
+        $item = PedidoItem::query()->findOrFail($this->op->pedido_item_id);
+        $item->especificacao = ['largura_cm' => '5.25', 'colunas' => 4];
+        $item->save();
+        $this->matPapel->qtde_planejada = '80.0000';
+        $this->matPapel->save();
+
+        $this->withHeaders($this->h())->postJson(
+            "/api/v1/ordens-producao/{$this->op->id}/requisitar",
+            [
+                'material_id' => $this->matPapel->id,
+                'volumes' => [
+                    ['lote_id' => $this->loteVencido->id, 'qtde' => '100.0000'],
+                ],
+            ]
+        )->assertOk();
+
+        $show = $this->withHeaders($this->h())->getJson("/api/v1/ordens-producao/{$this->op->id}");
+        $papel = collect($show->json('data.materiais'))->firstWhere('componente', 'PAPEL');
+        $aDev = collect($papel['retirada']['volumes_a_devolver'] ?? [])
+            ->firstWhere('lote_id', $this->loteVencido->id);
+        $this->assertNotNull($aDev);
+        $qtdeDev = (string) ($aDev['qtde_partida_retorno'] ?? $aDev['qtde_retirar']);
+        $localPai = (int) $this->loteVencido->endereco_id;
+        $this->assertGreaterThan(0, $localPai);
+
+        // Sem «locais» no payload — motor herda o endereço do volume que saiu.
+        $devolver = $this->withHeaders($this->h())->postJson(
+            "/api/v1/estoque/retiradas/{$this->op->id}/devolver",
+            [
+                'material_id' => $this->matPapel->id,
+                'motivo' => 'Passa — herdar local do pai',
+                'volumes' => [
+                    ['lote_id' => $this->loteVencido->id, 'qtde' => $qtdeDev],
+                ],
+            ]
+        );
+        $devolver->assertOk();
+        $papelDev = collect($devolver->json('data.materiais'))->firstWhere('componente', 'PAPEL');
+        $this->assertSame('devolvido', $papelDev['partida_prevista'][0]['status'] ?? null);
+        $gerados = $papelDev['partida_prevista'][0]['volumes_gerados'] ?? [];
+        $this->assertCount(1, $gerados);
+        $this->assertSame($localPai, (int) ($gerados[0]['endereco_id'] ?? 0));
+        $novo = EstoqueLote::query()
+            ->where('empresa_id', $this->empresa->id)
+            ->where('id', (int) $gerados[0]['lote_id'])
+            ->first();
+        $this->assertNotNull($novo);
+        $this->assertSame($localPai, (int) $novo->endereco_id);
+    }
+
     public function test_payload_ui_com_qtde_soma_parcial_nao_redefine_necessidade(): void
     {
         Sanctum::actingAs($this->user);
@@ -1700,7 +1754,7 @@ class ProducaoColetaDirigidaTest extends TestCase
         $this->assertSame('120.0000', $papel['qtde_disponivel']);
     }
 
-    public function test_devolver_partida_sem_locais_recusa(): void
+    public function test_devolver_partida_sem_locais_recusa_quando_pai_sem_endereco(): void
     {
         Sanctum::actingAs($this->user);
 
@@ -1726,6 +1780,10 @@ class ProducaoColetaDirigidaTest extends TestCase
         $aDev = collect($papelShow['retirada']['volumes_a_devolver'] ?? [])
             ->firstWhere('lote_id', $this->loteVigente->id);
         $qtdeDev = (string) ($aDev['qtde_partida_retorno'] ?? $aDev['qtde_retirar']);
+
+        // Pai sem origem: herança não cobre — payload sem «locais» continua 422.
+        $this->loteVigente->endereco_id = null;
+        $this->loteVigente->save();
 
         $semLocal = $this->withHeaders($this->h())->postJson(
             "/api/v1/estoque/retiradas/{$this->op->id}/devolver",

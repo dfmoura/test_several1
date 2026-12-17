@@ -1323,7 +1323,10 @@ export function OpInsumosReservados({ op, podeEstoque, canWrite, onOp }: Props) 
                         </span>
                       </h4>
                       <div className="btn-row" style={{ margin: 0, gap: '0.35rem' }}>
-                        {estado === 'ja_saiu' && aberta && canWrite ? (
+                        {estado === 'ja_saiu' &&
+                        aberta &&
+                        canWrite &&
+                        !(metragem && (balancoSaiu?.passaM2 ?? 0) > 1e-4) ? (
                           <button
                             type="button"
                             className="btn btn-secondary btn-sm"
@@ -1335,6 +1338,15 @@ export function OpInsumosReservados({ op, podeEstoque, canWrite, onOp }: Props) 
                           >
                             Devolver
                           </button>
+                        ) : null}
+                        {estado === 'ja_saiu' &&
+                        aberta &&
+                        canWrite &&
+                        metragem &&
+                        (balancoSaiu?.passaM2 ?? 0) > 1e-4 ? (
+                          <span className="form-hint" style={{ margin: 0 }}>
+                            Passa abaixo · Confirmar devolução
+                          </span>
                         ) : null}
                         {estado === 'ja_saiu' && aberta && !canWrite && podeEstoque ? (
                           <Link

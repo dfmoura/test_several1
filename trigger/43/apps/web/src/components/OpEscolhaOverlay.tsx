@@ -144,6 +144,10 @@ export function OpEscolhaOverlay({
       : '',
   );
   const bobinasVolta = useMemo(() => bobinasRetornoPendentes(material), [material]);
+  const baixados = useMemo(
+    () => material.retirada?.volumes_baixados ?? [],
+    [material],
+  );
   const [locaisBobina, setLocaisBobina] = useState<Record<string, string>>({});
   const [enderecos, setEnderecos] = useState<LocalSaldo[]>([]);
   const [filtro, setFiltro] = useState<VolumeFiltroEstado>(VOLUME_FILTRO_VAZIO);
@@ -249,6 +253,41 @@ export function OpEscolhaOverlay({
       vivo = false;
     };
   }, [podeDevolver, bobinasVolta.length]);
+
+  /** Locais cadastrados + do volume pai (ex.: L0012) se a lista vier incompleta. */
+  const enderecosEfetivos = useMemo(() => {
+    const map = new Map<number, LocalSaldo>();
+    for (const l of enderecos) {
+      if (l.id > 0) map.set(l.id, l);
+    }
+    for (const v of baixados) {
+      const id = v.endereco?.id ?? 0;
+      if (id <= 0 || map.has(id)) continue;
+      map.set(id, { id, codigo: v.endereco?.codigo ?? String(id) });
+    }
+    return [...map.values()].sort((a, b) =>
+      (rotuloLocal(a) || a.codigo).localeCompare(rotuloLocal(b) || b.codigo, 'pt-BR'),
+    );
+  }, [enderecos, baixados]);
+
+  // Happy path Passa: Local da sobra = local do volume que saiu (L0012 → sobra).
+  useEffect(() => {
+    if (!podeDevolver || bobinasVolta.length === 0) return;
+    setLocaisBobina((prev) => {
+      let mudou = false;
+      const next = { ...prev };
+      for (const b of bobinasVolta) {
+        const chave = chaveLocalRetorno(b.lote_pai_id, b.tipo);
+        if (Number(next[chave] ?? 0) > 0) continue;
+        const pai = baixados.find((v) => v.lote_id === b.lote_pai_id && !v.avariado);
+        const id = pai?.endereco?.id ?? 0;
+        if (id <= 0) continue;
+        next[chave] = String(id);
+        mudou = true;
+      }
+      return mudou ? next : prev;
+    });
+  }, [podeDevolver, bobinasVolta, baixados]);
 
   const escolhidos = vols.filter((v) => v.lote_id && marcados[v.lote_id]);
   const mesmoSku =
@@ -716,7 +755,7 @@ export function OpEscolhaOverlay({
                                   }}
                                 >
                                   <option value="">Escolher local</option>
-                                  {enderecos.map((l) => (
+                                  {enderecosEfetivos.map((l) => (
                                     <option key={l.id} value={String(l.id)}>
                                       {rotuloLocal(l) || l.codigo}
                                     </option>
