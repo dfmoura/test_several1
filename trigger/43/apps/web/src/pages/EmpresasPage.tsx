@@ -116,6 +116,8 @@ type PerfilFiscalDiagnostico = {
   regime: string | null;
   exige_perfil: boolean;
   perfil_completo: boolean;
+  completo_venda_pa?: boolean;
+  completo_venda_rev?: boolean;
   apto_emissao_regime: boolean;
   mensagem: string;
 };
@@ -131,8 +133,31 @@ type PerfilFiscalOperacao = {
   ativo: boolean;
 };
 
+type PerfilFiscalLinha = {
+  id: number;
+  operacao_codigo: string | null;
+  operacao_finalidade: string | null;
+  vigencia_inicio: string | null;
+  vigencia_fim: string | null;
+  ativo: boolean;
+  aplica_crt: number[] | null;
+  csosn: string | null;
+  cst_icms: string | null;
+  p_icms: string | null;
+  cst_pis: string | null;
+  p_pis: string | null;
+  cst_cofins: string | null;
+  p_cofins: string | null;
+  cst_ipi: string | null;
+  c_enq: string | null;
+  p_ipi: string | null;
+  base_legal_icms: string | null;
+  eh_default: boolean;
+};
+
 type PerfilFiscalPainel = {
   operacoes: PerfilFiscalOperacao[];
+  perfis: PerfilFiscalLinha[];
   diagnostico: PerfilFiscalDiagnostico;
 };
 
@@ -1739,23 +1764,57 @@ export function EmpresasPage() {
                     >
                       {perfilPainel.diagnostico.mensagem}
                     </div>
+                    {perfilPainel.perfis?.length ? (
+                      <div className="produto-orientacao" style={{ marginBottom: '0.85rem' }}>
+                        <p className="produto-orientacao-lead">
+                          <strong>Perfis vigentes</strong>
+                        </p>
+                        <ul className="form-hint" style={{ margin: 0, paddingLeft: '1.1rem' }}>
+                          {perfilPainel.perfis
+                            .filter((p) => p.ativo && !p.vigencia_fim)
+                            .map((p) => (
+                              <li key={p.id}>
+                                {(p.operacao_finalidade ?? '—') +
+                                  (p.eh_default ? ' · default' : '') +
+                                  ' · CRT ' +
+                                  (Array.isArray(p.aplica_crt)
+                                    ? p.aplica_crt.join('/')
+                                    : '—') +
+                                  (p.csosn
+                                    ? ` · CSOSN ${p.csosn}`
+                                    : p.cst_icms
+                                      ? ` · CST ${p.cst_icms}` +
+                                        (p.p_icms ? ` ${p.p_icms}%` : '')
+                                      : '') +
+                                  (p.cst_pis
+                                    ? ` · PIS ${p.cst_pis}/${p.p_pis ?? '0'}%`
+                                    : '') +
+                                  (p.cst_ipi ? ` · IPI ${p.cst_ipi}` : '')}
+                              </li>
+                            ))}
+                        </ul>
+                      </div>
+                    ) : null}
                     {perfilPainel.diagnostico.exige_perfil && canEdit && selected ? (
                       <PerfilFiscalAssistente
                         key={selected.id}
                         operacoes={perfilPainel.operacoes}
+                        regime={perfilPainel.diagnostico.regime ?? selected.regime}
                         saving={perfilSaving}
                         onLocalError={(msg) => setError(msg)}
                         onSave={async (payload) => {
                           setPerfilSaving(true);
                           setError('');
                           try {
-                            const res = await api.post<{
+                            await api.post<{
                               data: { diagnostico: PerfilFiscalDiagnostico };
                             }>('/perfis-fiscais/regime-normal', payload, selected.id);
                             setMessage('Perfil fiscal de regime normal ativado.');
-                            setPerfilPainel((p) =>
-                              p ? { ...p, diagnostico: res.data.diagnostico } : p,
+                            const painel = await api.get<{ data: PerfilFiscalPainel }>(
+                              '/perfis-fiscais',
+                              selected.id,
                             );
+                            setPerfilPainel(painel.data);
                           } catch (err) {
                             setError(fieldErrors(err));
                           } finally {

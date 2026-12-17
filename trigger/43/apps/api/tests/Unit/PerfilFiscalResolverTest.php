@@ -36,6 +36,29 @@ class PerfilFiscalResolverTest extends TestCase
         $this->assertSame(FiscalSaidaDefaults::CSOSN_SIMPLES, $trib['csosn']);
     }
 
+    public function test_crt2_sublimite_e_simples_nao_exige_perfil_cst(): void
+    {
+        $empresa = Empresa::query()->create([
+            'codigo' => 'EMP-PF-CRT2',
+            'razao_social' => 'Sublimite LTDA',
+            'cnpj' => '00000000000191',
+            'regime' => 'SIMPLES_NACIONAL',
+            'crt' => 2,
+            'uf' => 'MG',
+            'situacao' => 'ATIVA',
+        ]);
+
+        $resolver = app(PerfilFiscalResolver::class);
+        $this->assertFalse($resolver->exigePerfilConfigurado($empresa));
+        $this->assertTrue($resolver->perfilEmitenteCompleto($empresa));
+
+        app(PerfilFiscalSeedService::class)->ensureCanonicos($empresa);
+        $trib = $resolver->paraItem($empresa->fresh(), 'PA-ETQ', null, 'MG', 'MG');
+        $this->assertSame('perfil', $trib['fonte']);
+        $this->assertSame(FiscalSaidaDefaults::CSOSN_SIMPLES, $trib['csosn']);
+        $this->assertNull($trib['cst_icms']);
+    }
+
     public function test_crt3_sem_perfil_incompleto_com_perfil_completo(): void
     {
         $empresa = Empresa::query()->create([
@@ -69,6 +92,8 @@ class PerfilFiscalResolverTest extends TestCase
         ]);
 
         $this->assertTrue($resolver->perfilEmitenteCompleto($empresa->fresh()));
+        $this->assertTrue($resolver->perfilFinalidadeCompleto($empresa->fresh(), 'VENDA_PA'));
+        $this->assertFalse($resolver->perfilFinalidadeCompleto($empresa->fresh(), 'VENDA_REV'));
 
         $trib = $resolver->paraItem($empresa->fresh(), 'PA-ETQ', null, 'MG', 'SP');
         $this->assertSame('perfil', $trib['fonte']);

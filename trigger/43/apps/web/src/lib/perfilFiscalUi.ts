@@ -50,14 +50,22 @@ export const PIS_COFINS_PRESETS: Record<
   },
 };
 
+/** Sugestão de UX a partir do regime da EMP — contador pode alterar. */
+export function sugerirPisCofinsModo(regime?: string | null): PisCofinsModo {
+  const r = (regime ?? '').toUpperCase();
+  if (r === 'LUCRO_REAL') return 'nao_cumulativo';
+  return 'cumulativo';
+}
+
 export function defaultPerfilFiscalPayload(
   op?: Pick<PerfilFiscalOperacaoOpcao, 'cfop_interno' | 'cfop_interestadual' | 'nat_op'> | null,
+  regime?: string | null,
 ): PerfilFiscalRegimePayload {
   return {
     finalidade: 'VENDA_PA',
     cst_icms: '00',
     p_icms: '',
-    ...applyPisCofinsModo('cumulativo'),
+    ...applyPisCofinsModo(sugerirPisCofinsModo(regime)),
     ...applyIpiModo('nao_tributado', '', '0'),
     base_legal_icms: '',
     cfop_interno: op?.cfop_interno ?? '5101',

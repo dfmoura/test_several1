@@ -6,6 +6,7 @@ use App\Models\Empresa;
 use App\Models\OperacaoFiscal;
 use App\Models\PerfilFiscal;
 use App\Models\Produto;
+use App\Services\Cadastros\EmpresaFiscalRules;
 use App\Support\PadraoDecimal;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
@@ -17,13 +18,12 @@ use Illuminate\Support\Carbon;
 class PerfilFiscalResolver
 {
     /**
-     * CRT ∉ {1,4} exige perfil ativo e completo (sem CST 40 silencioso).
+     * Só CRT 3 (regime normal) exige perfil CST completo.
+     * CRT 1/2/4 usam CSOSN canônico — sem inventar alíquota.
      */
     public function exigePerfilConfigurado(Empresa $empresa): bool
     {
-        $crt = (int) ($empresa->crt ?? 0);
-
-        return ! in_array($crt, [1, 4], true);
+        return EmpresaFiscalRules::isCrtRegimeNormal((int) ($empresa->crt ?? 0));
     }
 
     /**
@@ -122,7 +122,7 @@ class PerfilFiscalResolver
     }
 
     /**
-     * Regime normal: CST ICMS + PIS/COFINS; IPI na VENDA_PA; base legal se CST isento.
+     * Gate do emitente: VENDA_PA completa (produção). REV é checado no checklist por item.
      */
     public function perfilEmitenteCompleto(Empresa $empresa, ?CarbonInterface $em = null): bool
     {
@@ -130,9 +130,28 @@ class PerfilFiscalResolver
             return true;
         }
 
+        return $this->perfilFinalidadeCompleto($empresa, OperacaoFiscal::FINALIDADE_VENDA_PA, $em);
+    }
+
+    /**
+     * Regime normal: CST ICMS + PIS/COFINS; IPI só em VENDA_PA; base legal se CST isento.
+     */
+    public function perfilFinalidadeCompleto(
+        Empresa $empresa,
+        string $finalidade,
+        ?CarbonInterface $em = null,
+    ): bool {
+        if (! $this->exigePerfilConfigurado($empresa)) {
+            return true;
+        }
+
+        if (! in_array($finalidade, OperacaoFiscal::FINALIDADES, true)) {
+            return false;
+        }
+
         $crt = (int) ($empresa->crt ?? 0);
         $em = $em ?? Carbon::today();
-        $op = $this->operacaoAtiva($empresa, OperacaoFiscal::FINALIDADE_VENDA_PA);
+        $op = $this->operacaoAtiva($empresa, $finalidade);
         if ($op === null) {
             return false;
         }
@@ -165,10 +184,12 @@ class PerfilFiscalResolver
             }
         }
 
-        $cstIpi = preg_replace('/\D/', '', (string) ($perfil->cst_ipi ?? '')) ?: '';
-        $cEnq = preg_replace('/\D/', '', (string) ($perfil->c_enq ?? '')) ?: '';
-        if (strlen($cstIpi) !== 2 || strlen($cEnq) !== 3) {
-            return false;
+        if ($finalidade === OperacaoFiscal::FINALIDADE_VENDA_PA) {
+            $cstIpi = preg_replace('/\D/', '', (string) ($perfil->cst_ipi ?? '')) ?: '';
+            $cEnq = preg_replace('/\D/', '', (string) ($perfil->c_enq ?? '')) ?: '';
+            if (strlen($cstIpi) !== 2 || strlen($cEnq) !== 3) {
+                return false;
+            }
         }
 
         return true;

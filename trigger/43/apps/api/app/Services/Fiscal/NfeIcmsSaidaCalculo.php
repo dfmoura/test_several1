@@ -3,6 +3,7 @@
 namespace App\Services\Fiscal;
 
 use App\Models\Empresa;
+use App\Services\Cadastros\EmpresaFiscalRules;
 use App\Support\PadraoDecimal;
 
 /**
@@ -30,7 +31,7 @@ final class NfeIcmsSaidaCalculo
         $modBc = (int) ($trib['mod_bc'] ?? 3);
         $csosn = preg_replace('/\D/', '', (string) ($csosnFallback ?: ($trib['csosn'] ?? ''))) ?: '';
 
-        if (in_array($crt, [1, 4], true)) {
+        if (EmpresaFiscalRules::isCrtSimples($crt)) {
             $cod = $csosn !== '' ? $csosn : FiscalSaidaDefaults::CSOSN_SIMPLES;
             if (! in_array($cod, ['102', '103', '300', '400'], true)) {
                 $cod = FiscalSaidaDefaults::CSOSN_SIMPLES;

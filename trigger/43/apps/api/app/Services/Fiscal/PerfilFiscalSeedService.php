@@ -80,6 +80,8 @@ class PerfilFiscalSeedService
 
     private function ensurePerfilSimplesDefault(Empresa $empresa, OperacaoFiscal $op): int
     {
+        $crtsSimples = [1, 2, 4];
+
         $existe = PerfilFiscal::query()
             ->where('empresa_id', $empresa->id)
             ->where('operacao_fiscal_id', $op->id)
@@ -88,9 +90,17 @@ class PerfilFiscalSeedService
                 $q->whereNull('grupo_tributario')->orWhere('grupo_tributario', '');
             })
             ->get()
-            ->first(fn (PerfilFiscal $p) => $p->aplicaCrt(1) || $p->aplicaCrt(4));
+            ->first(fn (PerfilFiscal $p) => $p->aplicaCrt(1) || $p->aplicaCrt(2) || $p->aplicaCrt(4));
 
         if ($existe) {
+            $atual = array_map('intval', is_array($existe->aplica_crt) ? $existe->aplica_crt : []);
+            $faltam = array_values(array_diff($crtsSimples, $atual));
+            if ($faltam !== []) {
+                $existe->update([
+                    'aplica_crt' => array_values(array_unique(array_merge($atual, $crtsSimples))),
+                ]);
+            }
+
             return 0;
         }
 
@@ -100,7 +110,7 @@ class PerfilFiscalSeedService
             'vigencia_inicio' => now()->toDateString(),
             'vigencia_fim' => null,
             'ativo' => true,
-            'aplica_crt' => [1, 4],
+            'aplica_crt' => $crtsSimples,
             'csosn' => FiscalSaidaDefaults::CSOSN_SIMPLES,
             'cst_icms' => null,
             'p_icms' => null,

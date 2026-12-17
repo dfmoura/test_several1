@@ -94,6 +94,21 @@ class EmpresaFiscalRules
     }
 
     /**
+     * CRT de emissão via CSOSN (Simples / sublimite / MEI) — alinhado ao Focus opSimp.
+     * CRT 2 permanece no Simples Nacional (excesso de sublimite); não é regime normal.
+     */
+    public static function isCrtSimples(int $crt): bool
+    {
+        return in_array($crt, [self::CRT_SIMPLES, self::CRT_SIMPLES_SUBLIMITE, self::CRT_MEI], true);
+    }
+
+    /** CRT 3 — exige perfil com CST/alíquotas (ADR_PERFIL_FISCAL_OPERACAO). */
+    public static function isCrtRegimeNormal(int $crt): bool
+    {
+        return $crt === self::CRT_NORMAL;
+    }
+
+    /**
      * @return array{regime: string, crt: int}
      */
     public static function syncCrt(array $data, array $current = []): array

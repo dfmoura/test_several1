@@ -3,6 +3,7 @@
 namespace App\Services\Fiscal;
 
 use App\Models\FaturamentoItem;
+use App\Services\Cadastros\EmpresaFiscalRules;
 
 /**
  * xProd e texto de tributos da NF-e.
@@ -64,7 +65,7 @@ final class NfeItemTexto
      */
     public static function complementoTributos(int $crt, array $trib = []): string
     {
-        if (in_array($crt, [1, 4], true)) {
+        if (EmpresaFiscalRules::isCrtSimples($crt)) {
             $csosn = preg_replace('/\D/', '', (string) ($trib['csosn'] ?? '')) ?: FiscalSaidaDefaults::CSOSN_SIMPLES;
 
             return 'ICMS CSOSN '.$csosn

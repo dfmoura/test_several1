@@ -5,6 +5,7 @@ namespace App\Services\Fiscal;
 use App\Models\Empresa;
 use App\Models\Faturamento;
 use App\Models\FaturamentoItem;
+use App\Models\OperacaoFiscal;
 use App\Models\Pedido;
 use App\Services\Cadastros\EmpresaFiscalRules;
 use App\Services\Cadastros\ParceiroFiscalRules;
@@ -15,7 +16,7 @@ use App\Support\PadraoDecimal;
 /**
  * Plano dual NF-e / NFS-e e checklist pré-emissão.
  * Não bloqueia o FAT — só decide se a emissão SEFAZ (NF-e) pode sair.
- * Fase 0 (ADR_PERFIL_FISCAL_OPERACAO): CRT ∉ {1,4} e PA/REV sem NCM 8 dígitos bloqueiam.
+ * Fase 0 (ADR_PERFIL_FISCAL_OPERACAO): CRT 3 e PA/REV sem NCM 8 dígitos bloqueiam.
  */
 class EmissaoFiscalChecklist
 {
@@ -81,7 +82,7 @@ class EmissaoFiscalChecklist
         }
 
         if ($precisaNfe) {
-            $pendencias = array_merge($pendencias, $this->pendenciasPerfilFiscalEmitente($empresa));
+            $pendencias = array_merge($pendencias, $this->pendenciasPerfilFiscalEmitente($empresa, $itensFat));
             $pendencias = array_merge($pendencias, $this->pendenciasNcmItensNfe($empresa, $pedido, $itensFat));
             $pendencias = array_merge($pendencias, $this->pendenciasModelosNfe($pedido, $itensFat));
         }
@@ -250,21 +251,45 @@ class EmissaoFiscalChecklist
      *
      * @return list<string>
      */
-    private function pendenciasPerfilFiscalEmitente(Empresa $empresa): array
+    /**
+     * @param  list<array<string, mixed>>  $itensFat
+     * @return list<string>
+     */
+    private function pendenciasPerfilFiscalEmitente(Empresa $empresa, array $itensFat = []): array
     {
         if (! $this->perfilFiscal->exigePerfilConfigurado($empresa)) {
             return [];
         }
 
-        if ($this->perfilFiscal->perfilEmitenteCompleto($empresa)) {
-            return [];
+        $crt = (int) ($empresa->crt ?? 0);
+        $pendencias = [];
+
+        if (! $this->perfilFiscal->perfilEmitenteCompleto($empresa)) {
+            $pendencias[] = 'Emitente NF-e: regime normal (CRT '.$crt.') exige perfil fiscal VENDA_PA — ver ADR_PERFIL_FISCAL_OPERACAO.';
         }
 
-        $crt = (int) ($empresa->crt ?? 0);
+        if ($this->fatTemRevenda($itensFat)
+            && ! $this->perfilFiscal->perfilFinalidadeCompleto($empresa, OperacaoFiscal::FINALIDADE_VENDA_REV)
+        ) {
+            $pendencias[] = 'Emitente NF-e: item de revenda exige perfil fiscal VENDA_REV (CRT '.$crt.') — Empresas → Perfil fiscal.';
+        }
 
-        return [
-            'Emitente NF-e: regime normal (CRT '.$crt.') exige perfil fiscal configurado — ver ADR_PERFIL_FISCAL_OPERACAO.',
-        ];
+        return $pendencias;
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $itensFat
+     */
+    private function fatTemRevenda(array $itensFat): bool
+    {
+        foreach ($itensFat as $linha) {
+            $fam = (string) ($linha['familia_fiscal'] ?? '');
+            if (FiscalSaidaDefaults::isRevenda($fam)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

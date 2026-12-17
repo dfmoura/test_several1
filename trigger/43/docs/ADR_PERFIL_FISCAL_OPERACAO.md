@@ -1,7 +1,7 @@
 # ADR — Perfil fiscal de operação (compra / venda / EMP)
 
-**Status:** Aceito (Fases 0–1 + **1b** nesta fatia; Fases 2–4 planejadas)  
-**Data:** 2026-12-15  
+**Status:** Aceito (Fases 0–1 + **1b** + **1c** endurecimento; Fases 2–4 planejadas)  
+**Data:** 2026-12-15 · emenda 2026-12-17  
 **Contexto:** cadastro de impostos compra/venda e da EMP · espelho NF-e · emissão SEFAZ  
 **Relacionada:** `ADR_ENTRADA_XML_ESPELHO.md` · `ADR_EMISSAO_NFE_SEFAZ_DIRETO.md` · `ADR_EMISSAO_NFE_NFSE.md` · `ADR_NATUREZAS_GERENCIAIS.md` · `ADR_OPERACOES_SAIDA.md` · estudo `../32` (`VERIFICACAO_IMPOSTO_ORCAMENTO.txt`) · parecer Contabilidade Maná (NF-e 108/109)
 
@@ -32,11 +32,15 @@ EMP:    regime/CRT vigentes; perfil só ativo com vigência válida
 
 | Fase | Entrega | Estado |
 |------|---------|--------|
-| **0** | Checklist: CRT ∉ {1,4} bloqueia sem perfil; PA/REV sem NCM 8 dígitos bloqueia; espelho compra expõe `v_bc` / `p_ipi` | **Feito** |
+| **0** | Checklist: CRT 3 bloqueia sem perfil; PA/REV sem NCM 8 dígitos bloqueia; espelho compra expõe `v_bc` / `p_ipi` | **Feito** |
 | **1** | Tabelas `operacoes_fiscais` + `perfis_fiscais` (EMP, vigência); `grupo_tributario` no SKU; `PerfilFiscalResolver`; seed Simples = comportamento atual; Lucro Real inativo até contador ativar; checklist/emissão usam resolver; UX Empresas → Perfil fiscal | **Feito** |
-| **1b** | Emissão regime normal: PIS/COFINS com BC/alíquota; grupo IPI (`cst_ipi`/`c_enq`/`p_ipi`); base legal ICMS se CST 40/41/50; base IBS/CBS exclui ICMS/PIS/COFINS; `cobr`/`pag` coerentes com TIT (sinal+saldo); DANFE ecoa o XML | **Esta fatia** |
-| **2** | ORC `imposto_pct` consome perfil (ADR própria; motor R1–R20) | Depois |
+| **1b** | Emissão regime normal: PIS/COFINS com BC/alíquota; grupo IPI (`cst_ipi`/`c_enq`/`p_ipi`); base legal ICMS se CST 40/41/50; base IBS/CBS exclui ICMS/PIS/COFINS; `cobr`/`pag` coerentes com TIT (sinal+saldo); DANFE ecoa o XML | **Feito** |
+| **1c** | CRT 2 = Simples (CSOSN); seed `aplica_crt` [1,2,4]; checklist VENDA_REV só com item REV; diagnóstico PA/REV; UX finalidade + sugestão PIS pelo regime EMP; espelho de perfis vigentes | **Esta fatia** |
+| **2** | ORC `imposto_pct` consome perfil (ADR própria; motor R1–R20) | Depois — só com ADR do ORC |
+| **2b** | Exceções NCM/grupo na UX (resolver já aceita) | Depois — quando contador pedir 2º enquadramento |
+| **2c** | Alíquota/CFOP por UF ou tipo de destinatário | Depois — ADR própria; sem tabela 4/7/12% inventada |
 | **3** | Compra: perfil só sugere; OC estimativa pode usar perfil/TIPI como 3ª opção; confronto OC × XML | Depois |
+| **3b** | ICMS-ST / Difal / FCP | Depois — ADR própria (parecer Maná: NCM no anexo?) |
 | **4** | Virada Lucro Real: ativar perfis + créditos do espelho na mesma data | Depois |
 
 ### Fronteiras
@@ -54,8 +58,9 @@ EMP:    regime/CRT vigentes; perfil só ativo com vigência válida
 | `perfis_fiscais` | Vigência + `aplica_crt` + CSOSN ou CST/alíquotas; NCM/grupo opcionais |
 | `produtos.grupo_tributario` | Gancho para exceção (resolução futura) |
 | `PerfilFiscalResolver` | NCM > grupo > default op > `FiscalSaidaDefaults` |
-| Seed canônico | CRT 1/4 ativo = CSOSN 102; CRT 3 sem perfil até `POST /perfis-fiscais/regime-normal` |
+| Seed canônico | CRT 1/2/4 ativo = CSOSN 102; CRT 3 sem perfil até `POST /perfis-fiscais/regime-normal` |
 | UX | Empresas → aba **Perfil fiscal** (só edita regime normal com `empresas.gerir`) |
+| CRT Simples | `EmpresaFiscalRules::isCrtSimples` = {1,2,4} — alinhado ao Focus `opSimp`; CRT 2 **não** exige perfil CST |
 
 ### Superfície UX (contador)
 
@@ -68,15 +73,22 @@ Perguntas em português → códigos SEFAZ derivados no mesmo `perfis_fiscais` (
 
 A API permanece `POST /perfis-fiscais/regime-normal` com os campos técnicos; a UI só mapeia presets.
 
+## Caminho de implementação (travado)
+
+Ordem: **1c (feita)** → 2b só com demanda → 2c/3b só com parecer → Fase 2 ORC com ADR própria → Fase 3 compra → Fase 4 virada.
+
+Não pular para ST/Difal/matriz UF “porque o concorrente tem”. Não inventar alíquota no seed. Contador grava; ERP emite.
+
 ## Proibido
 
 1. Matriz completa NCM × natureza × UF na Fase 0/1 sem contador e sem ADR de expansão.  
 2. Recalcular imposto do XML de compra.  
-3. Emitir CRT 2/3 como CST 40 “isento” silencioso.  
+3. Emitir CRT 3 como CST 40 “isento” silencioso; tratar CRT 2 como regime normal (CST).  
 4. Fallback silencioso de NCM (`48211000`) na emissão quando o SKU PA/REV não tem NCM 8 dígitos.  
 5. Fundir com `naturezas_gerenciais` ou reutilizar o nome `natureza_*` para operação fiscal.  
 6. Colunas fiscais no DANFE de **venda** com valores inventados (zeros) fora do perfil.  
-7. Ligar ORC ao perfil sem ADR própria da Fase 2.
+7. Ligar ORC ao perfil sem ADR própria da Fase 2.  
+8. Exigir perfil VENDA_REV no gate do emitente quando o FAT não tem item de revenda.
 
 ## Fora de escopo (Fases 2+)
 
@@ -110,3 +122,11 @@ A API permanece `POST /perfis-fiscais/regime-normal` com os campos técnicos; a 
 - [x] Checklist CRT 3 exige PIS/COFINS + IPI (VENDA_PA) + base legal se isento  
 - [x] DANFE: BC/ICMS do perfil; rótulo vNFTot sem sugerir cobrança ao cliente  
 - [x] Testes cobranca parecer + perfil CRT 3 com IPI  
+
+## Aceite (Fase 1c)
+
+- [x] `isCrtSimples` / `isCrtRegimeNormal` — CRT 2 usa CSOSN, não exige perfil CST  
+- [x] Seed canônico `aplica_crt` [1,2,4] + backfill de perfis [1,4]  
+- [x] `perfilFinalidadeCompleto` + checklist REV só com item REV  
+- [x] Diagnóstico `completo_venda_pa` / `completo_venda_rev`  
+- [x] UX: finalidade no assistente · sugestão PIS pelo regime · lista de perfis vigentes  

@@ -110,4 +110,31 @@ class PerfilFiscalRegimeNormalTest extends TestCase
             ->assertStatus(422)
             ->assertJsonValidationErrors(['c_enq']);
     }
+
+    public function test_painel_diagnostico_separa_pa_e_rev(): void
+    {
+        Sanctum::actingAs($this->admin);
+
+        $this->withHeader('X-Empresa-Id', (string) $this->empresa->id)
+            ->postJson('/api/v1/perfis-fiscais/regime-normal', [
+                'finalidade' => 'VENDA_PA',
+                'cst_icms' => '00',
+                'p_icms' => '18',
+                'cst_pis' => '01',
+                'p_pis' => '0.65',
+                'cst_cofins' => '01',
+                'p_cofins' => '3',
+                'cst_ipi' => '53',
+                'c_enq' => '999',
+                'p_ipi' => '0',
+            ])
+            ->assertOk();
+
+        $this->withHeader('X-Empresa-Id', (string) $this->empresa->id)
+            ->getJson('/api/v1/perfis-fiscais')
+            ->assertOk()
+            ->assertJsonPath('data.diagnostico.completo_venda_pa', true)
+            ->assertJsonPath('data.diagnostico.completo_venda_rev', false)
+            ->assertJsonPath('data.diagnostico.apto_emissao_regime', true);
+    }
 }

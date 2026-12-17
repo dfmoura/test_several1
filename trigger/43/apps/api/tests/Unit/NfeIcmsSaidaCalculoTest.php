@@ -30,6 +30,25 @@ class NfeIcmsSaidaCalculoTest extends TestCase
         $this->assertSame(FiscalSaidaDefaults::CSOSN_SIMPLES, $calc['cst_ou_csosn']);
     }
 
+    public function test_crt2_sublimite_usa_csosn_como_simples(): void
+    {
+        $empresa = new Empresa(['crt' => 2]);
+        $calc = (new NfeIcmsSaidaCalculo)->valores(
+            $empresa,
+            [
+                'cst_icms' => '00',
+                'csosn' => FiscalSaidaDefaults::CSOSN_SIMPLES,
+                'p_icms' => '18.0000',
+                'mod_bc' => 3,
+            ],
+            '1000.00',
+        );
+
+        $this->assertSame('ICMSSN102', $calc['grupo']);
+        $this->assertSame('0.00', $calc['v_bc']);
+        $this->assertSame(FiscalSaidaDefaults::CSOSN_SIMPLES, $calc['cst_ou_csosn']);
+    }
+
     public function test_cst00_aplica_bc_e_aliquota_do_perfil(): void
     {
         $empresa = new Empresa(['crt' => 3]);

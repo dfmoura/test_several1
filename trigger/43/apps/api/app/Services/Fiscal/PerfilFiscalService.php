@@ -60,15 +60,30 @@ class PerfilFiscalService
     public function diagnostico(Empresa $empresa): array
     {
         $exige = $this->resolver->exigePerfilConfigurado($empresa);
-        $completo = $this->resolver->perfilEmitenteCompleto($empresa);
+        $completoPa = $this->resolver->perfilFinalidadeCompleto(
+            $empresa,
+            OperacaoFiscal::FINALIDADE_VENDA_PA,
+        );
+        $completoRev = $this->resolver->perfilFinalidadeCompleto(
+            $empresa,
+            OperacaoFiscal::FINALIDADE_VENDA_REV,
+        );
+        $completo = $completoPa;
 
         return [
             'crt' => (int) ($empresa->crt ?? 0),
             'regime' => $empresa->regime,
             'exige_perfil' => $exige,
             'perfil_completo' => $completo,
+            'completo_venda_pa' => $completoPa,
+            'completo_venda_rev' => $completoRev,
             'apto_emissao_regime' => ! $exige || $completo,
-            'mensagem' => $this->mensagemDiagnostico($exige, $completo, (int) ($empresa->crt ?? 0)),
+            'mensagem' => $this->mensagemDiagnostico(
+                $exige,
+                $completoPa,
+                $completoRev,
+                (int) ($empresa->crt ?? 0),
+            ),
         ];
     }
 
@@ -274,13 +289,16 @@ class PerfilFiscalService
         ];
     }
 
-    private function mensagemDiagnostico(bool $exige, bool $completo, int $crt): string
+    private function mensagemDiagnostico(bool $exige, bool $completoPa, bool $completoRev, int $crt): string
     {
         if (! $exige) {
-            return 'Regime Simples/MEI: emissão usa perfil canônico ou defaults (CSOSN 102).';
+            return 'Simples Nacional (CRT 1/2) ou MEI (CRT 4): emissão usa perfil canônico CSOSN 102 — sem alíquota inventada.';
         }
-        if ($completo) {
-            return 'Perfil fiscal de regime normal ativo e completo para CRT '.$crt.'.';
+        if ($completoPa && $completoRev) {
+            return 'Perfil fiscal de regime normal ativo para VENDA_PA e VENDA_REV (CRT '.$crt.').';
+        }
+        if ($completoPa) {
+            return 'VENDA_PA apta (CRT '.$crt.'). Configure VENDA_REV no assistente antes de faturar revenda.';
         }
 
         return 'Regime normal (CRT '.$crt.') exige perfil com CST ICMS, PIS/COFINS, IPI (VENDA_PA) e base legal se CST 40/41/50 — Empresas → Perfil fiscal.';

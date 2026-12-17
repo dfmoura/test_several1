@@ -20,15 +20,22 @@ import {
 
 type Props = {
   operacoes: PerfilFiscalOperacaoOpcao[];
+  regime?: string | null;
   saving: boolean;
   onSave: (payload: PerfilFiscalRegimePayload) => void | Promise<void>;
   onLocalError: (message: string) => void;
 };
 
-export function PerfilFiscalAssistente({ operacoes, saving, onSave, onLocalError }: Props) {
+export function PerfilFiscalAssistente({
+  operacoes,
+  regime,
+  saving,
+  onSave,
+  onLocalError,
+}: Props) {
   const pa = operacoes.find((o) => o.finalidade === 'VENDA_PA');
   const [form, setForm] = useState<PerfilFiscalRegimePayload>(() =>
-    defaultPerfilFiscalPayload(pa),
+    defaultPerfilFiscalPayload(pa, regime),
   );
 
   const icmsModo = inferIcmsModo(form.cst_icms);
@@ -45,7 +52,35 @@ export function PerfilFiscalAssistente({ operacoes, saving, onSave, onLocalError
 
       <div className="produto-orientacao" style={{ marginBottom: '0.85rem' }}>
         <p className="produto-orientacao-lead">
-          <strong>1. ICMS</strong> — a saída é tributada ou tem benefício?
+          <strong>1. Operação</strong> — produção ou revenda?
+        </p>
+        <div className="form-grid">
+          <div className="form-group span-2">
+            <label>Finalidade da venda</label>
+            <select
+              value={form.finalidade}
+              onChange={(e) => {
+                const finalidade = e.target.value;
+                const op = operacoes.find((o) => o.finalidade === finalidade);
+                setForm((f) => ({
+                  ...f,
+                  finalidade,
+                  cfop_interno: op?.cfop_interno ?? f.cfop_interno,
+                  cfop_interestadual: op?.cfop_interestadual ?? f.cfop_interestadual,
+                  nat_op: op?.nat_op ?? f.nat_op,
+                }));
+              }}
+            >
+              <option value="VENDA_PA">Venda de produção (PA)</option>
+              <option value="VENDA_REV">Venda de revenda (REV)</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div className="produto-orientacao" style={{ marginBottom: '0.85rem' }}>
+        <p className="produto-orientacao-lead">
+          <strong>2. ICMS</strong> — a saída é tributada ou tem benefício?
         </p>
         <div className="form-grid">
           <div className="form-group span-2">
@@ -135,7 +170,7 @@ export function PerfilFiscalAssistente({ operacoes, saving, onSave, onLocalError
 
       <div className="produto-orientacao" style={{ marginBottom: '0.85rem' }}>
         <p className="produto-orientacao-lead">
-          <strong>2. PIS / COFINS</strong> — regime da contribuição?
+          <strong>3. PIS / COFINS</strong> — regime da contribuição?
         </p>
         <div className="form-grid">
           <div className="form-group span-2">
@@ -153,6 +188,11 @@ export function PerfilFiscalAssistente({ operacoes, saving, onSave, onLocalError
           </div>
           <p className="form-hint span-2" style={{ margin: 0 }}>
             Grava CST 01 nos dois, com as alíquotas do regime escolhido.
+            {regime === 'LUCRO_REAL'
+              ? ' Sugestão inicial: não cumulativo (Lucro Real).'
+              : regime === 'LUCRO_PRESUMIDO'
+                ? ' Sugestão inicial: cumulativo (Lucro Presumido).'
+                : ''}
           </p>
         </div>
       </div>
@@ -160,7 +200,7 @@ export function PerfilFiscalAssistente({ operacoes, saving, onSave, onLocalError
       {exigeIpi ? (
         <div className="produto-orientacao" style={{ marginBottom: '0.85rem' }}>
           <p className="produto-orientacao-lead">
-            <strong>3. IPI</strong> — a saída de produto acabado paga IPI?
+            <strong>4. IPI</strong> — a saída de produto acabado paga IPI?
           </p>
           <div className="form-grid">
             <div className="form-group span-2">
@@ -227,7 +267,7 @@ export function PerfilFiscalAssistente({ operacoes, saving, onSave, onLocalError
 
       <div className="produto-orientacao" style={{ marginBottom: '0.85rem' }}>
         <p className="produto-orientacao-lead">
-          <strong>{exigeIpi ? '4' : '3'}. Resumo</strong> — o que será gravado no perfil
+          <strong>{exigeIpi ? '5' : '4'}. Resumo</strong> — o que será gravado no perfil
         </p>
         <ul className="form-hint" style={{ margin: 0, paddingLeft: '1.1rem' }}>
           {resumoPerfilFiscal(form).map((line) => (
@@ -239,26 +279,6 @@ export function PerfilFiscalAssistente({ operacoes, saving, onSave, onLocalError
       <details className="produto-avancado">
         <summary>Avançado — códigos SEFAZ e operação</summary>
         <div className="form-grid produto-avancado-grid">
-          <div className="form-group">
-            <label>Finalidade</label>
-            <select
-              value={form.finalidade}
-              onChange={(e) => {
-                const finalidade = e.target.value;
-                const op = operacoes.find((o) => o.finalidade === finalidade);
-                setForm((f) => ({
-                  ...f,
-                  finalidade,
-                  cfop_interno: op?.cfop_interno ?? f.cfop_interno,
-                  cfop_interestadual: op?.cfop_interestadual ?? f.cfop_interestadual,
-                  nat_op: op?.nat_op ?? f.nat_op,
-                }));
-              }}
-            >
-              <option value="VENDA_PA">Venda de PA</option>
-              <option value="VENDA_REV">Venda de revenda</option>
-            </select>
-          </div>
           <div className="form-group">
             <label>CST ICMS</label>
             <input
