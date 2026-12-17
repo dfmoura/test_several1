@@ -25,6 +25,7 @@ class OrdemCompraService
         private readonly CodigoGenerator $codigos,
         private readonly OrdemCompraEmailService $email,
         private readonly OcImpostoEstimativaService $impostoEstimativa,
+        private readonly DfeAmarrarService $dfeAmarrar,
     ) {}
 
     /**
@@ -210,6 +211,8 @@ class OrdemCompraService
         $this->assertEditavel($oc);
 
         DB::transaction(function () use ($oc) {
+            $empresa = Empresa::query()->findOrFail((int) $oc->empresa_id);
+            $this->dfeAmarrar->desamarrarPorOrdem($empresa, $oc);
             $oc->status = OrdemCompra::STATUS_CANCELADA;
             $oc->save();
             $oc->delete();
@@ -295,10 +298,14 @@ class OrdemCompraService
             ]);
         }
 
-        $oc->status = OrdemCompra::STATUS_CANCELADA;
-        $oc->save();
+        return DB::transaction(function () use ($oc) {
+            $empresa = Empresa::query()->findOrFail((int) $oc->empresa_id);
+            $this->dfeAmarrar->desamarrarPorOrdem($empresa, $oc);
+            $oc->status = OrdemCompra::STATUS_CANCELADA;
+            $oc->save();
 
-        return $this->show($oc);
+            return $this->show($oc->fresh());
+        });
     }
 
     /**

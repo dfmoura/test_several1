@@ -162,29 +162,41 @@ class DfeAmarrarXmlTest extends TestCase
         $this->assertSame('AMARRADA', $preview->json('data.documento.situacao'));
 
         $this->withHeaders($h)
-            ->postJson("/api/v1/dfe-documentos/{$doc->id}/sem-interesse")
+            ->postJson("/api/v1/dfe-documentos/{$doc->id}/desamarrar")
             ->assertOk()
-            ->assertJsonPath('data.situacao', 'SEM_INTERESSE');
+            ->assertJsonPath('data.situacao', 'DISPONIVEL')
+            ->assertJsonPath('data.ordem_compra', null);
 
-        // OC cancelada não recebe amarrar de outro doc
-        $doc2 = DfeDocumento::query()->create([
-            'empresa_id' => $empresa->id,
-            'nsu' => '000000000000099',
-            'chave' => str_repeat('9', 44),
-            'situacao' => DfeDocumento::SITUACAO_DISPONIVEL,
-            'xml_path' => $doc->xml_path,
-            'xml_sha256' => $doc->xml_sha256,
-            'data_emissao' => now()->toDateString(),
-        ]);
-
-        OrdemCompra::query()->whereKey($ocId)->update(['status' => OrdemCompra::STATUS_CANCELADA]);
+        $doc->refresh();
+        $this->assertNull($doc->ordem_compra_id);
 
         $this->withHeaders($h)
-            ->postJson("/api/v1/dfe-documentos/{$doc2->id}/amarrar", [
+            ->postJson("/api/v1/dfe-documentos/{$doc->id}/amarrar", [
+                'ordem_compra_id' => $ocId,
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.situacao', 'AMARRADA');
+
+        $this->withHeaders($h)
+            ->postJson("/api/v1/ordens-compra/{$ocId}/cancelar")
+            ->assertOk()
+            ->assertJsonPath('data.status', OrdemCompra::STATUS_CANCELADA);
+
+        $doc->refresh();
+        $this->assertNull($doc->ordem_compra_id);
+        $this->assertSame(DfeDocumento::SITUACAO_DISPONIVEL, $doc->situacao);
+
+        $this->withHeaders($h)
+            ->postJson("/api/v1/dfe-documentos/{$doc->id}/amarrar", [
                 'ordem_compra_id' => $ocId,
             ])
             ->assertStatus(422)
             ->assertJsonValidationErrors(['ordem_compra_id']);
+
+        $this->withHeaders($h)
+            ->postJson("/api/v1/dfe-documentos/{$doc->id}/sem-interesse")
+            ->assertOk()
+            ->assertJsonPath('data.situacao', 'SEM_INTERESSE');
     }
 
     public function test_comando_delta_so_enfileira_na_nuvem(): void

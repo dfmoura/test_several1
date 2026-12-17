@@ -188,18 +188,23 @@ Processo de compras ainda frouxo: a NF (caixa) chega antes da OC bem montada. De
 | `POST …/montar-oc/preview` + `POST …/montar-oc` | Mesmo cofre; sem segundo writer |
 | Fornecedor + de-para `cProd` → SKU | Reusa cadastros já existentes; gap explícito |
 | N dets → 1 linha (cProd) | Alinhado Exact/volume e ao assist de entrada |
-| qtde/preço = Σ qCom / unitário ponderado | OC próxima da nota no comercial |
+| Exact `NxLxC` → `composicao` na OC | Bobinas L×C na linha; qtde = área (M²) via `VolumeGeometria` — evita 180 M ≠ 1000 M |
+| Bloqueio Exact + SKU em M | Substrato Exact exige M2/M2 (`ADR_CADASTRO_INSUMO_VOLUME`); preview `unidade_incompativel` |
+| qtde/preço = Σ qCom / unitário ponderado | OC próxima da nota no comercial (sem Exact); com Exact, qtde vem da composição |
 | Create → `enviar()` → `amarrar()` no commit (1 transação) | NF já existe: “rascunho + enviar ao fornecedor” impede vínculo; ABERTA é o status amarrável; sem OC órfã se o vínculo falhar |
 | E-mail fail-soft no enviar | Formaliza mesmo sem SMTP/e-mail do PAR |
 | Não chama `receber()` | Estoque/TIT só na conferência humana |
 | Frete CIF/FOB com fallback seguro | OC só aceita 0/1; FOB sem transp → CIF + aviso |
 | UI Montar só em NOVA/DISPONIVEL | AMARRADA/RECEBIDA: abrir a OC vinculada — sem remontar |
+| Cancelar/excluir OC → desamarrar DF-e | Vínculo morto não prende a NF; caixa volta DISPONIVEL para remontar |
+| `POST …/desamarrar` | Humano desfaz amarra antes do receber (sem estoque) |
 
 ```
 Caixa XML → Montar OC (preview) → ABERTA + NF amarrada → assist → receber()
+         ↘ cancelar OC / desamarrar ↗ (volta DISPONIVEL; remontar com composição Exact se preciso)
 ```
 
-**Proibido:** auto-receber; criar OC sem fornecedor/SKU; entrada sem OC; deixar OC só em RASCUNHO sem caminho de vínculo.
+**Proibido:** auto-receber; criar OC sem fornecedor/SKU; entrada sem OC; deixar OC só em RASCUNHO sem caminho de vínculo; cancelar OC e manter NF `AMARRADA` órfã.
 
 ---
 

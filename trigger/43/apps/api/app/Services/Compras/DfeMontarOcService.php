@@ -6,8 +6,10 @@ use App\Models\DfeDocumento;
 use App\Models\Empresa;
 use App\Models\OrdemCompra;
 use App\Models\Parceiro;
+use App\Models\Produto;
 use App\Models\ProdutoFornecedorCodigo;
 use App\Services\Fiscal\NfeCompraExtractor;
+use App\Support\NfeExactDimensoes;
 use App\Support\PadraoDecimal;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -79,13 +81,18 @@ class DfeMontarOcService
                     (string) $item['valor_total'],
                     PadraoDecimal::SCALE_MONEY,
                 );
+            } elseif ($item['status'] === 'unidade_incompativel') {
+                $bloqueios[] = (string) ($item['bloqueio'] ?? 'SKU incompatível com a unidade da NF.');
             } else {
                 $linhasSemSku++;
+            }
+            foreach ($item['avisos'] ?? [] as $avisoItem) {
+                $avisos[] = $avisoItem;
             }
         }
         $valorMercadoria = PadraoDecimal::roundHalfUp($valorMercadoria, PadraoDecimal::SCALE_MONEY);
 
-        if ($linhasOk === 0) {
+        if ($linhasOk === 0 && ! $this->temBloqueioUnidade($itens)) {
             $bloqueios[] = $linhasSemSku > 0
                 ? 'Nenhum item tem SKU (de-para cProd). Cadastre o produto a partir da NF antes de montar a OC.'
                 : 'A NF-e não tem itens utilizáveis para montar a OC.';
@@ -180,12 +187,18 @@ class DfeMontarOcService
             if (($item['status'] ?? '') !== 'ok' || empty($item['produto_id'])) {
                 continue;
             }
-            $itensOc[] = [
+            $linha = [
                 'produto_id' => (int) $item['produto_id'],
-                'qtde_pedida' => (string) $item['qtde_pedida'],
                 'valor_unitario' => (string) $item['valor_unitario'],
                 'unidade' => $item['u_com'] ?? null,
             ];
+            $composicao = $item['composicao'] ?? [];
+            if (is_array($composicao) && $composicao !== []) {
+                $linha['composicao'] = $composicao;
+            } else {
+                $linha['qtde_pedida'] = (string) $item['qtde_pedida'];
+            }
+            $itensOc[] = $linha;
         }
 
         if ($itensOc === []) {
@@ -263,9 +276,19 @@ class DfeMontarOcService
             ]);
         }
         if ($doc->situacao === DfeDocumento::SITUACAO_AMARRADA) {
-            throw ValidationException::withMessages([
-                'dfe' => ['NF-e já vinculada a uma OC. Abra a ordem amarrada para conferir/receber.'],
-            ]);
+            $ocVinculada = $doc->ordem_compra_id
+                ? OrdemCompra::query()->find((int) $doc->ordem_compra_id)
+                : null;
+            // Vínculo morto (OC cancelada/apagada): libera para remontar com composição Exact.
+            if ($ocVinculada === null || $ocVinculada->status === OrdemCompra::STATUS_CANCELADA) {
+                $empresa = Empresa::query()->findOrFail((int) $doc->empresa_id);
+                $this->amarrar->desamarrar($empresa, $doc);
+                $doc->refresh();
+            } else {
+                throw ValidationException::withMessages([
+                    'dfe' => ['NF-e já vinculada a uma OC. Cancele a ordem (libera a NF) ou abra-a para conferir/receber.'],
+                ]);
+            }
         }
         if ($doc->situacao === DfeDocumento::SITUACAO_SEM_INTERESSE) {
             throw ValidationException::withMessages([
@@ -327,6 +350,7 @@ class DfeMontarOcService
                     'qtde_pedida' => $qCom,
                     'valor_total' => $vProd,
                     'qtd_dets' => 1,
+                    'inf_ads' => [],
                 ];
             } else {
                 $map[$key]['qtde_pedida'] = bcadd(
@@ -340,6 +364,11 @@ class DfeMontarOcService
                     PadraoDecimal::SCALE_MONEY,
                 );
                 $map[$key]['qtd_dets']++;
+            }
+
+            $inf = isset($item['inf_ad_prod']) ? trim((string) $item['inf_ad_prod']) : '';
+            if ($inf !== '') {
+                $map[$key]['inf_ads'][] = $inf;
             }
         }
 
@@ -355,8 +384,42 @@ class DfeMontarOcService
                 );
             }
 
+            $composicao = $this->composicaoFromInfAds($row['inf_ads'] ?? []);
             $produto = $this->findDepara($empresa, $fornecedor, (string) $row['c_prod']);
             $status = $produto !== null ? 'ok' : 'sem_sku';
+            $avisos = [];
+            $bloqueio = null;
+
+            if ($produto !== null) {
+                $uNf = $this->normUnidade($row['u_com'] ?? null);
+                $uSku = $this->normUnidade($produto['unidade_interna'] ?? null);
+                $uSkuCom = $this->normUnidade($produto['unidade_comercial'] ?? null);
+
+                // Exact (NxLxC): qLote/qCom é área M² — SKU em M gera "180 M ≠ 1000 M" na conferência.
+                if ($composicao !== [] && $uSku === 'M') {
+                    $status = 'unidade_incompativel';
+                    $bloqueio = sprintf(
+                        'SKU %s está em M, mas a NF Exact (%s) é M² (ex.: 1x180x1000). Ajuste o produto para M2/M2 ou troque o de-para.',
+                        $produto['codigo'],
+                        $row['c_prod'],
+                    );
+                } elseif ($uNf !== '' && $uSkuCom !== '' && $uNf !== $uSkuCom) {
+                    $avisos[] = sprintf(
+                        'NF em %s × SKU %s em %s — confira o cadastro antes de receber.',
+                        $uNf,
+                        $produto['codigo'],
+                        $uSkuCom,
+                    );
+                }
+
+                if ($composicao !== []) {
+                    $avisos[] = sprintf(
+                        '%s: %d faixa(s) Exact na OC (bobinas L×C) — alinhado à conferência.',
+                        $row['c_prod'],
+                        count($composicao),
+                    );
+                }
+            }
 
             $out[] = [
                 'c_prod' => $row['c_prod'],
@@ -367,10 +430,14 @@ class DfeMontarOcService
                 'valor_unitario' => $valorUnit,
                 'valor_total' => $valorTotal,
                 'qtd_dets' => $row['qtd_dets'],
+                'composicao' => $composicao,
                 'status' => $status,
+                'bloqueio' => $bloqueio,
+                'avisos' => $avisos,
                 'produto_id' => $produto['id'] ?? null,
                 'produto_codigo' => $produto['codigo'] ?? null,
                 'produto_descricao' => $produto['descricao'] ?? null,
+                'produto_unidade_interna' => $produto['unidade_interna'] ?? null,
             ];
         }
 
@@ -378,7 +445,74 @@ class DfeMontarOcService
     }
 
     /**
-     * @return array{id: int, codigo: string, descricao: ?string}|null
+     * @param  list<string>  $infAds
+     * @return list<array{largura_mm: string, quantidade: string, comprimento_m: string, ordem: int}>
+     */
+    private function composicaoFromInfAds(array $infAds): array
+    {
+        /** @var array<string, array{largura_mm: string, comprimento_m: string, quantidade: string}> $faixas */
+        $faixas = [];
+
+        foreach ($infAds as $inf) {
+            foreach (NfeExactDimensoes::expandirSlots($inf) as $slot) {
+                $key = $slot['largura_mm'].'|'.$slot['comprimento_m'];
+                if (! isset($faixas[$key])) {
+                    $faixas[$key] = [
+                        'largura_mm' => $slot['largura_mm'],
+                        'comprimento_m' => $slot['comprimento_m'],
+                        'quantidade' => '1',
+                    ];
+                } else {
+                    $faixas[$key]['quantidade'] = (string) ((int) $faixas[$key]['quantidade'] + 1);
+                }
+            }
+        }
+
+        $out = [];
+        $ordem = 1;
+        foreach ($faixas as $faixa) {
+            $out[] = [
+                'largura_mm' => $faixa['largura_mm'],
+                'quantidade' => $faixa['quantidade'],
+                'comprimento_m' => $faixa['comprimento_m'],
+                'ordem' => $ordem,
+            ];
+            $ordem++;
+        }
+
+        return $out;
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $itens
+     */
+    private function temBloqueioUnidade(array $itens): bool
+    {
+        foreach ($itens as $item) {
+            if (($item['status'] ?? '') === 'unidade_incompativel') {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function normUnidade(mixed $raw): string
+    {
+        $u = strtoupper(trim((string) ($raw ?? '')));
+        $u = str_replace(['M²', ' '], ['M2', ''], $u);
+
+        return $u;
+    }
+
+    /**
+     * @return array{
+     *   id: int,
+     *   codigo: string,
+     *   descricao: ?string,
+     *   unidade_comercial: ?string,
+     *   unidade_interna: ?string
+     * }|null
      */
     private function findDepara(Empresa $empresa, ?Parceiro $fornecedor, string $cProd): ?array
     {
@@ -387,7 +521,7 @@ class DfeMontarOcService
         }
 
         $row = ProdutoFornecedorCodigo::query()
-            ->with('produto:id,codigo,descricao_comercial,descricao_fiscal')
+            ->with('produto:id,codigo,descricao_comercial,descricao_fiscal,unidade_comercial,unidade_interna')
             ->where('empresa_id', $empresa->id)
             ->where('fornecedor_id', $fornecedor->id)
             ->whereRaw('UPPER(c_prod) = ?', [mb_strtoupper(trim($cProd))])
@@ -397,10 +531,15 @@ class DfeMontarOcService
             return null;
         }
 
+        /** @var Produto $produto */
+        $produto = $row->produto;
+
         return [
-            'id' => $row->produto->id,
-            'codigo' => $row->produto->codigo,
-            'descricao' => $row->produto->descricao_comercial ?? $row->produto->descricao_fiscal,
+            'id' => $produto->id,
+            'codigo' => $produto->codigo,
+            'descricao' => $produto->descricao_comercial ?? $produto->descricao_fiscal,
+            'unidade_comercial' => $produto->unidade_comercial,
+            'unidade_interna' => $produto->unidade_interna,
         ];
     }
 

@@ -298,6 +298,7 @@ Route::prefix('v1')->group(function () {
         Route::get('/dfe-documentos/{dfeDocumento}', [DfeCaixaController::class, 'show']);
         Route::get('/dfe-documentos/{dfeDocumento}/xml', [DfeCaixaController::class, 'downloadXml']);
         Route::post('/dfe-documentos/{dfeDocumento}/amarrar', [DfeCaixaController::class, 'amarrar']);
+        Route::post('/dfe-documentos/{dfeDocumento}/desamarrar', [DfeCaixaController::class, 'desamarrar']);
         Route::post('/dfe-documentos/{dfeDocumento}/montar-oc/preview', [DfeCaixaController::class, 'montarOcPreview']);
         Route::post('/dfe-documentos/{dfeDocumento}/montar-oc', [DfeCaixaController::class, 'montarOcCommit']);
         Route::post('/dfe-documentos/{dfeDocumento}/buscar-xml', [DfeCaixaController::class, 'buscarXml']);

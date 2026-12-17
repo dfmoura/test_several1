@@ -13,6 +13,7 @@ use App\Services\Codigo\CodigoGenerator;
 use App\Services\Compras\DfeAmarrarService;
 use App\Services\Financeiro\TituloService;
 use App\Services\Fiscal\NfeEntradaService;
+use App\Support\NfeExactDimensoes;
 use App\Support\OcReceberDivergencia;
 use App\Support\PadraoDecimal;
 use App\Support\VolumeGeometria;
@@ -485,8 +486,22 @@ class EstoqueEntradaService
                 (string) ($produto->unidade_interna ?? ''),
             );
             if ($geo['status'] === VolumeGeometria::STATUS_CONTRADITORIO) {
+                $msg = $geo['mensagem'] ?? 'Largura, comprimento e quantidade do volume não fecham.';
+                $uInt = strtoupper(trim((string) ($produto->unidade_interna ?? '')));
+                if ($uInt === 'M'
+                    && ! empty($linha['largura_mm'])
+                    && ! empty($linha['comprimento_m'])) {
+                    $area = NfeExactDimensoes::areaM2(
+                        (string) $linha['largura_mm'],
+                        (string) $linha['comprimento_m'],
+                    );
+                    if (bccomp($qInt, $area, PadraoDecimal::SCALE_QTY) === 0) {
+                        $msg .= ' Dica: a quantidade fecha com a área (M²) da bobina Exact — o SKU '
+                            .$produto->codigo.' está em M; para Exact use M2/M2.';
+                    }
+                }
                 throw ValidationException::withMessages([
-                    "itens.{$idx}.lotes" => [$geo['mensagem'] ?? 'Largura, comprimento e quantidade do volume não fecham.'],
+                    "itens.{$idx}.lotes" => [$msg],
                 ]);
             }
 

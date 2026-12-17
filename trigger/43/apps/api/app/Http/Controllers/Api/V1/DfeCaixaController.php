@@ -241,6 +241,16 @@ class DfeCaixaController extends Controller
         ]);
     }
 
+    public function desamarrar(Request $request, DfeDocumento $dfeDocumento): JsonResponse
+    {
+        $this->authorizeWrite($request);
+        $this->assertEmpresaDoc($dfeDocumento);
+
+        return response()->json([
+            'data' => $this->amarrar->desamarrar($this->empresa(), $dfeDocumento),
+        ]);
+    }
+
     public function semInteresse(Request $request, DfeDocumento $dfeDocumento): JsonResponse
     {
         $this->authorizeWrite($request);

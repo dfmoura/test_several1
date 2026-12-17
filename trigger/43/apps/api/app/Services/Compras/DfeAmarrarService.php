@@ -90,6 +90,61 @@ class DfeAmarrarService
     }
 
     /**
+     * Libera NF da OC (antes do receber). Caixa volta a DISPONIVEL/NOVA — sem tocar estoque.
+     *
+     * @return array<string, mixed>
+     */
+    public function desamarrar(Empresa $empresa, DfeDocumento $doc): array
+    {
+        if ($doc->empresa_id !== $empresa->id) {
+            abort(404);
+        }
+
+        if ($doc->situacao === DfeDocumento::SITUACAO_RECEBIDA) {
+            throw ValidationException::withMessages([
+                'dfe' => ['NF já recebida no estoque — não dá para desvincular.'],
+            ]);
+        }
+
+        if ($doc->ordem_compra_id === null
+            && $doc->situacao !== DfeDocumento::SITUACAO_AMARRADA) {
+            return $this->caixa->show($doc->fresh(['ordemCompra:id,codigo,status']));
+        }
+
+        $doc->ordem_compra_id = null;
+        $doc->situacao = $doc->temXml()
+            ? DfeDocumento::SITUACAO_DISPONIVEL
+            : DfeDocumento::SITUACAO_NOVA;
+        $doc->save();
+
+        return $this->caixa->show($doc->fresh(['ordemCompra:id,codigo,status']));
+    }
+
+    /**
+     * Ao cancelar/excluir OC sem recebimento: solta as NF amarradas de volta à caixa.
+     */
+    public function desamarrarPorOrdem(Empresa $empresa, OrdemCompra $oc): int
+    {
+        if ($oc->empresa_id !== $empresa->id) {
+            abort(404);
+        }
+
+        $docs = DfeDocumento::query()
+            ->where('empresa_id', $empresa->id)
+            ->where('ordem_compra_id', $oc->id)
+            ->where('situacao', '!=', DfeDocumento::SITUACAO_RECEBIDA)
+            ->get();
+
+        $n = 0;
+        foreach ($docs as $doc) {
+            $this->desamarrar($empresa, $doc);
+            $n++;
+        }
+
+        return $n;
+    }
+
+    /**
      * @return array<string, mixed>
      */
     public function marcarSemInteresse(Empresa $empresa, DfeDocumento $doc): array
@@ -101,6 +156,11 @@ class DfeAmarrarService
             throw ValidationException::withMessages([
                 'dfe' => ['Não é possível descartar documento já recebido.'],
             ]);
+        }
+
+        if ($doc->ordem_compra_id !== null) {
+            $this->desamarrar($empresa, $doc);
+            $doc = $doc->fresh() ?? $doc;
         }
 
         $doc->situacao = DfeDocumento::SITUACAO_SEM_INTERESSE;

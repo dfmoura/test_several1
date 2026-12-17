@@ -9,6 +9,7 @@ import {
   IconDownload,
   IconLink,
   IconMinus,
+  IconUnlink,
 } from '../components/NavIcons';
 import { PageHeader } from '../components/PageHeader';
 import { SortableTh } from '../components/SortableTh';
@@ -101,10 +102,16 @@ type MontarOcPreview = {
     valor_unitario: string;
     valor_total: string;
     qtd_dets: number;
-    status: 'ok' | 'sem_sku' | string;
+    status: 'ok' | 'sem_sku' | 'unidade_incompativel' | string;
+    composicao?: Array<{
+      largura_mm: string;
+      quantidade: string;
+      comprimento_m: string;
+    }>;
     produto_id?: number | null;
     produto_codigo?: string | null;
     produto_descricao?: string | null;
+    produto_unidade_interna?: string | null;
   }>;
   resumo: {
     linhas_ok: number;
@@ -533,6 +540,21 @@ export function ComprasNfeDestinadasPage() {
     }
   };
 
+  const desamarrar = async (doc: DfeDocumento) => {
+    setBusyId(doc.id);
+    setAcaoErro(null);
+    try {
+      await api.post(`/dfe-documentos/${doc.id}/desamarrar`, {});
+      void load(q, situacao, de, ate);
+    } catch (err) {
+      setAcaoErro(
+        err instanceof ApiError ? err.details?.dfe?.[0] ?? err.message : 'Falha ao desvincular.',
+      );
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   const semInteresse = async (doc: DfeDocumento) => {
     setBusyId(doc.id);
     setAcaoErro(null);
@@ -892,7 +914,15 @@ export function ComprasNfeDestinadasPage() {
                             ) : null}
                           </td>
                           <td>{formatCurrency(Number(it.valor_unitario))}</td>
-                          <td>{it.status === 'ok' ? 'OK' : 'Sem SKU'}</td>
+                          <td>
+                            {it.status === 'ok'
+                              ? it.composicao && it.composicao.length > 0
+                                ? `OK · ${it.composicao.length} faixa(s)`
+                                : 'OK'
+                              : it.status === 'unidade_incompativel'
+                                ? 'Unidade SKU ≠ NF'
+                                : 'Sem SKU'}
+                          </td>
                         </tr>
                       ))}
                     </tbody>
@@ -1242,16 +1272,30 @@ export function ComprasNfeDestinadasPage() {
                                     <IconCompras />
                                   </button>
                                 )}
-                                <button
-                                  type="button"
-                                  className="btn-icon"
-                                  disabled={ocupado}
-                                  title="Amarrar à ordem de compra"
-                                  aria-label={`Amarrar ${labelDoc} à OC`}
-                                  onClick={() => void abrirAmarrar(d)}
-                                >
-                                  <IconLink />
-                                </button>
+                                {d.situacao === 'AMARRADA' && (
+                                  <button
+                                    type="button"
+                                    className="btn-icon"
+                                    disabled={ocupado}
+                                    title="Desvincular da OC (volta à caixa para remontar)"
+                                    aria-label={`Desvincular ${labelDoc} da OC`}
+                                    onClick={() => void desamarrar(d)}
+                                  >
+                                    <IconUnlink />
+                                  </button>
+                                )}
+                                {d.situacao !== 'AMARRADA' && (
+                                  <button
+                                    type="button"
+                                    className="btn-icon"
+                                    disabled={ocupado}
+                                    title="Amarrar à ordem de compra"
+                                    aria-label={`Amarrar ${labelDoc} à OC`}
+                                    onClick={() => void abrirAmarrar(d)}
+                                  >
+                                    <IconLink />
+                                  </button>
+                                )}
                               </>
                             )}
                             {d.situacao !== 'RECEBIDA' && d.situacao !== 'SEM_INTERESSE' && (

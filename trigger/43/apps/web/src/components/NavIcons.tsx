@@ -348,6 +348,20 @@ export function IconLink({ className }: IconProps) {
   );
 }
 
+/** Ações de listagem — desamarrar / desvincular. */
+export function IconUnlink({ className }: IconProps) {
+  return (
+    <IconBase className={className}>
+      <path d="M18.84 12.25 20.5 10.6a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+      <path d="m5.16 11.75-1.66 1.66a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+      <path d="M8 8h.01" />
+      <path d="M12 12h.01" />
+      <path d="M16 16h.01" />
+      <path d="m2 2 20 20" />
+    </IconBase>
+  );
+}
+
 /** Ações de listagem — descartar / sem interesse. */
 export function IconBan({ className }: IconProps) {
   return (
