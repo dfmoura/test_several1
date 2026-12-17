@@ -177,6 +177,29 @@ Alterar este ADR exige alinhamento explícito às ADRs de compras/estoque/A1 e a
 
 ---
 
+## Emenda — montar OC rascunho a partir da NF (Caixa)
+
+**Data:** 2026-12-17
+
+Processo de compras ainda frouxo: a NF (caixa) chega antes da OC bem montada. Decisão: **Montar OC** a partir do XML — preview + humano → só `RASCUNHO` (`origem=XML`) via `OrdemCompraService::create`.
+
+| Escolha | Motivo |
+|---------|--------|
+| `POST …/montar-oc/preview` + `POST …/montar-oc` | Mesmo cofre; sem segundo writer |
+| Fornecedor + de-para `cProd` → SKU | Reusa cadastros já existentes; gap explícito |
+| N dets → 1 linha (cProd) | Alinhado Exact/volume e ao assist de entrada |
+| qtde/preço = Σ qCom / unitário ponderado | OC próxima da nota no comercial |
+| Não amarra / não envia / não recebe | RASCUNHO editável; amarrar só ABERTA\|PARCIAL |
+| Frete CIF/FOB com fallback seguro | OC só aceita 0/1; FOB sem transp → CIF + aviso |
+
+```
+Caixa XML → Montar OC (preview) → RASCUNHO → Enviar → Amarrar → assist → receber()
+```
+
+**Proibido:** auto-receber; criar OC sem fornecedor/SKU; entrada sem OC.
+
+---
+
 ## Emenda — depósito manual de XML na Caixa
 
 **Data:** 2026-12-17

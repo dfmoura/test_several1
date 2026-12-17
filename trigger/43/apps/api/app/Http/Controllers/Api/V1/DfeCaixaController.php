@@ -10,6 +10,7 @@ use App\Services\Compras\DfeAmarrarService;
 use App\Services\Compras\DfeCaixaService;
 use App\Services\Compras\DfeFornecedorCadastroService;
 use App\Services\Compras\DfeImportXmlLocalService;
+use App\Services\Compras\DfeMontarOcService;
 use App\Services\Compras\DfeSyncService;
 use App\Services\Compras\DfeTransportadorCadastroService;
 use App\Services\Compras\DfeXmlCompletoService;
@@ -23,7 +24,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Caixa DF-e — leitura (BL-090) · sync (BL-091) · amarrar (BL-092) · XML completo (BL-093)
- * · depósito manual de XML (mesmo cofre; sem auto-receber).
+ * · depósito manual de XML · montar OC rascunho a partir da NF (sem auto-receber).
  */
 class DfeCaixaController extends Controller
 {
@@ -35,6 +36,7 @@ class DfeCaixaController extends Controller
         private readonly DfeFornecedorCadastroService $fornecedorCadastro,
         private readonly DfeTransportadorCadastroService $transportadorCadastro,
         private readonly DfeImportXmlLocalService $xmlDeposito,
+        private readonly DfeMontarOcService $montarOc,
     ) {}
 
     public function index(Request $request): JsonResponse
@@ -179,6 +181,39 @@ class DfeCaixaController extends Controller
         return response()->json([
             'data' => $this->amarrar->amarrar($this->empresa(), $dfeDocumento, $oc),
         ]);
+    }
+
+    /**
+     * Preview: OC rascunho sugerida a partir do XML (sem gravar).
+     */
+    public function montarOcPreview(Request $request, DfeDocumento $dfeDocumento): JsonResponse
+    {
+        $this->authorizeWrite($request);
+        $this->assertEmpresaDoc($dfeDocumento);
+
+        return response()->json([
+            'data' => $this->montarOc->preview($this->empresa(), $dfeDocumento),
+        ]);
+    }
+
+    /**
+     * Commit: cria OC RASCUNHO (origem XML). Não amarra, não envia, não recebe.
+     */
+    public function montarOcCommit(Request $request, DfeDocumento $dfeDocumento): JsonResponse
+    {
+        $this->authorizeWrite($request);
+        $this->assertEmpresaDoc($dfeDocumento);
+
+        $overrides = $request->validate([
+            'mod_frete' => ['nullable', 'string', Rule::in(OrdemCompra::MOD_FRETES)],
+            'transportador_id' => ['nullable', 'integer', 'min:1'],
+            'previsao_entrega' => ['nullable', 'date'],
+            'observacao' => ['nullable', 'string', 'max:2000'],
+        ]);
+
+        return response()->json([
+            'data' => $this->montarOc->commit($this->empresa(), $dfeDocumento, $overrides),
+        ], 201);
     }
 
     public function previewNaOc(Request $request, OrdemCompra $ordemCompra): JsonResponse

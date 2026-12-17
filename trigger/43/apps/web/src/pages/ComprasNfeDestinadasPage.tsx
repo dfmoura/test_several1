@@ -5,6 +5,7 @@ import {
   IconBan,
   IconCheck,
   IconCloudDownload,
+  IconCompras,
   IconDownload,
   IconLink,
   IconMinus,
@@ -66,6 +67,51 @@ type ParceiroPreviewRow = {
 };
 
 type CadastroPapel = 'fornecedor' | 'transportador';
+
+type MontarOcPreview = {
+  pode_criar: boolean;
+  bloqueios: string[];
+  avisos: string[];
+  nf: {
+    chave?: string | null;
+    numero?: string | null;
+    serie?: string | null;
+    data_emissao?: string | null;
+    valor_nf?: string | number | null;
+  };
+  fornecedor: {
+    status?: string | null;
+    id?: number | null;
+    codigo?: string | null;
+    razao_social?: string | null;
+    cnpj_cpf?: string | null;
+  };
+  transportador: {
+    status?: string | null;
+    id?: number | null;
+    razao_social?: string | null;
+  };
+  mod_frete: string;
+  previsao_entrega?: string | null;
+  itens: Array<{
+    c_prod: string;
+    x_prod?: string | null;
+    u_com?: string | null;
+    qtde_pedida: string;
+    valor_unitario: string;
+    valor_total: string;
+    qtd_dets: number;
+    status: 'ok' | 'sem_sku' | string;
+    produto_id?: number | null;
+    produto_codigo?: string | null;
+    produto_descricao?: string | null;
+  }>;
+  resumo: {
+    linhas_ok: number;
+    linhas_sem_sku: number;
+    valor_mercadoria: string;
+  };
+};
 
 function formatCnpj(cnpj: string | null | undefined): string {
   if (!cnpj || cnpj.length !== 14) return cnpj ?? '—';
@@ -214,6 +260,9 @@ export function ComprasNfeDestinadasPage() {
   const [ocs, setOcs] = useState<OrdemCompra[]>([]);
   const [ocId, setOcId] = useState('');
   const [busyId, setBusyId] = useState<number | null>(null);
+  const [montarDoc, setMontarDoc] = useState<DfeDocumento | null>(null);
+  const [montarPreview, setMontarPreview] = useState<MontarOcPreview | null>(null);
+  const [montarBusy, setMontarBusy] = useState(false);
   const [cadastroPapel, setCadastroPapel] = useState<CadastroPapel | null>(null);
   const [cadastroDoc, setCadastroDoc] = useState<DfeDocumento | null>(null);
   const [cadastroPreview, setCadastroPreview] = useState<ParceiroPreviewRow | null>(null);
@@ -355,9 +404,72 @@ export function ComprasNfeDestinadasPage() {
     setCadastroBusy(false);
   };
 
+  const fecharMontarOc = () => {
+    setMontarDoc(null);
+    setMontarPreview(null);
+    setMontarBusy(false);
+  };
+
+  const abrirMontarOc = async (doc: DfeDocumento) => {
+    if (!doc.tem_xml) {
+      setAcaoErro('XML necessário para montar a OC. Use Buscar XML ou Depositar XML.');
+      return;
+    }
+    setAcaoErro(null);
+    setDepositoMsg(null);
+    setAmarrarDoc(null);
+    fecharCadastro();
+    setMontarDoc(doc);
+    setMontarPreview(null);
+    setMontarBusy(true);
+    try {
+      const res = await api.post<{ data: MontarOcPreview }>(
+        `/dfe-documentos/${doc.id}/montar-oc/preview`,
+        {},
+      );
+      setMontarPreview(res.data);
+    } catch (err) {
+      setAcaoErro(
+        err instanceof ApiError
+          ? err.details?.dfe?.[0] ?? err.message
+          : 'Falha ao montar prévia da OC.',
+      );
+      fecharMontarOc();
+    } finally {
+      setMontarBusy(false);
+    }
+  };
+
+  const confirmarMontarOc = async () => {
+    if (!montarDoc || !montarPreview?.pode_criar) return;
+    setMontarBusy(true);
+    setAcaoErro(null);
+    try {
+      const res = await api.post<{
+        data: { ordem_compra: OrdemCompra };
+      }>(`/dfe-documentos/${montarDoc.id}/montar-oc`, {});
+      const ocIdCriada = res.data.ordem_compra.id;
+      fecharMontarOc();
+      void load(q, situacao, de, ate);
+      navigate(`/compras/ordens/${ocIdCriada}`, { state: DFE_CAIXA_RETURN });
+    } catch (err) {
+      setAcaoErro(
+        err instanceof ApiError
+          ? err.details?.dfe?.[0] ??
+              err.details?.itens?.[0] ??
+              err.details?.fornecedor?.[0] ??
+              err.message
+          : 'Falha ao criar a OC rascunho.',
+      );
+    } finally {
+      setMontarBusy(false);
+    }
+  };
+
   const abrirAmarrar = async (doc: DfeDocumento) => {
     setAcaoErro(null);
     fecharCadastro();
+    fecharMontarOc();
     setAmarrarDoc(doc);
     setOcId('');
     const [abertas, parciais] = await Promise.all([
@@ -686,6 +798,132 @@ export function ComprasNfeDestinadasPage() {
         </form>
       </div>
 
+      {(montarDoc || montarBusy) && (
+        <div className="card" style={{ marginBottom: '1rem' }}>
+          <div className="card-body">
+            <strong>Montar OC a partir desta NF</strong>
+            <div className="muted" style={{ marginBottom: '0.75rem' }}>
+              {montarDoc?.emit_nome ?? 'Emitente'} · NF {montarDoc?.numero ?? '—'} — cria só
+              rascunho (sem estoque). Depois: enviar → amarrar → receber.
+            </div>
+
+            {montarBusy && !montarPreview ? (
+              <div className="muted">Lendo XML e sugerindo itens…</div>
+            ) : montarPreview ? (
+              <>
+                {montarPreview.bloqueios.length > 0 && (
+                  <div className="nfe-destinadas-erro" role="alert" style={{ marginBottom: '0.75rem' }}>
+                    {montarPreview.bloqueios.join(' ')}
+                    {montarPreview.resumo.linhas_sem_sku > 0 && (
+                      <>
+                        {' '}
+                        <Link to="/produtos/novo-da-nf">Cadastrar produto a partir da NF</Link>
+                      </>
+                    )}
+                  </div>
+                )}
+                {montarPreview.avisos.length > 0 && (
+                  <div className="nfe-destinadas-sync-hint" role="status" style={{ marginBottom: '0.75rem' }}>
+                    {montarPreview.avisos.join(' · ')}
+                  </div>
+                )}
+
+                <div style={{ marginBottom: '0.75rem', fontSize: '0.9rem' }}>
+                  <div>
+                    <strong>Fornecedor:</strong>{' '}
+                    {montarPreview.fornecedor.razao_social ?? '—'}
+                    {montarPreview.fornecedor.codigo
+                      ? ` (${montarPreview.fornecedor.codigo})`
+                      : ''}
+                  </div>
+                  <div className="muted">
+                    Frete sugerido: {montarPreview.mod_frete === '1' ? 'FOB' : 'CIF'}
+                    {montarPreview.previsao_entrega
+                      ? ` · Previsão ${formatDate(montarPreview.previsao_entrega)}`
+                      : ''}
+                    {' · '}
+                    {montarPreview.resumo.linhas_ok} item(ns) · mercadoria{' '}
+                    {formatCurrency(Number(montarPreview.resumo.valor_mercadoria))}
+                  </div>
+                </div>
+
+                <div className="table-wrap" style={{ marginBottom: '0.75rem' }}>
+                  <table className="data-table">
+                    <thead>
+                      <tr>
+                        <th>cProd</th>
+                        <th>SKU</th>
+                        <th>Qtde</th>
+                        <th>Unit.</th>
+                        <th>Status</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {montarPreview.itens.map((it) => (
+                        <tr key={it.c_prod}>
+                          <td>
+                            <div>{it.c_prod}</div>
+                            <div className="muted" style={{ fontSize: '0.8rem' }}>
+                              {it.x_prod ?? '—'}
+                            </div>
+                          </td>
+                          <td>
+                            {it.produto_codigo ? (
+                              <>
+                                {it.produto_codigo}
+                                {it.produto_descricao ? (
+                                  <div className="muted" style={{ fontSize: '0.8rem' }}>
+                                    {it.produto_descricao}
+                                  </div>
+                                ) : null}
+                              </>
+                            ) : (
+                              <span className="muted">Sem de-para</span>
+                            )}
+                          </td>
+                          <td>
+                            {it.qtde_pedida}
+                            {it.u_com ? ` ${it.u_com}` : ''}
+                            {it.qtd_dets > 1 ? (
+                              <div className="muted" style={{ fontSize: '0.75rem' }}>
+                                {it.qtd_dets} dets
+                              </div>
+                            ) : null}
+                          </td>
+                          <td>{formatCurrency(Number(it.valor_unitario))}</td>
+                          <td>{it.status === 'ok' ? 'OK' : 'Sem SKU'}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                  {montarPreview.pode_criar && (
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      disabled={montarBusy}
+                      onClick={() => void confirmarMontarOc()}
+                    >
+                      {montarBusy ? 'Criando…' : 'Criar OC rascunho'}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    disabled={montarBusy}
+                    onClick={fecharMontarOc}
+                  >
+                    Cancelar
+                  </button>
+                </div>
+              </>
+            ) : null}
+          </div>
+        </div>
+      )}
+
       {amarrarDoc && (
         <div className="card" style={{ marginBottom: '1rem' }}>
           <div className="card-body">
@@ -988,16 +1226,28 @@ export function ComprasNfeDestinadasPage() {
                               </button>
                             )}
                             {d.tem_xml && d.situacao !== 'RECEBIDA' && d.situacao !== 'SEM_INTERESSE' && (
-                              <button
-                                type="button"
-                                className="btn-icon"
-                                disabled={ocupado}
-                                title="Amarrar à ordem de compra"
-                                aria-label={`Amarrar ${labelDoc} à OC`}
-                                onClick={() => void abrirAmarrar(d)}
-                              >
-                                <IconLink />
-                              </button>
+                              <>
+                                <button
+                                  type="button"
+                                  className="btn-icon"
+                                  disabled={ocupado || montarBusy}
+                                  title="Montar OC rascunho a partir desta NF"
+                                  aria-label={`Montar OC a partir de ${labelDoc}`}
+                                  onClick={() => void abrirMontarOc(d)}
+                                >
+                                  <IconCompras />
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn-icon"
+                                  disabled={ocupado}
+                                  title="Amarrar à ordem de compra"
+                                  aria-label={`Amarrar ${labelDoc} à OC`}
+                                  onClick={() => void abrirAmarrar(d)}
+                                >
+                                  <IconLink />
+                                </button>
+                              </>
                             )}
                             {d.situacao !== 'RECEBIDA' && d.situacao !== 'SEM_INTERESSE' && (
                               <button
