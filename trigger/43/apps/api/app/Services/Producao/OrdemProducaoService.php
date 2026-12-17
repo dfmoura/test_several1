@@ -1311,7 +1311,7 @@ class OrdemProducaoService
      * Devolve à prateleira material já baixado (antes de concluir a OP).
      * MOV ENTRADA_SOBRA + reduz qtde_requisitada. Sem segundo writer.
      *
-     * @param  array{material_id?: int, qtde?: mixed, motivo?: string, volumes?: list<array{lote_id?: int, qtde?: mixed}>}  $data
+     * @param  array{material_id?: int, qtde?: mixed, motivo?: string, volumes?: list<array{lote_id?: int, qtde?: mixed}>, restaurar_pai?: bool, locais?: list<array<string, mixed>>}  $data
      * @return array<string, mixed>
      */
     public function devolverMaterial(Empresa $empresa, OrdemProducao $op, array $data): array
@@ -1328,6 +1328,8 @@ class OrdemProducaoService
         $materialId = isset($data['material_id']) ? (int) $data['material_id'] : 0;
         $motivo = trim((string) ($data['motivo'] ?? ''));
         $volumesIn = is_array($data['volumes'] ?? null) ? array_values($data['volumes']) : [];
+        /** Desfazer saída do kit: restaura o volume pai inteiro — não materializa Passa/refile. */
+        $restaurarPai = (bool) ($data['restaurar_pai'] ?? false);
 
         if ($materialId <= 0) {
             throw ValidationException::withMessages([
@@ -1340,7 +1342,7 @@ class OrdemProducaoService
             ]);
         }
 
-        $op = DB::transaction(function () use ($empresa, $op, $materialId, $motivo, $volumesIn, $data) {
+        $op = DB::transaction(function () use ($empresa, $op, $materialId, $motivo, $volumesIn, $data, $restaurarPai) {
             $op = OrdemProducao::query()->lockForUpdate()->findOrFail($op->id);
             if ($op->empresa_id !== $empresa->id) {
                 abort(404);
@@ -1363,9 +1365,15 @@ class OrdemProducaoService
                 ]);
             }
 
-            // Garante plano «Passa»/partida antes de materializar (OPs antigas / JSON vazio).
-            $this->garantirPartidaPrevistaHidratada($empresa, $op, $mat);
-            $mat->refresh();
+            if ($restaurarPai) {
+                // Descarta plano pendente: desfazer ≠ «Devolver Passa» (filhos novos).
+                $this->descartarPartidaPendente($mat);
+                $mat->refresh();
+            } else {
+                // Garante plano «Passa»/partida antes de materializar (OPs antigas / JSON vazio).
+                $this->garantirPartidaPrevistaHidratada($empresa, $op, $mat);
+                $mat->refresh();
+            }
 
             $req = PadraoDecimal::roundHalfUp((string) $mat->qtde_requisitada, PadraoDecimal::SCALE_QTY);
             if (bccomp($req, '0', PadraoDecimal::SCALE_QTY) <= 0) {
@@ -1461,13 +1469,15 @@ class OrdemProducaoService
             $ordemItem = 1;
             $custoUnit = null;
             $planosPendentes = [];
-            foreach (is_array($mat->partida_prevista) ? $mat->partida_prevista : [] as $plano) {
-                if (($plano['status'] ?? '') !== 'pendente') {
-                    continue;
-                }
-                $paiId = (int) ($plano['lote_pai_id'] ?? 0);
-                if ($paiId > 0) {
-                    $planosPendentes[$paiId] = $plano;
+            if (! $restaurarPai) {
+                foreach (is_array($mat->partida_prevista) ? $mat->partida_prevista : [] as $plano) {
+                    if (($plano['status'] ?? '') !== 'pendente') {
+                        continue;
+                    }
+                    $paiId = (int) ($plano['lote_pai_id'] ?? 0);
+                    if ($paiId > 0) {
+                        $planosPendentes[$paiId] = $plano;
+                    }
                 }
             }
             /** @var array<string, int> locaisPorChave "paiId-tipo" => endereco_id */
@@ -1666,7 +1676,7 @@ class OrdemProducaoService
 
     /**
      * Desfaz a saída do kit: devolve 100% do que ainda está fora (mesmo ENTRADA_SOBRA).
-     * OP aberta · sem perda apontada · locais de partida = endereço do volume pai.
+     * OP aberta · sem perda apontada · restaura volumes pai (não materializa Passa/refile).
      * Não apaga MOV; auditoria intacta. ADR_OP_FICHA_KIT.
      *
      * @return array<string, mixed>
@@ -1726,26 +1736,21 @@ class OrdemProducaoService
             $payload = [
                 'material_id' => $mat->id,
                 'motivo' => $motivo,
+                // Canônico: desfazer ≠ Devolver Passa — volta o pai inteiro à prateleira.
+                'restaurar_pai' => true,
             ];
             if ($mat->produto->controla_lote) {
-                $disponiveis = $this->coleta->volumesADevolver(
+                // 100% ainda fora (SAIDA − SOBRA − avaria), sem teto de Passa.
+                $fora = $this->coleta->qtdeAindaForaPorLote(
                     $empresa,
                     $op->fresh(),
                     (int) $mat->produto_id,
                     $mat->fresh(),
                 );
-                if ($disponiveis === []) {
-                    throw ValidationException::withMessages([
-                        'materiais' => [
-                            'Não há volume fora da prateleira para devolver em «'
-                            .($mat->origem_texto ?: $mat->produto->codigo).'».',
-                        ],
-                    ]);
-                }
                 $volumes = [];
-                foreach ($disponiveis as $v) {
-                    $lid = (int) ($v['lote_id'] ?? 0);
-                    $q = PadraoDecimal::roundHalfUp((string) ($v['qtde_retirar'] ?? '0'), PadraoDecimal::SCALE_QTY);
+                foreach ($fora as $lid => $q) {
+                    $lid = (int) $lid;
+                    $q = PadraoDecimal::roundHalfUp((string) $q, PadraoDecimal::SCALE_QTY);
                     if ($lid <= 0 || bccomp($q, '0', PadraoDecimal::SCALE_QTY) <= 0) {
                         continue;
                     }
@@ -1753,14 +1758,13 @@ class OrdemProducaoService
                 }
                 if ($volumes === []) {
                     throw ValidationException::withMessages([
-                        'volumes' => ['Nenhum volume elegível para desfazer a saída.'],
+                        'materiais' => [
+                            'Não há volume fora da prateleira para devolver em «'
+                            .($mat->origem_texto ?: $mat->produto->codigo).'».',
+                        ],
                     ]);
                 }
                 $payload['volumes'] = $volumes;
-                $locais = $this->locaisPadraoDoPaiParaDesfazer($empresa, $mat->fresh(), $volumes);
-                if ($locais !== []) {
-                    $payload['locais'] = $locais;
-                }
             } else {
                 $payload['qtde'] = PadraoDecimal::roundHalfUp(
                     (string) $mat->qtde_requisitada,
@@ -1776,45 +1780,27 @@ class OrdemProducaoService
     }
 
     /**
-     * Locais das bobinas de retorno no desfazer: herdam o endereço do volume pai.
-     *
-     * @param  list<array{lote_id: int, qtde: string}>  $alocacoes
-     * @return list<array{lote_pai_id: int, tipo: string, endereco_id: int}>
+     * Remove planos Passa/partida ainda pendentes (desfazer saída do kit).
+     * Preserva histórico já materializado (`devolvido` / `usou_tudo`).
      */
-    private function locaisPadraoDoPaiParaDesfazer(
-        Empresa $empresa,
-        OrdemProducaoMaterial $mat,
-        array $alocacoes,
-    ): array {
-        $planosPendentes = [];
-        foreach (is_array($mat->partida_prevista) ? $mat->partida_prevista : [] as $plano) {
-            if (($plano['status'] ?? '') !== 'pendente') {
+    private function descartarPartidaPendente(OrdemProducaoMaterial $mat): void
+    {
+        $atuais = is_array($mat->partida_prevista) ? $mat->partida_prevista : [];
+        if ($atuais === []) {
+            return;
+        }
+        $kept = [];
+        foreach ($atuais as $plano) {
+            if (! is_array($plano)) {
                 continue;
             }
-            $paiId = (int) ($plano['lote_pai_id'] ?? 0);
-            if ($paiId > 0) {
-                $planosPendentes[$paiId] = $plano;
-            }
-        }
-        if ($planosPendentes === []) {
-            return [];
-        }
-
-        $mapa = $this->completarLocaisComPadraoDoPai($empresa, $planosPendentes, $alocacoes, []);
-        $out = [];
-        foreach ($mapa as $chave => $endId) {
-            $parts = explode('-', $chave, 2);
-            if (count($parts) !== 2) {
+            if (($plano['status'] ?? '') === 'pendente') {
                 continue;
             }
-            $out[] = [
-                'lote_pai_id' => (int) $parts[0],
-                'tipo' => $parts[1],
-                'endereco_id' => $endId,
-            ];
+            $kept[] = $plano;
         }
-
-        return $out;
+        $mat->partida_prevista = $kept === [] ? null : array_values($kept);
+        $mat->save();
     }
 
     /**

@@ -451,6 +451,64 @@ class ProducaoColetaDirigidaTest extends TestCase
         );
     }
 
+    public function test_desfazer_saida_com_passa_restaura_volume_pai_inteiro(): void
+    {
+        Sanctum::actingAs($this->user);
+
+        // Passa (mesma medida): saída gera partida_prevista pendente — desfazer ≠ «Devolver Passa».
+        $item = PedidoItem::query()->findOrFail($this->op->pedido_item_id);
+        $item->especificacao = ['largura_cm' => '5.25', 'colunas' => 4];
+        $item->save();
+        $this->matPapel->qtde_planejada = '80.0000';
+        $this->matPapel->save();
+
+        $qtdePaiAntes = (string) $this->loteVencido->qtde;
+        $localPai = (int) $this->loteVencido->endereco_id;
+        $saldoAntes = (string) EstoqueSaldo::query()->where('produto_id', $this->mp->id)->value('qtde');
+
+        $this->withHeaders($this->h())->postJson(
+            "/api/v1/ordens-producao/{$this->op->id}/requisitar",
+            [
+                'material_id' => $this->matPapel->id,
+                'volumes' => [
+                    ['lote_id' => $this->loteVencido->id, 'qtde' => '100.0000'],
+                ],
+            ]
+        )->assertOk();
+
+        $show = $this->withHeaders($this->h())->getJson("/api/v1/ordens-producao/{$this->op->id}");
+        $papel = collect($show->json('data.materiais'))->firstWhere('componente', 'PAPEL');
+        $this->assertSame('pendente', $papel['partida_prevista'][0]['status'] ?? null);
+        $this->assertTrue($show->json('data.pode_desfazer_saida'));
+
+        $ok = $this->withHeaders($this->h())->postJson(
+            "/api/v1/estoque/retiradas/{$this->op->id}/desfazer-saida",
+            ['motivo' => 'Saiu bobina errada — desfazer Passa']
+        );
+        $ok->assertOk();
+        $this->assertFalse($ok->json('data.pode_desfazer_saida'));
+
+        $papelOk = collect($ok->json('data.materiais'))->firstWhere('componente', 'PAPEL');
+        $this->assertTrue($papelOk['pendente']);
+        $this->assertSame('0.0000', (string) $papelOk['qtde_requisitada']);
+        $pendentes = collect($papelOk['partida_prevista'] ?? [])
+            ->where('status', 'pendente')
+            ->all();
+        $this->assertSame([], $pendentes);
+
+        $pai = $this->loteVencido->fresh();
+        $this->assertSame(0, bccomp((string) $pai->qtde, $qtdePaiAntes, 4));
+        $this->assertSame($localPai, (int) $pai->endereco_id);
+        $this->assertSame(
+            0,
+            bccomp(
+                (string) EstoqueSaldo::query()->where('produto_id', $this->mp->id)->value('qtde'),
+                $saldoAntes,
+                4
+            )
+        );
+    }
+
     public function test_saida_bloqueada_enquanto_acabamento_sem_sku(): void
     {
         Sanctum::actingAs($this->user);
