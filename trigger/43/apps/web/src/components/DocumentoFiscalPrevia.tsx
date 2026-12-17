@@ -4,6 +4,7 @@ import {
   formatCnpjCpf,
   formatCurrency,
   formatDecimalBr,
+  formatQtyCompact,
   formatUnitPrice,
 } from '../lib/format';
 import {
@@ -260,7 +261,7 @@ export function DocumentoFiscalPreviaCard({
                     </td>
                   ) : null}
                   <td>
-                    <strong>{formatDecimalBr(it.quantidade, 4)}</strong>
+                    <strong>{formatQtyCompact(it.quantidade)}</strong>
                   </td>
                   <td>
                     <strong>{it.unidade || '—'}</strong>

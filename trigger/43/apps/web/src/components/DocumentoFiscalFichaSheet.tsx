@@ -18,6 +18,7 @@ import {
   formatCnpjCpf,
   formatDate,
   formatDecimalBr,
+  formatQtyCompact,
   formatTime,
 } from '../lib/format';
 import { useMemo } from 'react';
@@ -553,7 +554,7 @@ function DanfeLayout({
                 </td>
                 <td>{it.cfop}</td>
                 <td>{it.unidade}</td>
-                <td className="num">{formatDecimalBr(it.quantidade, 4)}</td>
+                <td className="num">{formatQtyCompact(it.quantidade)}</td>
                 <td className="num">{formatDecimalBr(it.valor_unitario, 4)}</td>
                 <td className="num">{money(it.valor)}</td>
                 <td className="num">{money(it.bc_icms)}</td>

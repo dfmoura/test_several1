@@ -9,7 +9,13 @@ import { ParceiroCombobox } from '../components/ParceiroCombobox';
 import { VoltarLink } from '../components/VoltarLink';
 import { api, type Faturamento, type Parceiro } from '../lib/api';
 import { useAuth } from '../lib/auth';
-import { formatCurrency, formatDate, formatDecimalBr, formatUnitPrice } from '../lib/format';
+import {
+  formatCurrency,
+  formatDate,
+  formatDecimalBr,
+  formatQtyCompact,
+  formatUnitPrice,
+} from '../lib/format';
 import { titStatusLabel } from '../lib/comprasUi';
 import { nfStatusLabel, fatTemNfeParaEventoSefaz, nfeCanceladaSefaz, nfePodeEventoSefaz, nfseCanceladaSefin, nfsePodeCancelarSefin, textoPesoNfe } from '../lib/fiscalUi';
 import { hrefFaturamentos, hrefFichaCobranca, tituloPreferidoFicha } from '../lib/cobrancaUi';
@@ -591,7 +597,7 @@ export function FaturamentoDetailPage() {
                             <tr key={`eco-nf-${it.numero}-${it.codigo ?? ''}`}>
                               <td>{it.numero}</td>
                               <td>
-                                <strong>{formatDecimalBr(it.quantidade, 4)}</strong>
+                                <strong>{formatQtyCompact(it.quantidade)}</strong>
                               </td>
                               <td>
                                 <strong>{it.unidade || '—'}</strong>
