@@ -57,8 +57,6 @@ import {
   parseQtdeDigitada,
 } from '../lib/producaoUi';
 import { bobinasRetornoPendentes } from '../lib/partidaUi';
-import { IconPerda } from './NavIcons';
-
 type VolumeLinha = { lote_id: number; qtde: string };
 
 type Props = {
@@ -485,6 +483,8 @@ export function OpInsumosReservados({ op, podeEstoque, canWrite, onOp }: Props) 
     unidade: string;
     /** Largura mm do volume — se > 0, input em metros lineares. */
     larguraMm: number;
+    /** Vários volumes elegíveis — seletor na exceção. */
+    opcoes?: Array<{ loteId: number; label: string; restaM2: number; larguraMm: number }>;
   } | null>(null);
   const [motivoPerda, setMotivoPerda] = useState('');
   const [catalogoOverlay, setCatalogoOverlay] = useState<OpRetiradaVolume[]>([]);
@@ -1657,96 +1657,129 @@ export function OpInsumosReservados({ op, podeEstoque, canWrite, onOp }: Props) 
                           Já saiu da prateleira.
                         </p>
                       ) : (
-                        <TabelaRegistro
-                          linhas={baixados.map((vol) => {
-                            const qtde = String(parseQtdeDigitada(vol.qtde_retirar || vol.qtde_volume));
-                            const leitura = metragem
-                              ? formatLeituraBobina(vol, qtde, larguraMmDoMaterial(m))
-                              : null;
-                            const medidaVol = formatVolumeDimensao(vol);
-                            const loteId = vol.lote_id ?? 0;
-                            const avariado = Boolean(vol.avariado);
-                            const qAvaria = parseQtdeDigitada(vol.qtde_avaria);
-                            const qBaixa = parseQtdeDigitada(qtde);
-                            const restaPerder = Math.max(0, qBaixa - qAvaria);
-                            const podePerder =
-                              aberta &&
-                              canWrite &&
-                              loteId > 0 &&
-                              !avariado &&
-                              restaPerder > 1e-6;
-                            const podeSubstituir = aberta && canWrite && avariado;
-                            return {
-                              id: vol.lote_id ?? vol.codigo ?? qtde,
-                              cols: colunasVolume({
-                                produto: rotuloProdutoVolume(vol, m.produto),
-                                volume: formatLotePick(vol),
-                                local: vol.endereco?.codigo ?? '—',
-                                polegada: ehTubete && polegada ? polegada : null,
-                                medida: ehCaixa
-                                  ? medidaCaixaRotulo
-                                  : mostrarMedidaBaixados
-                                    ? medidaVol ?? '—'
-                                    : null,
-                                m2: metragem ? leitura?.m2 ?? '—' : null,
-                                metros: metragem ? leitura?.metros ?? '—' : null,
-                                qtdeLabel,
-                                qtde: avariado ? (
-                                  <span className="op-insumo-perda" title={vol.qtde_avaria ?? qtde}>
-                                    Perda
-                                    {vol.qtde_avaria
-                                      ? ` · ${formatQtdePick(parseQtdeDigitada(vol.qtde_avaria), un)}`
-                                      : ''}
-                                  </span>
-                                ) : (
-                                  qtde
-                                ),
-                                acao: podePerder ? (
-                                  <button
-                                    type="button"
-                                    className="btn-icon"
-                                    disabled={busy}
-                                    title="Apontar perda deste volume (não é status — só registra se confirmar)"
-                                    aria-label={`Apontar perda — ${formatLotePick(vol)}`}
-                                    onClick={() => {
-                                      setErr(null);
-                                      setMotivoPerda('');
-                                      const resta = restaPerder > 0 ? restaPerder : qBaixa;
-                                      const L =
-                                        parseQtdeDigitada(vol.largura_mm) ||
-                                        (metragem ? larguraMmDoMaterial(m) : 0);
-                                      const emMetros = metragem && L > 0;
-                                      const defaultInput = emMetros
+                        <>
+                          <TabelaRegistro
+                            linhas={baixados.map((vol) => {
+                              const qtde = String(parseQtdeDigitada(vol.qtde_retirar || vol.qtde_volume));
+                              const leitura = metragem
+                                ? formatLeituraBobina(vol, qtde, larguraMmDoMaterial(m))
+                                : null;
+                              const medidaVol = formatVolumeDimensao(vol);
+                              const avariado = Boolean(vol.avariado);
+                              const podeSubstituir = aberta && canWrite && avariado;
+                              return {
+                                id: vol.lote_id ?? vol.codigo ?? qtde,
+                                cols: colunasVolume({
+                                  produto: rotuloProdutoVolume(vol, m.produto),
+                                  volume: formatLotePick(vol),
+                                  local: vol.endereco?.codigo ?? '—',
+                                  polegada: ehTubete && polegada ? polegada : null,
+                                  medida: ehCaixa
+                                    ? medidaCaixaRotulo
+                                    : mostrarMedidaBaixados
+                                      ? medidaVol ?? '—'
+                                      : null,
+                                  m2: metragem ? leitura?.m2 ?? '—' : null,
+                                  metros: metragem ? leitura?.metros ?? '—' : null,
+                                  qtdeLabel,
+                                  qtde: avariado ? (
+                                    <span className="op-insumo-perda" title={vol.qtde_avaria ?? qtde}>
+                                      Perda
+                                      {vol.qtde_avaria
+                                        ? ` · ${formatQtdePick(parseQtdeDigitada(vol.qtde_avaria), un)}`
+                                        : ''}
+                                    </span>
+                                  ) : (
+                                    qtde
+                                  ),
+                                  // Happy path: sem ícone de perda na grade (exceção fica abaixo).
+                                  acao: podeSubstituir ? (
+                                    <button
+                                      type="button"
+                                      className="btn btn-secondary btn-sm"
+                                      disabled={busy}
+                                      title="Baixar outro volume no lugar deste (perda já apontada)"
+                                      onClick={() => abrirOverlay(m, 'reposicao')}
+                                    >
+                                      Substituir
+                                    </button>
+                                  ) : undefined,
+                                }),
+                              };
+                            })}
+                          />
+                          {(() => {
+                            // Exceção: só volumes ainda no pool a devolver (evita erro pós-Passa materializada).
+                            const aDevIds = new Set(
+                              (m.retirada?.volumes_a_devolver ?? [])
+                                .map((v) => v.lote_id)
+                                .filter((id): id is number => typeof id === 'number' && id > 0),
+                            );
+                            const elegiveis = baixados.filter((vol) => {
+                              const loteId = vol.lote_id ?? 0;
+                              if (loteId <= 0 || vol.avariado) return false;
+                              if (!aDevIds.has(loteId)) return false;
+                              const qBaixa = parseQtdeDigitada(vol.qtde_retirar || vol.qtde_volume);
+                              const qAv = parseQtdeDigitada(vol.qtde_avaria);
+                              return qBaixa - qAv > 1e-6;
+                            });
+                            if (!aberta || !canWrite || elegiveis.length === 0) return null;
+                            return (
+                              <p className="form-hint op-insumo-excecao-perda" style={{ marginTop: '0.5rem' }}>
+                                Volume danificado depois de sair?{' '}
+                                <button
+                                  type="button"
+                                  className="btn btn-secondary btn-sm"
+                                  disabled={busy}
+                                  title="Exceção: marca perda e bloqueia Desfazer saída até substituir"
+                                  onClick={() => {
+                                    setErr(null);
+                                    setMotivoPerda('');
+                                    const vol = elegiveis[0];
+                                    const loteId = vol.lote_id as number;
+                                    const qBaixa = parseQtdeDigitada(
+                                      vol.qtde_retirar || vol.qtde_volume,
+                                    );
+                                    const qAv = parseQtdeDigitada(vol.qtde_avaria);
+                                    const resta = Math.max(0, qBaixa - qAv);
+                                    const L =
+                                      parseQtdeDigitada(vol.largura_mm) ||
+                                      (metragem ? larguraMmDoMaterial(m) : 0);
+                                    const emMetros = metragem && L > 0;
+                                    setPerda({
+                                      materialId: m.id,
+                                      loteId,
+                                      restaM2: resta,
+                                      qtdeInput: emMetros
                                         ? String(m2ParaMetros(resta, L) ?? resta)
-                                        : String(resta);
-                                      setPerda({
-                                        materialId: m.id,
-                                        loteId,
-                                        restaM2: resta,
-                                        qtdeInput: defaultInput,
-                                        label: formatLotePick(vol),
-                                        unidade: un,
-                                        larguraMm: emMetros ? L : 0,
-                                      });
-                                    }}
-                                  >
-                                    <IconPerda />
-                                  </button>
-                                ) : podeSubstituir ? (
-                                  <button
-                                    type="button"
-                                    className="btn btn-secondary btn-sm"
-                                    disabled={busy}
-                                    title="Baixar outro volume no lugar deste (perda já apontada)"
-                                    onClick={() => abrirOverlay(m, 'reposicao')}
-                                  >
-                                    Substituir
-                                  </button>
-                                ) : undefined,
-                              }),
-                            };
-                          })}
-                        />
+                                        : String(resta),
+                                      label: formatLotePick(vol),
+                                      unidade: un,
+                                      larguraMm: emMetros ? L : 0,
+                                      opcoes:
+                                        elegiveis.length > 1
+                                          ? elegiveis.map((v) => ({
+                                              loteId: v.lote_id as number,
+                                              label: formatLotePick(v),
+                                              restaM2: Math.max(
+                                                0,
+                                                parseQtdeDigitada(v.qtde_retirar || v.qtde_volume) -
+                                                  parseQtdeDigitada(v.qtde_avaria),
+                                              ),
+                                              larguraMm:
+                                                parseQtdeDigitada(v.largura_mm) ||
+                                                (metragem ? larguraMmDoMaterial(m) : 0),
+                                            }))
+                                          : undefined,
+                                    });
+                                  }}
+                                >
+                                  Apontar perda…
+                                </button>
+                              </p>
+                            );
+                          })()}
+                        </>
                       )
                     ) : null}
 
@@ -2005,8 +2038,8 @@ export function OpInsumosReservados({ op, podeEstoque, canWrite, onOp }: Props) 
                 <p className="op-escolha__tipo">Perda</p>
                 <h2 id="op-perda-title">{perda.label}</h2>
                 <p className="muted op-escolha__hint">
-                  Marca perda no volume já saído (não volta à prateleira). Prioriza a sobra/refile que
-                  voltaria; só pede substituto se a produção ficar abaixo do que a OP precisa.
+                  Exceção: volume já saído e danificado (não volta à prateleira). Bloqueia «Desfazer
+                  saída» até substituir. Happy path continua Desfazer / Devolver Passa.
                 </p>
               </div>
               <button
@@ -2023,6 +2056,42 @@ export function OpInsumosReservados({ op, podeEstoque, canWrite, onOp }: Props) 
             </header>
             {err ? <div className="alert alert-error">{err}</div> : null}
             <div className="op-escolha__body">
+              {perda.opcoes && perda.opcoes.length > 1 ? (
+                <div className="form-group">
+                  <label htmlFor="op-perda-lote">Volume</label>
+                  <select
+                    id="op-perda-lote"
+                    disabled={busy}
+                    value={String(perda.loteId)}
+                    onChange={(e) => {
+                      const id = Number(e.target.value);
+                      const opt = perda.opcoes?.find((o) => o.loteId === id);
+                      if (!opt) return;
+                      const emMetros = opt.larguraMm > 0;
+                      setPerda((prev) =>
+                        prev
+                          ? {
+                              ...prev,
+                              loteId: opt.loteId,
+                              label: opt.label,
+                              restaM2: opt.restaM2,
+                              larguraMm: emMetros ? opt.larguraMm : 0,
+                              qtdeInput: emMetros
+                                ? String(m2ParaMetros(opt.restaM2, opt.larguraMm) ?? opt.restaM2)
+                                : String(opt.restaM2),
+                            }
+                          : prev,
+                      );
+                    }}
+                  >
+                    {perda.opcoes.map((o) => (
+                      <option key={o.loteId} value={o.loteId}>
+                        {o.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ) : null}
               <p className="muted" style={{ marginTop: 0 }}>
                 Pode ser parte do volume (primeiro a Passa/refile). O restante segue para devolver ou
                 nova perda.

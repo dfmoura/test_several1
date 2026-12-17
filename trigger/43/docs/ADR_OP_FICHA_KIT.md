@@ -152,7 +152,7 @@ Tentativa de avaria em A buscar. Substituída pela emenda 2026-10-30c (perda no 
 
 ## Emenda 2026-10-30c — Perdeu no volume da OP
 
-Superfície: **Ordens de produção** → kit **O que sai do estoque** → volume **Já saiu** → **Apontar perda** (CTA de ação; status de perda = «Perda» na qtde).
+Superfície: **Ordens de produção** → kit **O que sai do estoque** → volume **Já saiu** → exceção **Apontar perda…** (abaixo da grade; não na coluna de ação). Status de perda = «Perda» na qtde + **Substituir**.
 
 1. `POST /estoque/retiradas/{op}/avaria` com `volumes[{lote_id,qtde}]` + motivo → grava `avaria_lotes` + `qtde_avaria` (sem MOV; saldo já saiu). Avaria só por `qtde` em SKU com lote também amarra FEFO em `avaria_lotes`.
 2. Overlay de escolha → `POST /estoque/retiradas/{op}/confirmar` com `complementar: true` → nova `SAIDA_PRODUCAO` do substituto.
@@ -195,7 +195,7 @@ Bobina com largura **maior** que o papel do PED pode entrar no kit (mesmo SKU, g
 | **Local SKU sem lote** | `LocalSaldoCampo` persiste no blur/Enter/botão; hint «ainda não salvo» |
 | **Local bobina retorno** | Chave estável `{pai}-{refile\|sobra}` (preview Passa e plano oficial) |
 | **Passa · local do pai** | `devolverMaterial` completa locais omitidos com `endereco_id` do volume pai (`completarLocaisComPadraoDoPai`); UX pré-preenche Local (L0012 → sobra) em `OpRetornoBobinas` / `OpEscolhaOverlay` — override explícito permanece |
-| **Apontar perda** | CTA `btn-icon` + `IconPerda` (mesmo motor `/avaria`) |
+| **Apontar perda** | Exceção (não compete com Desfazer / Devolver Passa): link «Apontar perda…» abaixo da grade · só volumes ainda em `volumes_a_devolver` · motor `/avaria` + Substituir · bloqueia Desfazer até resolver |
 | **volumes_baixados** | Líquido por lote (`SAIDA_PRODUCAO − ENTRADA_SOBRA`) · uma linha por volume com qtde &gt; 0 · grade do kit após desfazer + nova saída sem histórico/PRT fantasma |
 
 **Proibido:** apagar `SAIDA_PRODUCAO`; desfazer com perda apontada sem resolver; segundo writer; hide só na UX.
