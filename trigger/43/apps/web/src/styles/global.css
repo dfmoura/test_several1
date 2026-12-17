@@ -2410,10 +2410,6 @@ table.data-table.ordens-producao-table td.op-lista-maquina {
   font-weight: 600;
 }
 
-.oc-volumes-table .col-num .form-help {
-  margin-top: 0.2rem;
-}
-
 .oc-volumes-panel--compact .oc-volumes-scroll {
   max-height: min(36vh, 260px);
 }
@@ -2447,6 +2443,33 @@ table.data-table.ordens-producao-table td.op-lista-maquina {
 
 .oc-volumes-panel--compact .oc-volumes-table .col-date input {
   width: 9.25rem;
+}
+
+.oc-volumes-panel--compact .oc-volumes-table .col-lote {
+  min-width: 10.5rem;
+}
+
+.oc-volumes-panel--compact .oc-volumes-table .col-forn {
+  min-width: 9.5rem;
+  max-width: 12rem;
+}
+
+.oc-volumes-panel--compact .oc-volumes-table .col-forn .aju-vol-fornecedor {
+  min-width: 9rem;
+}
+
+.oc-volumes-panel--compact .oc-volumes-table .col-acoes .btn-icon {
+  width: 1.55rem;
+  height: 1.55rem;
+}
+
+.oc-volumes-panel--compact .oc-volumes-table .col-acoes .btn-icon + .btn-icon {
+  margin-left: 0.05rem;
+}
+
+.oc-volumes-panel--compact .oc-volumes-table .col-acoes .btn-icon svg {
+  width: 0.9rem;
+  height: 0.9rem;
 }
 
 .oc-volumes-panel--compact .btn-sm {
@@ -2918,8 +2941,14 @@ table.data-table.ordens-producao-table td.op-lista-maquina {
   text-align: right;
 }
 
-.oc-volumes-table .col-acoes .btn + .btn {
+.oc-volumes-table .col-acoes .btn + .btn,
+.oc-volumes-table .col-acoes .btn-icon + .btn-icon {
   margin-left: 0.25rem;
+}
+
+.oc-volumes-table .col-num .form-help,
+.oc-volumes-table .col-dim .form-help {
+  margin-top: 0.2rem;
 }
 
 .oc-volumes-table .col-lote input {

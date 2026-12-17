@@ -4,7 +4,15 @@ import { FormHelp } from '../components/FormHelp';
 import { PageHeader } from '../components/PageHeader';
 import { EstoqueModuleNav } from '../components/EstoqueModuleNav';
 import { EstoqueQrFilaPanel } from '../components/EstoqueQrFilaPanel';
-import { IconAlertCircle, IconBan, IconCheck, IconEye, IconTag } from '../components/NavIcons';
+import {
+  IconAlertCircle,
+  IconBan,
+  IconCheck,
+  IconDuplicate,
+  IconEye,
+  IconTag,
+  IconTrash,
+} from '../components/NavIcons';
 import { ParceiroCombobox } from '../components/ParceiroCombobox';
 import { ProdutoCombobox } from '../components/ProdutoCombobox';
 import { SortableTh } from '../components/SortableTh';
@@ -1529,12 +1537,12 @@ export function EstoqueAjustesPage() {
                                   <td className="col-acoes">
                                     <button
                                       type="button"
-                                      className="btn btn-secondary btn-sm"
+                                      className="btn-icon"
                                       onClick={() => duplicarLancado(b)}
                                       title="Copia esta bobina e gera o próximo Código / nLote"
                                       aria-label={`Duplicar volume ${b.codigo}`}
                                     >
-                                      Duplicar
+                                      <IconDuplicate />
                                     </button>
                                   </td>
                                 </tr>
@@ -1551,19 +1559,19 @@ export function EstoqueAjustesPage() {
                               <th className="col-lote">Código / nLote</th>
                               {mostraLxC && <th className="col-dim">Largura (mm)</th>}
                               {(mostraLxC || saldoLinear) && (
-                                <th className="col-dim">
-                                  {saldoLinear ? 'Comprimento (metro linear)' : 'Comprimento (m)'}
+                                <th className={saldoLinear ? 'col-num' : 'col-dim'}>
+                                  Comprimento (m)
                                 </th>
                               )}
-                              <th className="col-num">
-                                {saldoArea
-                                  ? 'Área (m²)'
-                                  : saldoLinear
-                                    ? 'Metro linear (m)'
+                              {!saldoLinear && (
+                                <th className="col-num">
+                                  {saldoArea
+                                    ? 'Área (m²)'
                                     : nomeSaldo
                                       ? `Qtde (${nomeSaldo})`
                                       : 'Qtde do volume'}
-                              </th>
+                                </th>
+                              )}
                               <th className="col-date">Entrada</th>
                               {selectedProduto?.controla_validade && (
                                 <th className="col-date">Validade</th>
@@ -1635,41 +1643,61 @@ export function EstoqueAjustesPage() {
                                         patchVolume(idx, { largura_mm: e.target.value })
                                       }
                                       placeholder="210"
+                                      aria-label={`Largura do volume ${idx + 1} em mm`}
                                     />
                                   </td>
                                 )}
                                 {(mostraLxC || saldoLinear) && (
-                                  <td className="col-dim">
+                                  <td className={saldoLinear ? 'col-num' : 'col-dim'}>
                                     <input
+                                      required={saldoLinear}
                                       inputMode="decimal"
                                       value={v.comprimento_m}
                                       onChange={(e) =>
                                         patchVolume(idx, { comprimento_m: e.target.value })
                                       }
                                       placeholder="1000"
+                                      title={
+                                        saldoLinear
+                                          ? 'Comprimento do rolo — quantidade do saldo em metro linear'
+                                          : undefined
+                                      }
+                                      aria-label={
+                                        saldoLinear
+                                          ? `Comprimento (metro linear) do volume ${idx + 1}`
+                                          : `Comprimento do volume ${idx + 1} em m`
+                                      }
                                     />
+                                    {saldoLinear && (
+                                      <EcoComercial asHelp qtde={v.qtde} {...ecoProduto} />
+                                    )}
                                   </td>
                                 )}
-                                <td className="col-num">
-                                  <input
-                                    required
-                                    inputMode="decimal"
-                                    readOnly={qtdeDerivada}
-                                    value={v.qtde}
-                                    onChange={(e) =>
-                                      patchVolume(idx, { qtde: e.target.value })
-                                    }
-                                    placeholder={qtdeDerivada ? 'calculado' : '0.0000'}
-                                    title={
-                                      saldoArea
-                                        ? 'Área em m², calculada pela largura e pelo comprimento'
-                                        : saldoLinear
-                                          ? 'Metro linear, igual ao comprimento do rolo'
+                                {!saldoLinear && (
+                                  <td className="col-num">
+                                    <input
+                                      required
+                                      inputMode="decimal"
+                                      readOnly={qtdeDerivada}
+                                      value={v.qtde}
+                                      onChange={(e) =>
+                                        patchVolume(idx, { qtde: e.target.value })
+                                      }
+                                      placeholder={qtdeDerivada ? 'calculado' : '0.0000'}
+                                      title={
+                                        saldoArea
+                                          ? 'Área em m², calculada pela largura e pelo comprimento'
                                           : 'Quantidade na unidade de estoque do produto'
-                                    }
-                                  />
-                                  <EcoComercial asHelp qtde={v.qtde} {...ecoProduto} />
-                                </td>
+                                      }
+                                      aria-label={
+                                        saldoArea
+                                          ? `Área em m² do volume ${idx + 1}`
+                                          : `Quantidade do volume ${idx + 1}`
+                                      }
+                                    />
+                                    <EcoComercial asHelp qtde={v.qtde} {...ecoProduto} />
+                                  </td>
+                                )}
                                 <td className="col-date">
                                   <div className="aju-vol-campo aju-vol-campo--row">
                                     <div
@@ -1774,22 +1802,24 @@ export function EstoqueAjustesPage() {
                                 <td className="col-acoes">
                                   <button
                                     type="button"
-                                    className="btn btn-secondary btn-sm"
+                                    className="btn-icon"
                                     onClick={() => duplicarVolume(idx)}
                                     title="Copia esta bobina e gera o próximo Código / nLote"
                                     aria-label={`Duplicar volume ${idx + 1}`}
                                   >
-                                    Duplicar
+                                    <IconDuplicate />
                                   </button>
                                   {volumes.length > 1 && (
                                     <button
                                       type="button"
-                                      className="btn btn-secondary btn-sm"
+                                      className="btn-icon"
                                       onClick={() =>
                                         setVolumes((prev) => prev.filter((_, i) => i !== idx))
                                       }
+                                      title="Remover esta bobina"
+                                      aria-label={`Remover volume ${idx + 1}`}
                                     >
-                                      Remover
+                                      <IconTrash />
                                     </button>
                                   )}
                                 </td>

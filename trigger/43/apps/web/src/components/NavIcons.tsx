@@ -260,6 +260,19 @@ export function IconDuplicate({ className }: IconProps) {
   );
 }
 
+/** Remover linha / item — pares com IconDuplicate nas grades densas. */
+export function IconTrash({ className }: IconProps) {
+  return (
+    <IconBase className={className}>
+      <path d="M3 6h18" />
+      <path d="M8 6V4.5A1.5 1.5 0 0 1 9.5 3h5A1.5 1.5 0 0 1 16 4.5V6" />
+      <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+      <path d="M10 11v6" />
+      <path d="M14 11v6" />
+    </IconBase>
+  );
+}
+
 /** Lista PAR — posição / distância de carro. */
 export function IconMapPin({ className }: IconProps) {
   return (

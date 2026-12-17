@@ -146,6 +146,8 @@ class ProdutoCadastroServiceTest extends TestCase
             ->firstOrFail();
         $this->assertSame('39199010', $bopp->ncm);
         $this->assertSame('M2', $bopp->unidade_comercial);
+        $this->assertSame('M2', $bopp->unidade_interna);
+        $this->assertSame('1.0000000000', (string) $bopp->fator_conversao);
 
         $ribbon = Produto::query()
             ->where('empresa_id', $empresa->id)
