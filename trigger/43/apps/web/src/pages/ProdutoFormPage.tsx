@@ -1347,6 +1347,9 @@ export function ProdutoFormPage() {
                         ? ` · linha de estoque ${selectedGrupo.grupo_estoque_padrao}`
                         : ''}
                     {selectedGrupo.observacao ? ` — ${selectedGrupo.observacao}` : ''}
+                    {selectedGrupo.codigo === 'PA-ETQ'
+                      ? ' · Go-live: PA-ETQ-001 (filme/BOPP) e PA-ETQ-002 (papel); o PED escolhe pelo substrato do ORC.'
+                      : ''}
                   </span>
                 ) : null}
               </div>

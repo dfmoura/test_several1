@@ -24,7 +24,7 @@ FAT (1 linha PA + setup)
 | Escolha | Motivo |
 |---------|--------|
 | **Só camada fiscal** | TIT, comissão, `SAIDA_VENDA` e 1 FAT∶1 PED intactos. |
-| **Mesmo `cProd` / NCM / CFOP** | Mercadoria cadastral = família `PA-ETQ-*` sob encomenda; arte = especificação em `xProd`/`infAdProd`. Sem SKU por arte. |
+| **Mesmo `cProd` / NCM / CFOP** | Mercadoria cadastral = família `PA-ETQ-*` sob encomenda (resolvida no PED pelo substrato — `ADR_PRODUCAO_PED_OP_ESTOQUE.md`); arte = especificação em `xProd`/`infAdProd`. Sem SKU por arte. |
 | **Qtde canônica** | `resultado_modelos` da OP do **item** (canônico, mesmo com 1 arte boa) → senão matriz/`modelos_composicao`. Sem `snapshot.readequacao` (grão do PED; sobrescrito). |
 | **Σ qtde = linha FAT** | Invariante; checklist impede emitir; se chegar no `planejar`, DFS fica `ERRO` — FAT/TIT/COB não desfazem. |
 | **Rateio de `vProd`** | Proporcional à qtde boa; centavos na última linha do job. |

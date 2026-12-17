@@ -14,7 +14,7 @@ class SeedProdutosCadastroCommand extends Command
 {
     protected $signature = 'erp:seed-produtos-cadastro
                             {--empresa=EMP-00001 : Código da empresa (instalação)}
-                            {--sem-demos : Não incluir PA-ETQ-001 / SVC-001}';
+                            {--sem-demos : Não incluir PA-ETQ-001 / PA-ETQ-002 / SVC-001}';
 
     protected $description = 'Cadastra/atualiza Camada A + Exact Avery + NF entrada + tubetes + demos; de-para se fornecedor existir';
 

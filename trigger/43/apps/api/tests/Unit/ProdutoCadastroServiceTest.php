@@ -94,7 +94,19 @@ class ProdutoCadastroServiceTest extends TestCase
         $this->assertSame(4, $result['exact']);
         $this->assertSame(26, $result['nf_entrada']);
         $this->assertSame(52, $result['tubetes']);
-        $this->assertSame(2, $result['demos']);
+        $this->assertSame(3, $result['demos']);
+
+        $paFilme = Produto::query()
+            ->where('empresa_id', $empresa->id)
+            ->where('codigo', 'PA-ETQ-001')
+            ->firstOrFail();
+        $this->assertSame('39191090', $paFilme->ncm);
+        $paPapel = Produto::query()
+            ->where('empresa_id', $empresa->id)
+            ->where('codigo', 'PA-ETQ-002')
+            ->firstOrFail();
+        $this->assertSame('48114190', $paPapel->ncm);
+        $this->assertSame('ETIQUETAS PAPEL', $paPapel->descricao_fiscal);
 
         $this->assertSame(86 + 4 + 26 + 52, Produto::query()
             ->where('empresa_id', $empresa->id)
@@ -335,7 +347,7 @@ class ProdutoCadastroServiceTest extends TestCase
         $service->seedForEmpresa($empresa);
 
         $this->assertSame(
-            86 + 4 + 26 + 52 + 2,
+            86 + 4 + 26 + 52 + 3,
             Produto::query()->where('empresa_id', $empresa->id)->count()
         );
     }

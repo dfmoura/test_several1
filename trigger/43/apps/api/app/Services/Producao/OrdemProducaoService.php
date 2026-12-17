@@ -14,6 +14,7 @@ use App\Models\Pedido;
 use App\Models\PedidoItem;
 use App\Models\Produto;
 use App\Services\Codigo\CodigoGenerator;
+use App\Services\Comercial\FamiliaFiscalPaResolver;
 use App\Services\Estoque\EstoqueCongelamento;
 use App\Services\Estoque\EstoqueSaldoWriter;
 use App\Services\Producao\RastreioInsumosService;
@@ -40,6 +41,7 @@ class OrdemProducaoService
         private readonly RastreioInsumosService $rastreio,
         private readonly PaEmbalagemService $embalagem,
         private readonly ProducaoColetaService $coleta,
+        private readonly FamiliaFiscalPaResolver $familiaFiscalPa,
     ) {}
 
     /**
@@ -2470,12 +2472,8 @@ class OrdemProducaoService
             // Snapshot sem papel (m²): ainda permite concluir. Etiqueta com papel já foi barrada acima.
             $paProduto = $item->produtoPa;
             if (! $paProduto) {
-                $paProduto = Produto::query()
-                    ->where('empresa_id', $empresa->id)
-                    ->where('codigo', 'like', 'PA-ETQ%')
-                    ->where('situacao', 'ATIVO')
-                    ->orderBy('codigo')
-                    ->first();
+                $spec = is_array($item->especificacao) ? $item->especificacao : [];
+                $paProduto = $this->familiaFiscalPa->resolver($empresa, $spec);
             }
             if (! $paProduto) {
                 throw ValidationException::withMessages([

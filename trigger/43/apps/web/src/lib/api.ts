@@ -2756,7 +2756,12 @@ export type PedidoItem = {
   preco_unitario: string | null;
   valor_total: string | null;
   status: string;
-  produto_pa?: { id: number; codigo: string; descricao_fiscal: string } | null;
+  produto_pa?: {
+    id: number;
+    codigo: string;
+    descricao_fiscal: string;
+    ncm?: string | null;
+  } | null;
 };
 
 /** Identidade comercial da EMP no detalhe do PED (confirmação ao cliente). */

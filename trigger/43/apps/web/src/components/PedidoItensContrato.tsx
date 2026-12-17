@@ -177,6 +177,15 @@ function PedidoItemGrupo({
             {resumo.length > 0 ? (
               <span className="ped-itens-resumo">{resumo.join(' · ')}</span>
             ) : null}
+            {isEtiqueta && item.produto_pa ? (
+              <span className="ped-itens-resumo muted">
+                Família fiscal: {item.produto_pa.codigo}
+                {item.produto_pa.descricao_fiscal
+                  ? ` · ${item.produto_pa.descricao_fiscal}`
+                  : ''}
+                {item.produto_pa.ncm ? ` · NCM ${item.produto_pa.ncm}` : ''}
+              </span>
+            ) : null}
             {saida && saidaEtiquetaLabel(saida) ? (
               <span className="ped-itens-saida">
                 <SaidaEtiquetaBadge code={saida} variant="dense" previewable />

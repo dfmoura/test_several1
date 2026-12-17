@@ -861,12 +861,14 @@ export function ComoCadastraPage() {
                   </header>
                   <ul>
                     <li>
-                      Família <strong>PA</strong> · Grupo <code>PA-ETQ</code> (BOPP ou papel
-                      conforme o go-live da EMP)
+                      Família <strong>PA</strong> · Grupo <code>PA-ETQ</code> — go-live mínimo:{' '}
+                      <code>PA-ETQ-001</code> (filme/BOPP · NCM 3919.10.90) e{' '}
+                      <code>PA-ETQ-002</code> (papel · NCM 4811.41.90)
                     </li>
                     <li>
-                      Cadastre <em>poucas</em> famílias fiscais. A arte, medida e quantidade
-                      entram no PED / OP
+                      O PED escolhe a família pelo substrato do ORC (<code>MP-FLM</code> → 001 ·{' '}
+                      <code>MP-PAP</code> → 002). Arte, medida e quantidade ficam no PED / OP —
+                      não no SKU
                     </li>
                     <li>
                       Preço da etiqueta sob medida: catálogo ORC — não invente milhares de

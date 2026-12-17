@@ -60,6 +60,8 @@ Fora da faixa → bloqueio, salvo override com motivo (`producao.escrever` + fla
 1. 1 PED : 1 ORC : 1 item (faixa aprovada).  
 2. Empenho “leve” = linhas de material na OP **pré-preenchidas do snapshot** (papel/tubete/caixa → SKU) sem baixar saldo; saída sob confirmação.  
 3. PA sob encomenda → SKU família `PA-ETQ-*` + especificação no item do PED (não explode cadastro).  
+   Seleção fiscal no nascimento do PED (`FamiliaFiscalPaResolver`): substrato ORC `papel_produto_id` → grupo MP `MP-FLM` → `PA-ETQ-001` (NCM 3919.10.90) · `MP-PAP` → `PA-ETQ-002` (NCM 4811.41.90). Sem `papel_produto_id` ou PA alvo ausente → primeiro `PA-ETQ%` ATIVO. Sem backfill de PED já emitido. Arte/medida/cliente **nunca** criam SKU.  
+
 4. Painel Produção no mesmo ERP (lista PED/OP/OS) — sem app paralelo.  
 5. Perfil PRODUCAO sem preço/margem do ORC nas telas de chão. Ficha da OP (`/ordens-producao/:id/ficha`) = mesma família visual da ficha do PED; sem banner de OC.
 6. **Confirmação ao cliente** = superfície satélite `/pedidos/:id/ficha-cliente` — não misturar com a ficha operacional. Norma: [`ADR_PED_CONFIRMACAO_CLIENTE.md`](ADR_PED_CONFIRMACAO_CLIENTE.md).

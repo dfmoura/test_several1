@@ -36,6 +36,7 @@ class PedidoService
         private readonly OrcamentoContatoFicha $contatoFicha,
         private readonly CaixaExpedicao $caixas,
         private readonly EmissaoFiscalService $emissao,
+        private readonly FamiliaFiscalPaResolver $familiaFiscalPa,
     ) {}
 
     /**
@@ -371,7 +372,7 @@ class PedidoService
             'vendedor:id,codigo,razao_social,nome_fantasia',
             'orcamento:id,codigo,parceiro_id,status,financeiro_status,tolerancia_qtd_pct,vendedor_parceiro_id,linhagem,origem_orcamento_id',
             'orcamento.origem:id,codigo',
-            'itens.produtoPa:id,codigo,descricao_fiscal',
+            'itens.produtoPa:id,codigo,descricao_fiscal,ncm',
             'ordensProducao.materiais',
             'ordensServico',
             'faturamento.documentosFiscais',
@@ -584,6 +585,7 @@ class PedidoService
                     'id' => $i->produtoPa->id,
                     'codigo' => $i->produtoPa->codigo,
                     'descricao_fiscal' => $i->produtoPa->descricao_fiscal,
+                    'ncm' => $i->produtoPa->ncm,
                 ] : null,
             ])->all(),
             'created_at' => optional($p->created_at)?->toIso8601String(),
@@ -878,12 +880,7 @@ class PedidoService
             return null;
         }
 
-        return Produto::query()
-            ->where('empresa_id', $empresa->id)
-            ->where('codigo', 'like', 'PA-ETQ%')
-            ->where('situacao', 'ATIVO')
-            ->orderBy('codigo')
-            ->first();
+        return $this->familiaFiscalPa->resolver($empresa, $input);
     }
 
     /**
