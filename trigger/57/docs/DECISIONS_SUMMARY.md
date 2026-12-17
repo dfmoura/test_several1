@@ -27,7 +27,8 @@ Documento executivo. Detalhe nas ADRs.
 | Credenciais SuperFrete/Inter | Só `.env` × UI | **cofre cifrado + fallback `.env`** (BL-043) | write-only · flag implantado |
 | 2º fator no login | OAuth Google × SMS × TOTP | **TOTP Authenticator** | opt-in lab; obrigatório em prod (`AUTH_MFA_REQUIRED`); ADR-019 |
 | Mensalidade instalação | Misturar com checkout × trilho próprio | **Licença isolada + Inter dono** | ADR-021; R$200/mês + implantação R$500 1ª + verbas |
+| E-mail transacional | SMTP na UI × motor instalação × SES | **Gmail SMTP na instalação** | ADR-022; From=`MAIL_FROM_*`; Reply-To=`empresas.email`; lab=`log` |
 
 ## Próximo passo recomendado
 
-Lab: `AUTH_LICENCA_ENFORCE=false`. Produção: enforce + MFA on; login dono `PLATAFORMA` configura Inter TRIGGER e catálogo em `/plataforma/licenca`.
+Motor de e-mail pronto (BL-046). Lab: `MAIL_MAILER=log`. Nuvem: Gmail App Password no `.env.aws` quando for o 1º disparo (DANFE/XML ou checkout — BL seguinte). Produção: MFA + licença enforce; dono `PLATAFORMA` em `/plataforma/licenca`.

@@ -181,6 +181,23 @@ if [[ "$STAGE" == "homolog" || "$STAGE" == "production" ]]; then
   fi
 fi
 
+# ADR-022 — e-mail instalação: soft (ainda não bloqueia go-live; disparos = BL futura)
+MAIL_MAILER="$(get MAIL_MAILER)"
+MAIL_USER="$(get MAIL_USERNAME)"
+MAIL_PASS="$(get MAIL_PASSWORD)"
+MAIL_FROM="$(get MAIL_FROM_ADDRESS)"
+if [[ "${MAIL_MAILER:-log}" == "smtp" ]]; then
+  if [[ -z "$MAIL_USER" || -z "$MAIL_PASS" || -z "$MAIL_FROM" ]]; then
+    warn "MAIL_MAILER=smtp sem USER/PASS/FROM completos — /health.mail.smtp_pronto=false"
+  else
+    ok "MAIL_MAILER=smtp com credenciais presentes (App Password; não echo)"
+  fi
+elif [[ "$STAGE" == "production" ]]; then
+  warn "MAIL_MAILER=${MAIL_MAILER:-log} em production — ok até 1º disparo; configure Gmail (ADR-022)"
+else
+  ok "MAIL_MAILER=${MAIL_MAILER:-log} (lab/homolog sem envio real)"
+fi
+
 echo
 if [[ "$FAIL" -ne 0 ]]; then
   echo "RESULTADO: NÃO pronto — corrija os FAIL acima."

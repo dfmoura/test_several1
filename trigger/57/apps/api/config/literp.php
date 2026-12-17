@@ -248,6 +248,17 @@ return [
     ],
 
     /*
+    | E-mail transacional da instalação (ADR-022 / BL-046).
+    | Motor = MAIL_* (.env / Compose). From = MAIL_FROM_*. Reply-To = empresas.email.
+    | Lab: MAIL_MAILER=log. Gmail: smtp.gmail.com:587 + App Password.
+    | Disparos de negócio entram em BLs futuras (flags por caso). Sem SMTP na UI.
+    */
+    'mail' => [
+        'provider_hint' => 'gmail_smtp',
+        'reply_to_source' => 'empresas.email',
+    ],
+
+    /*
     | Licença / mensalidade da instalação (ADR-021 / BL-045) — TRIGGER ← LITERP.
     | Isolado do checkout de vendas (ADR-018). Lab: enforce false.
     */

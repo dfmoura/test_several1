@@ -25,5 +25,6 @@ Decisões arquiteturais. Status: Aceito | Proposto | Superseded.
 | [ADR_019](ADR_019_MFA_TOTP_AUTHENTICATOR.md) | MFA TOTP (Google Authenticator) opt-in + obrigatório por env (BL-039 · BL-044) |
 | [ADR_020](ADR_020_SESSAO_ACESSO_EXCLUSIVA.md) | Sessão exclusiva (1 por usuário + teto + idle) sobre cookie Sanctum |
 | [ADR_021](ADR_021_LICENCA_MENSALIDADE_INSTALACAO.md) | Licença/mensalidade da instalação (TRIGGER) + gate pós-MFA (BL-045) |
+| [ADR_022](ADR_022_EMAIL_TRANSACIONAL_GMAIL.md) | E-mail transacional da instalação (Gmail) · From/Reply-To · BL-046 |
 
 Alterar uma ADR aceita exige emenda datada ou nova ADR que a supersede — nunca editar história sem rastreio.

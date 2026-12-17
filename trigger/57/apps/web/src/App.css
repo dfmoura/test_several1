@@ -2292,6 +2292,41 @@ strong[data-ok='true'] {
   box-shadow: 0 12px 28px rgba(15, 28, 52, 0.14);
 }
 
+.fiscal-combo-list--portal {
+  right: auto;
+  overflow-y: auto;
+}
+
+.cliente-combo-option .fiscal-combo-meta {
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 500;
+}
+
+.cliente-combo-option.is-warn .fiscal-combo-meta {
+  color: var(--warn, #9a6b12);
+}
+
+.cliente-combo-summary {
+  margin: 0.2rem 0 0;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.cliente-combo-summary strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.cliente-combo-warn {
+  color: var(--warn, #9a6b12);
+  font-weight: 600;
+}
+
+.vendas-nova-form .cliente-combo {
+  max-width: 36rem;
+}
+
 .fiscal-combo-empty {
   padding: 0.75rem 0.85rem;
   font-size: 0.82rem;

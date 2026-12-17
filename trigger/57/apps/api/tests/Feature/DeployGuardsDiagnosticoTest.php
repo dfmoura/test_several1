@@ -78,4 +78,29 @@ class DeployGuardsDiagnosticoTest extends TestCase
         $res->assertOk();
         $this->assertSame('diag-health-1', $res->headers->get('X-Request-Id'));
     }
+
+    public function test_health_expoe_mail_sem_afetar_liveness(): void
+    {
+        $res = $this->getJson('/api/v1/health');
+
+        $res->assertOk()
+            ->assertJsonPath('status', 'ok')
+            ->assertJsonStructure([
+                'checks' => ['api', 'database', 'redis'],
+                'mail' => [
+                    'mailer',
+                    'from_configurado',
+                    'from_address',
+                    'smtp_pronto',
+                    'reply_to_empresa_hint',
+                ],
+            ]);
+
+        $json = $res->json();
+        $this->assertArrayNotHasKey('password', $json['mail']);
+        $this->assertArrayNotHasKey('MAIL_PASSWORD', $json);
+        $this->assertSame('empresas.email', $json['mail']['reply_to_empresa_hint']);
+        // Liveness NÃO depende de smtp_pronto (lab = log/array).
+        $this->assertArrayNotHasKey('mail', $json['checks']);
+    }
 }

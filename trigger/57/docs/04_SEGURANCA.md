@@ -30,6 +30,7 @@
 - `.env` fora do Git; exemplos em `.env.example`.
 - `APP_KEY`, DB, Redis, tokens de API CNPJ — só env/secrets Docker.
 - Integrações (SuperFrete / Inter): cofre cifrado opcional (BL-043) com fallback `.env`; API só metadados; write-only.
+- E-mail instalação (ADR-022): `MAIL_PASSWORD` só em `.env` / `.env.aws` (Gmail **App Password**); nunca na UI; `/health.mail` sem segredo; From autenticado ≠ Reply-To comercial (`empresas.email`).
 - Volumes nomeados para MySQL e storage privado; backup criptografado em produção.
 
 ## 4. Autenticação e sessão

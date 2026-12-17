@@ -119,6 +119,15 @@ services:
       PLATAFORMA_PASSWORD: ${PLATAFORMA_PASSWORD:-}
       ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@literp.local}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-Admin@Literp57}
+      # E-mail instalação (ADR-022). Lab default log; Gmail: smtp + App Password.
+      MAIL_MAILER: ${MAIL_MAILER:-log}
+      MAIL_SCHEME: ${MAIL_SCHEME:-null}
+      MAIL_HOST: ${MAIL_HOST:-127.0.0.1}
+      MAIL_PORT: ${MAIL_PORT:-2525}
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      MAIL_FROM_ADDRESS: ${MAIL_FROM_ADDRESS:-hello@example.com}
+      MAIL_FROM_NAME: ${MAIL_FROM_NAME:-LITERP}
       FISCAL_EMISSOR: ${FISCAL_EMISSOR:-sefaz}
       A1_EXIGE_CNPJ_IDENTICO: ${A1_EXIGE_CNPJ_IDENTICO:-true}
       BRASILAPI_BASE: ${BRASILAPI_BASE:-https://brasilapi.com.br/api}

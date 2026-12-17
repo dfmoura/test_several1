@@ -183,4 +183,4 @@ Rotas sensíveis exigem middleware `perm:…`. SoD: `entradas.conferir` × `fina
 
 | Método | Path |
 |--------|------|
-| GET | `/health` | público interno |
+| GET | `/health` | público interno · `checks` (api/db/redis) · `mail` informativo (ADR-022; não afeta liveness) |

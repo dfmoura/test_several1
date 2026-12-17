@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
+import { ClienteCombobox } from '../components/ClienteCombobox'
 import { COBRANCA_PRAZO_OPERADOR } from '../components/CobrancaPrazoNota'
 import { StatusPill } from '../components/StatusPill'
 import { api } from '../lib/api'
@@ -36,7 +37,14 @@ function pillIntegracao(meta: IntegracaoMeta | undefined, fallbackDriver = 'fake
   return { status: driver, tone: 'muted' }
 }
 
-type Cliente = { id: number; nome: string; documento: string; aptidao?: { apto: boolean } }
+type Cliente = {
+  id: number
+  nome: string
+  documento: string
+  codigo?: string | null
+  nome_fantasia?: string | null
+  aptidao?: { apto: boolean }
+}
 type Saldo = {
   produto_id: number
   produto_codigo?: string
@@ -1185,18 +1193,13 @@ export function VendasPage() {
 
         <div className="vendas-section">
           <h3 className="vendas-section-title">Cliente</h3>
-          <label>
-            Cliente
-            <select required value={parceiroId} onChange={(e) => setParceiroId(e.target.value)}>
-              <option value="">Selecione…</option>
-              {clientes.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.nome} ({c.documento})
-                  {c.aptidao && !c.aptidao.apto ? ' — incompleto' : ''}
-                </option>
-              ))}
-            </select>
-          </label>
+          <ClienteCombobox
+            clientes={clientes}
+            value={parceiroId}
+            onChange={setParceiroId}
+            required
+            disabled={busy}
+          />
         </div>
 
         <div className="vendas-section">

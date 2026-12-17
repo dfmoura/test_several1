@@ -52,6 +52,8 @@ literp/
 
 Flags derivadas: `A1_EXIGE_CNPJ_IDENTICO=true` em prod; `FISCAL_EMISSOR=stub|sefaz`.
 
+**E-mail (ADR-022):** `MAIL_*` injetado em `api`/`worker`/`scheduler`. Lab = `MAIL_MAILER=log`. Nuvem Gmail = `smtp` + `smtp.gmail.com:587` + App Password no `.env.aws`. Reply-To comercial = `empresas.email` (não SMTP na UI).
+
 ## 5. Volumes
 
 | Volume | Conteúdo |

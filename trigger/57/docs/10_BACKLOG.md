@@ -15,11 +15,27 @@ Status: `Backlog` · `Pronto para executar` · `Em andamento` · `Feito`
 
 ## Próximo ID
 
-`BL-046`
+`BL-047`
 
 ---
 
 ## Itens
+
+### BL-046 · [ops/mail] Fundação e-mail instalação (Gmail · local/nuvem)
+- **Status:** Feito
+- **Prioridade:** P1
+- **Depende de:** ADR_022 · ADR_011
+- **Aceite:** motor `MAIL_*` no Compose + exemplos local/AWS; lab permanece `log`; `/health.mail` informativo sem afetar liveness; sem segredo no JSON; entrypoint espelha env; aws-ready-check soft; zero disparo de negócio
+- **Entrega:** ADR_022 · `MailInstalacaoDiagnostico` · Health · docker-compose/entrypoint · `.env*.example` · PHPUnit
+- **Não faz:** DANFE/XML e-mail · checkout e-mail · SMTP na UI · Resend/SES · alterar fluxo fiscal/financeiro
+
+### BL-047 · [mail] Primeiro disparo de negócio (a especificar)
+- **Status:** Backlog
+- **Prioridade:** P2
+- **Depende de:** BL-046 · ADR_022
+- **Aceite:** escolher 1 caso (DANFE/XML **ou** checkout); `*EmailService` fail-soft; Reply-To=`empresas.email`; flag `*_EMAIL_AUTO`; destino só cadastro; lab/CI sem regressão
+- **Entrega:** ADR emenda ou nota de caso · Mailable · service · teste Mail::fake · UX motivo tipado
+- **Não faz:** SMTP por EMP · segundo caso no mesmo BL
 
 ### BL-045 · [fin/sec] Licença mensal da instalação (dono + Inter + gate)
 - **Status:** Feito

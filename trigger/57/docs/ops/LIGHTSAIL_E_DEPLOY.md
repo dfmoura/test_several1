@@ -38,6 +38,7 @@ curl -sS http://127.0.0.1/health
 | `APP_DEBUG=true` recusado em production | `entrypoint.sh` + `aws-ready-check` |
 | Drivers `fake` recusados em production | `entrypoint.sh` + `aws-ready-check` |
 | `INTER_WEBHOOK_SECRET` obrigatório | `aws-ready-check` + webhook service |
+| E-mail instalação (ADR-022) | `MAIL_*` no Compose; Gmail App Password no `.env.aws`; `/api/v1/health` → `mail` (não derruba liveness); aws-ready soft |
 | Só `web` publicado | `docker-compose.aws.yml` |
 | Redis `noeviction` | compose base + overlay aws |
 | APP_KEY ausente → boot recusado fora de local | `entrypoint.sh` |

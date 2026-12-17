@@ -82,15 +82,25 @@ if printf '%s' "$ENV_KEY" | grep -qE '^base64:[A-Za-z0-9+/=]{20,}$'; then
 fi
 
 _set_env() {
+  # Escreve KEY=value no .env sem sed-in-place (evita quebra com espaço/&/" ).
   _k="$1"
   _v="$2"
   [ -z "$_v" ] && return 0
-  if grep -qE "^${_k}=" .env 2>/dev/null; then
-    _esc=$(printf '%s' "$_v" | sed -e 's/[\\|&]/\\\\&/g')
-    sed -i "s|^${_k}=.*|${_k}=${_esc}|" .env
+  if [ -f .env ]; then
+    grep -vE "^${_k}=" .env > .env.literp-tmp 2>/dev/null || true
+    mv .env.literp-tmp .env
   else
-    printf '%s=%s\n' "$_k" "$_v" >> .env
+    touch .env
   fi
+  case "$_v" in
+    *[!A-Za-z0-9_./:@+-]*|*" "*)
+      _vq=$(printf '%s' "$_v" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g')
+      printf '%s="%s"\n' "$_k" "$_vq" >> .env
+      ;;
+    *)
+      printf '%s=%s\n' "$_k" "$_v" >> .env
+      ;;
+  esac
 }
 
 _set_env DB_CONNECTION "${DB_CONNECTION:-mysql}"
@@ -114,6 +124,27 @@ else
 fi
 _set_env ADMIN_EMAIL "${ADMIN_EMAIL:-admin@literp.local}"
 _set_env ADMIN_PASSWORD "${ADMIN_PASSWORD:-Admin@Literp57}"
+# E-mail instalação (ADR-022) — espelha env do Compose no .env do container.
+_set_env MAIL_MAILER "${MAIL_MAILER:-log}"
+_set_env MAIL_HOST "${MAIL_HOST:-127.0.0.1}"
+_set_env MAIL_PORT "${MAIL_PORT:-2525}"
+_set_env MAIL_FROM_ADDRESS "${MAIL_FROM_ADDRESS:-hello@example.com}"
+_set_env MAIL_FROM_NAME "${MAIL_FROM_NAME:-LITERP}"
+if [ -n "${MAIL_SCHEME:-}" ] && [ "${MAIL_SCHEME}" != "null" ]; then
+  _set_env MAIL_SCHEME "$MAIL_SCHEME"
+else
+  _set_env MAIL_SCHEME ""
+fi
+if [ -n "${MAIL_USERNAME:-}" ] && [ "${MAIL_USERNAME}" != "null" ]; then
+  _set_env MAIL_USERNAME "$MAIL_USERNAME"
+else
+  _set_env MAIL_USERNAME ""
+fi
+if [ -n "${MAIL_PASSWORD:-}" ] && [ "${MAIL_PASSWORD}" != "null" ]; then
+  _set_env MAIL_PASSWORD "$MAIL_PASSWORD"
+else
+  _set_env MAIL_PASSWORD ""
+fi
 if [ -n "${SESSION_SECURE_COOKIE:-}" ]; then
   _set_env SESSION_SECURE_COOKIE "$SESSION_SECURE_COOKIE"
 fi
