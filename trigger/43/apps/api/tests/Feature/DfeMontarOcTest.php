@@ -77,14 +77,16 @@ class DfeMontarOcTest extends TestCase
             ->assertCreated()
             ->json('data');
 
-        $this->assertSame(OrdemCompra::STATUS_RASCUNHO, $commit['ordem_compra']['status']);
+        $this->assertSame(OrdemCompra::STATUS_ABERTA, $commit['ordem_compra']['status']);
         $this->assertSame(OrdemCompra::ORIGEM_XML, $commit['ordem_compra']['origem']);
         $this->assertSame($fornecedor->id, $commit['ordem_compra']['fornecedor_id']);
         $this->assertNotEmpty($commit['ordem_compra']['itens']);
+        $this->assertSame('AMARRADA', $commit['documento']['situacao']);
+        $this->assertSame((int) $commit['ordem_compra']['id'], (int) $commit['documento']['ordem_compra']['id']);
 
         $doc->refresh();
-        $this->assertNull($doc->ordem_compra_id);
-        $this->assertNotSame(DfeDocumento::SITUACAO_AMARRADA, $doc->situacao);
+        $this->assertSame((int) $commit['ordem_compra']['id'], (int) $doc->ordem_compra_id);
+        $this->assertSame(DfeDocumento::SITUACAO_AMARRADA, $doc->situacao);
 
         $this->assertDatabaseCount('estoque_movimentos', 0);
         $this->assertDatabaseCount('titulos', 0);

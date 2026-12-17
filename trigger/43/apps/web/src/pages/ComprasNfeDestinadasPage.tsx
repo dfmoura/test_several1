@@ -446,12 +446,13 @@ export function ComprasNfeDestinadasPage() {
     setAcaoErro(null);
     try {
       const res = await api.post<{
-        data: { ordem_compra: OrdemCompra };
+        data: { ordem_compra: OrdemCompra; documento: DfeDocumento };
       }>(`/dfe-documentos/${montarDoc.id}/montar-oc`, {});
       const ocIdCriada = res.data.ordem_compra.id;
+      const dfeId = res.data.documento?.id ?? montarDoc.id;
       fecharMontarOc();
       void load(q, situacao, de, ate);
-      navigate(`/compras/ordens/${ocIdCriada}`, { state: DFE_CAIXA_RETURN });
+      navigate(`/compras/ordens/${ocIdCriada}?dfe=${dfeId}`, { state: DFE_CAIXA_RETURN });
     } catch (err) {
       setAcaoErro(
         err instanceof ApiError
@@ -803,8 +804,8 @@ export function ComprasNfeDestinadasPage() {
           <div className="card-body">
             <strong>Montar OC a partir desta NF</strong>
             <div className="muted" style={{ marginBottom: '0.75rem' }}>
-              {montarDoc?.emit_nome ?? 'Emitente'} · NF {montarDoc?.numero ?? '—'} — cria só
-              rascunho (sem estoque). Depois: enviar → amarrar → receber.
+              {montarDoc?.emit_nome ?? 'Emitente'} · NF {montarDoc?.numero ?? '—'} — cria a OC
+              aberta, vincula esta NF e abre a conferência. Estoque só ao receber.
             </div>
 
             {montarBusy && !montarPreview ? (
@@ -906,7 +907,7 @@ export function ComprasNfeDestinadasPage() {
                       disabled={montarBusy}
                       onClick={() => void confirmarMontarOc()}
                     >
-                      {montarBusy ? 'Criando…' : 'Criar OC rascunho'}
+                      {montarBusy ? 'Criando…' : 'Criar OC e vincular NF'}
                     </button>
                   )}
                   <button
@@ -1225,18 +1226,22 @@ export function ComprasNfeDestinadasPage() {
                                 <IconCloudDownload />
                               </button>
                             )}
-                            {d.tem_xml && d.situacao !== 'RECEBIDA' && d.situacao !== 'SEM_INTERESSE' && (
+                            {d.tem_xml &&
+                              d.situacao !== 'RECEBIDA' &&
+                              d.situacao !== 'SEM_INTERESSE' && (
                               <>
-                                <button
-                                  type="button"
-                                  className="btn-icon"
-                                  disabled={ocupado || montarBusy}
-                                  title="Montar OC rascunho a partir desta NF"
-                                  aria-label={`Montar OC a partir de ${labelDoc}`}
-                                  onClick={() => void abrirMontarOc(d)}
-                                >
-                                  <IconCompras />
-                                </button>
+                                {(d.situacao === 'NOVA' || d.situacao === 'DISPONIVEL') && (
+                                  <button
+                                    type="button"
+                                    className="btn-icon"
+                                    disabled={ocupado || montarBusy}
+                                    title="Montar OC e vincular esta NF (sem lançar estoque)"
+                                    aria-label={`Montar OC a partir de ${labelDoc}`}
+                                    onClick={() => void abrirMontarOc(d)}
+                                  >
+                                    <IconCompras />
+                                  </button>
+                                )}
                                 <button
                                   type="button"
                                   className="btn-icon"

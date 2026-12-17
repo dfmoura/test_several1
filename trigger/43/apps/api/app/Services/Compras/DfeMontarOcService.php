@@ -9,12 +9,14 @@ use App\Models\Parceiro;
 use App\Models\ProdutoFornecedorCodigo;
 use App\Services\Fiscal\NfeCompraExtractor;
 use App\Support\PadraoDecimal;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Monta OC em RASCUNHO a partir do XML da caixa DF-e (sugestão + humano).
- * Não amarra, não envia, não chama receber() — só cria rascunho via OrdemCompraService.
+ * Monta OC a partir do XML da caixa DF-e (sugestão + humano).
+ * Fluxo: create RASCUNHO → formaliza ABERTA (enviar) → amarra o mesmo documento.
+ * Não chama receber() — estoque/TIT só na conferência.
  * Norma: ADR_CAIXA_DFE_NFE_DESTINADAS · ADR_OC_RASCUNHO_ENVIO · ADR_ENTRADA_XML_ASSIST.
  */
 class DfeMontarOcService
@@ -23,6 +25,7 @@ class DfeMontarOcService
         private readonly NfeCompraExtractor $extractor,
         private readonly OrdemCompraService $ordens,
         private readonly DfeCaixaService $caixa,
+        private readonly DfeAmarrarService $amarrar,
         private readonly DfeFornecedorCadastroService $fornecedorCadastro,
         private readonly DfeTransportadorCadastroService $transportadorCadastro,
     ) {}
@@ -147,7 +150,11 @@ class DfeMontarOcService
 
     /**
      * @param  array<string, mixed>  $overrides  opcional: transportador_id, mod_frete, previsao_entrega, observacao
-     * @return array{ordem_compra: array<string, mixed>, preview: array<string, mixed>}
+     * @return array{
+     *   ordem_compra: array<string, mixed>,
+     *   documento: array<string, mixed>,
+     *   preview: array<string, mixed>
+     * }
      */
     public function commit(Empresa $empresa, DfeDocumento $doc, array $overrides = []): array
     {
@@ -204,7 +211,7 @@ class DfeMontarOcService
         $chave = (string) ($preview['nf']['chave'] ?? $doc->chave ?? '');
         $numero = (string) ($preview['nf']['numero'] ?? '');
         $obsBase = sprintf(
-            'Montada a partir da NF-e%s%s (caixa). Revisar, enviar e amarrar antes de receber.',
+            'Montada a partir da NF-e%s%s (caixa). Formalizada e vinculada para conferência — receber na OC.',
             $numero !== '' ? " nº {$numero}" : '',
             strlen(preg_replace('/\D/', '', $chave) ?: '') === 44
                 ? ' chave '.preg_replace('/\D/', '', $chave)
@@ -225,12 +232,20 @@ class DfeMontarOcService
             'itens' => $itensOc,
         ];
 
-        $oc = $this->ordens->create($empresa, $payload);
+        // NF já existe: rascunho “enviar ao fornecedor” é atrito. Formaliza ABERTA + amarra.
+        // Transação única: não deixa OC ABERTA órfã se o vínculo falhar.
+        return DB::transaction(function () use ($empresa, $doc, $payload, $preview) {
+            $criada = $this->ordens->create($empresa, $payload);
+            $oc = OrdemCompra::query()->findOrFail((int) $criada['id']);
+            $ordemCompra = $this->ordens->enviar($oc, $empresa, false);
+            $documento = $this->amarrar->amarrar($empresa, $doc->fresh(), $oc->fresh());
 
-        return [
-            'ordem_compra' => $oc,
-            'preview' => $preview,
-        ];
+            return [
+                'ordem_compra' => $ordemCompra,
+                'documento' => $documento,
+                'preview' => $preview,
+            ];
+        });
     }
 
     private function assertDocEmpresa(Empresa $empresa, DfeDocumento $doc): void
@@ -245,6 +260,11 @@ class DfeMontarOcService
         if ($doc->situacao === DfeDocumento::SITUACAO_RECEBIDA) {
             throw ValidationException::withMessages([
                 'dfe' => ['Documento já recebido — OC não é remontada por aqui.'],
+            ]);
+        }
+        if ($doc->situacao === DfeDocumento::SITUACAO_AMARRADA) {
+            throw ValidationException::withMessages([
+                'dfe' => ['NF-e já vinculada a uma OC. Abra a ordem amarrada para conferir/receber.'],
             ]);
         }
         if ($doc->situacao === DfeDocumento::SITUACAO_SEM_INTERESSE) {

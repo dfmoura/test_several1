@@ -177,11 +177,11 @@ Alterar este ADR exige alinhamento explícito às ADRs de compras/estoque/A1 e a
 
 ---
 
-## Emenda — montar OC rascunho a partir da NF (Caixa)
+## Emenda — montar OC a partir da NF (Caixa)
 
-**Data:** 2026-12-17
+**Data:** 2026-12-17 · **Emenda:** mesma data (formalizar + vincular)
 
-Processo de compras ainda frouxo: a NF (caixa) chega antes da OC bem montada. Decisão: **Montar OC** a partir do XML — preview + humano → só `RASCUNHO` (`origem=XML`) via `OrdemCompraService::create`.
+Processo de compras ainda frouxo: a NF (caixa) chega antes da OC bem montada. Decisão: **Montar OC** a partir do XML — preview + humano → `origem=XML` → **ABERTA** + **amarrar** o mesmo documento. Sem auto-receber.
 
 | Escolha | Motivo |
 |---------|--------|
@@ -189,14 +189,17 @@ Processo de compras ainda frouxo: a NF (caixa) chega antes da OC bem montada. De
 | Fornecedor + de-para `cProd` → SKU | Reusa cadastros já existentes; gap explícito |
 | N dets → 1 linha (cProd) | Alinhado Exact/volume e ao assist de entrada |
 | qtde/preço = Σ qCom / unitário ponderado | OC próxima da nota no comercial |
-| Não amarra / não envia / não recebe | RASCUNHO editável; amarrar só ABERTA\|PARCIAL |
+| Create → `enviar()` → `amarrar()` no commit (1 transação) | NF já existe: “rascunho + enviar ao fornecedor” impede vínculo; ABERTA é o status amarrável; sem OC órfã se o vínculo falhar |
+| E-mail fail-soft no enviar | Formaliza mesmo sem SMTP/e-mail do PAR |
+| Não chama `receber()` | Estoque/TIT só na conferência humana |
 | Frete CIF/FOB com fallback seguro | OC só aceita 0/1; FOB sem transp → CIF + aviso |
+| UI Montar só em NOVA/DISPONIVEL | AMARRADA/RECEBIDA: abrir a OC vinculada — sem remontar |
 
 ```
-Caixa XML → Montar OC (preview) → RASCUNHO → Enviar → Amarrar → assist → receber()
+Caixa XML → Montar OC (preview) → ABERTA + NF amarrada → assist → receber()
 ```
 
-**Proibido:** auto-receber; criar OC sem fornecedor/SKU; entrada sem OC.
+**Proibido:** auto-receber; criar OC sem fornecedor/SKU; entrada sem OC; deixar OC só em RASCUNHO sem caminho de vínculo.
 
 ---
 

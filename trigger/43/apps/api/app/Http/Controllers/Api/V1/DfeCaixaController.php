@@ -197,7 +197,7 @@ class DfeCaixaController extends Controller
     }
 
     /**
-     * Commit: cria OC RASCUNHO (origem XML). Não amarra, não envia, não recebe.
+     * Commit: cria OC (origem XML) → formaliza ABERTA → amarra esta NF. Não recebe estoque.
      */
     public function montarOcCommit(Request $request, DfeDocumento $dfeDocumento): JsonResponse
     {
