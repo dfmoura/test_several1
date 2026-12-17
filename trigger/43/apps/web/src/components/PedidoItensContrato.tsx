@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { ModelosComposicaoTable } from './ModelosComposicaoTable';
 import { modeloArteCaptionFromMedida } from './ModeloArteOverlay';
+import { IconAsset } from './NavIcons';
 import { SaidaEtiquetaBadge } from './SaidaEtiquetaBadge';
 import { StatusPill } from './StatusPill';
 import type { Pedido, PedidoItem } from '../lib/api';
@@ -178,7 +179,7 @@ function PedidoItemGrupo({
             ) : null}
             {saida && saidaEtiquetaLabel(saida) ? (
               <span className="ped-itens-saida">
-                <SaidaEtiquetaBadge code={saida} variant="dense" />
+                <SaidaEtiquetaBadge code={saida} variant="dense" previewable />
               </span>
             ) : null}
           </div>
@@ -247,11 +248,21 @@ function PedidoItemGrupo({
             onAbrirOrdem ? (
               <button
                 type="button"
-                className="btn btn-secondary"
+                className="btn-icon"
                 disabled={busy}
                 onClick={() => onAbrirOrdem(item.id, item.necessidade)}
+                title={
+                  item.necessidade === 'SERVICO'
+                    ? 'Abrir ordem de serviço'
+                    : 'Abrir ordem de produção'
+                }
+                aria-label={
+                  item.necessidade === 'SERVICO'
+                    ? `Abrir ordem de serviço do item ${item.ordem}`
+                    : `Abrir ordem de produção do item ${item.ordem}`
+                }
               >
-                {item.necessidade === 'SERVICO' ? 'Abrir OS' : 'Abrir OP'}
+                <IconAsset />
               </button>
             ) : null}
           </div>
