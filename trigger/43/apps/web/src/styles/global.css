@@ -2442,11 +2442,37 @@ table.data-table.ordens-producao-table td.op-lista-maquina {
 }
 
 .oc-volumes-panel--compact .oc-volumes-table .col-date input {
-  width: 9.25rem;
+  width: 7.6rem;
 }
 
 .oc-volumes-panel--compact .oc-volumes-table .col-lote {
   min-width: 10.5rem;
+}
+
+/* Entrada / Local: mesma altura dos demais inputs da linha; largura só o necessário. */
+.oc-volumes-panel--compact .oc-volumes-table .col-date .aju-vol-campo--row {
+  min-height: 1.55rem;
+  gap: 0.22rem;
+}
+
+.oc-volumes-panel--compact .oc-volumes-table .col-date .aju-vol-campo__modo button {
+  padding: 0.1rem 0.26rem;
+  font-size: 0.62rem;
+}
+
+.oc-volumes-panel--compact .oc-volumes-table .col-local {
+  min-width: 6.5rem;
+  max-width: 8.75rem;
+}
+
+.oc-volumes-panel--compact .oc-volumes-table .col-local select {
+  width: 100%;
+  min-width: 0;
+  max-width: 8.75rem;
+  padding: 0.16rem 0.3rem;
+  font-size: 0.78rem;
+  line-height: 1.2;
+  box-sizing: border-box;
 }
 
 .oc-volumes-panel--compact .oc-volumes-table .col-forn {
@@ -2846,7 +2872,7 @@ table.data-table.ordens-producao-table td.op-lista-maquina {
 }
 
 .oc-volumes-panel--compact .col-date .aju-vol-campo--row > input[type='date'] {
-  width: 8.75rem;
+  width: 7.6rem;
   flex: 0 0 auto;
 }
 
