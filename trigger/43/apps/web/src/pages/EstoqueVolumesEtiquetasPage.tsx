@@ -6,9 +6,9 @@ import { EstoqueModuleNav } from '../components/EstoqueModuleNav';
 import { VolumeEtiquetaSheet } from '../components/VolumeEtiquetaSheet';
 import { api, ApiError } from '../lib/api';
 import {
-  VOLUME_ETIQUETA_PRINTER,
   VOLUME_ETIQUETA_PRINT_HINT,
   enableVolumeEtiquetaPrintMode,
+  volumeEtiquetaQrOptions,
   type VolumeEtiquetaFace,
 } from '../lib/volumeEtiquetaPrint';
 
@@ -63,12 +63,10 @@ export function EstoqueVolumesEtiquetasPage() {
       const next: Record<number, string> = {};
       await Promise.all(
         res.data.volumes.map(async (v) => {
-          next[v.lote_id] = await QRCode.toDataURL(v.qr_payload, {
-            width: VOLUME_ETIQUETA_PRINTER.qrRenderPx,
-            margin: VOLUME_ETIQUETA_PRINTER.qrQuietModules,
-            errorCorrectionLevel: 'M',
-            color: { dark: '#000000', light: '#ffffff' },
-          });
+          next[v.lote_id] = await QRCode.toDataURL(
+            v.qr_payload,
+            volumeEtiquetaQrOptions(),
+          );
         }),
       );
       setQrMap(next);
@@ -189,8 +187,8 @@ export function EstoqueVolumesEtiquetasPage() {
             </p>
           )}
           <p className="vol-etiqueta-print-hint">
-            {VOLUME_ETIQUETA_PRINT_HINT}. Face = QR + Código (VOL:…) + SKU/lote/dim/NF — sem local
-            (amarre depois em Guardar).
+            {VOLUME_ETIQUETA_PRINT_HINT}. Face = SKU/lote/dim/NF (legível) + QR + Código (VOL:…) —
+            sem local (amarre depois em Guardar).
           </p>
         </div>
       </div>

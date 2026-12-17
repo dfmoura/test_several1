@@ -1,4 +1,5 @@
 import type { EstoqueEndereco } from '../lib/api';
+import { volumeEtiquetaQrImgSize } from '../lib/volumeEtiquetaPrint';
 
 type Props = {
   endereco: Pick<EstoqueEndereco, 'codigo' | 'nome'>;
@@ -7,17 +8,18 @@ type Props = {
 
 /**
  * Face física 50×40 mm do local — Elgin L42 Pro Full (mesmo canal do volume).
- * Código L0001 + QR END:… para Guardar.
+ * Hierarquia: L#### herói · QR END:… acessório (Guardar).
  */
 export function VaoEtiquetaSheet({ endereco, qrDataUrl }: Props) {
   const nome = endereco.nome?.trim() ?? '';
+  const qrImg = volumeEtiquetaQrImgSize();
 
   return (
     <article className="vao-etiqueta-sheet" aria-label={`Etiqueta local ${endereco.codigo}`}>
       <div className="vao-etiqueta-face">
         <div className="vao-etiqueta-qr">
           {qrDataUrl ? (
-            <img src={qrDataUrl} alt="" width={240} height={240} />
+            <img src={qrDataUrl} alt="" width={qrImg.width} height={qrImg.height} />
           ) : (
             <div className="vao-etiqueta-qr-ph" aria-hidden />
           )}

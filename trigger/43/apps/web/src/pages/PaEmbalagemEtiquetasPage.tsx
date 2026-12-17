@@ -7,8 +7,9 @@ import { api } from '../lib/api';
 import { formatDecimalBr } from '../lib/format';
 import {
   VOLUME_ETIQUETA_PRINT_HINT,
-  VOLUME_ETIQUETA_PRINTER,
   enableVolumeEtiquetaPrintMode,
+  volumeEtiquetaQrImgSize,
+  volumeEtiquetaQrOptions,
 } from '../lib/volumeEtiquetaPrint';
 
 type ConteudoCaixa = {
@@ -92,9 +93,10 @@ function itemCurto(item: FaceItem | null | undefined): string | null {
 
 /**
  * Etiquetas de identificação BOB/CX — mídia Elgin 50×40.
- * Hierarquia: modelo do volume (hero) → QR + meta densa à direita.
+ * Hierarquia: modelo/produto (hero) → QR compacto + meta densa à direita.
  */
 export function PaEmbalagemEtiquetasPage() {
+  const qrImg = volumeEtiquetaQrImgSize();
   const { id, embId, pedidoId } = useParams();
   const [faces, setFaces] = useState<Face[]>([]);
   const [qrs, setQrs] = useState<Record<string, string>>({});
@@ -197,12 +199,10 @@ export function PaEmbalagemEtiquetasPage() {
         const map: Record<string, string> = {};
         await Promise.all(
           all.map(async (f) => {
-            map[f.qr_payload] = await QRCode.toDataURL(f.qr_payload, {
-              width: VOLUME_ETIQUETA_PRINTER.qrRenderPx,
-              margin: VOLUME_ETIQUETA_PRINTER.qrQuietModules,
-              errorCorrectionLevel: 'M',
-              color: { dark: '#000000', light: '#ffffff' },
-            });
+            map[f.qr_payload] = await QRCode.toDataURL(
+              f.qr_payload,
+              volumeEtiquetaQrOptions(),
+            );
           }),
         );
         setQrs(map);
@@ -307,7 +307,12 @@ export function PaEmbalagemEtiquetasPage() {
                 ) : null}
                 <div className="vol-etiqueta-qr">
                   {qrs[f.qr_payload] ? (
-                    <img src={qrs[f.qr_payload]} alt="" width={240} height={240} />
+                    <img
+                      src={qrs[f.qr_payload]}
+                      alt=""
+                      width={qrImg.width}
+                      height={qrImg.height}
+                    />
                   ) : (
                     <div className="vol-etiqueta-qr-ph" aria-hidden />
                   )}

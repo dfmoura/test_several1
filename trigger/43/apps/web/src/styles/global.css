@@ -18614,6 +18614,13 @@ a.linkish.linkish--meta:hover {
 /* Uma página = uma etiqueta. Driver: escala 100%, sem “ajustar à página”.    */
 /* -------------------------------------------------------------------------- */
 
+/* Métricas canônicas da face (espelho de VOLUME_ETIQUETA_FACE) — disponíveis antes do JS. */
+:root {
+  --etiq-vol-qr: 16mm;
+  --etiq-vao-qr: 17mm;
+  --etiq-pa-qr: 15.5mm;
+}
+
 @page etiqueta-volume-elgin-50x40 {
   size: 50mm 40mm;
   margin: 0;
@@ -18631,16 +18638,17 @@ a.linkish.linkish--meta:hover {
   flex: 0 0 50mm;
 }
 
+/* Hierarquia: texto (SKU/lote/dim) herói · QR acessório — mm via --etiq-*-qr (volumeEtiquetaPrint). */
 .vol-etiqueta-face {
   box-sizing: border-box;
   width: 50mm;
   height: 40mm;
   padding: 1.2mm 1.5mm 1mm;
   display: grid;
-  grid-template-columns: 21mm 1fr;
+  grid-template-columns: var(--etiq-vol-qr, 16mm) minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr) auto;
-  column-gap: 1.3mm;
-  row-gap: 0.7mm;
+  column-gap: 1.5mm;
+  row-gap: 0.55mm;
   align-items: stretch;
   background: #fff;
   color: #000;
@@ -18654,7 +18662,7 @@ a.linkish.linkish--meta:hover {
 /* PA BOB/CX: densidade alta na Elgin 50×40 — tipografia menor, QR compacto, wrap controlado.
    Não altera VOL/MP. */
 .vol-etiqueta-face--pa {
-  grid-template-columns: 15.5mm minmax(0, 1fr);
+  grid-template-columns: var(--etiq-pa-qr, 15.5mm) minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr) auto;
   grid-template-areas:
     'titulo titulo'
@@ -18683,15 +18691,15 @@ a.linkish.linkish--meta:hover {
 
 .vol-etiqueta-face--pa .vol-etiqueta-qr {
   grid-area: qr;
-  width: 15.5mm;
-  height: 15.5mm;
+  width: var(--etiq-pa-qr, 15.5mm);
+  height: var(--etiq-pa-qr, 15.5mm);
   align-self: center;
 }
 
 .vol-etiqueta-face--pa .vol-etiqueta-qr img,
 .vol-etiqueta-face--pa .vol-etiqueta-qr-ph {
-  width: 15.5mm;
-  height: 15.5mm;
+  width: var(--etiq-pa-qr, 15.5mm);
+  height: var(--etiq-pa-qr, 15.5mm);
 }
 
 .vol-etiqueta-face--pa .vol-etiqueta-meta {
@@ -18787,8 +18795,8 @@ a.linkish.linkish--meta:hover {
 }
 
 .vol-etiqueta-qr {
-  width: 21mm;
-  height: 21mm;
+  width: var(--etiq-vol-qr, 16mm);
+  height: var(--etiq-vol-qr, 16mm);
   align-self: center;
   display: flex;
   align-items: center;
@@ -18796,15 +18804,15 @@ a.linkish.linkish--meta:hover {
 }
 
 .vol-etiqueta-qr img {
-  width: 21mm;
-  height: 21mm;
+  width: var(--etiq-vol-qr, 16mm);
+  height: var(--etiq-vol-qr, 16mm);
   display: block;
   image-rendering: pixelated;
 }
 
 .vol-etiqueta-qr-ph {
-  width: 21mm;
-  height: 21mm;
+  width: var(--etiq-vol-qr, 16mm);
+  height: var(--etiq-vol-qr, 16mm);
   background: #eee;
 }
 
@@ -18813,24 +18821,24 @@ a.linkish.linkish--meta:hover {
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 0.1mm;
-  line-height: 1.12;
+  gap: 0.18mm;
+  line-height: 1.14;
 }
 
-/* HRI = mesma string do QR (VOL:…) — fallback legível / cola no Guardar. */
+/* HRI = mesma string do QR (VOL:…) — fallback legível / cola no Guardar (secundário ao SKU). */
 .vol-etiqueta-hri {
   grid-column: 1 / -1;
   min-width: 0;
-  max-height: 5.2mm;
+  max-height: 4.8mm;
   overflow: hidden;
   font-family: ui-monospace, 'Cascadia Code', 'Consolas', 'Courier New', monospace;
-  font-size: 1.55mm;
+  font-size: 1.5mm;
   line-height: 1.2;
   letter-spacing: -0.02em;
-  color: #111;
+  color: #222;
   word-break: break-all;
   border-top: 0.2mm solid #bbb;
-  padding-top: 0.45mm;
+  padding-top: 0.4mm;
 }
 
 .vol-etiqueta-hri-k {
@@ -18840,7 +18848,7 @@ a.linkish.linkish--meta:hover {
 }
 
 .vol-etiqueta-sku {
-  font-size: 3.1mm;
+  font-size: 3.35mm;
   font-weight: 700;
   letter-spacing: -0.02em;
   white-space: nowrap;
@@ -18849,9 +18857,9 @@ a.linkish.linkish--meta:hover {
 }
 
 .vol-etiqueta-desc {
-  font-size: 2mm;
-  color: #222;
-  max-height: 4.2mm;
+  font-size: 2.15mm;
+  color: #111;
+  max-height: 4.6mm;
   overflow: hidden;
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -18860,14 +18868,14 @@ a.linkish.linkish--meta:hover {
 }
 
 .vol-etiqueta-row {
-  font-size: 2.15mm;
+  font-size: 2.25mm;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .vol-etiqueta-row--muted {
-  font-size: 1.9mm;
+  font-size: 1.95mm;
   color: #333;
 }
 
@@ -18967,8 +18975,8 @@ a.linkish.linkish--meta:hover {
   body.etiqueta-volume-print-mode .vol-etiqueta-face--pa .vol-etiqueta-qr,
   body.etiqueta-volume-print-mode .vol-etiqueta-face--pa .vol-etiqueta-qr img,
   body.etiqueta-volume-print-mode .vol-etiqueta-face--pa .vol-etiqueta-qr-ph {
-    width: 15.5mm;
-    height: 15.5mm;
+    width: var(--etiq-pa-qr, 15.5mm);
+    height: var(--etiq-pa-qr, 15.5mm);
   }
 
   body.etiqueta-volume-print-mode .vao-etiquetas-print-grid {
@@ -19021,14 +19029,15 @@ a.linkish.linkish--meta:hover {
   flex: 0 0 50mm;
 }
 
+/* Local: L#### herói · QR END acessório — mm via --etiq-vao-qr. */
 .vao-etiqueta-face {
   box-sizing: border-box;
   width: 50mm;
   height: 40mm;
   padding: 1.4mm 1.6mm;
   display: grid;
-  grid-template-columns: 22mm 1fr;
-  gap: 1.4mm;
+  grid-template-columns: var(--etiq-vao-qr, 17mm) minmax(0, 1fr);
+  gap: 1.6mm;
   align-items: stretch;
   background: #fff;
   color: #000;
@@ -19040,8 +19049,8 @@ a.linkish.linkish--meta:hover {
 }
 
 .vao-etiqueta-qr {
-  width: 22mm;
-  height: 22mm;
+  width: var(--etiq-vao-qr, 17mm);
+  height: var(--etiq-vao-qr, 17mm);
   align-self: center;
   display: flex;
   align-items: center;
@@ -19049,15 +19058,15 @@ a.linkish.linkish--meta:hover {
 }
 
 .vao-etiqueta-qr img {
-  width: 22mm;
-  height: 22mm;
+  width: var(--etiq-vao-qr, 17mm);
+  height: var(--etiq-vao-qr, 17mm);
   display: block;
   image-rendering: pixelated;
 }
 
 .vao-etiqueta-qr-ph {
-  width: 22mm;
-  height: 22mm;
+  width: var(--etiq-vao-qr, 17mm);
+  height: var(--etiq-vao-qr, 17mm);
   background: #eee;
 }
 
@@ -19066,12 +19075,12 @@ a.linkish.linkish--meta:hover {
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 0.2mm;
+  gap: 0.35mm;
   line-height: 1.15;
 }
 
 .vao-etiqueta-codigo {
-  font-size: 3.4mm;
+  font-size: 4.4mm;
   font-weight: 700;
   letter-spacing: -0.03em;
   white-space: nowrap;
@@ -19080,16 +19089,16 @@ a.linkish.linkish--meta:hover {
 }
 
 .vao-etiqueta-row {
-  font-size: 2.2mm;
+  font-size: 2.35mm;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .vao-etiqueta-row--muted {
-  font-size: 1.85mm;
+  font-size: 1.9mm;
   color: #333;
-  margin-top: 0.3mm;
+  margin-top: 0.35mm;
 }
 
 .vao-etiqueta-k {

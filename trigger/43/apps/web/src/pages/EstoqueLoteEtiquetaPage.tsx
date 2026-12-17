@@ -5,9 +5,9 @@ import { PageHeader } from '../components/PageHeader';
 import { VolumeEtiquetaSheet } from '../components/VolumeEtiquetaSheet';
 import { api, ApiError } from '../lib/api';
 import {
-  VOLUME_ETIQUETA_PRINTER,
   VOLUME_ETIQUETA_PRINT_HINT,
   enableVolumeEtiquetaPrintMode,
+  volumeEtiquetaQrOptions,
   type VolumeEtiquetaFace,
 } from '../lib/volumeEtiquetaPrint';
 
@@ -29,12 +29,7 @@ export function EstoqueLoteEtiquetaPage() {
   useEffect(() => enableVolumeEtiquetaPrintMode(), []);
 
   const makeQr = async (payload: string) =>
-    QRCode.toDataURL(payload, {
-      width: VOLUME_ETIQUETA_PRINTER.qrRenderPx,
-      margin: VOLUME_ETIQUETA_PRINTER.qrQuietModules,
-      errorCorrectionLevel: 'M',
-      color: { dark: '#000000', light: '#ffffff' },
-    });
+    QRCode.toDataURL(payload, volumeEtiquetaQrOptions());
 
   const load = async () => {
     if (!loteId) return;
@@ -139,7 +134,7 @@ export function EstoqueLoteEtiquetaPage() {
       <div className="card no-print" style={{ marginTop: '1rem', maxWidth: '28rem' }}>
         <div className="card-body" style={{ display: 'grid', gap: '0.75rem' }}>
           <p className="form-hint" style={{ margin: 0 }}>
-            Face colável: QR + <strong>Código</strong> (VOL:…) + SKU/lote/dim/NF. O local{' '}
+            Face colável: SKU/lote/dim/NF legíveis + QR + <strong>Código</strong> (VOL:…). O local{' '}
             <strong>não</strong> sai na etiqueta — amarra-se depois (aqui ou em Guardar com leitor /
             colar o Código).
           </p>

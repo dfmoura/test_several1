@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { formatDate, formatQty } from '../lib/format';
 import {
   formatVolumeDimensao,
+  volumeEtiquetaQrImgSize,
   type VolumeEtiquetaFace,
 } from '../lib/volumeEtiquetaPrint';
 
@@ -17,8 +18,8 @@ type Props = {
 
 /**
  * Face física 50×40 mm — Elgin L42 Pro Full.
- * Identidade do volume (QR + HRI VOL:… + SKU + lote + dim + NF). Sem vão:
- * localização é volátil e amarra-se depois (Guardar / vínculo na tela) — ADR F3/F4.
+ * Hierarquia: SKU/lote/dim legíveis · QR VOL acessório · HRI fallback.
+ * Sem vão: localização é volátil (Guardar / vínculo na tela) — ADR F3/F4.
  */
 export function VolumeEtiquetaSheet({
   volume,
@@ -30,6 +31,7 @@ export function VolumeEtiquetaSheet({
   const sku = volume.produto?.codigo ?? '—';
   const desc = volume.produto?.descricao_fiscal?.trim() || '—';
   const vaoSistema = volume.endereco?.codigo ?? null;
+  const qrImg = volumeEtiquetaQrImgSize();
   const [copied, setCopied] = useState(false);
 
   const copyCodigo = async () => {
@@ -49,7 +51,7 @@ export function VolumeEtiquetaSheet({
       <div className="vol-etiqueta-face">
         <div className="vol-etiqueta-qr">
           {qrDataUrl ? (
-            <img src={qrDataUrl} alt="" width={240} height={240} />
+            <img src={qrDataUrl} alt="" width={qrImg.width} height={qrImg.height} />
           ) : (
             <div className="vol-etiqueta-qr-ph" aria-hidden />
           )}

@@ -165,10 +165,10 @@ Evidência Avery NF 889513: `infAdProd` traz padrões `4x205x1000` e misturas `1
 
 ### F3 — Etiqueta / QR do volume
 
-- Etiqueta interna (face colável): SKU, descrição, L×C real, `nLote`, NF, data, QR do volume + HRI do mesmo payload (`VOL:…`, rótulo “Código”).  
+- Etiqueta interna (face colável): **hierarquia texto → QR** — SKU, descrição, L×C real, `nLote`, NF, data em tipografia legível; QR do volume + HRI do mesmo payload (`VOL:…`, rótulo “Código”) como acessório de confirmação.  
 - **Sem local na face impressa do volume** — localização é volátil (etiqueta primeiro, Guardar depois; local pode mudar). Endereço vive no sistema (`estoque_lotes` ↔ `estoque_enderecos`); amarre via tela unitária ou `/estoque/guardar`.  
 - Rota `/estoque/lotes/:id/etiqueta`.
-- **Impressora canônica (reimpressão + unitária):** Elgin L42 Pro Full · mídia **50 × 40 mm**. Layout HTML/`@page` 50×40 mm (uma página = uma etiqueta); impressão browser (sem DomPDF / ZPL no monólito). No driver: escala 100%, sem “ajustar à página”.
+- **Impressora canônica (reimpressão + unitária):** Elgin L42 Pro Full · mídia **50 × 40 mm**. Layout HTML/`@page` 50×40 mm (uma página = uma etiqueta); impressão browser (sem DomPDF / ZPL no monólito). No driver: escala 100%, sem “ajustar à página”. Métricas de face (mm do QR por família) em `volumeEtiquetaPrint.ts`.
 - **Ficha de entrada física (pós-receber):** `/estoque/movimentos/:id/ficha-entrada` — cabeçalho OC/NF + todos os volumes com QR + `xPed`/`nFCI` do espelho. Impressão browser (sem DomPDF no monólito). A ficha permanece em folha A4 de conferência; a etiqueta colável na bobina é a face 50×40 mm (unitária ou reimpressão).
 
 **Aceite F3**
@@ -190,7 +190,7 @@ Evidência Avery NF 889513: `infAdProd` traz padrões `4x205x1000` e misturas `1
 - QR do local: payload `END:{empresa_id}:{id}:{codigo}` (espelho do `VOL:…`). Resolução por `id` + EMP; segmento `codigo` = checksum (L atual, L######## ou P######## do mesmo número).  
 - Vínculo volume ↔ endereço por `endereco_id` (não pelo texto do rótulo).  
 - Comando `erp:seed-estoque-enderecos` (cria os 72 que faltarem; alinha `P########` / `L########` e código de malha → `L####` no mesmo id; **não** reativa número inativado; **não** desativa local criado além do conjunto).  
-- **Etiquetas dos locais:** `/estoque/enderecos/etiquetas` — face mostra `L####` (e o nome, se houver).  
+- **Etiquetas dos locais:** `/estoque/enderecos/etiquetas` — face: **`L####` herói** (e o nome, se houver) + QR `END:` acessório.  
   Canônico: **Elgin L42 Pro Full · 50 × 40 mm** (mesmo canal/driver do volume F3; uma face = uma etiqueta).  
 - **Reimprimir volumes:** `/estoque/lotes/etiquetas` (filtro “sem local”).  
 - **Guardar:** `/estoque/guardar` — duas ordens de leitura no chão (mesma API 1:1):  
@@ -312,6 +312,15 @@ A prateleira deixa de organizar o almoxarifado. O local é um número sequencial
 - No mapa, caixa e tubete com saldo e sem número aparecem para marcar o local ali. A célula passa a listar o item. Marcar não gera MOV nem muda a quantidade.
 
 Não altera: entrada, saldo, MOV, Guardar por QR, isolamento `empresa_id`.
+
+## Emenda 2026-12-17 — hierarquia da face (texto > QR)
+
+Na Elgin 50×40 o operador lê a identidade à distância de braço; o leitor só confirma.
+
+- **Princípio:** tipografia (SKU / `L####` / modelo PA) é o herói; QR é acessório de scan — sem roubar a coluna de meta.
+- **Métricas canônicas** (`VOLUME_ETIQUETA_FACE` em `volumeEtiquetaPrint.ts`): VOL ≈ 16 mm · END ≈ 17 mm · PA BOB/CX ≈ 15,5 mm; quiet zone 2 módulos; raster único via `volumeEtiquetaQrOptions()`.
+- CSS espelha via `--etiq-vol-qr` / `--etiq-vao-qr` / `--etiq-pa-qr` (injetados em `enableVolumeEtiquetaPrintMode`).
+- **Não altera:** mídia 50×40, payloads `VOL:` / `END:` / `BOB:` / `CX:`, HRI, ficha A4 de entrada, motor de estoque.
 
 ## Emenda 2026-12-08 — rótulo L#### (menos zeros)
 

@@ -7,9 +7,9 @@ import { VaoEtiquetaSheet } from '../components/VaoEtiquetaSheet';
 import { api, ApiError, type EstoqueEndereco } from '../lib/api';
 import { localCodigoCombina } from '../lib/estoqueUi';
 import {
-  VOLUME_ETIQUETA_PRINTER,
   VOLUME_ETIQUETA_PRINT_HINT,
   enableVolumeEtiquetaPrintMode,
+  volumeEtiquetaQrOptions,
 } from '../lib/volumeEtiquetaPrint';
 
 /**
@@ -36,12 +36,10 @@ export function EstoqueEnderecosEtiquetasPage() {
       const next: Record<number, string> = {};
       await Promise.all(
         res.data.map(async (e) => {
-          next[e.id] = await QRCode.toDataURL(e.qr_payload, {
-            width: VOLUME_ETIQUETA_PRINTER.qrRenderPx,
-            margin: VOLUME_ETIQUETA_PRINTER.qrQuietModules,
-            errorCorrectionLevel: 'M',
-            color: { dark: '#000000', light: '#ffffff' },
-          });
+          next[e.id] = await QRCode.toDataURL(
+            e.qr_payload,
+            volumeEtiquetaQrOptions(),
+          );
         }),
       );
       setQrMap(next);
@@ -98,7 +96,7 @@ export function EstoqueEnderecosEtiquetasPage() {
     <div className="page">
       <PageHeader
         title="Etiquetas dos locais"
-        description="QR do local. O código impresso é L0001. Cole no endereço físico."
+        description="Código L#### bem legível + QR END para Guardar. Cole no endereço físico."
         actions={
           <>
             <Link className="btn btn-secondary" to="/estoque">
