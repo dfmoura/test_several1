@@ -573,6 +573,22 @@ class ProducaoColetaDirigidaTest extends TestCase
                 4
             )
         );
+
+        // Segunda chamada: sem saída residual — não acumula.
+        $again = $this->withHeaders($this->h())->postJson(
+            "/api/v1/estoque/retiradas/{$this->op->id}/desfazer-saida",
+            ['motivo' => 'Não deve acumular']
+        );
+        $again->assertStatus(422);
+        $this->assertSame(
+            0,
+            bccomp(
+                (string) EstoqueSaldo::query()->where('produto_id', $this->mp->id)->value('qtde'),
+                $saldoAntes,
+                4
+            )
+        );
+        $this->assertSame(0, bccomp((string) $this->loteVencido->fresh()->qtde, $qtdePaiAntes, 4));
     }
 
     public function test_saida_bloqueada_enquanto_acabamento_sem_sku(): void
