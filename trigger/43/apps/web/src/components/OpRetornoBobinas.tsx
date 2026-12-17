@@ -273,6 +273,17 @@ export function OpRetornoBobinas({
         lote_id,
         qtde: qtdeCanon(qtde),
       }));
+      const aDevolver = new Set(
+        (matWork.retirada?.volumes_a_devolver ?? [])
+          .map((v) => v.lote_id)
+          .filter((id): id is number => typeof id === 'number' && id > 0),
+      );
+      if (volumes.some((v) => !aDevolver.has(v.lote_id))) {
+        onErr(
+          'Este volume já não está fora da prateleira para devolver. Atualize a ordem — ou use «Desfazer saída» para voltar tudo.',
+        );
+        return;
+      }
       // Locais: sempre chave estável {pai}-{refile|sobra} (preview e plano oficial).
       const locaisPayload = usar.map((b) => {
         const tipo = b.tipo === 'refile' ? 'refile' : 'sobra';

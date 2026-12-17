@@ -191,7 +191,7 @@ Bobina com largura **maior** que o papel do PED pode entrar no kit (mesmo SKU, g
 
 | Superfície | Decisão |
 |------------|---------|
-| **Desfazer saída** | `POST /estoque/retiradas/{op}/desfazer-saida` + motivo · orquestra `devolverMaterial` (`restaurar_pai`) a 100% ainda fora (`qtdeAindaForaPorLote`, sem teto Passa) · restaura volume pai · descarta `partida_prevista` pendente · **não** materializa refile/sobra · OP aberta · sem `qtde_avaria` · MOV intactos |
+| **Desfazer saída** | `POST /estoque/retiradas/{op}/desfazer-saida` + motivo · `devolverMaterial` (`restaurar_pai`) · estorna filhos Passa já guardados · restaura volume(s) pai a 100% (`qtdeAindaForaPorLote`, sem teto Passa) · zera `qtde_requisitada` + limpa `partida_prevista` · **como se a saída não tivesse existido** · OP aberta · sem `qtde_avaria` · MOV de auditoria intactos |
 | **Local SKU sem lote** | `LocalSaldoCampo` persiste no blur/Enter/botão; hint «ainda não salvo» |
 | **Local bobina retorno** | Chave estável `{pai}-{refile\|sobra}` (preview Passa e plano oficial) |
 | **Passa · local do pai** | `devolverMaterial` completa locais omitidos com `endereco_id` do volume pai (`completarLocaisComPadraoDoPai`); UX pré-preenche Local (L0012 → sobra) em `OpRetornoBobinas` / `OpEscolhaOverlay` — override explícito permanece |

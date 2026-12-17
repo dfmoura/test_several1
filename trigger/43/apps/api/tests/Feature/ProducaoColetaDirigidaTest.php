@@ -509,6 +509,72 @@ class ProducaoColetaDirigidaTest extends TestCase
         );
     }
 
+    public function test_desfazer_saida_apos_devolver_passa_restaura_como_se_nada(): void
+    {
+        Sanctum::actingAs($this->user);
+
+        $item = PedidoItem::query()->findOrFail($this->op->pedido_item_id);
+        $item->especificacao = ['largura_cm' => '5.25', 'colunas' => 4];
+        $item->save();
+        $this->matPapel->qtde_planejada = '80.0000';
+        $this->matPapel->save();
+
+        $qtdePaiAntes = (string) $this->loteVencido->qtde;
+        $saldoAntes = (string) EstoqueSaldo::query()->where('produto_id', $this->mp->id)->value('qtde');
+
+        $this->withHeaders($this->h())->postJson(
+            "/api/v1/ordens-producao/{$this->op->id}/requisitar",
+            [
+                'material_id' => $this->matPapel->id,
+                'volumes' => [
+                    ['lote_id' => $this->loteVencido->id, 'qtde' => '100.0000'],
+                ],
+            ]
+        )->assertOk();
+
+        $show = $this->withHeaders($this->h())->getJson("/api/v1/ordens-producao/{$this->op->id}");
+        $papel = collect($show->json('data.materiais'))->firstWhere('componente', 'PAPEL');
+        $aDev = collect($papel['retirada']['volumes_a_devolver'] ?? [])
+            ->firstWhere('lote_id', $this->loteVencido->id);
+        $qtdeDev = (string) ($aDev['qtde_partida_retorno'] ?? $aDev['qtde_retirar']);
+        $localPai = (int) $this->loteVencido->endereco_id;
+
+        // Devolve só a Passa (filho novo) — estado que antes quebrava o desfazer.
+        $this->withHeaders($this->h())->postJson(
+            "/api/v1/estoque/retiradas/{$this->op->id}/devolver",
+            [
+                'material_id' => $this->matPapel->id,
+                'motivo' => 'Passa — guardar sobra',
+                'volumes' => [
+                    ['lote_id' => $this->loteVencido->id, 'qtde' => $qtdeDev],
+                ],
+            ]
+        )->assertOk();
+
+        $ok = $this->withHeaders($this->h())->postJson(
+            "/api/v1/estoque/retiradas/{$this->op->id}/desfazer-saida",
+            ['motivo' => 'Desfazer tudo — como se não tivesse saído']
+        );
+        $ok->assertOk();
+        $this->assertFalse($ok->json('data.pode_desfazer_saida'));
+
+        $papelOk = collect($ok->json('data.materiais'))->firstWhere('componente', 'PAPEL');
+        $this->assertSame('0.0000', (string) $papelOk['qtde_requisitada']);
+        $this->assertSame([], $papelOk['partida_prevista'] ?? []);
+
+        $pai = $this->loteVencido->fresh();
+        $this->assertSame(0, bccomp((string) $pai->qtde, $qtdePaiAntes, 4));
+        $this->assertSame($localPai, (int) $pai->endereco_id);
+        $this->assertSame(
+            0,
+            bccomp(
+                (string) EstoqueSaldo::query()->where('produto_id', $this->mp->id)->value('qtde'),
+                $saldoAntes,
+                4
+            )
+        );
+    }
+
     public function test_saida_bloqueada_enquanto_acabamento_sem_sku(): void
     {
         Sanctum::actingAs($this->user);

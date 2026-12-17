@@ -1366,8 +1366,10 @@ class OrdemProducaoService
             }
 
             if ($restaurarPai) {
-                // Descarta plano pendente: desfazer ≠ «Devolver Passa» (filhos novos).
-                $this->descartarPartidaPendente($mat);
+                // Desfazer ≠ «Devolver Passa»: estorna filhos já materializados e limpa o plano.
+                $this->estornarFilhosPassaDoDesfazer($empresa, $op, $mat);
+                $mat->partida_prevista = null;
+                $mat->save();
                 $mat->refresh();
             } else {
                 // Garante plano «Passa»/partida antes de materializar (OPs antigas / JSON vazio).
@@ -1383,11 +1385,39 @@ class OrdemProducaoService
             }
 
             $produto = $mat->produto;
-            $disponiveis = $this->coleta->volumesADevolver($empresa, $op, (int) $produto->id, $mat);
+            /** @var array<int, string> $dispPorLote */
             $dispPorLote = [];
-            foreach ($disponiveis as $v) {
-                $lid = (int) ($v['lote_id'] ?? 0);
-                $dispPorLote[$lid] = PadraoDecimal::roundHalfUp((string) $v['qtde_retirar'], PadraoDecimal::SCALE_QTY);
+            $disponiveis = [];
+            if ($restaurarPai && $produto->controla_lote) {
+                // Mesma fonte do teto e das alocações — 100% ainda fora, sem teto Passa / paisPartidos.
+                $dispPorLote = $this->coleta->qtdeAindaForaPorLote(
+                    $empresa,
+                    $op,
+                    (int) $produto->id,
+                    $mat,
+                );
+                // Ignora volumes do caller: monta o payload canônico após limpar o plano.
+                $volumesIn = [];
+                foreach ($dispPorLote as $lid => $qFora) {
+                    $volumesIn[] = [
+                        'lote_id' => (int) $lid,
+                        'qtde' => PadraoDecimal::roundHalfUp((string) $qFora, PadraoDecimal::SCALE_QTY),
+                    ];
+                }
+                if ($volumesIn === []) {
+                    throw ValidationException::withMessages([
+                        'materiais' => [
+                            'Não há volume fora da prateleira para devolver em «'
+                            .($mat->origem_texto ?: $produto->codigo).'».',
+                        ],
+                    ]);
+                }
+            } else {
+                $disponiveis = $this->coleta->volumesADevolver($empresa, $op, (int) $produto->id, $mat);
+                foreach ($disponiveis as $v) {
+                    $lid = (int) ($v['lote_id'] ?? 0);
+                    $dispPorLote[$lid] = PadraoDecimal::roundHalfUp((string) $v['qtde_retirar'], PadraoDecimal::SCALE_QTY);
+                }
             }
 
             $alocacoes = [];
@@ -1441,7 +1471,8 @@ class OrdemProducaoService
                 $this->assertQuantidadeInteira($produto, $qtde);
             }
 
-            if (bccomp($qtde, $req, PadraoDecimal::SCALE_QTY) > 0) {
+            // Desfazer restaura o pai inteiro (pode ser > qtde_requisitada se Passa já tinha voltado).
+            if (! $restaurarPai && bccomp($qtde, $req, PadraoDecimal::SCALE_QTY) > 0) {
                 throw ValidationException::withMessages([
                     'qtde' => ["Devolução ({$qtde}) não pode exceder o que saiu ({$req})."],
                 ]);
@@ -1582,15 +1613,22 @@ class OrdemProducaoService
                 }
             }
 
-            $novaReq = PadraoDecimal::roundHalfUp(
-                bcsub($req, $qtde, PadraoDecimal::SCALE_QTY + 4),
-                PadraoDecimal::SCALE_QTY
-            );
+            $novaReq = $restaurarPai
+                ? PadraoDecimal::roundHalfUp('0', PadraoDecimal::SCALE_QTY)
+                : PadraoDecimal::roundHalfUp(
+                    bcsub($req, $qtde, PadraoDecimal::SCALE_QTY + 4),
+                    PadraoDecimal::SCALE_QTY
+                );
             $mat->qtde_requisitada = $novaReq;
-            $mat->partida_prevista = $this->mesclarPartidaPrevistaAposDevolver(
-                is_array($mat->partida_prevista) ? $mat->partida_prevista : [],
-                $planosPendentes,
-            );
+            if ($restaurarPai) {
+                // Como se a saída não tivesse existido — sem plano Passa residual.
+                $mat->partida_prevista = null;
+            } else {
+                $mat->partida_prevista = $this->mesclarPartidaPrevistaAposDevolver(
+                    is_array($mat->partida_prevista) ? $mat->partida_prevista : [],
+                    $planosPendentes,
+                );
+            }
             // Avaria da separação não pode ficar maior que o que ainda está fora.
             $avariaAtual = PadraoDecimal::roundHalfUp((string) ($mat->qtde_avaria ?? '0'), PadraoDecimal::SCALE_QTY);
             if (bccomp($novaReq, '0', PadraoDecimal::SCALE_QTY) <= 0) {
@@ -1600,9 +1638,11 @@ class OrdemProducaoService
                 $mat->avaria_em = null;
                 $mat->avaria_por = null;
                 $mat->avaria_lotes = null;
-                // Mantém devolvido/usou_tudo + volumes_gerados (CTA etiqueta / auditoria leve).
-                // Descarta só pendente órfão — fecho bloqueia apenas status pendente.
-                $mat->partida_prevista = $this->partidaPreservarHistorico($mat->partida_prevista);
+                if (! $restaurarPai) {
+                    // Mantém devolvido/usou_tudo + volumes_gerados (CTA etiqueta / auditoria leve).
+                    // Descarta só pendente órfão — fecho bloqueia apenas status pendente.
+                    $mat->partida_prevista = $this->partidaPreservarHistorico($mat->partida_prevista);
+                }
             } elseif (bccomp($avariaAtual, $novaReq, PadraoDecimal::SCALE_QTY) > 0) {
                 // Clamp do total e dos lotes — evita avaria_lotes somar mais que qtde_avaria.
                 $mat->qtde_avaria = $novaReq;
@@ -1736,36 +1776,10 @@ class OrdemProducaoService
             $payload = [
                 'material_id' => $mat->id,
                 'motivo' => $motivo,
-                // Canônico: desfazer ≠ Devolver Passa — volta o pai inteiro à prateleira.
+                // Canônico: desfazer ≠ Devolver Passa — motor monta volumes e restaura o pai.
                 'restaurar_pai' => true,
             ];
-            if ($mat->produto->controla_lote) {
-                // 100% ainda fora (SAIDA − SOBRA − avaria), sem teto de Passa.
-                $fora = $this->coleta->qtdeAindaForaPorLote(
-                    $empresa,
-                    $op->fresh(),
-                    (int) $mat->produto_id,
-                    $mat->fresh(),
-                );
-                $volumes = [];
-                foreach ($fora as $lid => $q) {
-                    $lid = (int) $lid;
-                    $q = PadraoDecimal::roundHalfUp((string) $q, PadraoDecimal::SCALE_QTY);
-                    if ($lid <= 0 || bccomp($q, '0', PadraoDecimal::SCALE_QTY) <= 0) {
-                        continue;
-                    }
-                    $volumes[] = ['lote_id' => $lid, 'qtde' => $q];
-                }
-                if ($volumes === []) {
-                    throw ValidationException::withMessages([
-                        'materiais' => [
-                            'Não há volume fora da prateleira para devolver em «'
-                            .($mat->origem_texto ?: $mat->produto->codigo).'».',
-                        ],
-                    ]);
-                }
-                $payload['volumes'] = $volumes;
-            } else {
+            if (! $mat->produto->controla_lote) {
                 $payload['qtde'] = PadraoDecimal::roundHalfUp(
                     (string) $mat->qtde_requisitada,
                     PadraoDecimal::SCALE_QTY
@@ -1780,27 +1794,117 @@ class OrdemProducaoService
     }
 
     /**
-     * Remove planos Passa/partida ainda pendentes (desfazer saída do kit).
-     * Preserva histórico já materializado (`devolvido` / `usou_tudo`).
+     * Desfazer com Passa já materializado: estorna bobinas-filhas (ENTRADA_SOBRA em lotes novos)
+     * para o saldo voltar ao estado pré-saída sem duplicar área.
      */
-    private function descartarPartidaPendente(OrdemProducaoMaterial $mat): void
-    {
-        $atuais = is_array($mat->partida_prevista) ? $mat->partida_prevista : [];
-        if ($atuais === []) {
+    private function estornarFilhosPassaDoDesfazer(
+        Empresa $empresa,
+        OrdemProducao $op,
+        OrdemProducaoMaterial $mat,
+    ): void {
+        if (! $mat->produto_id) {
             return;
         }
-        $kept = [];
-        foreach ($atuais as $plano) {
-            if (! is_array($plano)) {
-                continue;
+
+        $saidaLotes = [];
+        foreach (
+            EstoqueMovimentoItem::query()
+                ->where('produto_id', $mat->produto_id)
+                ->whereHas('movimento', function ($q) use ($empresa, $op) {
+                    $q->where('empresa_id', $empresa->id)
+                        ->where('ordem_producao_id', $op->id)
+                        ->where('tipo', EstoqueMovimento::TIPO_SAIDA_PRODUCAO);
+                })
+                ->get(['lote_id']) as $item
+        ) {
+            $lid = (int) ($item->lote_id ?? 0);
+            if ($lid > 0) {
+                $saidaLotes[$lid] = true;
             }
-            if (($plano['status'] ?? '') === 'pendente') {
-                continue;
-            }
-            $kept[] = $plano;
         }
-        $mat->partida_prevista = $kept === [] ? null : array_values($kept);
-        $mat->save();
+        if ($saidaLotes === []) {
+            return;
+        }
+
+        /** @var array<int, string> $filhos lote_id => qtde a estornar */
+        $filhos = [];
+        foreach (
+            EstoqueMovimentoItem::query()
+                ->where('produto_id', $mat->produto_id)
+                ->whereHas('movimento', function ($q) use ($empresa, $op) {
+                    $q->where('empresa_id', $empresa->id)
+                        ->where('ordem_producao_id', $op->id)
+                        ->where('tipo', EstoqueMovimento::TIPO_ENTRADA_SOBRA);
+                })
+                ->get(['lote_id', 'qtde']) as $item
+        ) {
+            $lid = (int) ($item->lote_id ?? 0);
+            if ($lid <= 0 || isset($saidaLotes[$lid])) {
+                continue;
+            }
+            $q = PadraoDecimal::roundHalfUp((string) $item->qtde, PadraoDecimal::SCALE_QTY);
+            if (bccomp($q, '0', PadraoDecimal::SCALE_QTY) <= 0) {
+                continue;
+            }
+            $filhos[$lid] = isset($filhos[$lid])
+                ? PadraoDecimal::roundHalfUp(
+                    bcadd($filhos[$lid], $q, PadraoDecimal::SCALE_QTY + 4),
+                    PadraoDecimal::SCALE_QTY
+                )
+                : $q;
+        }
+        if ($filhos === []) {
+            return;
+        }
+
+        $produto = $mat->produto;
+        if (! $produto) {
+            return;
+        }
+
+        $ano = (int) now()->year;
+        $codigoMov = $this->codigos->nextCode($empresa->id, 'MOV-'.$ano, 5);
+        $mov = EstoqueMovimento::query()->create([
+            'empresa_id' => $empresa->id,
+            'codigo' => $codigoMov,
+            'tipo' => EstoqueMovimento::TIPO_SAIDA_PRODUCAO,
+            'pedido_id' => $op->pedido_id,
+            'ordem_producao_id' => $op->id,
+            'conferido_em' => now(),
+            'conferido_por' => Auth::id(),
+            'observacao' => 'Desfazer saída — estorno sobra Passa '.$op->codigo,
+        ]);
+
+        $ordemItem = 1;
+        foreach ($filhos as $lid => $qIdeal) {
+            $lote = EstoqueLote::query()
+                ->where('empresa_id', $empresa->id)
+                ->where('produto_id', $produto->id)
+                ->whereKey($lid)
+                ->first();
+            $disp = $lote
+                ? PadraoDecimal::roundHalfUp((string) $lote->qtde, PadraoDecimal::SCALE_QTY)
+                : '0';
+            $q = bccomp($qIdeal, $disp, PadraoDecimal::SCALE_QTY) <= 0 ? $qIdeal : $disp;
+            if (bccomp($q, '0', PadraoDecimal::SCALE_QTY) <= 0) {
+                continue;
+            }
+            $aplicado = $this->saldos->aplicarSaida($empresa, $produto, $q, $lid, [
+                ['lote_id' => $lid, 'qtde' => $q],
+            ]);
+            EstoqueMovimentoItem::query()->create([
+                'movimento_id' => $mov->id,
+                'produto_id' => $produto->id,
+                'lote_id' => $lid,
+                'qtde' => $q,
+                'unidade' => $mat->unidade,
+                'valor_unitario' => $aplicado['valor_unitario'],
+                'valor_total' => $aplicado['valor_total'],
+                'custo_medio_apos' => $aplicado['custo_medio_apos'],
+                'ordem' => $ordemItem,
+            ]);
+            $ordemItem++;
+        }
     }
 
     /**
