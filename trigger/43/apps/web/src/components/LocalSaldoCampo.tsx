@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { api, ApiError } from '../lib/api';
 
 export type LocalSaldo = {
@@ -44,17 +44,25 @@ type Props = {
 /**
  * Um lugar para o saldo inteiro do SKU sem volume.
  * Nome livre (Garagem) ou código de um local já cadastrado.
+ * Persiste no Enter, no botão ou ao sair do campo (blur) se houver alteração.
  */
 export function LocalSaldoCampo({ produtoId, local, disabled, onSaved }: Props) {
   const listaId = useId();
-  const [texto, setTexto] = useState(rotuloLocal(local));
+  const salvo = rotuloLocal(local);
+  const [texto, setTexto] = useState(salvo);
   const [sugestoes, setSugestoes] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
+  const dirtyRef = useRef(false);
+  const textoRef = useRef(texto);
+  textoRef.current = texto;
+
+  const sujo = texto.trim() !== salvo;
 
   useEffect(() => {
-    setTexto(rotuloLocal(local));
-  }, [local]);
+    if (dirtyRef.current) return;
+    setTexto(salvo);
+  }, [salvo]);
 
   useEffect(() => {
     let vivo = true;
@@ -66,8 +74,9 @@ export function LocalSaldoCampo({ produtoId, local, disabled, onSaved }: Props) 
     };
   }, []);
 
-  const marcar = async () => {
-    const nome = texto.trim();
+  const marcar = async (valor?: string) => {
+    const nome = (valor ?? textoRef.current).trim();
+    if (nome === salvo && !dirtyRef.current) return;
     setBusy(true);
     setErro(null);
     try {
@@ -75,6 +84,7 @@ export function LocalSaldoCampo({ produtoId, local, disabled, onSaved }: Props) 
         `/estoque/saldos/${produtoId}/local`,
         nome === '' ? { endereco_id: null } : { nome },
       );
+      dirtyRef.current = false;
       onSaved(res.data.local);
       const rotulo = rotuloLocal(res.data.local);
       setTexto(rotulo);
@@ -99,12 +109,22 @@ export function LocalSaldoCampo({ produtoId, local, disabled, onSaved }: Props) 
           disabled={disabled || busy}
           placeholder="Garagem, em cima das estantes…"
           aria-label="Local"
-          onChange={(e) => setTexto(e.target.value)}
+          aria-invalid={Boolean(erro)}
+          onChange={(e) => {
+            dirtyRef.current = true;
+            setErro(null);
+            setTexto(e.target.value);
+          }}
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
               e.preventDefault();
               void marcar();
             }
+          }}
+          onBlur={() => {
+            if (disabled || busy) return;
+            if (!dirtyRef.current) return;
+            void marcar();
           }}
         />
         <datalist id={listaId}>
@@ -115,13 +135,23 @@ export function LocalSaldoCampo({ produtoId, local, disabled, onSaved }: Props) 
         <button
           type="button"
           className="btn btn-secondary btn-sm"
-          disabled={disabled || busy}
+          disabled={disabled || busy || (!sujo && texto.trim() === '')}
+          onMouseDown={(e) => e.preventDefault()}
           onClick={() => void marcar()}
         >
-          {texto.trim() === '' ? 'Tirar local' : 'Marcar local'}
+          {texto.trim() === '' ? 'Tirar local' : sujo ? 'Salvar local' : 'Marcar local'}
         </button>
       </div>
-      {erro ? <p className="form-hint">{erro}</p> : null}
+      {sujo && !erro && !busy ? (
+        <p className="form-hint" role="status">
+          Local ainda não salvo — Enter, Salvar ou saia do campo.
+        </p>
+      ) : null}
+      {erro ? (
+        <p className="form-hint" role="alert">
+          {erro}
+        </p>
+      ) : null}
     </div>
   );
 }

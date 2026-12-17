@@ -442,6 +442,17 @@ export function IconAlertCircle({ className }: IconProps) {
   );
 }
 
+/** OP kit — apontar perda do volume (ação densa na grade). */
+export function IconPerda({ className }: IconProps) {
+  return (
+    <IconBase className={className}>
+      <path d="M12 3 21 19H3L12 3Z" />
+      <path d="M12 9v5" />
+      <path d="M12 16.5h.01" />
+    </IconBase>
+  );
+}
+
 /** Ajuda de campo — abre o texto ao clicar. */
 export function IconHelp({ className }: IconProps) {
   return (

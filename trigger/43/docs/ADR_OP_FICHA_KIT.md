@@ -187,6 +187,17 @@ Guia apontada (acabamento sem linha de kit) não participa. Fecho da OP (papel j
 
 Bobina com largura **maior** que o papel do PED pode entrar no kit (mesmo SKU, grupos M2): baixa continua **inteira**; sobras (refile + comprimento) nascem como volumes novos no retorno, com local e etiqueta. Medida exata permanece no caminho atual. Norma: [`ADR_PRODUCAO_PARTIDA_BOBINA.md`](ADR_PRODUCAO_PARTIDA_BOBINA.md). Sem segundo writer.
 
+## Emenda 2026-12-17b — desfazer saída + local do kit
+
+| Superfície | Decisão |
+|------------|---------|
+| **Desfazer saída** | `POST /estoque/retiradas/{op}/desfazer-saida` + motivo · orquestra `devolverMaterial` a 100% do kit ainda fora · OP aberta · sem `qtde_avaria` · locais de partida = `endereco_id` do volume pai · MOV intactos |
+| **Local SKU sem lote** | `LocalSaldoCampo` persiste no blur/Enter/botão; hint «ainda não salvo» |
+| **Local bobina retorno** | Chave estável `{pai}-{refile\|sobra}` (preview Passa e plano oficial) |
+| **Apontar perda** | CTA `btn-icon` + `IconPerda` (mesmo motor `/avaria`) |
+
+**Proibido:** apagar `SAIDA_PRODUCAO`; desfazer com perda apontada sem resolver; segundo writer.
+
 ## Emenda 2026-12-17 — caixa fora do kit
 
 Caixa deixa de nascer como linha de `materiais[]` e some da superfície do kit (OP, Imprimir lista, Ficha da OP, A buscar), no mesmo padrão do tubete.

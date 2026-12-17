@@ -57,6 +57,7 @@ import {
   parseQtdeDigitada,
 } from '../lib/producaoUi';
 import { bobinasRetornoPendentes } from '../lib/partidaUi';
+import { IconPerda } from './NavIcons';
 
 type VolumeLinha = { lote_id: number; qtde: string };
 
@@ -468,6 +469,9 @@ export function OpInsumosReservados({ op, podeEstoque, canWrite, onOp }: Props) 
   const [overlayMaterialId, setOverlayMaterialId] = useState<number | null>(null);
   /** Devolver “Já saiu” na OP (mesmo motor ENTRADA_SOBRA / ADR ficha kit). */
   const [devolverMaterialId, setDevolverMaterialId] = useState<number | null>(null);
+  /** Desfazer 100% da saída do kit (orquestra devolver). */
+  const [desfazerAberto, setDesfazerAberto] = useState(false);
+  const [motivoDesfazer, setMotivoDesfazer] = useState('');
   /** Reposição após perda: overlay confirma complementar na hora. */
   const [reposicaoMaterialId, setReposicaoMaterialId] = useState<number | null>(null);
   const [perda, setPerda] = useState<{
@@ -1080,13 +1084,103 @@ export function OpInsumosReservados({ op, podeEstoque, canWrite, onOp }: Props) 
           ? { to: `/pedidos/${op.pedido.id}`, label: `Continuar no pedido ${op.pedido.codigo}` }
           : null;
 
+  const desfazerSaida = async () => {
+    if (!canWrite || !aberta || !op.pode_desfazer_saida) return;
+    if (motivoDesfazer.trim().length < 3) {
+      setErr('Informe o motivo (mínimo 3 caracteres).');
+      return;
+    }
+    setBusy(true);
+    setErr(null);
+    try {
+      const res = await api.post<{ data: OrdemProducao }>(
+        `/estoque/retiradas/${op.id}/desfazer-saida`,
+        { motivo: motivoDesfazer.trim() },
+      );
+      onOp(res.data);
+      setDesfazerAberto(false);
+      setMotivoDesfazer('');
+    } catch (e) {
+      setErr(
+        e instanceof ApiError
+          ? (e.details ? Object.values(e.details)[0]?.[0] : undefined) ?? e.message
+          : e instanceof Error
+            ? e.message
+            : 'Não foi possível desfazer a saída.',
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <section className="op-insumos" aria-label="O que sai do estoque">
       <div className="orc-section-head">
         <h3 className="orc-subsection-title" style={{ fontSize: '1.05rem' }}>
           O que sai do estoque
         </h3>
+        {aberta && canWrite && op.pode_desfazer_saida ? (
+          <div className="btn-row" style={{ margin: 0, gap: '0.35rem' }}>
+            {!desfazerAberto ? (
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                disabled={busy}
+                title="Devolve tudo o que saiu e a ordem volta a Falta pegar"
+                onClick={() => {
+                  setErr(null);
+                  setDesfazerAberto(true);
+                }}
+              >
+                Desfazer saída
+              </button>
+            ) : null}
+          </div>
+        ) : null}
       </div>
+
+      {desfazerAberto ? (
+        <div className="card" style={{ marginBottom: '0.75rem' }}>
+          <div className="card-body">
+            <p className="form-hint" style={{ marginTop: 0 }}>
+              Devolve <strong>tudo</strong> o que ainda está fora da prateleira (mesmo caminho de
+              Devolver). A ordem volta a «Falta pegar». O histórico de movimentos permanece.
+              Não use se houver perda apontada.
+            </p>
+            <div className="form-group">
+              <label htmlFor="op-desfazer-motivo">Motivo</label>
+              <input
+                id="op-desfazer-motivo"
+                value={motivoDesfazer}
+                disabled={busy}
+                placeholder="Ex.: saiu o volume errado"
+                onChange={(e) => setMotivoDesfazer(e.target.value)}
+              />
+            </div>
+            <div className="btn-row" style={{ marginTop: '0.5rem' }}>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                disabled={busy || motivoDesfazer.trim().length < 3}
+                onClick={() => void desfazerSaida()}
+              >
+                Confirmar desfazer
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                disabled={busy}
+                onClick={() => {
+                  setDesfazerAberto(false);
+                  setMotivoDesfazer('');
+                }}
+              >
+                Cancelar
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       {err ? <div className="alert alert-error">{err}</div> : null}
 
@@ -1598,7 +1692,7 @@ export function OpInsumosReservados({ op, podeEstoque, canWrite, onOp }: Props) 
                                 acao: podePerder ? (
                                   <button
                                     type="button"
-                                    className="btn btn-secondary btn-sm"
+                                    className="btn-icon"
                                     disabled={busy}
                                     title="Apontar perda deste volume (não é status — só registra se confirmar)"
                                     aria-label={`Apontar perda — ${formatLotePick(vol)}`}
@@ -1624,7 +1718,7 @@ export function OpInsumosReservados({ op, podeEstoque, canWrite, onOp }: Props) 
                                       });
                                     }}
                                   >
-                                    Apontar perda
+                                    <IconPerda />
                                   </button>
                                 ) : podeSubstituir ? (
                                   <button

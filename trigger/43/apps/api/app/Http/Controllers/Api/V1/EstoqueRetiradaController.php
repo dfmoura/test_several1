@@ -104,6 +104,25 @@ class EstoqueRetiradaController extends Controller
         ]);
     }
 
+    /** Devolve 100% do kit ainda fora — OP volta a «Falta pegar» (mesmo writer). */
+    public function desfazerSaida(Request $request, OrdemProducao $ordemProducao): JsonResponse
+    {
+        $this->authorizeChaoWrite($request);
+        $this->assertEmpresa($ordemProducao);
+
+        $data = $request->validate([
+            'motivo' => ['required', 'string', 'min:3', 'max:255'],
+        ]);
+
+        return response()->json([
+            'data' => $this->service->desfazerSaidaKit(
+                $this->empresa(),
+                $ordemProducao,
+                (string) $data['motivo'],
+            ),
+        ]);
+    }
+
     public function resolverVolume(Request $request, OrdemProducao $ordemProducao): JsonResponse
     {
         $this->authorizeFila($request);

@@ -15,6 +15,21 @@ export type BobinaRetornoUi = {
   lote_id?: number | null;
 };
 
+/** Chave estável pai+tipo — mesma no preview Passa e no plano oficial (locais do devolver). */
+export function chaveLocalRetorno(lotePaiId: number, tipo: string): string {
+  const t = tipo.trim().toLowerCase() === 'refile' ? 'refile' : 'sobra';
+  return `${lotePaiId}-${t}`;
+}
+
+export function enderecoLocalRetorno(
+  escolha: Record<string, string | number | undefined>,
+  lotePaiId: number,
+  tipo: string,
+): number {
+  const chave = chaveLocalRetorno(lotePaiId, tipo);
+  return Number(escolha[chave] ?? 0);
+}
+
 /**
  * Desdobra partida_prevista pendente em 1 linha por corpo (refile e/ou sobra).
  * Fonte canônica da grade «O que volta» — nunca agrega as duas em um único volume.
@@ -29,7 +44,7 @@ export function bobinasRetornoPendentes(m: OrdemProducaoMaterial): BobinaRetorno
           ...(p.refile
             ? [
                 {
-                  chave: `${p.lote_pai_id}-refile`,
+                  chave: chaveLocalRetorno(p.lote_pai_id, 'refile'),
                   lote_pai_id: p.lote_pai_id,
                   tipo: 'refile',
                   largura_mm: String(p.refile.largura_mm ?? ''),
@@ -43,7 +58,7 @@ export function bobinasRetornoPendentes(m: OrdemProducaoMaterial): BobinaRetorno
           ...(p.sobra
             ? [
                 {
-                  chave: `${p.lote_pai_id}-sobra`,
+                  chave: chaveLocalRetorno(p.lote_pai_id, 'sobra'),
                   lote_pai_id: p.lote_pai_id,
                   tipo: 'sobra',
                   largura_mm: String(p.sobra.largura_mm ?? ''),
@@ -57,7 +72,11 @@ export function bobinasRetornoPendentes(m: OrdemProducaoMaterial): BobinaRetorno
         ];
     for (const b of lista) {
       if (parseQtdeDigitada(b.qtde) <= 0) continue;
-      out.push(b as BobinaRetornoUi);
+      const tipado = b as BobinaRetornoUi;
+      out.push({
+        ...tipado,
+        chave: chaveLocalRetorno(tipado.lote_pai_id, tipado.tipo),
+      });
     }
   }
   return out;

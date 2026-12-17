@@ -11,6 +11,8 @@ import { formatDecimalBr } from '../lib/format';
 import { formatQtdePick } from '../lib/producaoPick';
 import {
   bobinasRetornoPendentes,
+  chaveLocalRetorno,
+  enderecoLocalRetorno,
   resumoVolumeGerado,
   rotuloBobinaRetorno,
   volumesGeradosDevolvidos,
@@ -82,7 +84,7 @@ function bobinasDoPassa(args: {
         : '';
   return [
     {
-      chave: `${pai}-sobra-passa`,
+      chave: chaveLocalRetorno(pai, 'sobra'),
       lote_pai_id: pai,
       tipo: 'sobra',
       largura_mm: L,
@@ -197,7 +199,8 @@ export function OpRetornoBobinas({
 
   const podeConfirmar = podeEstoque && canWrite;
   const locaisOk =
-    bobinas.length > 0 && bobinas.every((b) => Number(escolha[b.chave] ?? 0) > 0);
+    bobinas.length > 0 &&
+    bobinas.every((b) => enderecoLocalRetorno(escolha, b.lote_pai_id, b.tipo) > 0);
   const soProvisoria = bobinas.length > 0 && bobinas.every((b) => b.provisoria);
 
   const confirmar = async () => {
@@ -235,21 +238,13 @@ export function OpRetornoBobinas({
         lote_id,
         qtde: qtdeCanon(qtde),
       }));
-      // Locais: mapeia por tipo+pai (provisória sobra → sobra oficial).
+      // Locais: sempre chave estável {pai}-{refile|sobra} (preview e plano oficial).
       const locaisPayload = usar.map((b) => {
-        const chaveUi =
-          escolha[b.chave] != null && escolha[b.chave] !== ''
-            ? b.chave
-            : Object.keys(escolha).find((k) => k.endsWith(`-${b.tipo}`)) ?? b.chave;
-        const end =
-          Number(escolha[b.chave] ?? 0) ||
-          Number(escolha[`${b.lote_pai_id}-${b.tipo}`] ?? 0) ||
-          Number(escolha[chaveUi] ?? 0) ||
-          Number(escolha[`${b.lote_pai_id}-sobra-passa`] ?? 0);
+        const tipo = b.tipo === 'refile' ? 'refile' : 'sobra';
         return {
           lote_pai_id: b.lote_pai_id,
-          tipo: b.tipo,
-          endereco_id: end,
+          tipo,
+          endereco_id: enderecoLocalRetorno(escolha, b.lote_pai_id, tipo),
         };
       });
       if (locaisPayload.some((l) => l.endereco_id <= 0)) {
@@ -338,12 +333,22 @@ export function OpRetornoBobinas({
                 <select
                   aria-label={`Local — ${rotuloTipo(b.tipo)}`}
                   disabled={busy || !podeConfirmar}
-                  value={escolha[b.chave] ?? ''}
-                  onChange={(e) =>
-                    setEscolha((prev) => ({ ...prev, [b.chave]: e.target.value }))
+                  value={
+                    escolha[chaveLocalRetorno(b.lote_pai_id, b.tipo)] ??
+                    escolha[b.chave] ??
+                    ''
                   }
+                  onChange={(e) => {
+                    const chave = chaveLocalRetorno(b.lote_pai_id, b.tipo);
+                    setEscolha((prev) => ({ ...prev, [chave]: e.target.value }));
+                  }}
                 >
                   <option value="">Escolher local</option>
+                  {locais.length === 0 ? (
+                    <option value="" disabled>
+                      Nenhum local cadastrado
+                    </option>
+                  ) : null}
                   {locais.map((l) => (
                     <option key={l.id} value={String(l.id)}>
                       {rotuloLocal(l) || l.codigo}

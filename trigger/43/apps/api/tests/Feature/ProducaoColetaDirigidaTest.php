@@ -399,6 +399,58 @@ class ProducaoColetaDirigidaTest extends TestCase
         $again->assertStatus(422);
     }
 
+    public function test_desfazer_saida_volta_kit_a_falta_pegar(): void
+    {
+        Sanctum::actingAs($this->user);
+
+        $saldoMpInicial = (string) EstoqueSaldo::query()->where('produto_id', $this->mp->id)->value('qtde');
+        $saldoEmbInicial = (string) EstoqueSaldo::query()->where('produto_id', $this->emb->id)->value('qtde');
+
+        $this->withHeaders($this->h())->postJson(
+            "/api/v1/estoque/retiradas/{$this->op->id}/confirmar-pendentes"
+        )->assertOk();
+
+        $show = $this->withHeaders($this->h())->getJson("/api/v1/ordens-producao/{$this->op->id}");
+        $show->assertOk();
+        $this->assertTrue($show->json('data.pode_desfazer_saida'));
+
+        $ok = $this->withHeaders($this->h())->postJson(
+            "/api/v1/estoque/retiradas/{$this->op->id}/desfazer-saida",
+            ['motivo' => 'Volume errado na retirada']
+        );
+        $ok->assertOk();
+        $this->assertFalse($ok->json('data.pode_desfazer_saida'));
+
+        $papel = collect($ok->json('data.materiais'))->firstWhere('id', $this->matPapel->id);
+        $extra = collect($ok->json('data.materiais'))->firstWhere('id', $this->matCaixa->id);
+        $this->assertTrue($papel['pendente']);
+        $this->assertTrue($extra['pendente']);
+        $this->assertSame('0.0000', (string) $papel['qtde_requisitada']);
+        $this->assertSame('0.0000', (string) $extra['qtde_requisitada']);
+        $this->assertSame(
+            0,
+            bccomp(
+                (string) EstoqueSaldo::query()->where('produto_id', $this->mp->id)->value('qtde'),
+                $saldoMpInicial,
+                4
+            )
+        );
+        $this->assertSame(
+            0,
+            bccomp(
+                (string) EstoqueSaldo::query()->where('produto_id', $this->emb->id)->value('qtde'),
+                $saldoEmbInicial,
+                4
+            )
+        );
+        $this->assertTrue(
+            EstoqueMovimento::query()
+                ->where('ordem_producao_id', $this->op->id)
+                ->where('tipo', EstoqueMovimento::TIPO_ENTRADA_SOBRA)
+                ->exists()
+        );
+    }
+
     public function test_saida_bloqueada_enquanto_acabamento_sem_sku(): void
     {
         Sanctum::actingAs($this->user);

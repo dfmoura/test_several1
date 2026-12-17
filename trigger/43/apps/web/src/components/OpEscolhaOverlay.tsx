@@ -49,6 +49,8 @@ import { PartidaDivisaoQuadro } from './PartidaDivisaoQuadro';
 import { rotuloLocal, type LocalSaldo } from './LocalSaldoCampo';
 import {
   bobinasRetornoPendentes,
+  chaveLocalRetorno,
+  enderecoLocalRetorno,
   resumoVolumeGerado,
   rotuloBobinaRetorno,
   volumesGeradosDevolvidos,
@@ -429,7 +431,9 @@ export function OpEscolhaOverlay({
     }
     const usaBobinas = bobinasVolta.length > 0;
     if (usaBobinas) {
-      const locaisOk = bobinasVolta.every((b) => Number(locaisBobina[b.chave] ?? 0) > 0);
+      const locaisOk = bobinasVolta.every(
+        (b) => enderecoLocalRetorno(locaisBobina, b.lote_pai_id, b.tipo) > 0,
+      );
       if (!locaisOk) {
         setErr('Informe o local de cada bobina (refile e sobra são volumes separados).');
         return;
@@ -466,11 +470,14 @@ export function OpEscolhaOverlay({
             lote_id,
             qtde: qtdeCanon(qtde),
           })),
-          locais: bobinasVolta.map((b) => ({
-            lote_pai_id: b.lote_pai_id,
-            tipo: b.tipo,
-            endereco_id: Number(locaisBobina[b.chave]),
-          })),
+          locais: bobinasVolta.map((b) => {
+            const tipo = b.tipo === 'refile' ? 'refile' : 'sobra';
+            return {
+              lote_pai_id: b.lote_pai_id,
+              tipo,
+              endereco_id: enderecoLocalRetorno(locaisBobina, b.lote_pai_id, tipo),
+            };
+          }),
         };
       } else if (modo === 'volume') {
         payload = {
@@ -695,13 +702,18 @@ export function OpEscolhaOverlay({
                                 <select
                                   aria-label={`Local — ${rotuloBobinaRetorno(b.tipo)}`}
                                   disabled={busy}
-                                  value={locaisBobina[b.chave] ?? ''}
-                                  onChange={(e) =>
+                                  value={
+                                    locaisBobina[chaveLocalRetorno(b.lote_pai_id, b.tipo)] ??
+                                    locaisBobina[b.chave] ??
+                                    ''
+                                  }
+                                  onChange={(e) => {
+                                    const chave = chaveLocalRetorno(b.lote_pai_id, b.tipo);
                                     setLocaisBobina((prev) => ({
                                       ...prev,
-                                      [b.chave]: e.target.value,
-                                    }))
-                                  }
+                                      [chave]: e.target.value,
+                                    }));
+                                  }}
                                 >
                                   <option value="">Escolher local</option>
                                   {enderecos.map((l) => (

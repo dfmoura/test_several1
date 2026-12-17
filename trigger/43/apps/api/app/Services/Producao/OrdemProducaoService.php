@@ -1635,6 +1635,215 @@ class OrdemProducaoService
         return $this->show($op->fresh());
     }
 
+    /** Há material do kit fora da prateleira, sem perda apontada, OP ainda aberta. */
+    public function podeDesfazerSaidaKit(OrdemProducao $o): bool
+    {
+        if (! in_array($o->status, OrdemProducao::STATUSES_ABERTOS, true)) {
+            return false;
+        }
+        $o->loadMissing('materiais');
+        foreach ($o->materiais as $m) {
+            if (OrdemProducaoMaterial::foraDoKit((string) $m->componente)) {
+                continue;
+            }
+            if (bccomp((string) ($m->qtde_avaria ?? '0'), '0', PadraoDecimal::SCALE_QTY) > 0) {
+                return false;
+            }
+            if (bccomp((string) $m->qtde_requisitada, '0', PadraoDecimal::SCALE_QTY) > 0) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Desfaz a saída do kit: devolve 100% do que ainda está fora (mesmo ENTRADA_SOBRA).
+     * OP aberta · sem perda apontada · locais de partida = endereço do volume pai.
+     * Não apaga MOV; auditoria intacta. ADR_OP_FICHA_KIT.
+     *
+     * @return array<string, mixed>
+     */
+    public function desfazerSaidaKit(Empresa $empresa, OrdemProducao $op, string $motivo): array
+    {
+        if ($op->empresa_id !== $empresa->id) {
+            abort(404);
+        }
+        if (! in_array($op->status, OrdemProducao::STATUSES_ABERTOS, true)) {
+            throw ValidationException::withMessages([
+                'status' => ['Só é possível desfazer a saída com a OP aberta ou em andamento.'],
+            ]);
+        }
+
+        $motivo = trim($motivo);
+        if (mb_strlen($motivo) < 3) {
+            throw ValidationException::withMessages([
+                'motivo' => ['Informe o motivo (mínimo 3 caracteres).'],
+            ]);
+        }
+
+        $op->loadMissing(['materiais.produto']);
+        $alvos = $op->materiais
+            ->filter(function (OrdemProducaoMaterial $m): bool {
+                if (OrdemProducaoMaterial::foraDoKit((string) $m->componente)) {
+                    return false;
+                }
+
+                return bccomp((string) $m->qtde_requisitada, '0', PadraoDecimal::SCALE_QTY) > 0;
+            })
+            ->values();
+
+        if ($alvos->isEmpty()) {
+            throw ValidationException::withMessages([
+                'materiais' => ['Não há saída de kit para desfazer nesta ordem.'],
+            ]);
+        }
+
+        foreach ($alvos as $mat) {
+            if (bccomp((string) ($mat->qtde_avaria ?? '0'), '0', PadraoDecimal::SCALE_QTY) > 0) {
+                throw ValidationException::withMessages([
+                    'materiais' => [
+                        'Há perda apontada em «'.($mat->origem_texto ?: $mat->produto?->codigo ?: 'material').'». '
+                        .'Substitua o volume ou resolva a perda antes de desfazer a saída.',
+                    ],
+                ]);
+            }
+        }
+
+        $last = null;
+        foreach ($alvos as $mat) {
+            $mat->loadMissing('produto');
+            if (! $mat->produto) {
+                continue;
+            }
+            $payload = [
+                'material_id' => $mat->id,
+                'motivo' => $motivo,
+            ];
+            if ($mat->produto->controla_lote) {
+                $disponiveis = $this->coleta->volumesADevolver(
+                    $empresa,
+                    $op->fresh(),
+                    (int) $mat->produto_id,
+                    $mat->fresh(),
+                );
+                if ($disponiveis === []) {
+                    throw ValidationException::withMessages([
+                        'materiais' => [
+                            'Não há volume fora da prateleira para devolver em «'
+                            .($mat->origem_texto ?: $mat->produto->codigo).'».',
+                        ],
+                    ]);
+                }
+                $volumes = [];
+                foreach ($disponiveis as $v) {
+                    $lid = (int) ($v['lote_id'] ?? 0);
+                    $q = PadraoDecimal::roundHalfUp((string) ($v['qtde_retirar'] ?? '0'), PadraoDecimal::SCALE_QTY);
+                    if ($lid <= 0 || bccomp($q, '0', PadraoDecimal::SCALE_QTY) <= 0) {
+                        continue;
+                    }
+                    $volumes[] = ['lote_id' => $lid, 'qtde' => $q];
+                }
+                if ($volumes === []) {
+                    throw ValidationException::withMessages([
+                        'volumes' => ['Nenhum volume elegível para desfazer a saída.'],
+                    ]);
+                }
+                $payload['volumes'] = $volumes;
+                $locais = $this->locaisPadraoDoPaiParaDesfazer($empresa, $mat->fresh(), $volumes);
+                if ($locais !== []) {
+                    $payload['locais'] = $locais;
+                }
+            } else {
+                $payload['qtde'] = PadraoDecimal::roundHalfUp(
+                    (string) $mat->qtde_requisitada,
+                    PadraoDecimal::SCALE_QTY
+                );
+            }
+
+            $last = $this->devolverMaterial($empresa, $op->fresh(), $payload);
+            $op = OrdemProducao::query()->findOrFail($op->id);
+        }
+
+        return is_array($last) ? $last : $this->show($op->fresh());
+    }
+
+    /**
+     * Locais das bobinas de retorno no desfazer: herdam o endereço do volume pai.
+     *
+     * @param  list<array{lote_id: int, qtde: string}>  $alocacoes
+     * @return list<array{lote_pai_id: int, tipo: string, endereco_id: int}>
+     */
+    private function locaisPadraoDoPaiParaDesfazer(
+        Empresa $empresa,
+        OrdemProducaoMaterial $mat,
+        array $alocacoes,
+    ): array {
+        $planosPendentes = [];
+        foreach (is_array($mat->partida_prevista) ? $mat->partida_prevista : [] as $plano) {
+            if (($plano['status'] ?? '') !== 'pendente') {
+                continue;
+            }
+            $paiId = (int) ($plano['lote_pai_id'] ?? 0);
+            if ($paiId > 0) {
+                $planosPendentes[$paiId] = $plano;
+            }
+        }
+        if ($planosPendentes === []) {
+            return [];
+        }
+
+        $pais = [];
+        foreach ($alocacoes as $aloc) {
+            $lid = (int) ($aloc['lote_id'] ?? 0);
+            if ($lid > 0 && isset($planosPendentes[$lid])) {
+                $pais[$lid] = true;
+            }
+        }
+        if ($pais === []) {
+            return [];
+        }
+
+        $out = [];
+        $semLocal = [];
+        foreach (array_keys($pais) as $paiId) {
+            $pai = EstoqueLote::query()
+                ->where('empresa_id', $empresa->id)
+                ->whereKey($paiId)
+                ->first(['id', 'codigo', 'endereco_id']);
+            $endId = (int) ($pai?->endereco_id ?? 0);
+            if ($endId <= 0) {
+                $semLocal[] = $pai?->codigo ?: (string) $paiId;
+                continue;
+            }
+            $plano = $planosPendentes[$paiId];
+            foreach (['refile', 'sobra'] as $tipo) {
+                $geo = is_array($plano[$tipo] ?? null) ? $plano[$tipo] : null;
+                if ($geo === null) {
+                    continue;
+                }
+                if (bccomp((string) ($geo['qtde'] ?? '0'), '0', PadraoDecimal::SCALE_QTY) <= 0) {
+                    continue;
+                }
+                $out[] = [
+                    'lote_pai_id' => $paiId,
+                    'tipo' => $tipo,
+                    'endereco_id' => $endId,
+                ];
+            }
+        }
+        if ($semLocal !== []) {
+            throw ValidationException::withMessages([
+                'locais' => [
+                    'O volume '.($semLocal[0]).' não tem local de origem. '
+                    .'Marque o local no mapa ou devolva em «O que volta ao estoque» com local explícito.',
+                ],
+            ]);
+        }
+
+        return $out;
+    }
+
     /**
      * OP sem saída de estoque volta ao PED (estudo 32 UC-PRD-004 EX2 / GERACAO_PEDIDO §7).
      * Não apaga a OP. Não estorna saldo. Com MOV → bloqueio.
@@ -2569,6 +2778,7 @@ class OrdemProducaoService
                 ? $this->embalagem->toOut($emb->load(['bobinas', 'caixas']))
                 : null;
             $out['pode_embalar'] = $o->status === OrdemProducao::STATUS_CONCLUIDA;
+            $out['pode_desfazer_saida'] = $this->podeDesfazerSaidaKit($o);
             $out['handoff'] = $this->coleta->handoffToOut($o);
             $out['pode_entregar_insumos'] = in_array($o->status, OrdemProducao::STATUSES_ABERTOS, true)
                 && $o->insumos_entregues_em === null

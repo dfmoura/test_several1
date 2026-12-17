@@ -3662,6 +3662,8 @@ export type OrdemProducao = {
   rastreio?: RastreioDocumento;
   embalagem?: PaEmbalagemResumo | null;
   pode_embalar?: boolean;
+  /** Kit com saída e sem perda — pode devolver 100% (ENTRADA_SOBRA). */
+  pode_desfazer_saida?: boolean;
   handoff?: OpInsumosHandoff;
   pode_entregar_insumos?: boolean;
   ficha_retirada?: OpFichaRetiradaDto;
