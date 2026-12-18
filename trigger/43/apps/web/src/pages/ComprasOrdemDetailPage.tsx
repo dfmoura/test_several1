@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { PageHeader } from '../components/PageHeader';
 import { StatusPill } from '../components/StatusPill';
 import { EspelhoFiscalPanel } from '../components/EspelhoFiscalPanel';
+import { IconTag } from '../components/NavIcons';
 import { VoltarLink } from '../components/VoltarLink';
 import {
   ApiError,
@@ -946,10 +947,17 @@ export function ComprasOrdemDetailPage() {
       {msg && (
         <div className="alert alert-success">
           <div>{msg}</div>
-          {lastMovimentoId != null && (
+          {lastMovimentoId != null && hasPermission('estoque.ler') && (
             <div className="btn-row" style={{ marginTop: '0.75rem' }}>
               <Link
                 className="btn btn-primary"
+                to={`/estoque/lotes/etiquetas?movimento_id=${lastMovimentoId}`}
+                title="Etiquetas 50×40 mm com QR para colar no volume"
+              >
+                <IconTag /> Etiquetas 50×40
+              </Link>
+              <Link
+                className="btn btn-secondary"
                 to={`/estoque/movimentos/${lastMovimentoId}/ficha-entrada`}
               >
                 Ficha de entrada física (QR)
@@ -1217,6 +1225,21 @@ export function ComprasOrdemDetailPage() {
                 <p className="muted" style={{ marginBottom: '0.35rem' }}>
                   <Link to={`/compras/nfe-recebidas/${n.id}`}>Abrir NF-e vinculada</Link>
                   {' · consulta do espelho fora da OC'}
+                  {hasPermission('estoque.ler') && n.movimento?.id ? (
+                    <>
+                      {' · '}
+                      <Link
+                        to={`/estoque/lotes/etiquetas?movimento_id=${n.movimento.id}`}
+                        title="Etiquetas 50×40 mm com QR para colar no volume"
+                      >
+                        Etiquetas 50×40
+                      </Link>
+                      {' · '}
+                      <Link to={`/estoque/movimentos/${n.movimento.id}/ficha-entrada`}>
+                        Ficha de entrada
+                      </Link>
+                    </>
+                  ) : null}
                 </p>
                 <EspelhoFiscalPanel
                   titulo={`Espelho fiscal guardado · NF ${n.numero ?? n.chave}`}

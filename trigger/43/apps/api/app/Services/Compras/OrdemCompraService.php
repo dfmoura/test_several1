@@ -454,7 +454,19 @@ class OrdemCompraService
             'atualizado_por' => OrdemCompra::userStampFrom($oc->atualizador),
             'nfe_entradas' => $oc->relationLoaded('movimentos')
                 ? $oc->movimentos
-                    ->map(fn ($m) => NfeEntradaService::toOut($m->nfeEntrada, true))
+                    ->map(function ($m) {
+                        $out = NfeEntradaService::toOut($m->nfeEntrada, true);
+                        if ($out === null) {
+                            return null;
+                        }
+                        // MOV da entrada (já carregado na OC) — atalho de etiquetas/ficha sem round-trip.
+                        $out['movimento'] = [
+                            'id' => $m->id,
+                            'codigo' => $m->codigo,
+                        ];
+
+                        return $out;
+                    })
                     ->filter()
                     ->values()
                     ->all()

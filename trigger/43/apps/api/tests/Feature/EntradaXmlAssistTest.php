@@ -653,6 +653,7 @@ class EntradaXmlAssistTest extends TestCase
             ->getJson("/api/v1/ordens-compra/{$ocId}")
             ->assertOk()
             ->assertJsonPath('data.nfe_entradas.0.numero', '577306')
+            ->assertJsonPath('data.nfe_entradas.0.movimento.id', $entrada->movimento_id)
             ->assertJsonPath('data.nfe_entradas.0.espelho.itens.0.orig', '5')
             ->assertJsonPath('data.nfe_entradas.0.espelho.itens.0.v_pis', '55.18')
             ->assertJsonPath('data.nfe_entradas.0.espelho.complementos.resp_tec.email', 'miriam.negreiro@abc71.com.br');

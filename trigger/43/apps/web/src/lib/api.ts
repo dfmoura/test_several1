@@ -1655,6 +1655,8 @@ export type NfeEntradaResumo = {
   emit_crt?: string | null;
   emit_nome?: string | null;
   xml_armazenado: boolean;
+  /** Presente no detalhe da OC (via MOV da entrada) e na consulta de NF-e vinculadas. */
+  movimento?: { id: number; codigo: string | null } | null;
   espelho?: NfeEntradaEspelho;
 };
 
