@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState, type FormEvent, type KeyboardEvent } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useCallback, useEffect, useMemo, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { PageHeader } from '../components/PageHeader';
 import { SortableTh } from '../components/SortableTh';
 import { StatusPill } from '../components/StatusPill';
+import { TituloFichaOverlay, type TituloBaixaPayload } from '../components/TituloFichaOverlay';
 import {
   ApiError,
   api,
@@ -14,8 +15,7 @@ import {
 } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { titStatusLabel } from '../lib/comprasUi';
-import { titFaixaLabel, titFormaLabel, titOrigemLabel, TIT_FORMAS } from '../lib/financeiroUi';
-import { hrefFaturamento } from '../lib/cobrancaUi';
+import { titFaixaLabel, titOrigemLabel, TIT_FORMAS } from '../lib/financeiroUi';
 import { formatCurrency, formatDate } from '../lib/format';
 import { useTableSort } from '../lib/useTableSort';
 
@@ -83,13 +83,10 @@ export function TitulosCarteiraPage({ tipo }: Props) {
   const [baixando, setBaixando] = useState(false);
   const [novo, setNovo] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [overlayErro, setOverlayErro] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
 
   const [contaId, setContaId] = useState('');
-  const [valor, setValor] = useState('');
-  const [pagoEm, setPagoEm] = useState(() => new Date().toISOString().slice(0, 10));
-  const [forma, setForma] = useState('PIX');
-  const [obsBaixa, setObsBaixa] = useState('');
 
   const [avParceiro, setAvParceiro] = useState('');
   const [avNatureza, setAvNatureza] = useState('');
@@ -99,19 +96,20 @@ export function TitulosCarteiraPage({ tipo }: Props) {
   const [avDocumento, setAvDocumento] = useState('');
   const [avObs, setAvObs] = useState('');
   const [busy, setBusy] = useState(false);
-  const [cancelando, setCancelando] = useState(false);
-  const [motivoCancel, setMotivoCancel] = useState('');
 
   const { sorted, sorts, sortKey, sortDir, requestSort } = useTableSort(titulos, SORT);
 
-  const setFiltro = (patch: Record<string, string | null>) => {
-    const next = new URLSearchParams(searchParams);
-    for (const [k, v] of Object.entries(patch)) {
-      if (v === null || v === '') next.delete(k);
-      else next.set(k, v);
-    }
-    setSearchParams(next, { replace: true });
-  };
+  const setFiltro = useCallback(
+    (patch: Record<string, string | null>) => {
+      const next = new URLSearchParams(searchParams);
+      for (const [k, v] of Object.entries(patch)) {
+        if (v === null || v === '') next.delete(k);
+        else next.set(k, v);
+      }
+      setSearchParams(next, { replace: true });
+    },
+    [searchParams, setSearchParams],
+  );
 
   const load = async () => {
     setLoading(true);
@@ -181,41 +179,32 @@ export function TitulosCarteiraPage({ tipo }: Props) {
   const openFicha = (t: Titulo, iniciarBaixa = false) => {
     setSelected(t);
     setBaixando(iniciarBaixa && (t.status === 'ABERTO' || t.status === 'PARCIAL'));
-    setCancelando(false);
-    setMotivoCancel('');
-    setValor(t.saldo);
-    setObsBaixa('');
     setError(null);
+    setOverlayErro(null);
     setMsg(null);
     setNovo(false);
     setFiltro({ titulo: String(t.id) });
   };
 
-  const closeFicha = () => {
+  const closeFicha = useCallback(() => {
     setSelected(null);
     setBaixando(false);
+    setOverlayErro(null);
     setFiltro({ titulo: null });
-  };
+  }, [setFiltro]);
 
-  const baixar = async (e: FormEvent) => {
-    e.preventDefault();
+  const baixar = async (payload: TituloBaixaPayload) => {
     if (!selected) return;
-    setError(null);
+    setOverlayErro(null);
     setMsg(null);
     setBusy(true);
     try {
-      await api.post(`/titulos/${selected.id}/baixar`, {
-        conta_financeira_id: Number(contaId),
-        valor,
-        pago_em: pagoEm,
-        forma: forma || undefined,
-        observacao: obsBaixa || undefined,
-      });
+      await api.post(`/titulos/${selected.id}/baixar`, payload);
       setMsg(`Baixa registrada em ${selected.codigo}.`);
       closeFicha();
       await load();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Falha na baixa.');
+      setOverlayErro(err instanceof ApiError ? err.message : 'Falha na baixa.');
     } finally {
       setBusy(false);
     }
@@ -251,18 +240,17 @@ export function TitulosCarteiraPage({ tipo }: Props) {
     }
   };
 
-  const cancelarAvulso = async (e: FormEvent) => {
-    e.preventDefault();
+  const cancelarAvulso = async (motivo: string) => {
     if (!selected) return;
-    setError(null);
+    setOverlayErro(null);
     setBusy(true);
     try {
-      await api.post(`/titulos/${selected.id}/cancelar`, { motivo: motivoCancel });
+      await api.post(`/titulos/${selected.id}/cancelar`, { motivo });
       setMsg(`${selected.codigo} cancelado.`);
       closeFicha();
       await load();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Não foi possível cancelar.');
+      setOverlayErro(err instanceof ApiError ? err.message : 'Não foi possível cancelar.');
     } finally {
       setBusy(false);
     }
@@ -375,7 +363,7 @@ export function TitulosCarteiraPage({ tipo }: Props) {
         </form>
       </div>
 
-      <div className="card" style={{ marginBottom: selected || novo ? '1rem' : undefined }}>
+      <div className="card" style={{ marginBottom: novo ? '1rem' : undefined }}>
         <div className="table-wrap table-wrap--freeze">
           {loading ? (
             <div className="loading">Carregando…</div>
@@ -508,205 +496,21 @@ export function TitulosCarteiraPage({ tipo }: Props) {
       </div>
 
       {selected ? (
-        <div className="card">
-          <div className="card-body">
-            <div className="form-section">
-              <h3>
-                {selected.codigo}
-                <span className="muted" style={{ marginLeft: '0.5rem', fontWeight: 400 }}>
-                  {titOrigemLabel(selected.origem)}
-                </span>
-              </h3>
-              <dl className="fin-ficha-dl">
-                <div>
-                  <dt>{receber ? 'Cliente' : 'Parceiro'}</dt>
-                  <dd>{parceiroNome(selected)}</dd>
-                </div>
-                <div>
-                  <dt>Natureza</dt>
-                  <dd>
-                    {selected.natureza
-                      ? `${selected.natureza.codigo_exibicao} · ${selected.natureza.nome}`
-                      : '—'}
-                  </dd>
-                </div>
-                <div>
-                  <dt>Documento</dt>
-                  <dd>{selected.documento || '—'}</dd>
-                </div>
-                <div>
-                  <dt>Vencimento</dt>
-                  <dd>
-                    {formatDate(selected.vencimento)}
-                    {selected.vencido ? ` · ${titFaixaLabel(selected.faixa_aging)}` : ''}
-                  </dd>
-                </div>
-                <div>
-                  <dt>Valor / saldo</dt>
-                  <dd>
-                    {formatCurrency(selected.valor)} / {formatCurrency(selected.saldo)}
-                  </dd>
-                </div>
-                <div>
-                  <dt>Status</dt>
-                  <dd>
-                    <StatusPill status={titStatusLabel(selected.status)} />
-                  </dd>
-                </div>
-              </dl>
-              <p className="btn-row" style={{ marginTop: '0.75rem' }}>
-                {selected.pedido ? (
-                  <Link to={`/pedidos/${selected.pedido.id}`}>{selected.pedido.codigo}</Link>
-                ) : null}
-                {selected.faturamento ? (
-                  <Link to={hrefFaturamento(selected.faturamento.id)}>
-                    {selected.faturamento.codigo}
-                  </Link>
-                ) : null}
-                {selected.orcamento ? (
-                  <Link to={`/orcamentos/${selected.orcamento.id}`}>{selected.orcamento.codigo}</Link>
-                ) : null}
-                {selected.ordem_compra ? (
-                  <Link to={`/compras/ordens/${selected.ordem_compra.id}`}>
-                    {selected.ordem_compra.codigo}
-                  </Link>
-                ) : null}
-              </p>
-              {selected.observacao ? <p className="muted">{selected.observacao}</p> : null}
-
-              {(selected.cobrancas ?? []).length > 0 ? (
-                <div style={{ marginTop: '0.75rem' }}>
-                  <h4 className="fin-subh">Cobrança</h4>
-                  <ul className="fin-list">
-                    {selected.cobrancas?.map((c) => (
-                      <li key={c.id}>
-                        {c.codigo} · {c.status}
-                        {c.pix_copia_cola ? (
-                          <button
-                            type="button"
-                            className="btn btn-secondary btn-sm"
-                            style={{ marginLeft: '0.5rem' }}
-                            onClick={() => void navigator.clipboard.writeText(c.pix_copia_cola ?? '')}
-                          >
-                            Copiar PIX
-                          </button>
-                        ) : null}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              ) : null}
-
-              {(selected.baixas ?? []).length > 0 ? (
-                <div style={{ marginTop: '0.75rem' }}>
-                  <h4 className="fin-subh">Baixas</h4>
-                  <ul className="fin-list">
-                    {selected.baixas?.map((b) => (
-                      <li key={b.id}>
-                        {b.codigo} · {formatCurrency(b.valor)} em {formatDate(b.pago_em)} ·{' '}
-                        {titFormaLabel(b.forma)}
-                        {b.conta_financeira ? ` · ${b.conta_financeira.codigo}` : ''}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              ) : null}
-
-              {canWrite && (selected.status === 'ABERTO' || selected.status === 'PARCIAL') ? (
-                baixando ? (
-                  <form onSubmit={(e) => void baixar(e)} style={{ marginTop: '1rem' }}>
-                    <h4 className="fin-subh">{receber ? 'Registrar recebimento' : 'Registrar pagamento'}</h4>
-                    <div className="form-grid">
-                      <div className="form-group span-2">
-                        <label>Conta financeira</label>
-                        <select required value={contaId} onChange={(e) => setContaId(e.target.value)}>
-                          <option value="">Selecione…</option>
-                          {contas.map((c) => (
-                            <option key={c.id} value={c.id}>
-                              {c.codigo} — {c.descricao}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                      <div className="form-group">
-                        <label>Valor</label>
-                        <input required inputMode="decimal" value={valor} onChange={(e) => setValor(e.target.value)} />
-                      </div>
-                      <div className="form-group">
-                        <label>Pago em</label>
-                        <input type="date" required value={pagoEm} onChange={(e) => setPagoEm(e.target.value)} />
-                      </div>
-                      <div className="form-group">
-                        <label>Forma</label>
-                        <select value={forma} onChange={(e) => setForma(e.target.value)}>
-                          {TIT_FORMAS.map((f) => (
-                            <option key={f} value={f}>
-                              {titFormaLabel(f)}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                      <div className="form-group span-2">
-                        <label>Observação</label>
-                        <input value={obsBaixa} onChange={(e) => setObsBaixa(e.target.value)} />
-                      </div>
-                    </div>
-                    <div className="form-actions">
-                      <button type="submit" className="btn btn-primary" disabled={busy}>
-                        Confirmar BX
-                      </button>
-                      <button type="button" className="btn btn-secondary" onClick={() => setBaixando(false)}>
-                        Voltar
-                      </button>
-                    </div>
-                  </form>
-                ) : (
-                  <div className="form-actions">
-                    <button type="button" className="btn btn-primary" onClick={() => setBaixando(true)}>
-                      {receber ? 'Baixar' : 'Pagar'}
-                    </button>
-                    {selected.origem === 'AVULSO' && selected.status === 'ABERTO' ? (
-                      cancelando ? (
-                        <form onSubmit={(e) => void cancelarAvulso(e)} style={{ marginTop: '0.75rem' }}>
-                          <div className="form-group">
-                            <label>Motivo do cancelamento</label>
-                            <input
-                              required
-                              minLength={3}
-                              value={motivoCancel}
-                              onChange={(e) => setMotivoCancel(e.target.value)}
-                            />
-                          </div>
-                          <div className="form-actions">
-                            <button type="submit" className="btn btn-primary" disabled={busy}>
-                              Confirmar cancelamento
-                            </button>
-                            <button type="button" className="btn btn-secondary" onClick={() => setCancelando(false)}>
-                              Voltar
-                            </button>
-                          </div>
-                        </form>
-                      ) : (
-                        <button type="button" className="btn btn-secondary" onClick={() => setCancelando(true)}>
-                          Cancelar lançamento
-                        </button>
-                      )
-                    ) : null}
-                    <button type="button" className="btn btn-secondary" onClick={closeFicha}>
-                      Fechar
-                    </button>
-                  </div>
-                )
-              ) : (
-                <div className="form-actions">
-                  <button type="button" className="btn btn-secondary" onClick={closeFicha}>
-                    Fechar
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
+        <TituloFichaOverlay
+          titulo={selected}
+          receber={receber}
+          canWrite={canWrite}
+          contas={contas}
+          contaId={contaId}
+          onContaId={setContaId}
+          baixando={baixando}
+          onBaixando={setBaixando}
+          busy={busy}
+          erro={overlayErro}
+          onClose={closeFicha}
+          onBaixar={baixar}
+          onCancelar={cancelarAvulso}
+        />
       ) : null}
 
       {novo && canWrite ? (

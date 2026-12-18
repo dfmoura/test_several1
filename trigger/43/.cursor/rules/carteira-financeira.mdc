@@ -1,6 +1,6 @@
 ---
 description: Carteira TIT — aging operacional, ficha, BX com forma, avulso sem bypass da espinha
-globs: "**/Titulo*.php,**/TituloAging.php,**/TitulosCarteira*.tsx,**/ContasPagarPage.tsx,**/ContasReceberPage.tsx,**/financeiroUi.ts,**/ADR_CARTEIRA*.md,**/PainelService.php"
+globs: "**/Titulo*.php,**/TituloAging.php,**/TitulosCarteira*.tsx,**/TituloFichaOverlay.tsx,**/ContasPagarPage.tsx,**/ContasReceberPage.tsx,**/financeiroUi.ts,**/ADR_CARTEIRA*.md,**/PainelService.php"
 alwaysApply: false
 ---
 
