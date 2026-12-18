@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
+import { IconArrowLeft, IconBan, IconCheck, IconClose, IconCopy, IconFinanceiro } from './NavIcons';
 import { StatusPill } from './StatusPill';
 import { type EmpresaContaFinanceira, type Titulo } from '../lib/api';
 import { titStatusLabel } from '../lib/comprasUi';
@@ -78,6 +79,7 @@ export function TituloFichaOverlay({
   const [obsBaixa, setObsBaixa] = useState('');
   const [cancelando, setCancelando] = useState(false);
   const [motivoCancel, setMotivoCancel] = useState('');
+  const [pixCopiado, setPixCopiado] = useState<number | null>(null);
 
   const podeBaixar = canWrite && tituloAberto(titulo);
   const emBaixa = podeBaixar && baixando;
@@ -89,6 +91,7 @@ export function TituloFichaOverlay({
     setObsBaixa('');
     setCancelando(false);
     setMotivoCancel('');
+    setPixCopiado(null);
   }, [titulo.id, titulo.saldo]);
 
   useEffect(() => {
@@ -169,11 +172,13 @@ export function TituloFichaOverlay({
           </div>
           <button
             type="button"
-            className="btn btn-secondary btn-sm"
+            className="btn-icon"
+            title="Fechar"
+            aria-label="Fechar"
             disabled={busy}
             onClick={onClose}
           >
-            Fechar
+            <IconClose />
           </button>
         </div>
 
@@ -244,17 +249,28 @@ export function TituloFichaOverlay({
               <ul className="fin-list">
                 {titulo.cobrancas?.map((c) => (
                   <li key={c.id}>
-                    {c.codigo} · {c.status}
-                    {c.pix_copia_cola ? (
-                      <button
-                        type="button"
-                        className="btn btn-secondary btn-sm"
-                        style={{ marginLeft: '0.5rem' }}
-                        onClick={() => void navigator.clipboard.writeText(c.pix_copia_cola ?? '')}
-                      >
-                        Copiar PIX
-                      </button>
-                    ) : null}
+                    <span className="fin-tit-overlay-pix">
+                      <span>
+                        {c.codigo} · {c.status}
+                      </span>
+                      {c.pix_copia_cola ? (
+                        <button
+                          type="button"
+                          className="btn-icon"
+                          title={pixCopiado === c.id ? 'PIX copiado' : 'Copiar PIX'}
+                          aria-label={
+                            pixCopiado === c.id ? `PIX ${c.codigo} copiado` : `Copiar PIX ${c.codigo}`
+                          }
+                          onClick={() => {
+                            void navigator.clipboard.writeText(c.pix_copia_cola ?? '').then(() => {
+                              setPixCopiado(c.id);
+                            });
+                          }}
+                        >
+                          {pixCopiado === c.id ? <IconCheck /> : <IconCopy />}
+                        </button>
+                      ) : null}
+                    </span>
                   </li>
                 ))}
               </ul>
@@ -346,43 +362,52 @@ export function TituloFichaOverlay({
         {emBaixa ? (
           <div className="form-actions fin-tit-overlay-foot">
             <button type="submit" className="btn btn-primary" disabled={busy}>
+              <IconCheck />
               Confirmar BX
             </button>
             <button
               type="button"
-              className="btn btn-secondary"
+              className="btn-icon"
+              title="Voltar à ficha"
+              aria-label="Voltar à ficha"
               disabled={busy}
               onClick={() => onBaixando(false)}
             >
-              Voltar
+              <IconArrowLeft />
             </button>
           </div>
         ) : podeBaixar && cancelando ? (
           <div className="form-actions fin-tit-overlay-foot">
             <button type="submit" className="btn btn-primary" disabled={busy}>
+              <IconCheck />
               Confirmar cancelamento
             </button>
             <button
               type="button"
-              className="btn btn-secondary"
+              className="btn-icon"
+              title="Voltar à ficha"
+              aria-label="Voltar à ficha"
               disabled={busy}
               onClick={() => setCancelando(false)}
             >
-              Voltar
+              <IconArrowLeft />
             </button>
           </div>
         ) : podeBaixar ? (
           <div className="form-actions fin-tit-overlay-foot">
             <button type="button" className="btn btn-primary" onClick={() => onBaixando(true)}>
+              <IconFinanceiro />
               {acaoLabel}
             </button>
             {titulo.origem === 'AVULSO' && titulo.status === 'ABERTO' ? (
               <button
                 type="button"
-                className="btn btn-secondary"
+                className="btn-icon"
+                title="Cancelar lançamento"
+                aria-label={`Cancelar lançamento ${titulo.codigo}`}
                 onClick={() => setCancelando(true)}
               >
-                Cancelar lançamento
+                <IconBan />
               </button>
             ) : null}
           </div>

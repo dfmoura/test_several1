@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useMemo, useState, type KeyboardEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { IconFiltro, IconFinanceiro, IconPlus } from '../components/NavIcons';
 import { PageHeader } from '../components/PageHeader';
 import { SortableTh } from '../components/SortableTh';
 import { StatusPill } from '../components/StatusPill';
+import { TituloAvulsoOverlay, type TituloAvulsoPayload } from '../components/TituloAvulsoOverlay';
 import { TituloFichaOverlay, type TituloBaixaPayload } from '../components/TituloFichaOverlay';
 import {
   ApiError,
@@ -84,17 +86,10 @@ export function TitulosCarteiraPage({ tipo }: Props) {
   const [novo, setNovo] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [overlayErro, setOverlayErro] = useState<string | null>(null);
+  const [avulsoErro, setAvulsoErro] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
 
   const [contaId, setContaId] = useState('');
-
-  const [avParceiro, setAvParceiro] = useState('');
-  const [avNatureza, setAvNatureza] = useState('');
-  const [avValor, setAvValor] = useState('');
-  const [avEmissao, setAvEmissao] = useState(() => new Date().toISOString().slice(0, 10));
-  const [avVencimento, setAvVencimento] = useState(() => new Date().toISOString().slice(0, 10));
-  const [avDocumento, setAvDocumento] = useState('');
-  const [avObs, setAvObs] = useState('');
   const [busy, setBusy] = useState(false);
 
   const { sorted, sorts, sortKey, sortDir, requestSort } = useTableSort(titulos, SORT);
@@ -210,31 +205,21 @@ export function TitulosCarteiraPage({ tipo }: Props) {
     }
   };
 
-  const criarAvulso = async (e: FormEvent) => {
-    e.preventDefault();
-    setError(null);
+  const criarAvulso = async (payload: TituloAvulsoPayload) => {
+    setAvulsoErro(null);
     setMsg(null);
     setBusy(true);
     try {
       const res = await api.post<{ data: Titulo }>('/titulos', {
         tipo,
-        parceiro_id: Number(avParceiro),
-        natureza_id: Number(avNatureza),
-        valor: avValor,
-        emissao: avEmissao,
-        vencimento: avVencimento,
-        documento: avDocumento || undefined,
-        observacao: avObs || undefined,
+        ...payload,
       });
       setMsg(`Lançamento ${res.data.codigo} criado.`);
       setNovo(false);
-      setAvValor('');
-      setAvDocumento('');
-      setAvObs('');
       await load();
       openFicha(res.data);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Não foi possível criar o lançamento.');
+      setAvulsoErro(err instanceof ApiError ? err.message : 'Não foi possível criar o lançamento.');
     } finally {
       setBusy(false);
     }
@@ -344,6 +329,7 @@ export function TitulosCarteiraPage({ tipo }: Props) {
             </select>
           </div>
           <button type="submit" className="btn btn-secondary">
+            <IconFiltro />
             Filtrar
           </button>
           {canWrite ? (
@@ -353,17 +339,19 @@ export function TitulosCarteiraPage({ tipo }: Props) {
               onClick={() => {
                 closeFicha();
                 setNovo(true);
+                setAvulsoErro(null);
                 setError(null);
                 setMsg(null);
               }}
             >
+              <IconPlus />
               Lançamento pontual
             </button>
           ) : null}
         </form>
       </div>
 
-      <div className="card" style={{ marginBottom: novo ? '1rem' : undefined }}>
+      <div className="card">
         <div className="table-wrap table-wrap--freeze">
           {loading ? (
             <div className="loading">Carregando…</div>
@@ -429,7 +417,7 @@ export function TitulosCarteiraPage({ tipo }: Props) {
                   <SortableTh column="status" sorts={sorts} sortKey={sortKey} sortDir={sortDir} onSort={requestSort}>
                     Status
                   </SortableTh>
-                  <th className="acoes" />
+                  <th className="acoes" aria-label="Ações" />
                 </tr>
               </thead>
               <tbody>
@@ -477,13 +465,17 @@ export function TitulosCarteiraPage({ tipo }: Props) {
                       </td>
                       <td className="acoes" onClick={(e) => e.stopPropagation()}>
                         {canWrite && (t.status === 'ABERTO' || t.status === 'PARCIAL') ? (
-                          <button
-                            type="button"
-                            className="btn btn-secondary"
-                            onClick={() => openFicha(t, true)}
-                          >
-                            {receber ? 'Baixar' : 'Pagar'}
-                          </button>
+                          <div className="table-actions">
+                            <button
+                              type="button"
+                              className="btn-icon"
+                              title={receber ? 'Baixar' : 'Pagar'}
+                              aria-label={`${receber ? 'Baixar' : 'Pagar'} ${t.codigo}`}
+                              onClick={() => openFicha(t, true)}
+                            >
+                              <IconFinanceiro />
+                            </button>
+                          </div>
                         ) : null}
                       </td>
                     </tr>
@@ -514,81 +506,15 @@ export function TitulosCarteiraPage({ tipo }: Props) {
       ) : null}
 
       {novo && canWrite ? (
-        <form onSubmit={(e) => void criarAvulso(e)}>
-          <div className="card">
-            <div className="card-body">
-              <div className="form-section">
-                <h3>Lançamento pontual</h3>
-                <p className="muted" style={{ marginTop: 0 }}>
-                  Para despesa ou receita que não nasce de faturamento, compra ou comissão. Naturezas
-                  de venda, estoque e comissão permanecem nos documentos de origem.
-                </p>
-                <div className="form-grid">
-                  <div className="form-group span-2">
-                    <label>Parceiro</label>
-                    <select required value={avParceiro} onChange={(e) => setAvParceiro(e.target.value)}>
-                      <option value="">Selecione…</option>
-                      {parceiros.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.codigo} — {p.nome_fantasia || p.razao_social}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="form-group span-2">
-                    <label>Natureza gerencial</label>
-                    <select required value={avNatureza} onChange={(e) => setAvNatureza(e.target.value)}>
-                      <option value="">Selecione…</option>
-                      {naturezasAvulso.map((n) => (
-                        <option key={n.id} value={n.id}>
-                          {n.codigo_exibicao} — {n.nome}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="form-group">
-                    <label>Valor</label>
-                    <input
-                      required
-                      inputMode="decimal"
-                      value={avValor}
-                      onChange={(e) => setAvValor(e.target.value)}
-                    />
-                  </div>
-                  <div className="form-group">
-                    <label>Emissão</label>
-                    <input type="date" required value={avEmissao} onChange={(e) => setAvEmissao(e.target.value)} />
-                  </div>
-                  <div className="form-group">
-                    <label>Vencimento</label>
-                    <input
-                      type="date"
-                      required
-                      value={avVencimento}
-                      onChange={(e) => setAvVencimento(e.target.value)}
-                    />
-                  </div>
-                  <div className="form-group">
-                    <label>Documento</label>
-                    <input value={avDocumento} onChange={(e) => setAvDocumento(e.target.value)} />
-                  </div>
-                  <div className="form-group span-2">
-                    <label>Observação</label>
-                    <input value={avObs} onChange={(e) => setAvObs(e.target.value)} />
-                  </div>
-                </div>
-                <div className="form-actions">
-                  <button type="submit" className="btn btn-primary" disabled={busy}>
-                    Criar TIT
-                  </button>
-                  <button type="button" className="btn btn-secondary" onClick={() => setNovo(false)}>
-                    Cancelar
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-        </form>
+        <TituloAvulsoOverlay
+          receber={receber}
+          parceiros={parceiros}
+          naturezas={naturezasAvulso}
+          busy={busy}
+          erro={avulsoErro}
+          onClose={() => setNovo(false)}
+          onCriar={criarAvulso}
+        />
       ) : null}
     </>
   );

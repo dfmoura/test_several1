@@ -89,6 +89,6 @@ Alterar esta ADR exige decisão explícita alinhada ao estudo 32 (Direção + en
 
 - Aging: `App\Support\TituloAging`
 - Service / API: `TituloService::listCarteira` · `criarAvulso` · `cancelarAvulso` · `GET|POST /titulos` · `POST /titulos/{id}/cancelar`
-- UI: `TitulosCarteiraPage` (Contas a receber / a pagar) · ficha e BX em `TituloFichaOverlay`
+- UI: `TitulosCarteiraPage` (Contas a receber / a pagar) · ficha e BX em `TituloFichaOverlay` · lançamento pontual em `TituloAvulsoOverlay`
 - Teste: `tests/Feature/TituloCarteiraTest.php` · `tests/Unit/TituloAgingTest.php`
 - Regra Cursor: `.cursor/rules/carteira-financeira.mdc`
