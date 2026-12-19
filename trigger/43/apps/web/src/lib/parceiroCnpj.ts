@@ -1,5 +1,5 @@
 import type { CnaeSecundario, CnpjConsulta } from './api';
-import { onlyDigits } from './format';
+import { canonicalPhoneBr, onlyDigits } from './format';
 import { suggestAreaIncentivada } from './parceiroFiscal';
 
 /**
@@ -162,7 +162,7 @@ export function aplicarCnpjNoParceiro<T extends ParceiroCnpjAlvo>(
     const razao = texto(consulta.razao_social);
     const fantasia = texto(consulta.nome_fantasia);
     const email = texto(consulta.email);
-    const telefone = onlyDigits(consulta.telefone ?? consulta.ddd_telefone_1 ?? '');
+    const telefone = canonicalPhoneBr(consulta.telefone ?? consulta.ddd_telefone_1 ?? '');
     const regime = texto(consulta.regime_sugerido);
     const cnae = cnaeDe(consulta);
 

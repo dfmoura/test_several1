@@ -40,8 +40,10 @@ import {
   formatDate,
   formatDateTime,
   formatLatLng,
-  formatPhone,
+  canonicalPhoneBr,
+  formatPhoneInput,
   onlyDigits,
+  phoneInputDigits,
 } from '../lib/format';
 import { ieStatusLabel } from '../lib/parceiroFiscal';
 import { useTableSort } from '../lib/useTableSort';
@@ -316,7 +318,7 @@ function toForm(emp: Empresa): EmpresaForm {
     regime_desde: emp.regime_desde ? emp.regime_desde.slice(0, 10) : '',
     cnae: emp.cnae ?? '',
     email: emp.email ?? '',
-    telefone: emp.telefone ?? '',
+    telefone: canonicalPhoneBr(emp.telefone),
     logradouro: emp.logradouro ?? '',
     numero: emp.numero ?? '',
     complemento: emp.complemento ?? '',
@@ -360,7 +362,7 @@ function applyCnpjToForm(form: EmpresaForm, d: CnpjConsulta): EmpresaForm {
     uf: d.uf ?? form.uf,
     cep: d.cep ? onlyDigits(d.cep) : form.cep,
     ibge,
-    telefone: telefone ? onlyDigits(telefone) : form.telefone,
+    telefone: telefone ? canonicalPhoneBr(telefone) : form.telefone,
     email: d.email ?? form.email,
   };
 }
@@ -799,6 +801,7 @@ export function EmpresasPage() {
         cnpj: cnpjDigits,
         cep: onlyDigits(form.cep),
         cnae: onlyDigits(form.cnae),
+        telefone: canonicalPhoneBr(form.telefone) || null,
         regime_desde: form.regime_desde || null,
         iest: form.iest || null,
         cnaes_secundarios: cnaesSec,
@@ -1480,9 +1483,12 @@ export function EmpresasPage() {
                   <div className="form-group">
                     <label>Telefone</label>
                     <input
-                      value={formatPhone(form.telefone) || form.telefone}
+                      value={formatPhoneInput(form.telefone)}
                       disabled={!canEdit}
-                      onChange={(e) => update({ telefone: onlyDigits(e.target.value) })}
+                      type="tel"
+                      inputMode="tel"
+                      autoComplete="tel"
+                      onChange={(e) => update({ telefone: phoneInputDigits(e.target.value) })}
                     />
                   </div>
                   {consulta?.qualificacao_do_responsavel && (

@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Services\Audit\AuditLogger;
 use App\Services\Codigo\CodigoGenerator;
 use App\Support\PadraoDecimal;
+use App\Support\TelefoneBr;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -737,8 +738,11 @@ class EmpresaService
                 continue;
             }
             $value = $data[$field];
-            if (in_array($field, ['cep', 'cnae', 'ibge', 'telefone'], true) && is_string($value)) {
+            if (in_array($field, ['cep', 'cnae', 'ibge'], true) && is_string($value)) {
                 $value = preg_replace('/\D/', '', $value) ?: null;
+            }
+            if ($field === 'telefone') {
+                $value = TelefoneBr::canonicalOrNull($value);
             }
             if ($field === 'uf' && is_string($value)) {
                 $value = mb_strtoupper(trim($value), 'UTF-8');

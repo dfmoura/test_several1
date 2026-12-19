@@ -4,6 +4,7 @@ import { FormHelp } from '../components/FormHelp';
 import { PageHeader } from '../components/PageHeader';
 import { ApiError, api, setEmpresaId } from '../lib/api';
 import { useAuth } from '../lib/auth';
+import { canonicalPhoneBr } from '../lib/format';
 
 type FormState = {
   cnpj: string;
@@ -80,7 +81,7 @@ export function CadastroEmpresaPage() {
         numero: d.numero || prev.numero,
         bairro: d.bairro || prev.bairro,
         complemento: d.complemento || prev.complemento,
-        telefone: d.telefone || prev.telefone,
+        telefone: canonicalPhoneBr(d.telefone) || prev.telefone,
       }));
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Não foi possível consultar o CNPJ. Preencha manualmente.');

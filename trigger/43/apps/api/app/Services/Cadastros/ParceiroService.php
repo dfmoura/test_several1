@@ -9,6 +9,7 @@ use App\Services\Audit\AuditLogger;
 use App\Services\Codigo\CodigoGenerator;
 use App\Services\Comercial\VendedorResolver;
 use App\Support\PadraoDecimal;
+use App\Support\TelefoneBr;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -130,7 +131,7 @@ class ParceiroService
     public function createProspectRapido(Empresa $empresa, array $data): Parceiro
     {
         $nome = trim((string) ($data['nome'] ?? ''));
-        $whatsapp = $this->digitsOrNull($data['whatsapp'] ?? null) ?? '';
+        $whatsapp = TelefoneBr::canonicalOrNull($data['whatsapp'] ?? null) ?? '';
         $email = trim((string) ($data['email'] ?? ''));
         $municipio = trim((string) ($data['municipio'] ?? ''));
         $uf = strtoupper(trim((string) ($data['uf'] ?? '')));
@@ -465,6 +466,9 @@ class ParceiroService
                 if (in_array($field, ['cnpj_cpf', 'ibge', 'cep', 'cnae'], true) && is_string($value)) {
                     $value = preg_replace('/\D/', '', $value) ?: null;
                 }
+                if (in_array($field, ['telefone', 'whatsapp'], true)) {
+                    $value = TelefoneBr::canonicalOrNull($value);
+                }
                 if ($field === 'cnaes_secundarios') {
                     $value = $this->normalizeCnaesSecundarios($value);
                 }
@@ -667,8 +671,8 @@ class ParceiroService
 
             $nome = trim((string) ($row['nome'] ?? ''));
             $funcao = $this->nullableString($row['funcao'] ?? null);
-            $telefone = $this->digitsOrNull($row['telefone'] ?? null);
-            $whatsapp = $this->digitsOrNull($row['whatsapp'] ?? null);
+            $telefone = TelefoneBr::canonicalOrNull($row['telefone'] ?? null);
+            $whatsapp = TelefoneBr::canonicalOrNull($row['whatsapp'] ?? null);
             $email = $this->nullableString($row['email'] ?? null);
 
             if ($nome === '' && $funcao === null && $telefone === null && $whatsapp === null && $email === null) {
@@ -779,7 +783,7 @@ class ParceiroService
                 ]
             );
             $responsavelNome = $this->nullableString($row['responsavel_nome'] ?? null);
-            $responsavelTelefone = $this->digitsOrNull($row['responsavel_telefone'] ?? null);
+            $responsavelTelefone = TelefoneBr::canonicalOrNull($row['responsavel_telefone'] ?? null);
             $responsavelDocumento = $this->nullableString($row['responsavel_documento'] ?? null);
             $observacoes = $this->nullableString($row['observacoes'] ?? null);
 

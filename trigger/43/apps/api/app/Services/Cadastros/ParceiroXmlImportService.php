@@ -8,6 +8,7 @@ use App\Services\Audit\AuditLogger;
 use App\Services\Consulta\BrasilApiClient;
 use App\Services\Fiscal\NfeEmitenteExtractor;
 use App\Support\ParceiroValidationRules;
+use App\Support\TelefoneBr;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
@@ -992,7 +993,7 @@ class ParceiroXmlImportService
             'uf' => $this->upper($emit['uf'] ?? null),
             'cep' => $this->digitsOrNull($emit['cep'] ?? null),
             'ibge' => $this->digitsOrNull($emit['ibge'] ?? null),
-            'telefone' => $this->digitsOrNull($emit['telefone'] ?? null),
+            'telefone' => TelefoneBr::canonicalOrNull($emit['telefone'] ?? null),
             'papel_fornecedor' => true,
             'emite_documento_fiscal' => true,
             'tipo_fornecimento' => $this->tipoFornecimento($tipoFornecimento),
@@ -1045,7 +1046,7 @@ class ParceiroXmlImportService
             'uf' => $uf !== '' ? $uf : null,
             'cep' => $this->digitsOrNull($remote['cep'] ?? null),
             'ibge' => $this->digitsOrNull($remote['ibge'] ?? ($remote['codigo_municipio_ibge'] ?? null)),
-            'telefone' => $this->digitsOrNull($remote['telefone'] ?? ($remote['ddd_telefone_1'] ?? null)),
+            'telefone' => TelefoneBr::canonicalOrNull($remote['telefone'] ?? ($remote['ddd_telefone_1'] ?? null)),
             'email' => $this->nullableString($remote['email'] ?? null),
             'regime' => is_string($regime) && $regime !== '' ? $regime : null,
             'cnae' => $cnae,

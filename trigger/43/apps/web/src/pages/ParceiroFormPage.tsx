@@ -28,7 +28,7 @@ import {
   type ParceiroFiscalHistorico,
 } from '../lib/api';
 import { useAuth } from '../lib/auth';
-import { DECIMAL_SCALE, decimalStep, formatCep, formatCnpjCpf, formatKmCarro, formatKmCarroDaEmpresa, formatLatLng, formatPhone, kmCarroEhZero, onlyDigits } from '../lib/format';
+import { DECIMAL_SCALE, decimalStep, canonicalPhoneBr, formatCep, formatCnpjCpf, formatKmCarro, formatKmCarroDaEmpresa, formatLatLng, formatPhoneInput, kmCarroEhZero, onlyDigits, phoneInputDigits } from '../lib/format';
 import {
   hintPoliticaComercial,
   type PoliticaComercialParceiro,
@@ -342,8 +342,8 @@ function mapContatos(p: Parceiro): ContatoForm[] {
       key: nextKey('ct'),
       nome: c.nome ?? '',
       funcao: c.funcao ?? '',
-      telefone: c.telefone ?? '',
-      whatsapp: c.whatsapp ?? '',
+      telefone: canonicalPhoneBr(c.telefone),
+      whatsapp: canonicalPhoneBr(c.whatsapp),
       email: c.email ?? '',
       principal: Boolean(c.principal),
       autorizado_aprovar: Boolean(c.autorizado_aprovar ?? c.principal),
@@ -356,8 +356,8 @@ function mapContatos(p: Parceiro): ContatoForm[] {
         key: nextKey('ct'),
         nome: p.contato_nome ?? '',
         funcao: p.contato_funcao ?? '',
-        telefone: p.telefone ?? '',
-        whatsapp: p.whatsapp ?? '',
+        telefone: canonicalPhoneBr(p.telefone),
+        whatsapp: canonicalPhoneBr(p.whatsapp),
         email: p.email ?? '',
         principal: true,
         autorizado_aprovar: true,
@@ -420,7 +420,7 @@ function mapEnderecosEntrega(p: Parceiro): EnderecoEntregaForm[] {
       distancia_calculada_em: e.distancia_calculada_em ?? '',
       distancia_empresa_id: e.distancia_empresa_id ?? null,
       responsavel_nome: e.responsavel_nome ?? '',
-      responsavel_telefone: e.responsavel_telefone ?? '',
+      responsavel_telefone: canonicalPhoneBr(e.responsavel_telefone),
       responsavel_documento: e.responsavel_documento ?? '',
       observacoes: e.observacoes ?? '',
       principal: Boolean(e.principal),
@@ -481,8 +481,8 @@ function fromParceiro(p: Parceiro): ParceiroFormData {
     distancia_fonte: p.distancia_fonte ?? '',
     distancia_calculada_em: p.distancia_calculada_em ?? '',
     distancia_empresa_id: p.distancia_empresa_id ?? null,
-    telefone: p.telefone ?? '',
-    whatsapp: p.whatsapp ?? '',
+    telefone: canonicalPhoneBr(p.telefone),
+    whatsapp: canonicalPhoneBr(p.whatsapp),
     email: p.email ?? '',
     email_xml: p.email_xml ?? '',
     limite_credito: p.limite_credito ?? '',
@@ -516,8 +516,8 @@ function toPayload(form: ParceiroFormData): Record<string, unknown> {
     .map((c, index) => ({
       nome: c.nome || `Contato ${index + 1}`,
       funcao: c.funcao || null,
-      telefone: c.telefone ? onlyDigits(c.telefone) : null,
-      whatsapp: c.whatsapp ? onlyDigits(c.whatsapp) : null,
+      telefone: c.telefone ? canonicalPhoneBr(c.telefone) || null : null,
+      whatsapp: c.whatsapp ? canonicalPhoneBr(c.whatsapp) || null : null,
       email: c.email || null,
       principal: c.principal,
       autorizado_aprovar: c.autorizado_aprovar,
@@ -568,7 +568,7 @@ function toPayload(form: ParceiroFormData): Record<string, unknown> {
           distancia_calculada_em: e.distancia_calculada_em || null,
           responsavel_nome: e.responsavel_nome || null,
           responsavel_telefone: e.responsavel_telefone
-            ? onlyDigits(e.responsavel_telefone)
+            ? canonicalPhoneBr(e.responsavel_telefone) || null
             : null,
           responsavel_documento: e.responsavel_documento || null,
           observacoes: e.observacoes || null,
@@ -626,8 +626,8 @@ function toPayload(form: ParceiroFormData): Record<string, unknown> {
     distancia_km: kmCarroEhZero(form.distancia_km) ? null : form.distancia_km || null,
     distancia_fonte: form.distancia_fonte || null,
     distancia_calculada_em: form.distancia_calculada_em || null,
-    telefone: form.telefone ? onlyDigits(form.telefone) : principalContato?.telefone ?? null,
-    whatsapp: form.whatsapp ? onlyDigits(form.whatsapp) : principalContato?.whatsapp ?? null,
+    telefone: form.telefone ? canonicalPhoneBr(form.telefone) || null : principalContato?.telefone ?? null,
+    whatsapp: form.whatsapp ? canonicalPhoneBr(form.whatsapp) || null : principalContato?.whatsapp ?? null,
     email: form.email || principalContato?.email || null,
     email_xml: form.email_xml || null,
     limite_credito: form.limite_credito === '' ? undefined : form.limite_credito,
@@ -1994,13 +1994,14 @@ export function ParceiroFormPage() {
                           <div className="form-group">
                             <label>Telefone do responsável</label>
                             <input
-                              value={
-                                formatPhone(end.responsavel_telefone) || end.responsavel_telefone
-                              }
+                              value={formatPhoneInput(end.responsavel_telefone)}
                               disabled={fieldDisabled('write')}
+                              type="tel"
+                              inputMode="tel"
+                              autoComplete="tel"
                               onChange={(e) =>
                                 updateEnderecoEntrega(end.key, {
-                                  responsavel_telefone: onlyDigits(e.target.value),
+                                  responsavel_telefone: phoneInputDigits(e.target.value),
                                 })
                               }
                             />
@@ -2498,17 +2499,23 @@ export function ParceiroFormPage() {
                 <div className="form-group">
                   <label>Telefone</label>
                   <input
-                    value={formatPhone(form.telefone) || form.telefone}
+                    value={formatPhoneInput(form.telefone)}
                     disabled={fieldDisabled('write')}
-                    onChange={(e) => update({ telefone: onlyDigits(e.target.value) })}
+                    type="tel"
+                    inputMode="tel"
+                    autoComplete="tel"
+                    onChange={(e) => update({ telefone: phoneInputDigits(e.target.value) })}
                   />
                 </div>
                 <div className="form-group">
                   <label>WhatsApp</label>
                   <input
-                    value={formatPhone(form.whatsapp) || form.whatsapp}
+                    value={formatPhoneInput(form.whatsapp)}
                     disabled={fieldDisabled('write')}
-                    onChange={(e) => update({ whatsapp: onlyDigits(e.target.value) })}
+                    type="tel"
+                    inputMode="tel"
+                    autoComplete="tel"
+                    onChange={(e) => update({ whatsapp: phoneInputDigits(e.target.value) })}
                   />
                 </div>
                 <div className="form-group">
@@ -2622,20 +2629,26 @@ export function ParceiroFormPage() {
                       <div className="form-group">
                         <label>Telefone</label>
                         <input
-                          value={formatPhone(contato.telefone) || contato.telefone}
+                          value={formatPhoneInput(contato.telefone)}
                           disabled={fieldDisabled('write')}
+                          type="tel"
+                          inputMode="tel"
+                          autoComplete="tel"
                           onChange={(e) =>
-                            updateContato(contato.key, { telefone: onlyDigits(e.target.value) })
+                            updateContato(contato.key, { telefone: phoneInputDigits(e.target.value) })
                           }
                         />
                       </div>
                       <div className="form-group">
                         <label>WhatsApp</label>
                         <input
-                          value={formatPhone(contato.whatsapp) || contato.whatsapp}
+                          value={formatPhoneInput(contato.whatsapp)}
                           disabled={fieldDisabled('write')}
+                          type="tel"
+                          inputMode="tel"
+                          autoComplete="tel"
                           onChange={(e) =>
-                            updateContato(contato.key, { whatsapp: onlyDigits(e.target.value) })
+                            updateContato(contato.key, { whatsapp: phoneInputDigits(e.target.value) })
                           }
                         />
                       </div>

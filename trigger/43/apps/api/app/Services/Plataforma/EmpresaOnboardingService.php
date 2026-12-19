@@ -19,6 +19,7 @@ use App\Services\Fiscal\PerfilFiscalSeedService;
 use App\Services\Comercial\FacasMapaService;
 use App\Services\Comercial\Orcamento\OrcamentoCatalogoAdminService;
 use App\Services\Consulta\BrasilApiClient;
+use App\Support\TelefoneBr;
 use App\Services\Consulta\GeoEnderecoService;
 use App\Services\Financeiro\AdiantamentoService;
 use App\Services\Auth\SessaoAcessoService;
@@ -154,7 +155,7 @@ class EmpresaOnboardingService
                 'regime' => $data['regime'] ?? 'SIMPLES_NACIONAL',
                 'crt' => (int) ($data['crt'] ?? 1),
                 'email' => $data['email'] ?? $email,
-                'telefone' => $data['telefone'] ?? null,
+                'telefone' => TelefoneBr::canonicalOrNull($data['telefone'] ?? null),
                 'logradouro' => $data['logradouro'] ?? null,
                 'numero' => $data['numero'] ?? null,
                 'complemento' => $data['complemento'] ?? null,
@@ -197,7 +198,7 @@ class EmpresaOnboardingService
                 'departamento_id' => $admDepId,
                 'departamento' => 'Administrativo',
                 'email' => $email,
-                'telefone' => $data['telefone'] ?? null,
+                'telefone' => TelefoneBr::canonicalOrNull($data['telefone'] ?? null),
                 'municipio' => $data['municipio'],
                 'uf' => strtoupper((string) $data['uf']),
                 'situacao' => 'ATIVO',
@@ -208,7 +209,7 @@ class EmpresaOnboardingService
                 'parceiro_id' => $parceiro->id,
                 'nome' => $user->name,
                 'email' => $email,
-                'whatsapp' => $data['telefone'] ?? null,
+                'whatsapp' => TelefoneBr::canonicalOrNull($data['telefone'] ?? null),
                 'funcao' => 'Administrador',
                 'autorizado_aprovar' => false,
                 'principal' => true,
@@ -317,6 +318,10 @@ class EmpresaOnboardingService
             if ($campo === 'cep') {
                 $digits = preg_replace('/\D/', '', $vindo) ?? '';
                 $patch[$campo] = strlen($digits) === 8 ? $digits : null;
+                continue;
+            }
+            if ($campo === 'telefone') {
+                $patch[$campo] = TelefoneBr::canonicalOrNull($vindo);
                 continue;
             }
             $patch[$campo] = $vindo;

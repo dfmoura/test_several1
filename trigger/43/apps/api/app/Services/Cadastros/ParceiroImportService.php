@@ -7,6 +7,7 @@ use App\Models\Parceiro;
 use App\Services\Audit\AuditLogger;
 use App\Services\Consulta\BrasilApiClient;
 use App\Support\ParceiroValidationRules;
+use App\Support\TelefoneBr;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Validator;
@@ -420,6 +421,13 @@ class ParceiroImportService
             $payload['ibge'] = $this->digitsOrNull($payload['ibge']);
         }
 
+        if (array_key_exists('telefone', $payload)) {
+            $payload['telefone'] = TelefoneBr::canonicalOrNull($payload['telefone']);
+        }
+        if (array_key_exists('whatsapp', $payload)) {
+            $payload['whatsapp'] = TelefoneBr::canonicalOrNull($payload['whatsapp']);
+        }
+
         if (isset($payload['uf']) && is_string($payload['uf'])) {
             $payload['uf'] = strtoupper(trim($payload['uf']));
             if ($payload['uf'] === '') {
@@ -628,7 +636,7 @@ class ParceiroImportService
             'uf' => $uf !== '' ? $uf : null,
             'cep' => $this->digitsOrNull($remote['cep'] ?? null),
             'ibge' => $this->digitsOrNull($remote['ibge'] ?? ($remote['codigo_municipio_ibge'] ?? null)),
-            'telefone' => $this->digitsOrNull($remote['telefone'] ?? ($remote['ddd_telefone_1'] ?? null)),
+            'telefone' => TelefoneBr::canonicalOrNull($remote['telefone'] ?? ($remote['ddd_telefone_1'] ?? null)),
             'email' => $this->nullableString($remote['email'] ?? null),
             'regime' => is_string($regime) && $regime !== '' ? $regime : null,
             'cnae' => $cnae,

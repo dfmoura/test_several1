@@ -4,6 +4,7 @@ namespace App\Services\Consulta;
 
 use App\Models\ApiCache;
 use App\Support\PadraoDecimal;
+use App\Support\TelefoneBr;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Http;
@@ -24,7 +25,7 @@ class BrasilApiClient
         $cacheKey = 'cnpj:'.$digits;
         $cached = $this->getCached($cacheKey);
         if ($cached !== null) {
-            return $this->enrichCnpjAddressFromCep($cached);
+            return $this->enrichCnpjAddressFromCep($this->canonicalizeCnpjTelefone($cached));
         }
 
         $base = rtrim((string) env('BRASILAPI_BASE', 'https://brasilapi.com.br/api'), '/');
@@ -343,10 +344,7 @@ class BrasilApiClient
             $regime = 'MEI';
         }
 
-        $telefone = $payload['ddd_telefone_1'] ?? null;
-        if (is_string($telefone)) {
-            $telefone = preg_replace('/\D/', '', $telefone) ?: null;
-        }
+        $telefone = TelefoneBr::canonicalOrNull($payload['ddd_telefone_1'] ?? ($payload['telefone'] ?? null));
 
         return array_merge($payload, [
             'cnae' => $cnae,
@@ -357,6 +355,21 @@ class BrasilApiClient
             'telefone' => $telefone,
             'situacao_rfb' => $payload['descricao_situacao_cadastral'] ?? null,
         ]);
+    }
+
+    /**
+     * Cache antigo ainda pode ter o 0 de tronco da Receita. Recanonicaliza na leitura.
+     *
+     * @param  array<string, mixed>  $payload
+     * @return array<string, mixed>
+     */
+    private function canonicalizeCnpjTelefone(array $payload): array
+    {
+        $payload['telefone'] = TelefoneBr::canonicalOrNull(
+            $payload['telefone'] ?? ($payload['ddd_telefone_1'] ?? null)
+        );
+
+        return $payload;
     }
 
     private function getCached(string $chave): ?array
