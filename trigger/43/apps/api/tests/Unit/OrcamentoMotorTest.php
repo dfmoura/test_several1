@@ -407,4 +407,49 @@ class OrcamentoMotorTest extends TestCase
         $this->assertEqualsWithDelta(190.0, $cat->taxaHoraMaquina('BATIDA', 0), 0.001);
         $this->assertEqualsWithDelta(190.0, $cat->taxaHoraMaquina('BATIDA', '0'), 0.001);
     }
+
+    public function test_tipo_troca_vazio_equivale_a_sem_parada(): void
+    {
+        $this->assertSame('SEM PARADA', OrcamentoMotor::tipoTrocaProdutoOuDefault(null));
+        $this->assertSame('SEM PARADA', OrcamentoMotor::tipoTrocaProdutoOuDefault(''));
+        $this->assertSame('PRETO INTEIRO', OrcamentoMotor::tipoTrocaProdutoOuDefault('PRETO INTEIRO'));
+
+        $fixturePath = dirname(__DIR__).'/fixtures/orcamento_brahva.json';
+        $fx = json_decode((string) file_get_contents($fixturePath), true, 512, JSON_THROW_ON_ERROR);
+        $motor = new OrcamentoMotor;
+        $cat = OrcamentoCatalogo::loadFromJson();
+        $base = [
+            'cliente' => $fx['cliente'],
+            'medida' => $fx['medida'],
+            'largura_cm' => $fx['largura_cm'],
+            'puxada_cm' => $fx['puxada_cm'],
+            'cores' => $fx['cores'],
+            'papel' => $fx['papel'],
+            'acabamento' => $fx['acabamento'],
+            'modelos' => 2,
+            'colunas' => $fx['colunas'],
+            'etiq_por_rolo' => $fx['etiq_por_rolo'],
+            'tubete' => $fx['tubete'],
+            'z' => $fx['z'],
+            'maquina' => $fx['maquina'],
+            'imposto_pct' => $fx['imposto_pct'],
+            'matriz' => 'NAO',
+            'rpm' => $fx['rpm'],
+            'overrides' => $fx['overrides'],
+            'faixas' => [['quantidade' => 7000, 'comissao_pct' => 0]],
+        ];
+
+        $semCampo = $motor->calcular($base, $cat);
+        $explicito = $motor->calcular(array_merge($base, [
+            'tipo_troca_produto' => 'SEM PARADA',
+        ]), $cat);
+
+        $this->assertSame('hora_parada', $semCampo['faixas'][0]['troca_produto_modo']);
+        $this->assertEqualsWithDelta(0.0, (float) $semCampo['faixas'][0]['valor_troca_produto'], 0.001);
+        $this->assertEqualsWithDelta(
+            (float) $explicito['faixas'][0]['valor_etiqueta'],
+            (float) $semCampo['faixas'][0]['valor_etiqueta'],
+            0.01,
+        );
+    }
 }

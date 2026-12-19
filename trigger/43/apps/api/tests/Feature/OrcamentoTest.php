@@ -177,6 +177,32 @@ class OrcamentoTest extends TestCase
         $this->assertSame(0, Orcamento::query()->count());
     }
 
+    public function test_tipo_troca_ausente_ou_vazio_grava_sem_parada(): void
+    {
+        Sanctum::actingAs($this->comercial);
+        $h = ['X-Empresa-Id' => (string) $this->empresa->id];
+
+        $semCampo = $this->payload();
+        unset($semCampo['tipo_troca_produto']);
+        $create = $this->withHeaders($h)->postJson('/api/v1/orcamentos', $semCampo);
+        $create->assertCreated();
+        $this->assertSame('SEM PARADA', $create->json('data.input_snapshot.tipo_troca_produto'));
+        $this->assertSame('SEM PARADA', $create->json('data.itens.0.input_snapshot.tipo_troca_produto'));
+
+        $vazio = $this->payload();
+        $vazio['tipo_troca_produto'] = '';
+        $id = $create->json('data.id');
+        $update = $this->withHeaders($h)->putJson('/api/v1/orcamentos/'.$id, $vazio);
+        $update->assertOk();
+        $this->assertSame('SEM PARADA', $update->json('data.input_snapshot.tipo_troca_produto'));
+
+        $explicito = $this->payload();
+        $explicito['tipo_troca_produto'] = 'PRETO INTEIRO';
+        $keep = $this->withHeaders($h)->putJson('/api/v1/orcamentos/'.$id, $explicito);
+        $keep->assertOk();
+        $this->assertSame('PRETO INTEIRO', $keep->json('data.input_snapshot.tipo_troca_produto'));
+    }
+
     public function test_crud_rascunho_calculado(): void
     {
         Sanctum::actingAs($this->comercial);

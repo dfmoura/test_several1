@@ -541,7 +541,7 @@ final class OrcamentoCatalogo
         $maquina = (string) ($input['maquina'] ?? '');
         $cores = $input['cores'] ?? null;
         $tubete = (string) ($input['tubete'] ?? '');
-        $tipoTroca = (string) ($input['tipo_troca_produto'] ?? 'SEM PARADA');
+        $tipoTroca = OrcamentoMotor::tipoTrocaProdutoOuDefault($input['tipo_troca_produto'] ?? null);
         $rebobNome = $this->rebobinacaoNome;
 
         $taxa = 0.0;

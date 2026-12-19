@@ -18,6 +18,16 @@ final class OrcamentoMotor
     /** Match exato do tipo de troca (não inclui +BORDA / +CALÇO). */
     public const TIPO_TROCA_PRETO_INTEIRO = 'PRETO INTEIRO';
 
+    /** Default comercial do job — hora de parada 0; independente da ordem do catálogo. */
+    public const TIPO_TROCA_SEM_PARADA = 'SEM PARADA';
+
+    public static function tipoTrocaProdutoOuDefault(mixed $raw): string
+    {
+        $tipo = trim((string) ($raw ?? ''));
+
+        return $tipo !== '' ? $tipo : self::TIPO_TROCA_SEM_PARADA;
+    }
+
     /** Divisor estrutural: fração da cromia cobrada por modelo extra. */
     public const FRACAO_CROMIA_PRETO_INTEIRO = 4.0;
 
@@ -210,7 +220,7 @@ final class OrcamentoMotor
         $rpm = (float) ($inp['rpm'] ?? 1000);
         $colReb = (int) ($inp['coluna_rebobinacao'] ?? 1) ?: 1;
         $limite = $cat->limiteMetragemBobina;
-        $tipoTroca = (string) ($inp['tipo_troca_produto'] ?? 'SEM PARADA');
+        $tipoTroca = self::tipoTrocaProdutoOuDefault($inp['tipo_troca_produto'] ?? null);
         $impostoPct = (float) ($inp['imposto_pct'] ?? 16);
         $extrasModelo = max(0, $modelos - 1);
         $trocaPretoInteiro = $this->isTrocaPretoInteiro($tipoTroca);

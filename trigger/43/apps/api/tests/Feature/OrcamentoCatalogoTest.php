@@ -92,6 +92,7 @@ class OrcamentoCatalogoTest extends TestCase
         $cat = OrcamentoCatalogo::load();
         $this->assertSame(99.99, $cat->precoPapel('BOPP BRILHO'));
         $this->assertContains('BOPP BRILHO', $cat->metaForUi()['papeis']);
+        $this->assertContains('SEM PARADA', $cat->metaForUi()['tipos_troca_produto']);
         $this->assertSame('database', $service->resumo()['fonte']);
     }
 

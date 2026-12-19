@@ -12,6 +12,10 @@ import {
 } from './orcamentoParametrosAjuste';
 import { type FacaPosicaoCodigo, isFacaPosicao } from './facaPosicao';
 import { type SaidaEtiquetaCodigo, isSaidaEtiqueta } from './saidaEtiqueta';
+import {
+  TIPO_TROCA_PRODUTO_DEFAULT,
+  tipoTrocaProdutoOuDefault,
+} from './orcamentoTipoTroca';
 import { decisaoModeloCliente, limparDecisaoModelo } from './modeloDecisao';
 import { normalizeModeloNatureza, type ModeloNatureza } from './modeloNatureza';
 import { normalizeTintas } from './modeloTintas';
@@ -41,6 +45,11 @@ export {
 export type { RolosEstimados } from './modelosComposicaoQuantidades';
 
 export type { OrcOverrides } from './orcamentoParametrosAjuste';
+export {
+  TIPO_TROCA_PRODUTO_DEFAULT,
+  opcoesTipoTrocaProduto,
+  tipoTrocaProdutoOuDefault,
+} from './orcamentoTipoTroca';
 
 export const CORES_OPCOES = [
   { value: '0', label: '0 (lisa)' },
@@ -842,7 +851,6 @@ export function rotuloAcabamento(descricao: string, complemento: '' | 'VERNIZ' |
 
 export function defaultOrcForm(catalog: OrcCatalogo | null): OrcForm {
   const maquinas = catalog?.maquinas ?? [];
-  const tipos = catalog?.tipos_troca_produto ?? [];
   return {
     tipo_operacao: TIPO_INDUSTRIALIZACAO,
     necessidade: 'PRODUCAO',
@@ -887,7 +895,7 @@ export function defaultOrcForm(catalog: OrcCatalogo | null): OrcForm {
     matriz: 'SIM',
     coluna_rebobinacao: 1,
     saida_etiqueta: '',
-    tipo_troca_produto: tipos[0] ?? 'SEM PARADA',
+    tipo_troca_produto: TIPO_TROCA_PRODUTO_DEFAULT,
     rpm: 1000,
     // Escada comercial: uma linha em branco — comercial preenche; sem faixas de exemplo.
     faixas: [{ quantidade: 0, comissao_pct: 0 }],
@@ -1022,7 +1030,7 @@ export function formFromSnapshot(
     saida_etiqueta: isSaidaEtiqueta(String(snap.saida_etiqueta ?? ''))
       ? (String(snap.saida_etiqueta) as SaidaEtiquetaCodigo)
       : '',
-    tipo_troca_produto: String(snap.tipo_troca_produto ?? base.tipo_troca_produto),
+    tipo_troca_produto: tipoTrocaProdutoOuDefault(snap.tipo_troca_produto),
     rpm: Number(snap.rpm) || 1000,
     faixas: faixasRaw.map((f) => ({
       quantidade: Number(f.quantidade) || 0,

@@ -978,7 +978,7 @@ class OrcamentoService
             'valor_reducao' => $this->normalizeValorGordura($data['valor_reducao'] ?? 0),
             'matriz' => strtoupper((string) ($data['matriz'] ?? 'SIM')),
             'coluna_rebobinacao' => (int) ($data['coluna_rebobinacao'] ?? 1),
-            'tipo_troca_produto' => $data['tipo_troca_produto'] ?? 'SEM PARADA',
+            'tipo_troca_produto' => OrcamentoMotor::tipoTrocaProdutoOuDefault($data['tipo_troca_produto'] ?? null),
             'rpm' => (float) ($data['rpm'] ?? 1000),
             'facas' => $data['facas'] ?? [],
             'faca_nova' => (bool) ($data['faca_nova'] ?? false),

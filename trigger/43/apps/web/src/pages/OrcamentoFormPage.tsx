@@ -46,6 +46,7 @@ import {
   cloneOrcFormItem,
   defaultOrcForm,
   descricaoFilmeAcabamento,
+  opcoesTipoTrocaProduto,
   rotuloAcabamento,
   equalizarMatrizTodasFaixas,
   facaPrincipal,
@@ -1910,7 +1911,7 @@ export function OrcamentoFormPage() {
                   onChange={(e) => setField('tipo_troca_produto', e.target.value)}
                   disabled={!canWrite}
                 >
-                  {(catalog?.tipos_troca_produto ?? ['SEM PARADA']).map((t) => (
+                  {opcoesTipoTrocaProduto(catalog?.tipos_troca_produto, form.tipo_troca_produto).map((t) => (
                     <option key={t} value={t}>
                       {t}
                     </option>
