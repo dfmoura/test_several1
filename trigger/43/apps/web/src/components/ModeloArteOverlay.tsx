@@ -18,6 +18,7 @@ import {
 } from '../lib/arteModeloResolve';
 import type { AcaoModeloCliente, DecisaoModeloCliente } from '../lib/modeloDecisao';
 import { isSaidaEtiqueta } from '../lib/saidaEtiqueta';
+import { IconClose } from './NavIcons';
 import { ModeloDecisaoSelo } from './ModeloDecisaoSelo';
 import { SaidaEtiquetaBadge } from './SaidaEtiquetaBadge';
 
@@ -44,7 +45,27 @@ export function modeloArteCaptionFromMedida(medida?: string | null): string | un
   return m ? `Medida · ${m}` : undefined;
 }
 
+const ZOOM_MIN = 0.75;
+const ZOOM_MAX = 4;
 const ZOOM_STEPS = [0.75, 1, 1.25, 1.5, 2, 2.5, 3, 4];
+
+function clampZoom(value: number): number {
+  return Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, value));
+}
+
+function touchDistance(touches: TouchList): number {
+  const a = touches[0];
+  const b = touches[1];
+  if (!a || !b) return 0;
+  return Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+}
+
+function focusablesIn(root: HTMLElement): HTMLElement[] {
+  const nodes = root.querySelectorAll<HTMLElement>(
+    'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])',
+  );
+  return [...nodes].filter((el) => !el.classList.contains('sr-only') && el.tabIndex !== -1);
+}
 
 export function ModeloArteOverlay({
   open,
@@ -66,7 +87,9 @@ export function ModeloArteOverlay({
   const [erro, setErro] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
-  const closeRef = useRef<HTMLButtonElement>(null);
+  const painelRef = useRef<HTMLDivElement>(null);
+  const frameRef = useRef<HTMLDivElement>(null);
+  const zoomRef = useRef(1);
   const titleId = useId();
   const captionId = useId();
   const captionText = (caption ?? '').trim();
@@ -74,6 +97,9 @@ export function ModeloArteOverlay({
   const hasCaption = Boolean(captionText || saidaOk);
   const blobRef = useRef<string | null>(null);
   const svgHostRef = useRef<HTMLDivElement>(null);
+  const origemFoco = useRef<HTMLElement | null>(null);
+
+  zoomRef.current = zoom;
 
   const clearBlob = () => {
     if (blobRef.current) {
@@ -104,10 +130,16 @@ export function ModeloArteOverlay({
 
   useEffect(() => {
     if (!open) return;
+    origemFoco.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setErro(null);
     void resolvePreview(arteUrl);
-    queueMicrotask(() => closeRef.current?.focus());
-    return () => clearBlob();
+    const t = window.setTimeout(() => painelRef.current?.focus(), 0);
+    return () => {
+      window.clearTimeout(t);
+      clearBlob();
+      origemFoco.current?.focus();
+    };
   }, [open, arteUrl, resolvePreview]);
 
   useLayoutEffect(() => {
@@ -123,30 +155,108 @@ export function ModeloArteOverlay({
     });
   }, [open, svgMarkup]);
 
+  useLayoutEffect(() => {
+    const frame = frameRef.current;
+    if (!open || !frame) return;
+    frame.scrollLeft = Math.max(0, (frame.scrollWidth - frame.clientWidth) / 2);
+    frame.scrollTop = Math.max(0, (frame.scrollHeight - frame.clientHeight) / 2);
+  }, [open, zoom, svgMarkup, rasterSrc]);
+
   useEffect(() => {
     if (!open) return;
     const onKey = (e: globalThis.KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
         onClose();
+        return;
       }
       if (e.key === '+' || e.key === '=') {
         e.preventDefault();
         setZoom((z) => ZOOM_STEPS.find((s) => s > z + 0.01) ?? z);
+        return;
       }
       if (e.key === '-' || e.key === '_') {
         e.preventDefault();
         setZoom((z) => [...ZOOM_STEPS].reverse().find((s) => s < z - 0.01) ?? z);
+        return;
+      }
+      if (e.key !== 'Tab' || !painelRef.current) return;
+      const items = focusablesIn(painelRef.current);
+      if (items.length === 0) {
+        e.preventDefault();
+        painelRef.current.focus();
+        return;
+      }
+      const first = items[0];
+      const last = items[items.length - 1];
+      const active = document.activeElement;
+      if (e.shiftKey && (active === first || active === painelRef.current)) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && active === last) {
+        e.preventDefault();
+        first.focus();
       }
     };
     document.addEventListener('keydown', onKey);
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+
+    const body = document.body;
+    const scrollY = window.scrollY;
+    const prev = {
+      overflow: body.style.overflow,
+      position: body.style.position,
+      top: body.style.top,
+      width: body.style.width,
+    };
+    body.style.overflow = 'hidden';
+    body.style.position = 'fixed';
+    body.style.top = `-${scrollY}px`;
+    body.style.width = '100%';
+
     return () => {
       document.removeEventListener('keydown', onKey);
-      document.body.style.overflow = prev;
+      body.style.overflow = prev.overflow;
+      body.style.position = prev.position;
+      body.style.top = prev.top;
+      body.style.width = prev.width;
+      window.scrollTo(0, scrollY);
     };
   }, [open, onClose]);
+
+  const hasPreview = Boolean(svgMarkup || rasterSrc);
+
+  useEffect(() => {
+    const frame = frameRef.current;
+    if (!open || !hasPreview || !frame) return;
+    let startDist = 0;
+    let startZoom = 1;
+    const onStart = (e: TouchEvent) => {
+      if (e.touches.length === 2) {
+        startDist = touchDistance(e.touches);
+        startZoom = zoomRef.current;
+      }
+    };
+    const onMove = (e: TouchEvent) => {
+      if (e.touches.length !== 2 || startDist <= 0) return;
+      e.preventDefault();
+      const dist = touchDistance(e.touches);
+      if (dist <= 0) return;
+      setZoom(clampZoom(startZoom * (dist / startDist)));
+    };
+    const onEnd = (e: TouchEvent) => {
+      if (e.touches.length < 2) startDist = 0;
+    };
+    frame.addEventListener('touchstart', onStart, { passive: true });
+    frame.addEventListener('touchmove', onMove, { passive: false });
+    frame.addEventListener('touchend', onEnd);
+    frame.addEventListener('touchcancel', onEnd);
+    return () => {
+      frame.removeEventListener('touchstart', onStart);
+      frame.removeEventListener('touchmove', onMove);
+      frame.removeEventListener('touchend', onEnd);
+      frame.removeEventListener('touchcancel', onEnd);
+    };
+  }, [open, hasPreview]);
 
   const uploadFile = async (file: File) => {
     if (!editable || !onChange) return;
@@ -180,6 +290,11 @@ export function ModeloArteOverlay({
     if (file) void uploadFile(file);
   };
 
+  const abrirArquivo = () => {
+    if (!editable || busy) return;
+    fileRef.current?.click();
+  };
+
   const limpar = () => {
     if (!editable || !onChange) return;
     clearBlob();
@@ -193,18 +308,22 @@ export function ModeloArteOverlay({
     setZoom((z) => [...ZOOM_STEPS].reverse().find((s) => s < z - 0.01) ?? z);
   const zoomReset = () => setZoom(1);
 
-  const hasPreview = Boolean(svgMarkup || rasterSrc);
   const mostrarDecisao = Boolean(onDecidir || decisao);
+  const modoCliente = Boolean(onDecidir);
+  const tituloOk = titulo.trim() || 'Arte do modelo';
 
   if (!open || typeof document === 'undefined') return null;
 
   return createPortal(
     <div
-      className="modelo-arte-preview"
+      className={`modelo-arte-preview${modoCliente ? ' modelo-arte-preview--decidir' : ''}${
+        editable ? ' modelo-arte-preview--editar' : ''
+      }`}
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
       aria-describedby={hasCaption ? captionId : undefined}
+      aria-busy={busy || decidindo || undefined}
     >
       <button
         type="button"
@@ -212,10 +331,14 @@ export function ModeloArteOverlay({
         aria-label="Fechar"
         onClick={onClose}
       />
-      <div className="modelo-arte-preview__panel">
+      <div
+        className="modelo-arte-preview__panel"
+        ref={painelRef}
+        tabIndex={-1}
+      >
         <div className="modelo-arte-preview__head">
           <div className="modelo-arte-preview__title">
-            <h2 id={titleId}>{titulo.trim() || 'Arte do modelo'}</h2>
+            <h2 id={titleId}>{tituloOk}</h2>
             {hasCaption ? (
               <div id={captionId} className="form-hint modelo-arte-preview__caption">
                 {captionText ? <span>{captionText}</span> : null}
@@ -229,78 +352,61 @@ export function ModeloArteOverlay({
               </div>
             ) : null}
           </div>
-          <div className="modelo-arte-preview__zoom">
-            <button type="button" className="btn btn-ghost" onClick={zoomOut} title="Diminuir">
-              −
-            </button>
-            <button
-              type="button"
-              className="btn btn-ghost modelo-arte-preview__zoom-val"
-              onClick={zoomReset}
-              title="Ajustar à arte"
-            >
-              {Math.round(zoom * 100)}%
-            </button>
-            <button type="button" className="btn btn-ghost" onClick={zoomIn} title="Ampliar">
-              +
-            </button>
-          </div>
+          {hasPreview ? (
+            <div className="modelo-arte-preview__zoom" role="group" aria-label="Zoom da arte">
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={zoomOut}
+                title="Diminuir"
+                aria-label="Diminuir zoom"
+              >
+                −
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost modelo-arte-preview__zoom-val"
+                onClick={zoomReset}
+                title="Ajustar à arte"
+                aria-label="Ajustar zoom à arte"
+              >
+                {Math.round(zoom * 100)}%
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={zoomIn}
+                title="Ampliar"
+                aria-label="Ampliar zoom"
+              >
+                +
+              </button>
+            </div>
+          ) : null}
           <button
-            ref={closeRef}
             type="button"
-            className="btn btn-ghost modelo-arte-preview__close"
+            className="btn-icon modelo-arte-preview__close"
             onClick={onClose}
+            title="Fechar"
+            aria-label="Fechar"
           >
-            Fechar
+            <IconClose />
           </button>
         </div>
 
         <div className="modelo-arte-preview__body">
-          {mostrarDecisao ? (
-            <div className="modelo-arte-preview__decisao">
-              <ModeloDecisaoSelo decisao={decisao} pendente={Boolean(onDecidir)} />
-              {onDecidir ? (
-                <>
-                  <div className="btn-row">
-                    <button
-                      type="button"
-                      className="btn btn-primary"
-                      aria-pressed={decisao === 'APROVADO'}
-                      disabled={decidindo}
-                      onClick={() => onDecidir('APROVAR')}
-                    >
-                      Aprovar modelo
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-secondary"
-                      aria-pressed={decisao === 'REPROVADO'}
-                      disabled={decidindo}
-                      onClick={() => onDecidir('REPROVAR')}
-                    >
-                      Reprovar modelo
-                    </button>
-                  </div>
-                  <p className="form-hint modelo-arte-preview__hint">
-                    Pode trocar esta decisão até aprovar ou recusar a proposta.
-                  </p>
-                </>
-              ) : null}
-            </div>
-          ) : null}
-
           {hasPreview ? (
-            <div className="modelo-arte-preview__frame">
+            <div className="modelo-arte-preview__frame" ref={frameRef}>
               <div
                 className="modelo-arte-preview__stage"
-                style={{ transform: `scale(${zoom})` }}
+                style={{ width: `${zoom * 100}%`, height: `${zoom * 100}%` }}
               >
                 {svgMarkup ? (
                   <div ref={svgHostRef} className="modelo-arte-preview__svg-host" />
                 ) : (
                   <img
                     src={rasterSrc!}
-                    alt={titulo.trim() || 'Arte do modelo'}
+                    alt={tituloOk}
                     className="modelo-arte-preview__img"
                   />
                 )}
@@ -321,51 +427,111 @@ export function ModeloArteOverlay({
               }
               onDragLeave={editable ? () => setDragOver(false) : undefined}
               onDrop={editable ? onDrop : undefined}
+              onClick={editable ? abrirArquivo : undefined}
+              onKeyDown={
+                editable
+                  ? (e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        abrirArquivo();
+                      }
+                    }
+                  : undefined
+              }
+              role={editable ? 'button' : undefined}
+              tabIndex={editable ? 0 : undefined}
             >
-              {editable
-                ? 'Arraste um SVG/PNG aqui ou use Buscar arquivo'
-                : 'Sem arte anexada neste modelo'}
+              {editable ? (
+                <>
+                  <strong>Escolher arquivo</strong>
+                  <span>Toque, clique ou arraste SVG, PNG, JPG ou WebP · até 2 MB · opcional</span>
+                </>
+              ) : modoCliente ? (
+                'Sem arte anexada neste modelo. Você ainda pode aprovar ou reprovar.'
+              ) : (
+                'Sem arte anexada neste modelo'
+              )}
             </div>
           )}
 
-          {editable ? (
-            <div
-              className={`modelo-arte-preview__drop${dragOver ? ' is-drag' : ''}`}
-              onDragOver={(e) => {
-                e.preventDefault();
-                setDragOver(true);
-              }}
-              onDragLeave={() => setDragOver(false)}
-              onDrop={onDrop}
-            >
-              <input
-                ref={fileRef}
-                type="file"
-                accept=".svg,.png,.jpg,.jpeg,.webp,image/svg+xml,image/png,image/jpeg,image/webp"
-                className="sr-only"
-                onChange={onFileInput}
-              />
-              <button
-                type="button"
-                className="btn"
-                disabled={busy}
-                onClick={() => fileRef.current?.click()}
-              >
-                {busy ? 'Enviando…' : 'Buscar arquivo'}
-              </button>
-              {hasPreview ? (
-                <button type="button" className="btn btn-ghost" disabled={busy} onClick={limpar}>
-                  Remover arte
-                </button>
-              ) : null}
-              <p className="form-hint modelo-arte-preview__hint">
-                SVG, PNG, JPG ou WebP · até 2&nbsp;MB · opcional · use +/− para zoom
-              </p>
-            </div>
-          ) : null}
-
           {erro ? <p className="form-error">{erro}</p> : null}
         </div>
+
+        {editable || mostrarDecisao ? (
+          <div className="modelo-arte-preview__foot">
+            {editable ? (
+              <div
+                className={`modelo-arte-preview__drop${dragOver ? ' is-drag' : ''}`}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setDragOver(true);
+                }}
+                onDragLeave={() => setDragOver(false)}
+                onDrop={onDrop}
+              >
+                <input
+                  ref={fileRef}
+                  type="file"
+                  accept=".svg,.png,.jpg,.jpeg,.webp,image/svg+xml,image/png,image/jpeg,image/webp"
+                  className="sr-only"
+                  onChange={onFileInput}
+                />
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={busy}
+                  onClick={abrirArquivo}
+                >
+                  {busy ? 'Enviando…' : hasPreview ? 'Trocar arquivo' : 'Escolher arquivo'}
+                </button>
+                {hasPreview ? (
+                  <button type="button" className="btn btn-ghost" disabled={busy} onClick={limpar}>
+                    Remover arte
+                  </button>
+                ) : null}
+                <p className="form-hint modelo-arte-preview__hint">
+                  SVG, PNG, JPG ou WebP · até 2&nbsp;MB · opcional · pinça ou +/− para ampliar
+                </p>
+              </div>
+            ) : null}
+
+            {mostrarDecisao ? (
+              <div className="modelo-arte-preview__decisao">
+                <div className="modelo-arte-preview__decisao-topo">
+                  <ModeloDecisaoSelo decisao={decisao} pendente={Boolean(onDecidir)} />
+                  {onDecidir ? (
+                    <p className="form-hint modelo-arte-preview__hint">
+                      Confira a arte e decida este modelo. Pode trocar até aprovar ou recusar a
+                      proposta.
+                    </p>
+                  ) : null}
+                </div>
+                {onDecidir ? (
+                  <div className="modelo-arte-preview__acoes">
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      aria-pressed={decisao === 'APROVADO'}
+                      disabled={decidindo}
+                      onClick={() => onDecidir('APROVAR')}
+                    >
+                      {decidindo ? 'Registrando…' : 'Aprovar modelo'}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      aria-pressed={decisao === 'REPROVADO'}
+                      disabled={decidindo}
+                      onClick={() => onDecidir('REPROVAR')}
+                    >
+                      Reprovar modelo
+                    </button>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
       </div>
     </div>,
     document.body,

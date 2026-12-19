@@ -180,7 +180,7 @@ export function OrcPubEspecificacaoBloco({
           title="Modelos"
           hint={
             decisaoModo === 'decidir'
-              ? 'Toque em Pendente, ou na figura, para aprovar ou reprovar cada modelo. A proposta só pode ser decidida depois disso.'
+              ? 'Toque em Pendente, ou na figura, para ver a arte e aprovar ou reprovar cada modelo. A proposta só pode ser decidida depois disso.'
               : null
           }
           showValorArte
