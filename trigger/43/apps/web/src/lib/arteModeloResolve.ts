@@ -6,8 +6,18 @@
 import { getEmpresaId, getToken } from './api';
 
 export type ResolvedArte =
-  | { kind: 'svg'; markup: string }
-  | { kind: 'raster'; src: string; revoke: boolean };
+  | { kind: 'svg'; markup: string; bytes: number }
+  | { kind: 'raster'; src: string; revoke: boolean; bytes: number };
+
+export type ArteMedidaSalva = {
+  largura: number;
+  altura: number;
+  /**
+   * Unidade do arquivo. Raster e SVG com width/height (mesmo sem sufixo) = px.
+   * SVG só com viewBox fica sem unidade: são coordenadas do desenho, não pixels.
+   */
+  unidade: string;
+};
 
 function isHttpUrl(value: string): boolean {
   return /^https?:\/\//i.test(value);
@@ -95,16 +105,93 @@ export async function resolveArte(url: string | null | undefined): Promise<Resol
   const isSvg = looksLikeSvg(fetchUrl, ctype) || looksLikeSvg(raw, ctype);
 
   if (isSvg) {
-    const text = await response.text();
+    const buf = await response.arrayBuffer();
+    const text = new TextDecoder('utf-8').decode(buf);
     if (!text.toLowerCase().includes('<svg')) {
-      const blob = new Blob([text], { type: ctype ?? 'image/svg+xml' });
-      return { kind: 'raster', src: URL.createObjectURL(blob), revoke: true };
+      const blob = new Blob([buf], { type: ctype ?? 'image/svg+xml' });
+      return {
+        kind: 'raster',
+        src: URL.createObjectURL(blob),
+        revoke: true,
+        bytes: buf.byteLength,
+      };
     }
-    return { kind: 'svg', markup: sanitizeSvgMarkup(text) };
+    return { kind: 'svg', markup: sanitizeSvgMarkup(text), bytes: buf.byteLength };
   }
 
   const blob = await response.blob();
-  return { kind: 'raster', src: URL.createObjectURL(blob), revoke: true };
+  return {
+    kind: 'raster',
+    src: URL.createObjectURL(blob),
+    revoke: true,
+    bytes: blob.size,
+  };
+}
+
+function parseSvgLength(raw: string | null): { value: number; unidade: string } | null {
+  if (!raw) return null;
+  const m = /^\s*([+-]?(?:\d+\.?\d*|\.\d+))(px|mm|cm|in|pt|pc)?\s*$/i.exec(raw);
+  if (!m) return null;
+  const value = Number(m[1]);
+  if (!Number.isFinite(value) || value <= 0) return null;
+  return { value, unidade: (m[2] ?? '').toLowerCase() };
+}
+
+/** Medida gravada no arquivo SVG (width/height ou viewBox), antes do enquadramento do overlay. */
+export function svgMedidaSalva(markup: string): ArteMedidaSalva | null {
+  const tag = /<svg\b[^>]*>/i.exec(markup)?.[0];
+  if (!tag) return null;
+  const attr = (name: string) => {
+    const m = new RegExp(`\\b${name}\\s*=\\s*("([^"]*)"|'([^']*)')`, 'i').exec(tag);
+    return m?.[2] ?? m?.[3] ?? null;
+  };
+  const w = parseSvgLength(attr('width'));
+  const h = parseSvgLength(attr('height'));
+  if (w && h) {
+    const unidade = w.unidade && w.unidade === h.unidade ? w.unidade : w.unidade || h.unidade;
+    // SVG: comprimento sem sufixo é pixel.
+    return { largura: w.value, altura: h.value, unidade: unidade || 'px' };
+  }
+  const vb = (attr('viewBox') ?? '').trim().split(/[\s,]+/).map(Number);
+  if (vb.length === 4 && vb[2] > 0 && vb[3] > 0 && vb.every(Number.isFinite)) {
+    return { largura: vb[2], altura: vb[3], unidade: '' };
+  }
+  return null;
+}
+
+function formatMedidaNumero(value: number): string {
+  const rounded = Math.round(value * 100) / 100;
+  return Number.isInteger(rounded)
+    ? String(rounded)
+    : rounded.toLocaleString('pt-BR', { maximumFractionDigits: 2 });
+}
+
+export function formatarBytesArquivo(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes < 0) return '';
+  if (bytes < 1024) return `${Math.round(bytes)} B`;
+  if (bytes < 1024 * 1024) {
+    const kb = bytes / 1024;
+    const texto = kb < 10 ? kb.toFixed(1).replace('.', ',') : String(Math.round(kb));
+    return `${texto} KB`;
+  }
+  return `${(bytes / (1024 * 1024)).toFixed(1).replace('.', ',')} MB`;
+}
+
+/** Legenda do arquivo já gravado: medidas e peso. */
+export function formatarTamanhoImagemSalva(
+  medida: ArteMedidaSalva | null,
+  bytes: number | null,
+): string | null {
+  const partes: string[] = [];
+  if (medida && medida.largura > 0 && medida.altura > 0) {
+    const unidade = medida.unidade ? ` ${medida.unidade}` : '';
+    partes.push(`${formatMedidaNumero(medida.largura)} × ${formatMedidaNumero(medida.altura)}${unidade}`);
+  }
+  if (bytes != null && bytes >= 0) {
+    const peso = formatarBytesArquivo(bytes);
+    if (peso) partes.push(peso);
+  }
+  return partes.length > 0 ? partes.join(' · ') : null;
 }
 
 function contentBBox(svg: SVGSVGElement): { x: number; y: number; width: number; height: number } | null {

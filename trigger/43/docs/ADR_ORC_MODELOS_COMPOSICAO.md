@@ -162,6 +162,18 @@ Proibido: o comercial gravar a decisão; exigir figura para decidir; recalcular 
 
 UX: eco de bobinas por arte + aviso suave se a faixa não fecha em rolos cheios. **Não** altera R1–R20, `qtde_faturavel` nem TIT — só rateio operacional e preview (embalagem continua pós-OP).
 
+## Emenda 2026-12-19 — tamanho da imagem salva no overlay
+
+O overlay da arte (`ModeloArteOverlay`) mostra o tamanho do arquivo **já gravado**: medida e peso. A fonte é o próprio arquivo resolvido por `arte_url`, no escritório e no link do cliente. Sem arte, a linha some.
+
+| Arquivo | Medida |
+|---------|--------|
+| PNG / JPG / WebP | pixels naturais (`largura × altura px`) |
+| SVG com `width`/`height` | valor e unidade do arquivo; sem sufixo = px |
+| SVG só com `viewBox` | `largura × altura` do desenho, sem chamar de px |
+
+Peso em B / KB / MB, lido dos bytes servidos. **Não** grava medida nem peso em `modelos_composicao`, **não** entra no motor, no preço nem na prontidão de envio. Trocar ou remover a arte atualiza ou apaga a linha.
+
 ## Rastreio
 
 - `App\Support\ModelosComposicao` · `ArteModeloUrl` · `OrcArteModeloService` · `OrcamentoValidationRules` · `OrcamentoAprovacaoService::dtoComercial` · `FaturamentoService::itensArte`

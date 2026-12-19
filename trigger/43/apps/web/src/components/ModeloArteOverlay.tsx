@@ -13,8 +13,11 @@ import { createPortal } from 'react-dom';
 import { api } from '../lib/api';
 import {
   fitSvgToContent,
+  formatarTamanhoImagemSalva,
   resolveArte,
   resolveArteThumbSrc,
+  svgMedidaSalva,
+  type ArteMedidaSalva,
 } from '../lib/arteModeloResolve';
 import type { AcaoModeloCliente, DecisaoModeloCliente } from '../lib/modeloDecisao';
 import { isSaidaEtiqueta } from '../lib/saidaEtiqueta';
@@ -82,6 +85,8 @@ export function ModeloArteOverlay({
 }: Props) {
   const [rasterSrc, setRasterSrc] = useState<string | null>(null);
   const [svgMarkup, setSvgMarkup] = useState<string | null>(null);
+  const [medidaSalva, setMedidaSalva] = useState<ArteMedidaSalva | null>(null);
+  const [bytesSalvos, setBytesSalvos] = useState<number | null>(null);
   const [zoom, setZoom] = useState(1);
   const [busy, setBusy] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
@@ -97,7 +102,9 @@ export function ModeloArteOverlay({
   const hasCaption = Boolean(captionText || saidaOk);
   const blobRef = useRef<string | null>(null);
   const svgHostRef = useRef<HTMLDivElement>(null);
+  const rasterImgRef = useRef<HTMLImageElement>(null);
   const origemFoco = useRef<HTMLElement | null>(null);
+  const resolveGen = useRef(0);
 
   zoomRef.current = zoom;
 
@@ -109,22 +116,34 @@ export function ModeloArteOverlay({
   };
 
   const resolvePreview = useCallback(async (url: string | null | undefined) => {
+    const gen = ++resolveGen.current;
     clearBlob();
     setRasterSrc(null);
     setSvgMarkup(null);
+    setMedidaSalva(null);
+    setBytesSalvos(null);
     setZoom(1);
     try {
       const resolved = await resolveArte(url);
+      if (gen !== resolveGen.current) {
+        if (resolved?.kind === 'raster' && resolved.revoke) URL.revokeObjectURL(resolved.src);
+        return;
+      }
       if (!resolved) return;
+      setBytesSalvos(resolved.bytes);
       if (resolved.kind === 'svg') {
         setSvgMarkup(resolved.markup);
+        setMedidaSalva(svgMedidaSalva(resolved.markup));
       } else {
         if (resolved.revoke) blobRef.current = resolved.src;
         setRasterSrc(resolved.src);
       }
     } catch {
+      if (gen !== resolveGen.current) return;
       setRasterSrc(null);
       setSvgMarkup(null);
+      setMedidaSalva(null);
+      setBytesSalvos(null);
     }
   }, []);
 
@@ -136,6 +155,7 @@ export function ModeloArteOverlay({
     void resolvePreview(arteUrl);
     const t = window.setTimeout(() => painelRef.current?.focus(), 0);
     return () => {
+      resolveGen.current += 1;
       window.clearTimeout(t);
       clearBlob();
       origemFoco.current?.focus();
@@ -161,6 +181,11 @@ export function ModeloArteOverlay({
     frame.scrollLeft = Math.max(0, (frame.scrollWidth - frame.clientWidth) / 2);
     frame.scrollTop = Math.max(0, (frame.scrollHeight - frame.clientHeight) / 2);
   }, [open, zoom, svgMarkup, rasterSrc]);
+
+  useLayoutEffect(() => {
+    if (!open || !rasterSrc) return;
+    marcarMedidaRaster(rasterImgRef.current);
+  }, [open, rasterSrc]);
 
   useEffect(() => {
     if (!open) return;
@@ -224,6 +249,7 @@ export function ModeloArteOverlay({
   }, [open, onClose]);
 
   const hasPreview = Boolean(svgMarkup || rasterSrc);
+  const tamanhoSalvo = hasPreview ? formatarTamanhoImagemSalva(medidaSalva, bytesSalvos) : null;
 
   useEffect(() => {
     const frame = frameRef.current;
@@ -295,11 +321,23 @@ export function ModeloArteOverlay({
     fileRef.current?.click();
   };
 
+  const marcarMedidaRaster = (img: HTMLImageElement | null) => {
+    if (!img || img.naturalWidth <= 0 || img.naturalHeight <= 0) return;
+    setMedidaSalva({
+      largura: img.naturalWidth,
+      altura: img.naturalHeight,
+      unidade: 'px',
+    });
+  };
+
   const limpar = () => {
     if (!editable || !onChange) return;
+    resolveGen.current += 1;
     clearBlob();
     setRasterSrc(null);
     setSvgMarkup(null);
+    setMedidaSalva(null);
+    setBytesSalvos(null);
     onChange({ arte_url: null, preview_url: null });
   };
 
@@ -405,9 +443,11 @@ export function ModeloArteOverlay({
                   <div ref={svgHostRef} className="modelo-arte-preview__svg-host" />
                 ) : (
                   <img
+                    ref={rasterImgRef}
                     src={rasterSrc!}
                     alt={tituloOk}
                     className="modelo-arte-preview__img"
+                    onLoad={(e) => marcarMedidaRaster(e.currentTarget)}
                   />
                 )}
               </div>
@@ -453,6 +493,12 @@ export function ModeloArteOverlay({
               )}
             </div>
           )}
+
+          {tamanhoSalvo ? (
+            <p className="form-hint modelo-arte-preview__tamanho">
+              Tamanho da imagem salva: {tamanhoSalvo}
+            </p>
+          ) : null}
 
           {erro ? <p className="form-error">{erro}</p> : null}
         </div>
