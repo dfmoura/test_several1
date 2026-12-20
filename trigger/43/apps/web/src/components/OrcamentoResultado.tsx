@@ -589,6 +589,12 @@ function ParametrosCalculoPanel({
           : 'Fotografia das tarifas efetivas neste orçamento (somente leitura).'}
       </p>
 
+      {comparativoOverflow ? (
+        <p id="orc-params-overflow-hint" className="orc-params-overflow-hint">
+          Deslize para ver as demais faixas.
+        </p>
+      ) : null}
+
       <div
         className={`orc-params-comparativo ${editavel ? '' : 'orc-params-comparativo--leitura'}`}
         style={comparativoStyle}
@@ -839,12 +845,6 @@ function ParametrosCalculoPanel({
           ))}
         </div>
       </div>
-
-      {comparativoOverflow ? (
-        <p id="orc-params-overflow-hint" className="orc-params-overflow-hint">
-          Deslize para ver as demais faixas.
-        </p>
-      ) : null}
 
       {mostrarFrete && modoComFrete(calculo.frete?.modo) ? (
         <p className="orc-result-meta" style={{ margin: '0.55rem 0 0' }}>

@@ -6553,6 +6553,11 @@ table.data-table.orc-faixas-comerciais-table .th-sort-label {
   min-width: 0;
 }
 
+.app-content:has(.orc-resultado) {
+  min-width: 0;
+}
+
+.orc-resultado-wrap,
 .orc-resultado,
 .orc-resultado > .card-body {
   min-width: 0;
@@ -6566,6 +6571,11 @@ table.data-table.orc-faixas-comerciais-table .th-sort-label {
   max-width: 100%;
 }
 
+.orc-parametros-calculo > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
 .orc-parametros-totais {
   padding-top: 0.25rem;
 }
@@ -6573,7 +6583,7 @@ table.data-table.orc-faixas-comerciais-table .th-sort-label {
 /* Comparativo por faixa — CSS Grid (densidade alta para N faixas) */
 .orc-params-comparativo {
   --orc-grid-comp: 9.75rem;
-  --orc-grid-qtde: 9.25rem;
+  --orc-grid-qtde: 7.6rem;
   --orc-grid-valor: 7rem;
   --orc-grid-resultado: 4.75rem;
   --orc-grid-ajuste: 6.4rem;
@@ -6593,13 +6603,14 @@ table.data-table.orc-faixas-comerciais-table .th-sort-label {
 
 .orc-parametros-calculo > .orc-result-meta {
   max-width: 100%;
+  min-width: 0;
   overflow-wrap: break-word;
   font-size: 0.72rem;
   line-height: 1.4;
 }
 
 .orc-params-overflow-hint {
-  margin: 0.4rem 0 0;
+  margin: 0;
   max-width: 100%;
   font-size: 0.72rem;
   line-height: 1.4;

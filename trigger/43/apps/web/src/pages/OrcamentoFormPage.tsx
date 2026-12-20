@@ -2365,7 +2365,7 @@ export function OrcamentoFormPage() {
       </div>
 
       {calculo && form.tipo_operacao !== TIPO_CESSAO_BEM ? (
-        <div style={{ marginTop: '1rem' }}>
+        <div className="orc-resultado-wrap" style={{ marginTop: '1rem' }}>
           <OrcamentoResultado
             calculo={calculo}
             valorDesconto={form.valor_desconto}
