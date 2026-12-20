@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { Link } from 'react-router-dom';
 import type { OrcamentoFaixaResult, OrcamentoResult } from '../lib/api';
 import { formatCurrency } from '../lib/format';
@@ -307,6 +307,39 @@ function ParametrosCalculoPanel({
   const draftDirty =
     Object.keys(globalDraft).length > 0 || Object.keys(comissaoDraftByFaixa).length > 0;
 
+  const comparativoScrollRef = useRef<HTMLDivElement | null>(null);
+  const [comparativoOverflow, setComparativoOverflow] = useState(false);
+
+  useEffect(() => {
+    const el = comparativoScrollRef.current;
+    if (!el) {
+      setComparativoOverflow(false);
+      return;
+    }
+    const medir = () => {
+      setComparativoOverflow(el.scrollWidth - el.clientWidth > 1);
+    };
+    medir();
+    const obs = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(medir) : null;
+    obs?.observe(el);
+    if (el.firstElementChild) obs?.observe(el.firstElementChild);
+    window.addEventListener('resize', medir);
+    return () => {
+      obs?.disconnect();
+      window.removeEventListener('resize', medir);
+    };
+  }, [faixas.length, editavel]);
+
+  const deslocarComparativo = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.target !== event.currentTarget) return;
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    const el = event.currentTarget;
+    if (el.scrollWidth - el.clientWidth <= 1) return;
+    event.preventDefault();
+    el.scrollBy({ left: event.key === 'ArrowRight' ? 80 : -80 });
+  };
+
   const setDraftField = (faixaIndex: number, id: ParametroAjusteId, value: string) => {
     if (id === 'comissao') {
       setComissaoDraftByFaixa((prev) => ({ ...prev, [faixaIndex]: value }));
@@ -559,10 +592,16 @@ function ParametrosCalculoPanel({
       <div
         className={`orc-params-comparativo ${editavel ? '' : 'orc-params-comparativo--leitura'}`}
         style={comparativoStyle}
-        role="table"
-        aria-label="Parâmetros utilizados no cálculo por faixa"
       >
-        <div className="orc-params-comparativo-scroll">
+        <div
+          className="orc-params-comparativo-scroll"
+          ref={comparativoScrollRef}
+          role="table"
+          aria-label="Parâmetros utilizados no cálculo por faixa"
+          tabIndex={comparativoOverflow ? 0 : undefined}
+          aria-describedby={comparativoOverflow ? 'orc-params-overflow-hint' : undefined}
+          onKeyDown={comparativoOverflow ? deslocarComparativo : undefined}
+        >
           <div className="orc-params-grid orc-params-grid--faixa-labels" role="row">
             <div className="orc-params-cell orc-params-cell-comp orc-params-sticky" role="columnheader" />
             {faixasComLinhas.map((fx) => (
@@ -800,6 +839,12 @@ function ParametrosCalculoPanel({
           ))}
         </div>
       </div>
+
+      {comparativoOverflow ? (
+        <p id="orc-params-overflow-hint" className="orc-params-overflow-hint">
+          Deslize para ver as demais faixas.
+        </p>
+      ) : null}
 
       {mostrarFrete && modoComFrete(calculo.frete?.modo) ? (
         <p className="orc-result-meta" style={{ margin: '0.55rem 0 0' }}>

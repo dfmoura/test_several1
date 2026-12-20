@@ -6546,9 +6546,24 @@ table.data-table.orc-faixas-comerciais-table .th-sort-label {
   white-space: nowrap;
 }
 
+/* Item flex da linha do layout: o mínimo automático acompanha o min-content
+   da grade com N faixas e alarga a página. A regra fica restrita às telas
+   que exibem o resultado do orçamento. */
+.app-main:has(.orc-resultado) {
+  min-width: 0;
+}
+
+.orc-resultado,
+.orc-resultado > .card-body {
+  min-width: 0;
+  max-width: 100%;
+}
+
 .orc-parametros-calculo {
   display: grid;
   gap: 0.85rem;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .orc-parametros-totais {
@@ -6559,9 +6574,12 @@ table.data-table.orc-faixas-comerciais-table .th-sort-label {
 .orc-params-comparativo {
   --orc-grid-comp: 9.75rem;
   --orc-grid-qtde: 9.25rem;
-  --orc-grid-valor: 5.35rem;
+  --orc-grid-valor: 7rem;
   --orc-grid-resultado: 4.75rem;
-  --orc-grid-ajuste: 5.15rem;
+  --orc-grid-ajuste: 6.4rem;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: #fff;
@@ -6574,8 +6592,18 @@ table.data-table.orc-faixas-comerciais-table .th-sort-label {
 }
 
 .orc-parametros-calculo > .orc-result-meta {
+  max-width: 100%;
+  overflow-wrap: break-word;
   font-size: 0.72rem;
   line-height: 1.4;
+}
+
+.orc-params-overflow-hint {
+  margin: 0.4rem 0 0;
+  max-width: 100%;
+  font-size: 0.72rem;
+  line-height: 1.4;
+  color: var(--text-muted);
 }
 
 .orc-params-comparativo--leitura {
@@ -6583,8 +6611,16 @@ table.data-table.orc-faixas-comerciais-table .th-sort-label {
 }
 
 .orc-params-comparativo-scroll {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
+}
+
+.orc-params-comparativo-scroll:focus-visible {
+  outline: 2px solid var(--navy);
+  outline-offset: -2px;
 }
 
 .orc-params-grid {
@@ -6621,12 +6657,14 @@ table.data-table.orc-faixas-comerciais-table .th-sort-label {
   font-weight: 600;
   line-height: 1.28;
   font-size: 0.74rem;
+  overflow-wrap: break-word;
 }
 
 .orc-params-cell-comp .field-note {
   font-weight: 400;
   font-size: 0.64rem;
   line-height: 1.3;
+  overflow-wrap: break-word;
 }
 
 .orc-params-sticky {
@@ -6695,7 +6733,6 @@ table.data-table.orc-faixas-comerciais-table .th-sort-label {
   background: #f3f6fb;
 }
 
-.orc-params-qtde,
 .orc-params-valor,
 .orc-params-resultado {
   text-align: right;
@@ -6704,7 +6741,12 @@ table.data-table.orc-faixas-comerciais-table .th-sort-label {
 }
 
 .orc-params-qtde {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
   font-weight: 600;
+  white-space: normal;
+  overflow-wrap: break-word;
+  line-height: 1.25;
 }
 
 .orc-params-grid--subtotal .orc-params-cell {
@@ -6786,12 +6828,22 @@ table.data-table.orc-faixas-comerciais-table .th-sort-label {
 }
 
 .orc-params-totais-titulo {
+  position: sticky;
+  left: 0;
+  z-index: 3;
+  width: max-content;
+  max-width: 100%;
   margin: 0.65rem 0 0.28rem;
   padding: 0 0.4rem;
   font-size: 0.76rem;
+  background: #fff;
 }
 
 .orc-params-totais-divider {
+  position: sticky;
+  left: 0;
+  width: auto;
+  max-width: 100%;
   height: 2px;
   margin: 0 0.4rem;
   background: rgba(26, 53, 104, 0.12);
@@ -6805,6 +6857,7 @@ table.data-table.orc-faixas-comerciais-table .th-sort-label {
 .orc-params-total-valor {
   text-align: right;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .orc-params-grid--totais-destaque .orc-params-cell {
