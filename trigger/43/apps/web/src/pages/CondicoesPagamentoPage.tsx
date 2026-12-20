@@ -4,14 +4,19 @@ import { PageHeader } from '../components/PageHeader';
 import { StatusPill } from '../components/StatusPill';
 import { api, type CondicaoPagamentoSugestao } from '../lib/api';
 import { useAuth } from '../lib/auth';
+import { readQuery } from '../lib/listQuery';
+import { useDraftFromApplied, useListSearchParams } from '../lib/useListScreen';
 
 export function CondicoesPagamentoPage() {
   const { hasAnyPermission, empresaId } = useAuth();
   const canWrite = hasAnyPermission('condicao_pagamento.escrever', 'parceiro.escrever', 'compras.escrever');
+  const { params, patch } = useListSearchParams();
 
   const [rows, setRows] = useState<CondicaoPagamentoSugestao[]>([]);
-  const [q, setQ] = useState('');
-  const [somenteAtivos, setSomenteAtivos] = useState(false);
+  const qApplied = readQuery(params, 'q');
+  const somenteAtivos = params.get('ativos') === '1';
+  const [q, setQ] = useDraftFromApplied(qApplied);
+  const [ativosDraft, setAtivosDraft] = useState(somenteAtivos);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<number | null>(null);
@@ -23,17 +28,15 @@ export function CondicoesPagamentoPage() {
   const [message, setMessage] = useState('');
   const autoSeedTried = useRef(false);
 
-  const load = useCallback(async (opts?: { q?: string; ativos?: boolean }) => {
+  const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const params = new URLSearchParams();
-      const query = opts?.q ?? q;
-      const ativos = opts?.ativos ?? somenteAtivos;
-      if (query.trim()) params.set('q', query.trim());
-      if (ativos) params.set('ativos', '1');
+      const apiParams = new URLSearchParams();
+      if (qApplied) apiParams.set('q', qApplied);
+      if (somenteAtivos) apiParams.set('ativos', '1');
 
-      const qs = params.toString();
+      const qs = apiParams.toString();
       const res = await api.get<{ data: CondicaoPagamentoSugestao[] }>(
         `/condicoes-pagamento-sugestoes${qs ? `?${qs}` : ''}`,
       );
@@ -44,13 +47,21 @@ export function CondicoesPagamentoPage() {
     } finally {
       setLoading(false);
     }
-  }, [q, somenteAtivos]);
+  }, [qApplied, somenteAtivos]);
+
+  useEffect(() => {
+    setAtivosDraft(somenteAtivos);
+  }, [somenteAtivos]);
 
   useEffect(() => {
     if (!empresaId) return;
     autoSeedTried.current = false;
-    void load();
   }, [empresaId]);
+
+  useEffect(() => {
+    if (!empresaId) return;
+    void load();
+  }, [empresaId, load]);
 
   useEffect(() => {
     if (!empresaId || !canWrite || loading || autoSeedTried.current || error) return;
@@ -74,7 +85,7 @@ export function CondicoesPagamentoPage() {
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
     setEditingId(null);
-    void load();
+    patch({ q: q.trim() || null, ativos: ativosDraft ? '1' : null });
   };
 
   const stats = useMemo(() => {
@@ -192,8 +203,8 @@ export function CondicoesPagamentoPage() {
               <label className="nat-check">
                 <input
                   type="checkbox"
-                  checked={somenteAtivos}
-                  onChange={(e) => setSomenteAtivos(e.target.checked)}
+                  checked={ativosDraft}
+                  onChange={(e) => setAtivosDraft(e.target.checked)}
                 />
                 Só ativos
               </label>

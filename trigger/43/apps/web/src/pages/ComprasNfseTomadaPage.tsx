@@ -7,6 +7,7 @@ import {
   type NfsePrestador,
 } from '../components/NfsePrestadorCadastroCard';
 import { PageHeader } from '../components/PageHeader';
+import { VoltarLink } from '../components/VoltarLink';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { formatCurrency, formatDate } from '../lib/format';
@@ -130,9 +131,10 @@ export function ComprasNfseTomadaPage() {
         title={nota.numero ? `NFS-e ${nota.numero}` : 'NFS-e tomada'}
         description="Confira o prestador, a natureza e o vencimento. O título aparece em Contas a pagar para você baixar."
         actions={
-          <Link to="/compras/nfse-tomadas" className="btn btn-secondary">
-            Voltar à caixa
-          </Link>
+          <VoltarLink
+            fallback={nota.situacao === 'VINCULADA' ? '/compras/nfse-vinculadas' : '/compras/nfse-tomadas'}
+            fallbackLabel={nota.situacao === 'VINCULADA' ? 'Voltar às vinculadas' : 'Voltar à caixa'}
+          />
         }
       />
       {erro ? <p className="form-error">{erro}</p> : null}

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { PageHeader } from '../components/PageHeader';
 import { SortableTh } from '../components/SortableTh';
 import { StatusPill } from '../components/StatusPill';
@@ -9,6 +9,8 @@ import { OC_LISTA_STATUSES, ocStatusLabel } from '../lib/comprasUi';
 import { formatCurrency, formatDate } from '../lib/format';
 import { PeriodoFiltro } from '../components/PeriodoFiltro';
 import { appendPeriodo, hasPeriodo, type PeriodoRange } from '../lib/periodo';
+import { periodPatch, readDateQuery, readQuery, resolvePeriodFromUrl } from '../lib/listQuery';
+import { useDraftFromApplied, useListSearchParams } from '../lib/useListScreen';
 import { useTableSort } from '../lib/useTableSort';
 
 type StatusTab = '' | (typeof OC_LISTA_STATUSES)[number];
@@ -48,20 +50,24 @@ function emptyMessage(status: StatusTab, q: string, de: string, ate: string): st
 export function ComprasOrdensPage() {
   const { hasPermission } = useAuth();
   const navigate = useNavigate();
-  const [searchParams, setSearchParams] = useSearchParams();
+  const { params, patch } = useListSearchParams();
   const [ordens, setOrdens] = useState<OrdemCompra[]>([]);
-  const [q, setQ] = useState('');
-  const [de, setDe] = useState('');
-  const [ate, setAte] = useState('');
-  const [status, setStatusState] = useState<StatusTab>(() => parseStatusTab(searchParams.get('status')));
+  const status = parseStatusTab(params.get('status'));
+  const qApplied = readQuery(params, 'q');
+  const periodo = resolvePeriodFromUrl(params);
+  const de = periodo.de;
+  const ate = periodo.ate;
+  const [q, setQ] = useDraftFromApplied(qApplied);
+  const [deDraft, setDeDraft] = useState(de);
+  const [ateDraft, setAteDraft] = useState(ate);
   const [loading, setLoading] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
-  const { sorted, sorts, sortKey, sortDir, requestSort } = useTableSort(ordens, SORT);
+  const { sorted, sorts, sortKey, sortDir, requestSort } = useTableSort(ordens, SORT, { syncUrl: true });
 
-  const setPeriodo = (next: PeriodoRange) => {
-    setDe(next.de);
-    setAte(next.ate);
-  };
+  useEffect(() => {
+    setDeDraft(de);
+    setAteDraft(ate);
+  }, [de, ate]);
 
   const load = useCallback(async (search?: string, st?: string, deVal?: string, ateVal?: string) => {
     setLoading(true);
@@ -85,45 +91,36 @@ export function ComprasOrdensPage() {
   }, []);
 
   useEffect(() => {
-    const raw = searchParams.get('status');
+    const raw = params.get('status');
     if (raw && !parseStatusTab(raw)) {
-      setSearchParams(
-        (prev) => {
-          const p = new URLSearchParams(prev);
-          p.delete('status');
-          return p;
-        },
-        { replace: true },
-      );
+      patch({ status: null });
+      return;
     }
-    void load(undefined, status || undefined, de, ate);
-    // Carga inicial (aba vinda da URL). Trocas de aba/busca disparam load à parte.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    if (params.get('de') && !readDateQuery(params, 'de')) {
+      patch({ de: null });
+      return;
+    }
+    if (params.get('ate') && !readDateQuery(params, 'ate')) {
+      patch({ ate: null });
+      return;
+    }
+    void load(qApplied, status || undefined, de, ate);
+  }, [params, patch, load, qApplied, status, de, ate]);
 
   const setStatus = (next: StatusTab) => {
     if (next === status) return;
-    setStatusState(next);
-    setSearchParams(
-      (prev) => {
-        const p = new URLSearchParams(prev);
-        if (next) p.set('status', next);
-        else p.delete('status');
-        return p;
-      },
-      { replace: true },
-    );
-    void load(q, next || undefined, de, ate);
+    patch({ status: next || null });
   };
 
   const handleSearch = (e: FormEvent) => {
     e.preventDefault();
-    void load(q, status || undefined, de, ate);
+    patch({ q: q.trim() || null });
   };
 
   const applyPeriodo = (next: PeriodoRange) => {
-    setPeriodo(next);
-    void load(q, status || undefined, next.de, next.ate);
+    setDeDraft(next.de);
+    setAteDraft(next.ate);
+    patch(periodPatch(next));
   };
 
   return (
@@ -170,9 +167,12 @@ export function ComprasOrdensPage() {
           </div>
           <PeriodoFiltro
             idPrefix="ordens-compra"
-            de={de}
-            ate={ate}
-            onChange={setPeriodo}
+            de={deDraft}
+            ate={ateDraft}
+            onChange={(next) => {
+              setDeDraft(next.de);
+              setAteDraft(next.ate);
+            }}
             onApply={applyPeriodo}
           />
           <button type="submit" className="btn btn-secondary">

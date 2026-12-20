@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { PageHeader } from '../components/PageHeader';
+import { VoltarLink } from '../components/VoltarLink';
 import { RegistroMetaStrip, type RegistroAutoria } from '../components/RegistroMetaStrip';
 import { ApiError, api, type BemPatrimonial, type CessaoBem, type Departamento, type Parceiro } from '../lib/api';
 import { ParceiroCombobox } from '../components/ParceiroCombobox';
@@ -319,9 +320,7 @@ export function PatrimonioFormPage() {
       <>
         <PageHeader title="Bem patrimonial" description="Não encontrado" />
         <div className="alert alert-error">{error || 'Bem patrimonial não encontrado.'}</div>
-        <Link to="/patrimonio" className="btn btn-secondary">
-          Voltar à lista
-        </Link>
+        <VoltarLink fallback="/patrimonio" fallbackLabel="Voltar à lista" />
       </>
     );
   }
@@ -338,9 +337,7 @@ export function PatrimonioFormPage() {
         description="Controle gerencial do ativo — depreciação oficial permanece com o contador."
         actions={
           <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-            <Link to="/patrimonio" className="btn btn-secondary">
-              Voltar
-            </Link>
+            <VoltarLink fallback="/patrimonio" />
             {!isNew && id && (
               <a
                 href={`/patrimonio/${id}/ficha`}

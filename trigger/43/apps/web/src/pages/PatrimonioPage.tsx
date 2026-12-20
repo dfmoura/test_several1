@@ -7,6 +7,8 @@ import { api, type BemPatrimonial } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { formatCurrency, formatDate } from '../lib/format';
 import { bemCategoriaLabel, bemStatusLabel } from '../lib/patrimonio';
+import { readQuery } from '../lib/listQuery';
+import { useDraftFromApplied, useListSearchParams } from '../lib/useListScreen';
 import { useTableSort } from '../lib/useTableSort';
 
 const CATEGORIAS = [
@@ -36,23 +38,27 @@ const SORT = {
 export function PatrimonioPage() {
   const { hasPermission } = useAuth();
   const navigate = useNavigate();
+  const { params, patch } = useListSearchParams();
   const [bens, setBens] = useState<BemPatrimonial[]>([]);
-  const [q, setQ] = useState('');
-  const [categoria, setCategoria] = useState('');
-  const [status, setStatus] = useState('');
+  const qApplied = readQuery(params, 'q');
+  const categoriaApplied = readQuery(params, 'categoria');
+  const statusApplied = readQuery(params, 'status');
+  const [q, setQ] = useDraftFromApplied(qApplied);
+  const [categoria, setCategoria] = useDraftFromApplied(categoriaApplied);
+  const [status, setStatus] = useDraftFromApplied(statusApplied);
   const [loading, setLoading] = useState(true);
   const [seeding, setSeeding] = useState(false);
   const [message, setMessage] = useState('');
-  const { sorted, sorts, sortKey, sortDir, requestSort } = useTableSort(bens, SORT);
+  const { sorted, sorts, sortKey, sortDir, requestSort } = useTableSort(bens, SORT, { syncUrl: true });
 
   const load = async (search?: string, cat?: string, st?: string) => {
     setLoading(true);
     try {
-      const params = new URLSearchParams();
-      if (search) params.set('q', search);
-      if (cat) params.set('categoria', cat);
-      if (st) params.set('status', st);
-      const qs = params.toString();
+      const apiParams = new URLSearchParams();
+      if (search) apiParams.set('q', search);
+      if (cat) apiParams.set('categoria', cat);
+      if (st) apiParams.set('status', st);
+      const qs = apiParams.toString();
       const res = await api.get<{ data: BemPatrimonial[] }>(`/bens${qs ? `?${qs}` : ''}`);
       setBens(res.data);
     } finally {
@@ -61,12 +67,17 @@ export function PatrimonioPage() {
   };
 
   useEffect(() => {
-    void load();
-  }, []);
+    void load(qApplied, categoriaApplied, statusApplied);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [qApplied, categoriaApplied, statusApplied]);
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
-    void load(q, categoria, status);
+    patch({
+      q: q.trim() || null,
+      categoria: categoria || null,
+      status: status || null,
+    });
   };
 
   const handleSeedModelo = async () => {
@@ -85,7 +96,7 @@ export function PatrimonioPage() {
             ? 'Modelo já estava gerado. Edite os bens para refletir a operação.'
             : 'Não há grupos hora-máquina ativos no catálogo ORC. Cadastre a máquina no catálogo e tente de novo.',
       );
-      await load(q, categoria, status);
+      await load(qApplied, categoriaApplied, statusApplied);
     } finally {
       setSeeding(false);
     }

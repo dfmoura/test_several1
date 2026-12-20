@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { FormHelp } from '../components/FormHelp';
 import { IconMapPin } from '../components/NavIcons';
 import { PageHeader } from '../components/PageHeader';
@@ -14,6 +14,8 @@ import {
   papelLabel,
   parceiroPosicaoStatus,
 } from '../lib/format';
+import { readQuery } from '../lib/listQuery';
+import { useDraftFromApplied, useListSearchParams } from '../lib/useListScreen';
 import { useTableSort } from '../lib/useTableSort';
 
 const PAPEIS = [
@@ -99,18 +101,19 @@ function tooltipPosicao(
 export function ParceirosPage() {
   const { hasPermission, empresaId, empresas } = useAuth();
   const navigate = useNavigate();
-  const [searchParams, setSearchParams] = useSearchParams();
+  const { params, patch } = useListSearchParams();
   const canWrite = hasPermission('parceiro.escrever');
   const origemEmp = empresas.find((e) => e.id === empresaId);
   const empresaTemOrigem = Boolean(origemEmp?.origem_latitude && origemEmp?.origem_longitude);
 
   const [parceiros, setParceiros] = useState<Parceiro[]>([]);
-  const [q, setQ] = useState('');
-  const [papel, setPapelState] = useState<PapelTab>(() => parsePapelTab(searchParams.get('papel')));
+  const papel = parsePapelTab(params.get('papel'));
+  const qApplied = readQuery(params, 'q');
+  const [q, setQ] = useDraftFromApplied(qApplied);
   const [loading, setLoading] = useState(true);
   const [geoBusyId, setGeoBusyId] = useState<number | null>(null);
   const [geoFlash, setGeoFlash] = useState<{ tipo: 'ok' | 'erro'; texto: string } | null>(null);
-  const { sorted, sorts, sortKey, sortDir, requestSort } = useTableSort(parceiros, SORT);
+  const { sorted, sorts, sortKey, sortDir, requestSort } = useTableSort(parceiros, SORT, { syncUrl: true });
 
   const load = useCallback(async (search?: string, papelFilter?: string) => {
     setLoading(true);
@@ -128,29 +131,22 @@ export function ParceirosPage() {
   }, []);
 
   useEffect(() => {
-    void load(undefined, papel || undefined);
-    // Carga inicial (aba vinda da URL). Trocas de aba/busca disparam load à parte.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    const raw = params.get('papel');
+    if (raw && !parsePapelTab(raw)) {
+      patch({ papel: null });
+      return;
+    }
+    void load(qApplied, papel || undefined);
+  }, [params, patch, load, qApplied, papel]);
 
   const setPapel = (next: PapelTab) => {
     if (next === papel) return;
-    setPapelState(next);
-    setSearchParams(
-      (prev) => {
-        const p = new URLSearchParams(prev);
-        if (next) p.set('papel', next);
-        else p.delete('papel');
-        return p;
-      },
-      { replace: true },
-    );
-    void load(q, next || undefined);
+    patch({ papel: next || null });
   };
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
-    void load(q, papel || undefined);
+    patch({ q: q.trim() || null });
   };
 
   const atualizarPosicao = async (p: Parceiro) => {

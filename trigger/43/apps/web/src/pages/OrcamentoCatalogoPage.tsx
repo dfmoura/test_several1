@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { FormHelp } from '../components/FormHelp';
 import { PageHeader } from '../components/PageHeader';
 import { SortableTh } from '../components/SortableTh';
@@ -7,6 +7,7 @@ import { StatusPill } from '../components/StatusPill';
 import { ApiError, api, fiscalConsulta, type AtivacaoData, type OrcCatalogoResumo, type ProdutoGrupo } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { bemStatusLabel } from '../lib/patrimonio';
+import { useSearchTab } from '../lib/useSearchTab';
 import { useTableSort } from '../lib/useTableSort';
 
 type TabId =
@@ -19,6 +20,26 @@ type TabId =
   | 'tinta'
   | 'perdas'
   | 'embalagem';
+
+const CATALOGO_TAB_IDS: readonly TabId[] = [
+  'papeis',
+  'acabamentos',
+  'trocas',
+  'maquinas',
+  'matriz',
+  'parametros',
+  'tinta',
+  'perdas',
+  'embalagem',
+];
+
+function parseCatalogoTab(raw: string | null): TabId {
+  return raw && (CATALOGO_TAB_IDS as readonly string[]).includes(raw) ? (raw as TabId) : 'papeis';
+}
+
+function catalogoTabSlug(tab: TabId): string | null {
+  return tab === 'papeis' ? null : tab;
+}
 
 type PapelRow = {
   id: number;
@@ -177,11 +198,7 @@ export function OrcamentoCatalogoPage() {
   const { hasPermission } = useAuth();
   const canSeePatrimonio = hasPermission('patrimonio.ler');
   const canWritePatrimonio = hasPermission('patrimonio.escrever');
-  const [searchParams, setSearchParams] = useSearchParams();
-  const tabFromUrl = searchParams.get('tab');
-  const initialTab: TabId =
-    tabFromUrl && TABS.some((t) => t.id === tabFromUrl) ? (tabFromUrl as TabId) : 'papeis';
-  const [tab, setTab] = useState<TabId>(initialTab);
+  const [tab, setTab] = useSearchTab(parseCatalogoTab, catalogoTabSlug);
   const [resumo, setResumo] = useState<OrcCatalogoResumo | null>(null);
   const [papeis, setPapeis] = useState<PapelRow[]>([]);
   const [acabamentos, setAcabamentos] = useState<AcabamentoRow[]>([]);
@@ -386,7 +403,6 @@ export function OrcamentoCatalogoPage() {
               setTab(t.id);
               setShowNew(false);
               setMessage('');
-              setSearchParams(t.id === 'papeis' ? {} : { tab: t.id }, { replace: true });
             }}
           >
             {t.label}

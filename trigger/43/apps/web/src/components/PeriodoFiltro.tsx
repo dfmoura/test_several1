@@ -99,7 +99,11 @@ export function PeriodoFiltro({ idPrefix, de, ate, onChange, onApply }: PeriodoF
               id={`${idPrefix}-de`}
               type="date"
               value={de}
-              onChange={(e) => onChange({ de: e.target.value, ate })}
+              onChange={(e) => {
+                const next = { de: e.target.value, ate };
+                onChange(next);
+                onApply(next);
+              }}
             />
           </div>
           <div className="form-group">
@@ -108,7 +112,11 @@ export function PeriodoFiltro({ idPrefix, de, ate, onChange, onApply }: PeriodoF
               id={`${idPrefix}-ate`}
               type="date"
               value={ate}
-              onChange={(e) => onChange({ de, ate: e.target.value })}
+              onChange={(e) => {
+                const next = { de, ate: e.target.value };
+                onChange(next);
+                onApply(next);
+              }}
             />
           </div>
         </div>

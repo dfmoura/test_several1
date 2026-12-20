@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
+import { ListHomeLink } from '../components/ListHomeLink';
 import { PageHeader } from '../components/PageHeader';
 import { StatusPill } from '../components/StatusPill';
 import {
@@ -120,9 +121,9 @@ export function ComprasCotacoesPage() {
         title="Cotações"
         description="COT- compara fornecedores. Pule esta etapa quando houver preço homologado e vá direto à OC."
         actions={
-          <Link to="/compras/ordens" className="btn btn-secondary">
+          <ListHomeLink to="/compras/ordens" className="btn btn-secondary">
             Ordens de compra
-          </Link>
+          </ListHomeLink>
         }
       />
 

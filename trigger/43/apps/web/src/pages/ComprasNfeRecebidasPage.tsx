@@ -1,17 +1,15 @@
 import { useEffect, useState, type FormEvent, type KeyboardEvent } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { ListHomeLink } from '../components/ListHomeLink';
 import { PageHeader } from '../components/PageHeader';
 import { SortableTh } from '../components/SortableTh';
 import { api, type NfeEntradaLista } from '../lib/api';
 import { formatCnpjCpf, formatCurrency, formatDate } from '../lib/format';
 import { buildReturnState } from '../lib/navReturn';
 import { appendPeriodo, currentMonthRange, hasPeriodo } from '../lib/periodo';
+import { periodPatch, readQuery, resolvePeriodFromUrl } from '../lib/listQuery';
+import { useDraftFromApplied, useListSearchParams } from '../lib/useListScreen';
 import { useTableSort } from '../lib/useTableSort';
-
-const NFE_VINCULADAS_RETURN = buildReturnState(
-  '/compras/nfe-recebidas',
-  'Voltar às NF-e vinculadas',
-);
 
 const SORT = {
   emissao: (n: NfeEntradaLista) => n.data_emissao,
@@ -30,14 +28,24 @@ function activateRow(e: KeyboardEvent, go: () => void) {
 
 export function ComprasNfeRecebidasPage() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const { params, patch } = useListSearchParams();
   const mesAtual = currentMonthRange();
+  const nfeReturn = buildReturnState(
+    `${location.pathname}${location.search}`,
+    'Voltar às NF-e vinculadas',
+  );
   const [rows, setRows] = useState<NfeEntradaLista[]>([]);
-  const [q, setQ] = useState('');
-  const [de, setDe] = useState(mesAtual.de);
-  const [ate, setAte] = useState(mesAtual.ate);
+  const qApplied = readQuery(params, 'q');
+  const periodo = resolvePeriodFromUrl(params, mesAtual);
+  const de = periodo.de;
+  const ate = periodo.ate;
+  const [q, setQ] = useDraftFromApplied(qApplied);
+  const [deDraft, setDeDraft] = useState(de);
+  const [ateDraft, setAteDraft] = useState(ate);
   const [loading, setLoading] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
-  const { sorted, sorts, sortKey, sortDir, requestSort } = useTableSort(rows, SORT);
+  const { sorted, sorts, sortKey, sortDir, requestSort } = useTableSort(rows, SORT, { syncUrl: true });
 
   const load = async (search?: string, deVal?: string, ateVal?: string) => {
     setLoading(true);
@@ -59,13 +67,18 @@ export function ComprasNfeRecebidasPage() {
   };
 
   useEffect(() => {
-    void load(undefined, de, ate);
+    setDeDraft(de);
+    setAteDraft(ate);
+  }, [de, ate]);
+
+  useEffect(() => {
+    void load(qApplied, de, ate);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [qApplied, de, ate]);
 
   const handleSearch = (e: FormEvent) => {
     e.preventDefault();
-    void load(q, de, ate);
+    patch({ q: q.trim() || null, ...periodPatch({ de: deDraft, ate: ateDraft }, true) });
   };
 
   return (
@@ -76,16 +89,16 @@ export function ComprasNfeRecebidasPage() {
         description="Espelho das notas já vinculadas à OC — não é a caixa do fisco."
         actions={
           <>
-            <Link
+            <ListHomeLink
               to="/compras/nfe-destinadas"
               className="btn btn-secondary"
               title="Caixa — notas carregadas do fisco, ainda sem vínculo ou em andamento"
             >
               Caixa de NF-e
-            </Link>
-            <Link to="/compras/ordens" className="btn btn-secondary">
+            </ListHomeLink>
+            <ListHomeLink to="/compras/ordens" className="btn btn-secondary">
               Ordens de compra
-            </Link>
+            </ListHomeLink>
           </>
         }
       />
@@ -104,11 +117,11 @@ export function ComprasNfeRecebidasPage() {
           </div>
           <div className="form-group">
             <label htmlFor="nfe-vinculadas-de">De</label>
-            <input id="nfe-vinculadas-de" type="date" value={de} onChange={(e) => setDe(e.target.value)} />
+            <input id="nfe-vinculadas-de" type="date" value={deDraft} onChange={(e) => setDeDraft(e.target.value)} />
           </div>
           <div className="form-group">
             <label htmlFor="nfe-vinculadas-ate">Até</label>
-            <input id="nfe-vinculadas-ate" type="date" value={ate} onChange={(e) => setAte(e.target.value)} />
+            <input id="nfe-vinculadas-ate" type="date" value={ateDraft} onChange={(e) => setAteDraft(e.target.value)} />
           </div>
           <button type="submit" className="btn btn-secondary">
             Filtrar
@@ -122,12 +135,12 @@ export function ComprasNfeRecebidasPage() {
             <div className="loading">Carregando…</div>
           ) : sorted.length === 0 ? (
             <div className="empty-state">
-              {hasPeriodo(de, ate) || q.trim()
+              {hasPeriodo(de, ate) || qApplied
                 ? 'Nenhuma NF-e vinculada neste período.'
                 : 'Nenhuma NF-e vinculada.'}{' '}
-              O espelho nasce quando a <Link to="/compras/ordens">ordem de compra</Link> é
+              O espelho nasce quando a <ListHomeLink to="/compras/ordens">ordem de compra</ListHomeLink> é
               recebida com XML. Notas carregadas do fisco ainda sem vínculo ficam na{' '}
-              <Link to="/compras/nfe-destinadas">Caixa de NF-e</Link>.
+              <ListHomeLink to="/compras/nfe-destinadas">Caixa de NF-e</ListHomeLink>.
             </div>
           ) : (
             <table className="data-table">
@@ -215,7 +228,7 @@ export function ComprasNfeRecebidasPage() {
                         {n.ordem_compra?.id ? (
                           <Link
                             to={`/compras/ordens/${n.ordem_compra.id}`}
-                            state={NFE_VINCULADAS_RETURN}
+                            state={nfeReturn}
                           >
                             {n.ordem_compra.codigo}
                           </Link>

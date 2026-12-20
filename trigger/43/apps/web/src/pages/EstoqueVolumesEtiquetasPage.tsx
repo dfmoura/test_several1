@@ -3,6 +3,7 @@ import QRCode from 'qrcode';
 import { Link, useSearchParams } from 'react-router-dom';
 import { PageHeader } from '../components/PageHeader';
 import { EstoqueModuleNav } from '../components/EstoqueModuleNav';
+import { ListHomeLink } from '../components/ListHomeLink';
 import { VolumeEtiquetaSheet } from '../components/VolumeEtiquetaSheet';
 import { api, ApiError } from '../lib/api';
 import {
@@ -124,19 +125,19 @@ export function EstoqueVolumesEtiquetasPage() {
               </Link>
             ) : null}
             {movimentoId && isAjuste ? (
-              <Link className="btn btn-secondary" to="/estoque/ajustes">
+              <ListHomeLink className="btn btn-secondary" to="/estoque/ajustes">
                 Ajustes
-              </Link>
+              </ListHomeLink>
             ) : null}
-            <Link className="btn btn-secondary" to="/estoque">
+            <ListHomeLink className="btn btn-secondary" to="/estoque">
               Estoque
-            </Link>
-            <Link
+            </ListHomeLink>
+            <ListHomeLink
               className={semEndereco ? 'btn btn-primary' : 'btn btn-secondary'}
               to="/estoque/guardar"
             >
               Guardar no local
-            </Link>
+            </ListHomeLink>
             <button
               type="button"
               className={`btn no-print ${semEndereco ? 'btn-secondary' : 'btn-primary'}`}

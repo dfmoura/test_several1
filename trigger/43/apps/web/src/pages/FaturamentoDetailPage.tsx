@@ -7,6 +7,7 @@ import { StatusPill } from '../components/StatusPill';
 import { DocumentoFiscalPreviaCard } from '../components/DocumentoFiscalPrevia';
 import { FiscalPendenciasBlock } from '../components/FiscalPendenciasBlock';
 import { ParceiroCombobox } from '../components/ParceiroCombobox';
+import { ListHomeLink } from '../components/ListHomeLink';
 import { VoltarLink } from '../components/VoltarLink';
 import { api, type Faturamento, type Parceiro } from '../lib/api';
 import { useAuth } from '../lib/auth';
@@ -306,9 +307,9 @@ export function FaturamentoDetailPage() {
             fat.status === 'CONFIRMADO' &&
             fat.pedido.status &&
             ['FATURADO', 'EM_ENTREGA', 'ENTREGUE', 'ENCERRADO'].includes(fat.pedido.status) ? (
-              <Link to="/expedicao" className="btn btn-secondary">
+              <ListHomeLink to="/expedicao" className="btn btn-secondary">
                 Expedição
-              </Link>
+              </ListHomeLink>
             ) : null}
             {fat &&
             fatTemNfeParaEventoSefaz(fat) &&

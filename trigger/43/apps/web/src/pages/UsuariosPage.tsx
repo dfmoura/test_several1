@@ -15,6 +15,8 @@ import {
 } from '../lib/usuarios';
 import { useTableSort } from '../lib/useTableSort';
 import { sessaoAcessoUsuariosHint } from '../lib/sessaoAcesso';
+import { readQuery } from '../lib/listQuery';
+import { useListSearchParams } from '../lib/useListScreen';
 
 type Mode = 'closed' | 'create' | 'edit';
 
@@ -66,8 +68,11 @@ export function UsuariosPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
-  const [query, setQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'TODOS' | 'ATIVO' | 'INATIVO'>('TODOS');
+  const { params, patch } = useListSearchParams();
+  const query = readQuery(params, 'q');
+  const statusRaw = readQuery(params, 'status').toUpperCase();
+  const statusFilter: 'TODOS' | 'ATIVO' | 'INATIVO' =
+    statusRaw === 'ATIVO' || statusRaw === 'INATIVO' ? statusRaw : 'TODOS';
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
 
   const colaboradoresDisponiveis = useMemo(() => colaboradores, [colaboradores]);
@@ -98,7 +103,7 @@ export function UsuariosPage() {
     sortKey,
     sortDir,
     requestSort,
-  } = useTableSort(filteredUsers, USER_SORT);
+  } = useTableSort(filteredUsers, USER_SORT, { syncUrl: true });
 
   const load = async () => {
     setLoading(true);
@@ -608,7 +613,7 @@ export function UsuariosPage() {
               <input
                 id="user-q"
                 value={query}
-                onChange={(e) => setQuery(e.target.value)}
+                onChange={(e) => patch({ q: e.target.value || null })}
                 placeholder="Nome, e-mail, código ou perfil"
               />
             </div>
@@ -617,9 +622,10 @@ export function UsuariosPage() {
               <select
                 id="user-status"
                 value={statusFilter}
-                onChange={(e) =>
-                  setStatusFilter(e.target.value as 'TODOS' | 'ATIVO' | 'INATIVO')
-                }
+                onChange={(e) => {
+                  const next = e.target.value as 'TODOS' | 'ATIVO' | 'INATIVO';
+                  patch({ status: next === 'TODOS' ? null : next });
+                }}
               >
                 <option value="TODOS">Todos</option>
                 <option value="ATIVO">Ativos</option>

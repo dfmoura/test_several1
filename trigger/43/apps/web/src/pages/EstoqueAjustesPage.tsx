@@ -55,6 +55,8 @@ import {
   type ModoCodigoVolume,
 } from '../lib/volumeCodigoSequencia';
 import { useTableSort } from '../lib/useTableSort';
+import { periodPatch, resolvePeriodFromUrl } from '../lib/listQuery';
+import { useListSearchParams } from '../lib/useListScreen';
 
 const AJUSTES_SORT = {
   aju: (a: EstoqueAjuste) => a.codigo,
@@ -554,12 +556,19 @@ export function EstoqueAjustesPage() {
   const [error, setError] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const [de, setDe] = useState('');
-  const [ate, setAte] = useState('');
-  const [statusFiltro, setStatusFiltro] = useState('PENDENTE');
+  const { params, patch } = useListSearchParams();
+  const statusRaw = params.get('status');
+  const statusFiltro = statusRaw == null ? 'PENDENTE' : statusRaw === 'tudo' ? '' : statusRaw;
+  const periodo = resolvePeriodFromUrl(params);
+  const de = periodo.de;
+  const ate = periodo.ate;
+  const [deDraft, setDeDraft] = useState(de);
+  const [ateDraft, setAteDraft] = useState(ate);
+  const [statusDraft, setStatusDraft] = useState(statusFiltro);
   const { sorted, sorts, sortKey, sortDir, requestSort } = useTableSort(ajustes, AJUSTES_SORT, {
     initialKey: 'aju',
     initialDir: 'desc',
+    syncUrl: true,
   });
 
   const [produto, setProduto] = useState<Produto | null>(null);
@@ -740,7 +749,7 @@ export function EstoqueAjustesPage() {
     setQtdeContada(qtySub(qtdeSistema, somaBaixas(baixas)));
   }, [usaVolumesBaixa, baixas, qtdeSistema]);
 
-  const load = async () => {
+  const load = useCallback(async () => {
     setLoading(true);
     try {
       const qs = new URLSearchParams();
@@ -764,11 +773,17 @@ export function EstoqueAjustesPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [statusFiltro, de, ate]);
+
+  useEffect(() => {
+    setDeDraft(de);
+    setAteDraft(ate);
+    setStatusDraft(statusFiltro);
+  }, [de, ate, statusFiltro]);
 
   useEffect(() => {
     void load();
-  }, []);
+  }, [load]);
 
   useEffect(() => {
     if (selectedId == null) return;
@@ -2199,7 +2214,7 @@ export function EstoqueAjustesPage() {
           <div className="estoque-ajustes-toolbar">
             <div className="form-group">
               <label>Situação</label>
-              <select value={statusFiltro} onChange={(e) => setStatusFiltro(e.target.value)}>
+              <select value={statusDraft} onChange={(e) => setStatusDraft(e.target.value)}>
                 <option value="PENDENTE">Pendentes (fila)</option>
                 <option value="">Todas</option>
                 <option value="APROVADO">Aprovados</option>
@@ -2209,14 +2224,24 @@ export function EstoqueAjustesPage() {
             </div>
             <div className="form-group">
               <label>De</label>
-              <input type="date" value={de} onChange={(e) => setDe(e.target.value)} />
+              <input type="date" value={deDraft} onChange={(e) => setDeDraft(e.target.value)} />
             </div>
             <div className="form-group">
               <label>Até</label>
-              <input type="date" value={ate} onChange={(e) => setAte(e.target.value)} />
+              <input type="date" value={ateDraft} onChange={(e) => setAteDraft(e.target.value)} />
             </div>
             <div className="form-group">
-              <button type="button" className="btn btn-secondary" onClick={() => void load()}>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() =>
+                  patch({
+                    status:
+                      statusDraft === 'PENDENTE' ? null : statusDraft === '' ? 'tudo' : statusDraft,
+                    ...periodPatch({ de: deDraft, ate: ateDraft }),
+                  })
+                }
+              >
                 Filtrar
               </button>
             </div>

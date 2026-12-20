@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import QRCode from 'qrcode';
-import { Link } from 'react-router-dom';
 import { PageHeader } from '../components/PageHeader';
 import { EstoqueModuleNav } from '../components/EstoqueModuleNav';
+import { ListHomeLink } from '../components/ListHomeLink';
 import { VaoEtiquetaSheet } from '../components/VaoEtiquetaSheet';
 import { api, ApiError, type EstoqueEndereco } from '../lib/api';
 import { localCodigoCombina } from '../lib/estoqueUi';
@@ -99,12 +99,12 @@ export function EstoqueEnderecosEtiquetasPage() {
         description="Código L#### bem legível + QR END para Guardar. Cole no endereço físico."
         actions={
           <>
-            <Link className="btn btn-secondary" to="/estoque">
+            <ListHomeLink className="btn btn-secondary" to="/estoque">
               Estoque
-            </Link>
-            <Link className="btn btn-secondary" to="/estoque/guardar">
+            </ListHomeLink>
+            <ListHomeLink className="btn btn-secondary" to="/estoque/guardar">
               Guardar volume
-            </Link>
+            </ListHomeLink>
             <button type="button" className="btn btn-primary no-print" onClick={() => window.print()}>
               Imprimir
             </button>
@@ -148,7 +148,7 @@ export function EstoqueEnderecosEtiquetasPage() {
             </button>
             <p className="muted" style={{ margin: 0, flex: 1 }}>
               {filtrados.length} etiqueta(s). Cole no local. Depois, em{' '}
-              <Link to="/estoque/guardar">Guardar</Link>, leia o QR do volume e o QR deste local.
+              <ListHomeLink to="/estoque/guardar">Guardar</ListHomeLink>, leia o QR do volume e o QR deste local.
             </p>
           </div>
           <p className="vol-etiqueta-print-hint">

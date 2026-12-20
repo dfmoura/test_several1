@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   IconAlertCircle,
   IconBan,
@@ -27,9 +27,9 @@ import { useAuth } from '../lib/auth';
 import { formatCurrency, formatDate } from '../lib/format';
 import { buildReturnState } from '../lib/navReturn';
 import { appendPeriodo, currentYearRange } from '../lib/periodo';
+import { periodPatch, readQuery, resolvePeriodFromUrl } from '../lib/listQuery';
+import { useDraftFromApplied, useListSearchParams } from '../lib/useListScreen';
 import { useTableSort } from '../lib/useTableSort';
-
-const DFE_CAIXA_RETURN = buildReturnState('/compras/nfe-destinadas', 'Voltar à caixa');
 
 const SORT = {
   emissao: (d: DfeDocumento) => d.data_emissao,
@@ -247,14 +247,24 @@ function CadastroStatusIcon({
 
 export function ComprasNfeDestinadasPage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { hasPermission } = useAuth();
+  const { params, patch } = useListSearchParams();
   const anoCorrente = currentYearRange();
+  const caixaReturn = buildReturnState(
+    `${location.pathname}${location.search}`,
+    'Voltar à caixa',
+  );
   const [docs, setDocs] = useState<DfeDocumento[]>([]);
   const [sync, setSync] = useState<DfeSyncEstado | null>(null);
-  const [q, setQ] = useState('');
-  const [situacao, setSituacao] = useState('');
-  const [de, setDe] = useState(anoCorrente.de);
-  const [ate, setAte] = useState(anoCorrente.ate);
+  const qApplied = readQuery(params, 'q');
+  const situacao = readQuery(params, 'situacao');
+  const periodo = resolvePeriodFromUrl(params, anoCorrente);
+  const de = periodo.de;
+  const ate = periodo.ate;
+  const [q, setQ] = useDraftFromApplied(qApplied);
+  const [deDraft, setDeDraft] = useState(de);
+  const [ateDraft, setAteDraft] = useState(ate);
   const [loading, setLoading] = useState(true);
   const [listaErro, setListaErro] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
@@ -275,7 +285,7 @@ export function ComprasNfeDestinadasPage() {
   const [cadastroPreview, setCadastroPreview] = useState<ParceiroPreviewRow | null>(null);
   const [cadastroBusy, setCadastroBusy] = useState(false);
   const pollRef = useRef<number | null>(null);
-  const { sorted, sorts, sortKey, sortDir, requestSort } = useTableSort(docs, SORT);
+  const { sorted, sorts, sortKey, sortDir, requestSort } = useTableSort(docs, SORT, { syncUrl: true });
   const podeEscrever = hasPermission('compras.escrever');
   const podeParceiro = hasPermission('parceiro.escrever');
 
@@ -313,10 +323,15 @@ export function ComprasNfeDestinadasPage() {
   };
 
   useEffect(() => {
-    void load(undefined, undefined, de, ate);
+    setDeDraft(de);
+    setAteDraft(ate);
+  }, [de, ate]);
+
+  useEffect(() => {
+    void load(qApplied, situacao, de, ate);
     return () => stopPoll();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [load]);
+  }, [load, qApplied, situacao, de, ate]);
 
   useEffect(() => {
     if (sync?.sync_status !== 'RUNNING') {
@@ -326,14 +341,18 @@ export function ComprasNfeDestinadasPage() {
     }
     if (pollRef.current != null) return;
     pollRef.current = window.setInterval(() => {
-      void load(q, situacao, de, ate);
+      void load(qApplied, situacao, de, ate);
     }, 2500);
     return () => stopPoll();
-  }, [sync?.sync_status, load, q, situacao, de, ate]);
+  }, [sync?.sync_status, load, qApplied, situacao, de, ate]);
 
   const handleSearch = (e: FormEvent) => {
     e.preventDefault();
-    void load(q, situacao, de, ate);
+    patch({
+      q: q.trim() || null,
+      situacao: situacao || null,
+      ...periodPatch({ de: deDraft, ate: ateDraft }, true),
+    });
   };
 
   const handleAtualizar = async () => {
@@ -343,7 +362,7 @@ export function ComprasNfeDestinadasPage() {
     try {
       const res = await api.post<{ data: DfeSyncEstado }>('/dfe-sync', {});
       setSync(res.data);
-      void load(q, situacao, de, ate);
+      void load(qApplied, situacao, de, ate);
     } catch (err: unknown) {
       if (err instanceof ApiError) {
         setSyncErro(err.details?.sync?.[0] ?? err.message);
@@ -387,7 +406,7 @@ export function ComprasNfeDestinadasPage() {
         setAcaoErro(res.data.erros.map((e) => `${e.arquivo}: ${e.motivo}`).join(' · '));
       }
       setDepositoMsg(msg);
-      void load(q, situacao, de, ate);
+      void load(qApplied, situacao, de, ate);
     } catch (err: unknown) {
       if (err instanceof ApiError) {
         const detalhe =
@@ -458,8 +477,8 @@ export function ComprasNfeDestinadasPage() {
       const ocIdCriada = res.data.ordem_compra.id;
       const dfeId = res.data.documento?.id ?? montarDoc.id;
       fecharMontarOc();
-      void load(q, situacao, de, ate);
-      navigate(`/compras/ordens/${ocIdCriada}?dfe=${dfeId}`, { state: DFE_CAIXA_RETURN });
+      void load(qApplied, situacao, de, ate);
+      navigate(`/compras/ordens/${ocIdCriada}?dfe=${dfeId}`, { state: caixaReturn });
     } catch (err) {
       setAcaoErro(
         err instanceof ApiError
@@ -498,7 +517,7 @@ export function ComprasNfeDestinadasPage() {
         ordem_compra_id: Number(ocId),
       });
       setAmarrarDoc(null);
-      navigate(`/compras/ordens/${ocId}?dfe=${amarrarDoc.id}`, { state: DFE_CAIXA_RETURN });
+      navigate(`/compras/ordens/${ocId}?dfe=${amarrarDoc.id}`, { state: caixaReturn });
     } catch (err) {
       setAcaoErro(err instanceof ApiError ? err.details?.dfe?.[0] ?? err.message : 'Falha ao amarrar.');
     } finally {
@@ -511,7 +530,7 @@ export function ComprasNfeDestinadasPage() {
     setAcaoErro(null);
     try {
       await api.post(`/dfe-documentos/${doc.id}/buscar-xml`, {});
-      void load(q, situacao, de, ate);
+      void load(qApplied, situacao, de, ate);
     } catch (err) {
       setAcaoErro(err instanceof ApiError ? err.details?.dfe?.[0] ?? err.message : 'Falha ao buscar XML.');
     } finally {
@@ -545,7 +564,7 @@ export function ComprasNfeDestinadasPage() {
     setAcaoErro(null);
     try {
       await api.post(`/dfe-documentos/${doc.id}/desamarrar`, {});
-      void load(q, situacao, de, ate);
+      void load(qApplied, situacao, de, ate);
     } catch (err) {
       setAcaoErro(
         err instanceof ApiError ? err.details?.dfe?.[0] ?? err.message : 'Falha ao desvincular.',
@@ -560,7 +579,7 @@ export function ComprasNfeDestinadasPage() {
     setAcaoErro(null);
     try {
       await api.post(`/dfe-documentos/${doc.id}/sem-interesse`, {});
-      void load(q, situacao, de, ate);
+      void load(qApplied, situacao, de, ate);
     } catch (err) {
       setAcaoErro(err instanceof ApiError ? err.details?.dfe?.[0] ?? err.message : 'Falha ao marcar.');
     } finally {
@@ -631,7 +650,7 @@ export function ComprasNfeDestinadasPage() {
     try {
       await api.post(path, {});
       fecharCadastro();
-      void load(q, situacao, de, ate);
+      void load(qApplied, situacao, de, ate);
     } catch (err) {
       const key = cadastroPapel === 'fornecedor' ? 'fornecedor' : 'transportador';
       setAcaoErro(
@@ -796,16 +815,16 @@ export function ComprasNfeDestinadasPage() {
           />
           <label className="nfe-destinadas-date">
             <span>De</span>
-            <input type="date" value={de} onChange={(e) => setDe(e.target.value)} />
+            <input type="date" value={deDraft} onChange={(e) => setDeDraft(e.target.value)} />
           </label>
           <label className="nfe-destinadas-date">
             <span>Até</span>
-            <input type="date" value={ate} onChange={(e) => setAte(e.target.value)} />
+            <input type="date" value={ateDraft} onChange={(e) => setAteDraft(e.target.value)} />
           </label>
           <select
             className="nfe-destinadas-select nfe-destinadas-select--situacao"
             value={situacao}
-            onChange={(e) => setSituacao(e.target.value)}
+            onChange={(e) => patch({ situacao: e.target.value || null })}
             aria-label="Situação"
           >
             <option value="">Todas as situações</option>
@@ -1217,7 +1236,7 @@ export function ComprasNfeDestinadasPage() {
                         {d.ordem_compra ? (
                           <Link
                             to={`/compras/ordens/${d.ordem_compra.id}?dfe=${d.id}`}
-                            state={DFE_CAIXA_RETURN}
+                            state={caixaReturn}
                           >
                             {d.ordem_compra.codigo}
                           </Link>

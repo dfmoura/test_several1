@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import { ListHomeLink } from '../components/ListHomeLink';
 import { InsumoSkuCombobox, type InsumoSkuOpcao } from '../components/InsumoSkuCombobox';
 import { PedidoItemFichaCabecalho } from '../components/PedidoFichaSheet';
 import { SeparacaoVolumesOverlay } from '../components/SeparacaoVolumesOverlay';
@@ -222,9 +223,9 @@ export function EstoqueSeparacaoChaoPage() {
   return (
     <div className="page">
       <div className="pick-toolbar">
-        <Link className="btn btn-secondary btn-sm" to="/estoque/separacoes">
+        <ListHomeLink className="btn btn-secondary btn-sm" to="/estoque/separacoes">
           Fila
-        </Link>
+        </ListHomeLink>
         {detalhe?.pedido_id ? (
           <Link className="btn btn-secondary btn-sm" to={`/pedidos/${detalhe.pedido_id}`}>
             Pedido

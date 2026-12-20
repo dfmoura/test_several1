@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { PageHeader } from '../components/PageHeader';
 import { EstoqueModuleNav } from '../components/EstoqueModuleNav';
+import { ListHomeLink } from '../components/ListHomeLink';
 import { SortableTh } from '../components/SortableTh';
 import { StatusPill } from '../components/StatusPill';
 import { api, type EstoqueRetiradaCard, type EstoqueRetiradasFila } from '../lib/api';
@@ -56,13 +57,13 @@ export function EstoqueRetiradasPage() {
         description="Material na prateleira para a OP — confirme e sai do estoque."
         actions={
           <>
-            <Link className="btn btn-secondary" to="/estoque">
+            <ListHomeLink className="btn btn-secondary" to="/estoque">
               Saldos
-            </Link>
+            </ListHomeLink>
             {hasPermission('producao.ler') ? (
-              <Link className="btn btn-secondary" to="/ordens-producao">
+              <ListHomeLink className="btn btn-secondary" to="/ordens-producao">
                 Ordens de produção
-              </Link>
+              </ListHomeLink>
             ) : null}
           </>
         }
@@ -114,7 +115,7 @@ function Secao({
   acao: string | null;
   nota?: string;
 }) {
-  const { sorted, sorts, sortKey, sortDir, requestSort } = useTableSort(cards, SORT);
+  const { sorted, sorts, sortKey, sortDir, requestSort } = useTableSort(cards, SORT, { syncUrl: true });
   return (
     <div className="card" style={{ marginBottom: '1rem' }}>
       <div className="card-body">

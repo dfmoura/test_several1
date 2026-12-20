@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { PageHeader } from '../components/PageHeader';
 import { EstoqueModuleNav } from '../components/EstoqueModuleNav';
+import { ListHomeLink } from '../components/ListHomeLink';
 import { EstoqueQrFilaPanel } from '../components/EstoqueQrFilaPanel';
 import { useEstoqueQrFila } from '../hooks/useEstoqueQrFila';
 import { api, ApiError, type EstoqueLote } from '../lib/api';
@@ -124,9 +125,9 @@ export function EstoqueGuardarPage() {
         description={descricao}
         actions={
           <>
-            <Link className="btn btn-secondary" to="/estoque">
+            <ListHomeLink className="btn btn-secondary" to="/estoque">
               Estoque
-            </Link>
+            </ListHomeLink>
             <Link className="btn btn-secondary" to="/estoque/enderecos/etiquetas">
               Etiquetas dos locais
             </Link>

@@ -1,6 +1,8 @@
 import type { MouseEvent } from 'react';
 import { useEffect } from 'react';
 import type { NavigateFunction } from 'react-router-dom';
+import { getEmpresaId } from './api';
+import { resolveListHref } from './listView';
 
 /**
  * Ficha cadastral = aba satélite de impressão/PDF.
@@ -38,7 +40,7 @@ export function voltarDaFicha(navigate: NavigateFunction, cadastroPath: string):
 
   window.setTimeout(() => {
     if (!window.closed) {
-      navigate(cadastroPath);
+      navigate(resolveListHref(cadastroPath, getEmpresaId()));
     }
   }, 100);
 }

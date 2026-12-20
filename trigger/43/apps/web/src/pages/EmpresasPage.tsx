@@ -46,6 +46,7 @@ import {
   phoneInputDigits,
 } from '../lib/format';
 import { ieStatusLabel } from '../lib/parceiroFiscal';
+import { useSearchTab } from '../lib/useSearchTab';
 import { useTableSort } from '../lib/useTableSort';
 
 type ContaForm = {
@@ -112,6 +113,38 @@ const TABS = [
   'Certificado A1',
 ] as const;
 type Tab = (typeof TABS)[number];
+
+const EMPRESA_TAB_SLUG: Record<Tab, string | null> = {
+  Identificação: null,
+  Atividades: 'atividades',
+  Endereço: 'endereco',
+  Contato: 'contato',
+  Contas: 'contas',
+  Sócios: 'socios',
+  Histórico: 'historico',
+  'Perfil fiscal': 'perfil-fiscal',
+  Operação: 'operacao',
+  'Certificado A1': 'a1',
+};
+
+function parseEmpresaTab(raw: string | null): Tab {
+  const slug = (raw ?? '').trim().toLowerCase();
+  if (!slug) return 'Identificação';
+  if (slug === 'a1' || slug === 'certificado-a1' || slug === 'certificado') {
+    return 'Certificado A1';
+  }
+  const found = TABS.find((t) => EMPRESA_TAB_SLUG[t] === slug || t.toLowerCase() === slug);
+  return found ?? 'Identificação';
+}
+
+function empresaTabSlug(tab: Tab): string | null {
+  return EMPRESA_TAB_SLUG[tab];
+}
+
+function isCertificadoDeepLink(raw: string | null): boolean {
+  const slug = (raw ?? '').trim().toLowerCase();
+  return slug === 'a1' || slug === 'certificado-a1' || slug === 'certificado';
+}
 
 type PerfilFiscalDiagnostico = {
   crt: number;
@@ -369,13 +402,13 @@ function applyCnpjToForm(form: EmpresaForm, d: CnpjConsulta): EmpresaForm {
 
 export function EmpresasPage() {
   const { hasPermission, maxEmpresas, empresaId, refresh, setEmpresa } = useAuth();
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
+  const [tab, setTab] = useSearchTab(parseEmpresaTab, empresaTabSlug);
   const canEdit = hasPermission('empresas.gerir');
   const [empresas, setEmpresas] = useState<Empresa[]>([]);
   const [selected, setSelected] = useState<Empresa | null>(null);
   const [form, setForm] = useState<EmpresaForm | null>(null);
   const [consulta, setConsulta] = useState<CnpjConsulta | null>(null);
-  const [tab, setTab] = useState<Tab>('Identificação');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [consulting, setConsulting] = useState<'cnpj' | 'cep' | 'geo' | null>(null);
@@ -539,12 +572,30 @@ export function EmpresasPage() {
     }
   };
 
-  const openEdit = (emp: Empresa, initialTab: Tab = 'Identificação') => {
+  const writeEmpresaQuery = (empId: number | null, nextTab?: Tab) => {
+    setParams(
+      (prev) => {
+        const p = new URLSearchParams(prev);
+        if (empId == null) p.delete('emp');
+        else p.set('emp', String(empId));
+        if (nextTab !== undefined) {
+          const slug = empresaTabSlug(nextTab);
+          if (!slug) p.delete('tab');
+          else p.set('tab', slug);
+        }
+        return p;
+      },
+      { replace: true },
+    );
+  };
+
+  const openEdit = (emp: Empresa, initialTab: Tab = 'Identificação', syncUrl = true) => {
     selectedIdRef.current = emp.id;
     setSelected(emp);
     setForm(toForm(emp));
     setConsulta(null);
-    setTab(initialTab);
+    if (syncUrl) writeEmpresaQuery(emp.id, initialTab);
+    else if (tab !== initialTab) setTab(initialTab);
     setCnpjUnlocked(!emp.cnpj);
     setMessage('');
     setError('');
@@ -578,20 +629,26 @@ export function EmpresasPage() {
   };
 
   useEffect(() => {
-    if (openedFromQuery.current || loading || empresas.length === 0) {
+    if (loading || empresas.length === 0) {
       return;
     }
-    const tabQuery = (params.get('tab') ?? '').toLowerCase();
-    if (tabQuery !== 'a1' && tabQuery !== 'certificado-a1' && tabQuery !== 'certificado') {
+    const empRaw = params.get('emp');
+    const empFromUrl = empRaw ? Number(empRaw) : NaN;
+    if (Number.isFinite(empFromUrl) && empFromUrl > 0) {
+      if (selected?.id === empFromUrl) return;
+      const emp = empresas.find((e) => e.id === empFromUrl);
+      if (emp) openEdit(emp, tab, false);
       return;
     }
+    if (openedFromQuery.current) return;
+    if (!isCertificadoDeepLink(params.get('tab'))) return;
     const emp = empresas.find((e) => e.id === empresaId) ?? empresas[0];
-    if (!emp) {
-      return;
-    }
+    if (!emp) return;
     openedFromQuery.current = true;
     openEdit(emp, 'Certificado A1');
-  }, [loading, empresas, empresaId, params]);
+    // openEdit is recreated each render; URL + lista são a fonte.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading, empresas, empresaId, params, selected?.id, tab]);
 
   const uploadCertificadoA1 = async () => {
     if (!selected || !canEdit) return;
@@ -865,6 +922,7 @@ export function EmpresasPage() {
       const restantes = empresas.filter((e) => e.id !== excluidaId);
       setEmpresas(restantes);
       setSelected(null);
+      writeEmpresaQuery(null, 'Identificação');
       setForm(null);
       setConsulta(null);
       setCert(null);
@@ -970,7 +1028,7 @@ export function EmpresasPage() {
                       type="button"
                       className={`empresas-rail-item${active ? ' is-active' : ''}`}
                       aria-current={active ? 'true' : undefined}
-                      onClick={() => openEdit(emp)}
+                      onClick={() => openEdit(emp, 'Identificação')}
                     >
                       <div className="empresas-rail-item-top">
                         <strong>{emp.codigo}</strong>

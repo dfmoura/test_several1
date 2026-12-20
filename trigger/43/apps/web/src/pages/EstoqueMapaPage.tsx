@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import { Link } from 'react-router-dom';
 import { PageHeader } from '../components/PageHeader';
 import { EstoqueModuleNav } from '../components/EstoqueModuleNav';
+import { ListHomeLink } from '../components/ListHomeLink';
 import { IconTag } from '../components/NavIcons';
 import { LocalSaldoCampo, type LocalSaldo } from '../components/LocalSaldoCampo';
 import { SortableTh } from '../components/SortableTh';
@@ -19,6 +20,8 @@ import { localCodigoCombina } from '../lib/estoqueUi';
 import { formatQty } from '../lib/format';
 import { useTableSort } from '../lib/useTableSort';
 import { formatVolumeDimensao } from '../lib/volumeEtiquetaPrint';
+import { readQuery } from '../lib/listQuery';
+import { useListSearchParams } from '../lib/useListScreen';
 
 const LOCAIS_INICIAIS = 72;
 const DOTS_MAX = 6;
@@ -105,6 +108,7 @@ function linhasDoLocal(
 export function EstoqueMapaPage() {
   const { hasPermission } = useAuth();
   const canWrite = hasPermission('estoque.escrever');
+  const { params, patch } = useListSearchParams();
   const [locais, setLocais] = useState<EstoqueMapaLocal[]>([]);
   const [nomeados, setNomeados] = useState<EstoqueMapaNomeado[]>([]);
   const [resumo, setResumo] = useState<EstoqueMapaResumo | null>(null);
@@ -115,8 +119,8 @@ export function EstoqueMapaPage() {
   const [seeding, setSeeding] = useState(false);
   const [cadastrando, setCadastrando] = useState(false);
   const [inativando, setInativando] = useState(false);
-  const [busca, setBusca] = useState('');
-  const [soOcupados, setSoOcupados] = useState(false);
+  const busca = readQuery(params, 'q');
+  const soOcupados = params.get('ocupados') === '1';
   const [selecionado, setSelecionado] = useState<EstoqueMapaLocal | null>(null);
   const [volumes, setVolumes] = useState<EstoqueLote[]>([]);
   const [loadingVolumes, setLoadingVolumes] = useState(false);
@@ -323,12 +327,12 @@ export function EstoqueMapaPage() {
         description="Ocupação por local. O código é só o número L0001, em sequência."
         actions={
           <>
-            <Link className="btn btn-secondary" to="/estoque">
+            <ListHomeLink className="btn btn-secondary" to="/estoque">
               Saldos
-            </Link>
-            <Link className="btn btn-secondary" to="/estoque/guardar">
+            </ListHomeLink>
+            <ListHomeLink className="btn btn-secondary" to="/estoque/guardar">
               Guardar
-            </Link>
+            </ListHomeLink>
             <Link className="btn btn-secondary" to="/estoque/enderecos/etiquetas">
               Etiquetas
             </Link>
@@ -340,9 +344,9 @@ export function EstoqueMapaPage() {
 
       <p className="estoque-ops-line muted">
         Visão de <strong>ocupação</strong> — saldo oficial continua em{' '}
-        <Link to="/estoque">Saldos</Link>
+        <ListHomeLink to="/estoque">Saldos</ListHomeLink>
         {' · '}
-        <Link to="/estoque/guardar">Guardar volume</Link>
+        <ListHomeLink to="/estoque/guardar">Guardar volume</ListHomeLink>
         {' · '}
         <Link to="/estoque/enderecos/etiquetas">Etiquetas dos locais</Link>
       </p>
@@ -484,7 +488,7 @@ export function EstoqueMapaPage() {
       {resumo && resumo.volumes_sem_local > 0 && (
         <div className="alert alert-warning alert--compact" style={{ marginBottom: '0.75rem' }}>
           {resumo.volumes_sem_local} volume(s) com saldo ainda sem local —{' '}
-          <Link to="/estoque/guardar">Guardar no local</Link>
+          <ListHomeLink to="/estoque/guardar">Guardar no local</ListHomeLink>
           {' · '}
           <Link to="/estoque/lotes/etiquetas?sem_endereco=1">Etiquetas sem local</Link>
         </div>
@@ -497,7 +501,7 @@ export function EstoqueMapaPage() {
             <input
               id="mapa-busca"
               value={busca}
-              onChange={(e) => setBusca(e.target.value)}
+              onChange={(e) => patch({ q: e.target.value || null })}
               placeholder="L0001"
               style={{ width: '9rem' }}
             />
@@ -507,7 +511,7 @@ export function EstoqueMapaPage() {
               id="mapa-ocupados"
               type="checkbox"
               checked={soOcupados}
-              onChange={(e) => setSoOcupados(e.target.checked)}
+              onChange={(e) => patch({ ocupados: e.target.checked ? '1' : null })}
             />
             Só ocupados
           </label>
@@ -732,7 +736,7 @@ export function EstoqueMapaPage() {
                 )}
 
                 <p className="estoque-ops-line muted" style={{ marginTop: '0.75rem', marginBottom: 0 }}>
-                  <Link to="/estoque/guardar">Guardar neste / outro local</Link>
+                  <ListHomeLink to="/estoque/guardar">Guardar neste / outro local</ListHomeLink>
                 </p>
               </div>
             </div>

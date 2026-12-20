@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { VoltarLink } from '../components/VoltarLink';
 import { FormHelp } from '../components/FormHelp';
 import { PageHeader } from '../components/PageHeader';
 import { SortableTh } from '../components/SortableTh';
@@ -53,7 +54,7 @@ export function OpAFecharPage() {
     [fila],
   );
   const total = fila?.resumo.a_fechar ?? fila?.resumo.total ?? cards.length;
-  const { sorted, sorts, sortKey, sortDir, requestSort } = useTableSort(cards, SORT);
+  const { sorted, sorts, sortKey, sortDir, requestSort } = useTableSort(cards, SORT, { syncUrl: true });
 
   return (
     <div className="page">
@@ -69,9 +70,7 @@ export function OpAFecharPage() {
           </span>
         }
         actions={
-          <Link className="btn btn-secondary" to="/ordens-producao">
-            Ordens de produção
-          </Link>
+          <VoltarLink fallback="/ordens-producao" fallbackLabel="Ordens de produção" />
         }
       />
 

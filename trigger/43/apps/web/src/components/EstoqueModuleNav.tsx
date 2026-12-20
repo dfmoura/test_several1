@@ -1,4 +1,6 @@
 import { NavLink, useLocation } from 'react-router-dom';
+import { useAuth } from '../lib/auth';
+import { resolveListHref } from '../lib/listView';
 
 const ITEMS = [
   {
@@ -41,13 +43,14 @@ const ITEMS = [
 /** Navegação do módulo — Saldos · Mapa · Guardar · A buscar · A separar · Inventários · Ajustes. */
 export function EstoqueModuleNav() {
   const { pathname } = useLocation();
+  const { empresaId } = useAuth();
 
   return (
     <nav className="tabs estoque-module-nav" aria-label="Áreas de estoque">
       {ITEMS.map((item) => (
         <NavLink
           key={item.to}
-          to={item.to}
+          to={resolveListHref(item.to, empresaId)}
           className={`tab${item.match(pathname) ? ' active' : ''}`}
         >
           {item.label}

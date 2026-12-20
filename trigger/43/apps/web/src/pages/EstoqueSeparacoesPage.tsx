@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { EstoqueModuleNav } from '../components/EstoqueModuleNav';
+import { ListHomeLink } from '../components/ListHomeLink';
 import { PageHeader } from '../components/PageHeader';
 import { SortableTh } from '../components/SortableTh';
 import { api, type EstoqueSeparacaoCard, type EstoqueSeparacaoFila } from '../lib/api';
@@ -46,7 +47,7 @@ export function EstoqueSeparacoesPage() {
 
   const n = fila?.resumo.a_separar ?? 0;
   const rows = useMemo(() => fila?.a_separar ?? [], [fila]);
-  const { sorted, sorts, sortKey, sortDir, requestSort } = useTableSort(rows, SORT);
+  const { sorted, sorts, sortKey, sortDir, requestSort } = useTableSort(rows, SORT, { syncUrl: true });
 
   return (
     <div className="page">
@@ -55,9 +56,9 @@ export function EstoqueSeparacoesPage() {
         title="A separar"
         description="Revenda a separar — volumes confirmados saem na NF-e."
         actions={
-          <Link className="btn btn-secondary" to="/estoque/retiradas">
+          <ListHomeLink className="btn btn-secondary" to="/estoque/retiradas">
             A buscar
-          </Link>
+          </ListHomeLink>
         }
       />
 

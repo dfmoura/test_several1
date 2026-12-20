@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ExpedicaoLacunas } from '../components/ExpedicaoLacunas';
 import { ExpedicaoPedidoPanel } from '../components/ExpedicaoPedidoPanel';
 import { PageHeader } from '../components/PageHeader';
+import { VoltarLink } from '../components/VoltarLink';
 import { api, type EntregaPreview } from '../lib/api';
 import { entregaVigente, modoEntregaLabel } from '../lib/expedicaoUi';
 
@@ -58,9 +59,7 @@ export function ExpedicaoPrepararPage() {
         }
         actions={
           <div className="btn-row">
-            <Link to="/expedicao" className="btn btn-secondary">
-              Fila
-            </Link>
+            <VoltarLink fallback="/expedicao" fallbackLabel="Fila" />
             {preview?.pedido?.id ? (
               <Link to={`/pedidos/${preview.pedido.id}`} className="btn btn-secondary">
                 {codigo}

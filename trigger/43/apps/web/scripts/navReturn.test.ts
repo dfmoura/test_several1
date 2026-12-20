@@ -59,4 +59,29 @@ describe('navReturn', () => {
       '/compras/nfe-recebidas/9',
     );
   });
+
+  it('aceita caixa com query do recorte', () => {
+    const parsed = parseNavReturn({
+      returnTo: '/compras/nfe-destinadas?q=chave&periodo=tudo',
+    });
+    assert.equal(parsed?.returnTo, '/compras/nfe-destinadas?q=chave&periodo=tudo');
+  });
+
+  it('usa o recorte lembrado quando não há provenance', () => {
+    const r = resolveVoltar('/pedidos', null, 'Voltar', '/pedidos?status=ABERTO');
+    assert.equal(r.to, '/pedidos?status=ABERTO');
+    assert.equal(r.label, 'Voltar');
+  });
+
+  it('provenance vence o recorte lembrado', () => {
+    const st = buildReturnState('/compras/nfe-destinadas?q=nfe', 'Voltar à caixa');
+    const r = resolveVoltar('/compras/ordens', st, 'Voltar', '/compras/ordens?q=oc');
+    assert.equal(r.to, '/compras/nfe-destinadas?q=nfe');
+    assert.equal(r.label, 'Voltar à caixa');
+  });
+
+  it('aceita mapa de facas e cadastros da administração', () => {
+    assert.equal(parseNavReturn({ returnTo: '/mapa-facas?q=90x50' })?.returnTo, '/mapa-facas?q=90x50');
+    assert.equal(parseNavReturn({ returnTo: '/departamentos' })?.returnTo, '/departamentos');
+  });
 });

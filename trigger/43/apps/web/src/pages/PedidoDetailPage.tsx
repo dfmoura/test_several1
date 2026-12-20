@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import { VoltarLink } from '../components/VoltarLink';
 import { FormHelp } from '../components/FormHelp';
 import { PageHeader } from '../components/PageHeader';
 import { StatusPill } from '../components/StatusPill';
@@ -322,9 +323,7 @@ export function PedidoDetailPage() {
         }
         actions={
           <div className="btn-row">
-            <Link to="/pedidos" className="btn btn-secondary">
-              Voltar
-            </Link>
+            <VoltarLink fallback="/pedidos" />
             {pedido ? (
               <>
                 <a

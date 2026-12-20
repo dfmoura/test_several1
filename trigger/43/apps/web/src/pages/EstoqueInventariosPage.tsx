@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { EstoqueModuleNav } from '../components/EstoqueModuleNav';
+import { ListHomeLink } from '../components/ListHomeLink';
 import { PageHeader } from '../components/PageHeader';
 import { SortableTh } from '../components/SortableTh';
 import { StatusPill } from '../components/StatusPill';
@@ -80,6 +81,7 @@ function InventarioList() {
   const { sorted, sorts, sortKey, sortDir, requestSort } = useTableSort(lista, LISTA_SORT, {
     initialKey: 'inicio',
     initialDir: 'desc',
+    syncUrl: true,
   });
 
   const load = async (silent = false) => {
@@ -831,9 +833,9 @@ function InventarioDetail({ id }: { id: number }) {
         actions={
           <div className="btn-row">
             <StatusPill status={invStatusLabel(inv.status)} />
-            <Link to="/estoque/inventarios" className="btn btn-secondary">
+            <ListHomeLink to="/estoque/inventarios" className="btn btn-secondary">
               Lista
-            </Link>
+            </ListHomeLink>
             {canWrite && inv.pode_cancelar ? (
               <button
                 type="button"

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { PageHeader } from '../components/PageHeader';
+import { VoltarLink } from '../components/VoltarLink';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 
@@ -106,9 +107,7 @@ export function OrcamentoComoCalculaPage() {
         description="Regras R1–R20 desta empresa — álgebra fixa, parâmetros editáveis no catálogo."
         actions={
           <div className="btn-row">
-            <Link to="/orcamentos" className="btn btn-secondary">
-              Orçamentos
-            </Link>
+            <VoltarLink fallback="/orcamentos" fallbackLabel="Orçamentos" />
             {canOpenCatalogo ? (
               <Link to="/orcamento-catalogo" className="btn btn-secondary">
                 Catálogo

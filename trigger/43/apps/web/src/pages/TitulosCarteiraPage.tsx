@@ -92,7 +92,7 @@ export function TitulosCarteiraPage({ tipo }: Props) {
   const [contaId, setContaId] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const { sorted, sorts, sortKey, sortDir, requestSort } = useTableSort(titulos, SORT);
+  const { sorted, sorts, sortKey, sortDir, requestSort } = useTableSort(titulos, SORT, { syncUrl: true });
 
   const setFiltro = useCallback(
     (patch: Record<string, string | null>) => {

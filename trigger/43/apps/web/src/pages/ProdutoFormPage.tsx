@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { VoltarLink } from '../components/VoltarLink';
 import { FiscalCombobox, formatCest, formatNcm, type FiscalOption } from '../components/FiscalCombobox';
 import { FormHelp } from '../components/FormHelp';
 import { PageHeader } from '../components/PageHeader';
@@ -29,6 +30,7 @@ import {
   politicaLotePorGrupo,
 } from '../lib/produtoLotePolitica';
 import { DECIMAL_SCALE, decimalStep, familiaLabel, naturezaGrupoLabel } from '../lib/format';
+import { useSearchTab } from '../lib/useSearchTab';
 
 type ExclusaoPreflight = {
   pode_excluir: boolean;
@@ -118,6 +120,14 @@ const UNIDADES_FALLBACK: Array<{ codigo: string; descricao: string; uso?: string
 ];
 
 type TabId = 'comercial' | 'fiscal';
+
+function parseProdutoTab(raw: string | null): TabId {
+  return raw?.trim().toLowerCase() === 'fiscal' ? 'fiscal' : 'comercial';
+}
+
+function produtoTabSlug(tab: TabId): string | null {
+  return tab === 'fiscal' ? 'fiscal' : null;
+}
 
 type FatorSugestao = {
   status: string;
@@ -431,7 +441,7 @@ export function ProdutoFormPage() {
   const canWrite = hasPermission('produto.escrever');
   const canFiscal = hasPermission('produto.fiscal');
 
-  const [tab, setTab] = useState<TabId>('comercial');
+  const [tab, setTab] = useSearchTab(parseProdutoTab, produtoTabSlug);
   const [form, setForm] = useState<ProdutoFormData>(emptyForm());
   const [grupos, setGrupos] = useState<ProdutoGrupo[]>([]);
   const [origens, setOrigens] = useState<Array<{ codigo: string; descricao: string }>>([]);
@@ -1195,9 +1205,7 @@ export function ProdutoFormPage() {
                     : 'Excluir'}
               </button>
             ) : null}
-            <Link to="/produtos" className="btn btn-secondary">
-              Voltar
-            </Link>
+            <VoltarLink fallback="/produtos" />
           </>
         }
       />

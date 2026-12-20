@@ -6,6 +6,8 @@ import { StatusPill } from '../components/StatusPill';
 import { api, type Feriado } from '../lib/api';
 import { formatDate } from '../lib/format';
 import { useAuth } from '../lib/auth';
+import { readQuery } from '../lib/listQuery';
+import { useListSearchParams } from '../lib/useListScreen';
 import { useTableSort } from '../lib/useTableSort';
 
 const TIPOS: Array<{ value: Feriado['tipo']; label: string }> = [
@@ -30,11 +32,14 @@ export function FeriadosPage() {
   const { hasPermission } = useAuth();
   const canWrite = hasPermission('feriado.escrever');
   const anoAtual = new Date().getFullYear();
+  const { params, patch } = useListSearchParams();
 
   const [rows, setRows] = useState<Feriado[]>([]);
-  const [ano, setAno] = useState(anoAtual);
-  const [q, setQ] = useState('');
-  const [somenteAtivos, setSomenteAtivos] = useState(false);
+  const anoRaw = readQuery(params, 'ano');
+  const anoParsed = Number(anoRaw);
+  const ano = Number.isInteger(anoParsed) && anoParsed >= 2000 && anoParsed <= 2100 ? anoParsed : anoAtual;
+  const q = readQuery(params, 'q');
+  const somenteAtivos = params.get('ativos') === '1';
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<number | null>(null);
@@ -43,6 +48,7 @@ export function FeriadosPage() {
   const { sorted, sorts, sortKey, sortDir, requestSort } = useTableSort(rows, SORT, {
     initialKey: 'data',
     initialDir: 'asc',
+    syncUrl: true,
   });
   const [novo, setNovo] = useState({
     data: '',
@@ -58,11 +64,11 @@ export function FeriadosPage() {
     setLoading(true);
     setError(null);
     try {
-      const params = new URLSearchParams();
-      params.set('ano', String(ano));
-      if (q.trim()) params.set('q', q.trim());
-      if (somenteAtivos) params.set('ativos', '1');
-      const res = await api.get<{ data: Feriado[] }>(`/feriados?${params}`);
+      const apiParams = new URLSearchParams();
+      apiParams.set('ano', String(ano));
+      if (q) apiParams.set('q', q);
+      if (somenteAtivos) apiParams.set('ativos', '1');
+      const res = await api.get<{ data: Feriado[] }>(`/feriados?${apiParams}`);
       setRows(res.data);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Falha ao carregar feriados.');
@@ -187,14 +193,17 @@ export function FeriadosPage() {
               max={2100}
               value={ano}
               emptyCommit={anoAtual}
-              onCommit={(v) => setAno(v === '' ? anoAtual : v)}
+              onCommit={(v) => {
+                const next = v === '' ? anoAtual : Number(v);
+                patch({ ano: next === anoAtual ? null : String(next) });
+              }}
             />
           </div>
           <div className="form-group" style={{ flex: 1, minWidth: 200 }}>
             <label>Buscar</label>
             <input
               value={q}
-              onChange={(e) => setQ(e.target.value)}
+              onChange={(e) => patch({ q: e.target.value || null })}
               placeholder="Nome ou tipo"
             />
           </div>
@@ -204,7 +213,7 @@ export function FeriadosPage() {
               <input
                 type="checkbox"
                 checked={somenteAtivos}
-                onChange={(e) => setSomenteAtivos(e.target.checked)}
+                onChange={(e) => patch({ ativos: e.target.checked ? '1' : null })}
               />
               Só ativos
             </label>

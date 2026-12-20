@@ -5,6 +5,8 @@ import { SortableTh } from '../components/SortableTh';
 import { StatusPill } from '../components/StatusPill';
 import { api, type Departamento } from '../lib/api';
 import { useAuth } from '../lib/auth';
+import { readQuery } from '../lib/listQuery';
+import { useDraftFromApplied, useListSearchParams } from '../lib/useListScreen';
 import { useTableSort } from '../lib/useTableSort';
 
 const SORT = {
@@ -16,10 +18,13 @@ const SORT = {
 export function DepartamentosPage() {
   const { hasPermission } = useAuth();
   const canWrite = hasPermission('departamento.escrever');
+  const { params, patch } = useListSearchParams();
 
   const [rows, setRows] = useState<Departamento[]>([]);
-  const [q, setQ] = useState('');
-  const [somenteAtivos, setSomenteAtivos] = useState(false);
+  const qApplied = readQuery(params, 'q');
+  const somenteAtivos = params.get('ativos') === '1';
+  const [q, setQ] = useDraftFromApplied(qApplied);
+  const [ativosDraft, setAtivosDraft] = useState(somenteAtivos);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<number | null>(null);
@@ -29,19 +34,17 @@ export function DepartamentosPage() {
   const [creating, setCreating] = useState(false);
   const [seeding, setSeeding] = useState(false);
   const [message, setMessage] = useState('');
-  const { sorted, sorts, sortKey, sortDir, requestSort } = useTableSort(rows, SORT);
+  const { sorted, sorts, sortKey, sortDir, requestSort } = useTableSort(rows, SORT, { syncUrl: true });
 
-  const load = useCallback(async (opts?: { q?: string; ativos?: boolean }) => {
+  const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const params = new URLSearchParams();
-      const query = opts?.q ?? q;
-      const ativos = opts?.ativos ?? somenteAtivos;
-      if (query.trim()) params.set('q', query.trim());
-      if (ativos) params.set('ativos', '1');
+      const apiParams = new URLSearchParams();
+      if (qApplied) apiParams.set('q', qApplied);
+      if (somenteAtivos) apiParams.set('ativos', '1');
 
-      const qs = params.toString();
+      const qs = apiParams.toString();
       const res = await api.get<{ data: Departamento[] }>(`/departamentos${qs ? `?${qs}` : ''}`);
       setRows(res.data);
     } catch (e) {
@@ -50,16 +53,20 @@ export function DepartamentosPage() {
     } finally {
       setLoading(false);
     }
-  }, [q, somenteAtivos]);
+  }, [qApplied, somenteAtivos]);
+
+  useEffect(() => {
+    setAtivosDraft(somenteAtivos);
+  }, [somenteAtivos]);
 
   useEffect(() => {
     void load();
-  }, []);
+  }, [load]);
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
     setEditingId(null);
-    void load();
+    patch({ q: q.trim() || null, ativos: ativosDraft ? '1' : null });
   };
 
   const stats = useMemo(() => {
@@ -164,8 +171,8 @@ export function DepartamentosPage() {
             <label className="nat-check">
               <input
                 type="checkbox"
-                checked={somenteAtivos}
-                onChange={(e) => setSomenteAtivos(e.target.checked)}
+                checked={ativosDraft}
+                onChange={(e) => setAtivosDraft(e.target.checked)}
               />
               Só ativos
             </label>

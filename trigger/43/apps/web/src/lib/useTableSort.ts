@@ -1,4 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { parseSortParam, patchSearchParams, serializeSortParam } from './listQuery';
 
 export type SortDir = 'asc' | 'desc';
 
@@ -134,11 +136,26 @@ function initialSorts(options?: {
 export function useTableSort<T>(
   rows: readonly T[],
   getters: SortGetters<T>,
-  options?: { initialKey?: string | null; initialDir?: SortDir; initialSorts?: SortSpec[] },
+  options?: {
+    initialKey?: string | null;
+    initialDir?: SortDir;
+    initialSorts?: SortSpec[];
+    /** Listagens: a cadeia vive em `?sort=` para voltar ao mesmo estágio. */
+    syncUrl?: boolean;
+  },
 ): TableSortState & { sorted: T[] } {
-  const [sorts, setSorts] = useState<SortSpec[]>(() => initialSorts(options));
+  const syncUrl = Boolean(options?.syncUrl);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialRef = useRef(initialSorts(options));
+  const [localSorts, setLocalSorts] = useState<SortSpec[]>(() => initialRef.current);
   const gettersRef = useRef(getters);
   gettersRef.current = getters;
+  const allowedKeys = Object.keys(getters);
+
+  const urlSorts = syncUrl
+    ? (parseSortParam(searchParams.get('sort'), allowedKeys) ?? initialRef.current)
+    : null;
+  const sorts = urlSorts ?? localSorts;
 
   const sorted = useMemo(
     () => sortRows(rows, sorts, gettersRef.current),
@@ -146,8 +163,21 @@ export function useTableSort<T>(
   );
 
   const requestSort = useCallback((column: string, gesture?: SortGesture | boolean) => {
-    setSorts((prev) => nextSorts(prev, column, isAdditive(gesture)));
-  }, []);
+    if (syncUrl) {
+      const current =
+        parseSortParam(searchParams.get('sort'), Object.keys(gettersRef.current))
+        ?? initialRef.current;
+      const next = nextSorts(current, column, isAdditive(gesture));
+      const serialized = serializeSortParam(next);
+      const baseline = serializeSortParam(initialRef.current);
+      setSearchParams(
+        (prev) => patchSearchParams(prev, { sort: serialized === baseline ? null : serialized }),
+        { replace: true },
+      );
+      return;
+    }
+    setLocalSorts((prev) => nextSorts(prev, column, isAdditive(gesture)));
+  }, [syncUrl, searchParams, setSearchParams]);
 
   return {
     sorted,

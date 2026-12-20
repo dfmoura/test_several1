@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import { Link, useParams } from 'react-router-dom';
+import { ListHomeLink } from '../components/ListHomeLink';
 import { PageHeader } from '../components/PageHeader';
 import { api, ApiError } from '../lib/api';
 import { formatCurrency, formatDate, formatDateTime, formatQty } from '../lib/format';
@@ -158,12 +159,12 @@ export function EstoqueMovimentoFichaEntradaPage() {
             >
               Etiquetas 50×40
             </Link>
-            <Link className="btn btn-secondary" to="/estoque/guardar">
+            <ListHomeLink className="btn btn-secondary" to="/estoque/guardar">
               Guardar no local
-            </Link>
-            <Link className="btn btn-secondary" to="/estoque">
+            </ListHomeLink>
+            <ListHomeLink className="btn btn-secondary" to="/estoque">
               Estoque
-            </Link>
+            </ListHomeLink>
             <button type="button" className="btn btn-secondary" onClick={() => window.print()}>
               Imprimir ficha A4
             </button>

@@ -37,7 +37,7 @@ export function ExpedicaoPage() {
   const [rows, setRows] = useState<EntregaFilaItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
-  const { sorted, sorts, sortKey, sortDir, requestSort } = useTableSort(rows, SORT);
+  const { sorted, sorts, sortKey, sortDir, requestSort } = useTableSort(rows, SORT, { syncUrl: true });
 
   const load = async () => {
     setLoading(true);

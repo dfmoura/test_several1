@@ -32,6 +32,8 @@ import {
   type FacaPosicaoCodigo,
 } from '../lib/facaPosicao';
 import { onAbrirFichaClick } from '../lib/fichaNav';
+import { readQuery } from '../lib/listQuery';
+import { useListSearchParams } from '../lib/useListScreen';
 import { useTableSort } from '../lib/useTableSort';
 
 type FacaMapa = {
@@ -174,6 +176,7 @@ const EMPTY_NOVA: NovaForm = {
 export function MapasFacasPage() {
   const { hasPermission } = useAuth();
   const canWrite = hasPermission('orcamento.escrever');
+  const { params, patch } = useListSearchParams();
 
   const [resumo, setResumo] = useState<Resumo | null>(null);
   const [items, setItems] = useState<FacaMapa[]>([]);
@@ -185,11 +188,11 @@ export function MapasFacasPage() {
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
 
-  const [q, setQ] = useState('');
-  const [formato, setFormato] = useState('');
-  const [maquina, setMaquina] = useState('');
-  const [soCompletas, setSoCompletas] = useState(false);
-  const [incluirInativas, setIncluirInativas] = useState(false);
+  const q = readQuery(params, 'q');
+  const formato = readQuery(params, 'formato');
+  const maquina = readQuery(params, 'maquina');
+  const soCompletas = params.get('completas') === '1';
+  const incluirInativas = params.get('inativas') === '1';
 
   const [selected, setSelected] = useState<FacaMapa | null>(null);
   const [showNova, setShowNova] = useState(false);
@@ -217,6 +220,7 @@ export function MapasFacasPage() {
       { key: 'maquina', dir: 'asc' },
       { key: 'n_facas', dir: 'asc' },
     ],
+    syncUrl: true,
   });
 
   const formatosLista = mergeVocabulario(FORMATOS_CANONICOS, formatos);
@@ -708,14 +712,14 @@ export function MapasFacasPage() {
           <input
             className="mapa-facas-search"
             value={q}
-            onChange={(e) => setQ(e.target.value)}
+            onChange={(e) => patch({ q: e.target.value || null })}
             placeholder="Buscar medida, largura, cliente, obs., fornecedor, NF…"
             aria-label="Buscar facas"
           />
           <select
             className="mapa-facas-select"
             value={formato}
-            onChange={(e) => setFormato(e.target.value)}
+            onChange={(e) => patch({ formato: e.target.value || null })}
             aria-label="Formato"
           >
             <option value="">Formato · todos</option>
@@ -728,7 +732,7 @@ export function MapasFacasPage() {
           <select
             className="mapa-facas-select"
             value={maquina}
-            onChange={(e) => setMaquina(e.target.value)}
+            onChange={(e) => patch({ maquina: e.target.value || null })}
             aria-label="Máquina"
           >
             <option value="">Máquina · todas</option>
@@ -742,7 +746,7 @@ export function MapasFacasPage() {
             <input
               type="checkbox"
               checked={soCompletas}
-              onChange={(e) => setSoCompletas(e.target.checked)}
+              onChange={(e) => patch({ completas: e.target.checked ? '1' : null })}
             />
             Só completas
           </label>
@@ -750,7 +754,7 @@ export function MapasFacasPage() {
             <input
               type="checkbox"
               checked={incluirInativas}
-              onChange={(e) => setIncluirInativas(e.target.checked)}
+              onChange={(e) => patch({ inativas: e.target.checked ? '1' : null })}
             />
             Incluir inativas
           </label>

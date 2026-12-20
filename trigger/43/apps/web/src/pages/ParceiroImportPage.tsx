@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { PageHeader } from '../components/PageHeader';
+import { VoltarLink } from '../components/VoltarLink';
 import { SortableTh } from '../components/SortableTh';
 import { ApiError, api } from '../lib/api';
 import { formatCnpjCpf } from '../lib/format';
@@ -282,9 +283,7 @@ export function ParceiroImportPage() {
         title="Importar parceiros"
         description="CSV em lote ou fornecedor a partir do XML da NF-e de entrada — simulação sem gravar, depois confirmação"
         actions={
-          <Link to="/parceiros" className="btn btn-secondary">
-            Voltar à lista
-          </Link>
+          <VoltarLink fallback="/parceiros" fallbackLabel="Voltar à lista" />
         }
       />
 
@@ -517,9 +516,11 @@ export function ParceiroImportPage() {
               <button type="button" className="btn btn-secondary" onClick={reset}>
                 Nova importação
               </button>
-              <Link to="/parceiros" className="btn btn-primary">
-                Ir para parceiros
-              </Link>
+              <VoltarLink
+                fallback="/parceiros"
+                fallbackLabel="Ir para parceiros"
+                className="btn btn-primary"
+              />
             </div>
           </div>
         </div>
@@ -542,9 +543,11 @@ export function ParceiroImportPage() {
               <button type="button" className="btn btn-secondary" onClick={reset}>
                 Nova importação
               </button>
-              <Link to="/parceiros" className="btn btn-primary">
-                Ir para parceiros
-              </Link>
+              <VoltarLink
+                fallback="/parceiros"
+                fallbackLabel="Ir para parceiros"
+                className="btn btn-primary"
+              />
             </div>
           </div>
         </div>

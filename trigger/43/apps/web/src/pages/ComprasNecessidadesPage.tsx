@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { ListHomeLink } from '../components/ListHomeLink';
 import { PageHeader } from '../components/PageHeader';
 import { SortableTh } from '../components/SortableTh';
 import { StatusPill } from '../components/StatusPill';
@@ -76,9 +76,9 @@ export function ComprasNecessidadesPage() {
         title="Necessidades de compra"
         description="Demanda leve (NEC-): nasce do estoque mínimo, falta ou PCP — sem requisição burocrática."
         actions={
-          <Link to="/compras/ordens" className="btn btn-secondary">
+          <ListHomeLink to="/compras/ordens" className="btn btn-secondary">
             Ordens de compra
-          </Link>
+          </ListHomeLink>
         }
       />
 

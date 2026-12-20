@@ -4,6 +4,8 @@ import { SortableTh } from '../components/SortableTh';
 import { StatusPill } from '../components/StatusPill';
 import { api, type NaturezaGerencial } from '../lib/api';
 import { useAuth } from '../lib/auth';
+import { readQuery } from '../lib/listQuery';
+import { useDraftFromApplied, useListSearchParams } from '../lib/useListScreen';
 import { useTableSort } from '../lib/useTableSort';
 
 const GRUPO_LABELS: Record<number, string> = {
@@ -174,36 +176,37 @@ function NaturezaRow({
 export function NaturezasGerenciaisPage() {
   const { hasPermission } = useAuth();
   const canWrite = hasPermission('natureza_gerencial.escrever');
+  const { params, patch } = useListSearchParams();
 
   const [tree, setTree] = useState<NaturezaGerencial[]>([]);
   const [gruposMeta, setGruposMeta] = useState<Record<string, string>>({});
-  const [grupo, setGrupo] = useState('');
-  const [q, setQ] = useState('');
-  const [somenteAtivos, setSomenteAtivos] = useState(false);
+  const grupo = readQuery(params, 'grupo');
+  const qApplied = readQuery(params, 'q');
+  const somenteAtivos = params.get('ativos') === '1';
+  const [q, setQ] = useDraftFromApplied(qApplied);
+  const [grupoDraft, setGrupoDraft] = useState(grupo);
+  const [ativosDraft, setAtivosDraft] = useState(somenteAtivos);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [draft, setDraft] = useState<EditDraft>({ nome: '', descricao: '' });
   const [savingId, setSavingId] = useState<number | null>(null);
-  const { sorted, sorts, sortKey, sortDir, requestSort } = useTableSort(tree, SORT);
+  const { sorted, sorts, sortKey, sortDir, requestSort } = useTableSort(tree, SORT, { syncUrl: true });
 
-  const load = useCallback(async (opts?: { grupo?: string; q?: string; ativos?: boolean }) => {
+  const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const params = new URLSearchParams();
-      params.set('formato', 'arvore');
-      const g = opts?.grupo ?? grupo;
-      const query = opts?.q ?? q;
-      const ativos = opts?.ativos ?? somenteAtivos;
-      if (g) params.set('grupo', g);
-      if (query.trim()) params.set('q', query.trim());
-      if (ativos) params.set('ativos', '1');
+      const apiParams = new URLSearchParams();
+      apiParams.set('formato', 'arvore');
+      if (grupo) apiParams.set('grupo', grupo);
+      if (qApplied) apiParams.set('q', qApplied);
+      if (somenteAtivos) apiParams.set('ativos', '1');
 
       const res = await api.get<{
         data: NaturezaGerencial[];
         meta: { grupos: Record<string, string> };
-      }>(`/naturezas-gerenciais?${params.toString()}`);
+      }>(`/naturezas-gerenciais?${apiParams.toString()}`);
 
       setTree(res.data);
       setGruposMeta(res.meta?.grupos ?? {});
@@ -213,16 +216,25 @@ export function NaturezasGerenciaisPage() {
     } finally {
       setLoading(false);
     }
-  }, [grupo, q, somenteAtivos]);
+  }, [grupo, qApplied, somenteAtivos]);
+
+  useEffect(() => {
+    setGrupoDraft(grupo);
+    setAtivosDraft(somenteAtivos);
+  }, [grupo, somenteAtivos]);
 
   useEffect(() => {
     void load();
-  }, []);
+  }, [load]);
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
     setEditingId(null);
-    void load();
+    patch({
+      q: q.trim() || null,
+      grupo: grupoDraft || null,
+      ativos: ativosDraft ? '1' : null,
+    });
   };
 
   const stats = useMemo(() => {
@@ -272,7 +284,7 @@ export function NaturezasGerenciaisPage() {
           </div>
           <div className="form-group" style={{ minWidth: 200 }}>
             <label>Grupo</label>
-            <select value={grupo} onChange={(e) => setGrupo(e.target.value)}>
+            <select value={grupoDraft} onChange={(e) => setGrupoDraft(e.target.value)}>
               <option value="">Todos (1–5)</option>
               {grupoOptions.map(([id, label]) => (
                 <option key={id} value={id}>
@@ -286,8 +298,8 @@ export function NaturezasGerenciaisPage() {
             <label className="nat-check">
               <input
                 type="checkbox"
-                checked={somenteAtivos}
-                onChange={(e) => setSomenteAtivos(e.target.checked)}
+                checked={ativosDraft}
+                onChange={(e) => setAtivosDraft(e.target.checked)}
               />
               Só ativas
             </label>

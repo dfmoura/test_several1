@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
-import { Link, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 import { PageHeader } from '../components/PageHeader';
+import { ListHomeLink } from '../components/ListHomeLink';
 import { VolumeEtiquetaSheet } from '../components/VolumeEtiquetaSheet';
 import { api, ApiError } from '../lib/api';
 import {
@@ -97,12 +98,12 @@ export function EstoqueLoteEtiquetaPage() {
         description={VOLUME_ETIQUETA_PRINT_HINT}
         actions={
           <>
-            <Link className="btn btn-secondary no-print" to="/estoque">
+            <ListHomeLink className="btn btn-secondary no-print" to="/estoque">
               Estoque
-            </Link>
-            <Link className="btn btn-secondary no-print" to="/estoque/guardar">
+            </ListHomeLink>
+            <ListHomeLink className="btn btn-secondary no-print" to="/estoque/guardar">
               Guardar no local
-            </Link>
+            </ListHomeLink>
             <button type="button" className="btn btn-primary no-print" onClick={() => window.print()}>
               Imprimir
             </button>

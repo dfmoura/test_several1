@@ -6,8 +6,9 @@ import {
   useState,
   type FormEvent,
 } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { OcPedidoComposicaoPanel } from '../components/OcPedidoComposicaoPanel';
+import { ListHomeLink } from '../components/ListHomeLink';
 import { PageHeader } from '../components/PageHeader';
 import { ParceiroCombobox } from '../components/ParceiroCombobox';
 import { SortableTh } from '../components/SortableTh';
@@ -71,6 +72,7 @@ export function ComprasReposicaoPage() {
   const { sorted, sorts, sortKey, sortDir, requestSort } = useTableSort(itens, SORT, {
     initialKey: 'faltante',
     initialDir: 'desc',
+    syncUrl: true,
   });
 
   useEffect(() => {
@@ -194,12 +196,12 @@ export function ComprasReposicaoPage() {
         description="Mínimo × saldo × trânsito → OC rascunho."
         actions={
           <div className="btn-row">
-            <Link to="/estoque" className="btn btn-secondary">
+            <ListHomeLink to="/estoque" className="btn btn-secondary">
               Estoque
-            </Link>
-            <Link to="/compras/ordens" className="btn btn-secondary">
+            </ListHomeLink>
+            <ListHomeLink to="/compras/ordens" className="btn btn-secondary">
               Ordens
-            </Link>
+            </ListHomeLink>
           </div>
         }
       />

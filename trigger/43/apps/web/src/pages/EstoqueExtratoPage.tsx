@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { EstoqueModuleNav } from '../components/EstoqueModuleNav';
+import { VoltarLink } from '../components/VoltarLink';
 import { PageHeader } from '../components/PageHeader';
 import { StatusPill } from '../components/StatusPill';
 import { ApiError, api, type EstoqueExtrato } from '../lib/api';
@@ -57,9 +58,7 @@ export function EstoqueExtratoPage() {
         }
         actions={
           <div className="btn-row">
-            <Link to="/estoque" className="btn btn-secondary">
-              Voltar
-            </Link>
+            <VoltarLink fallback="/estoque" />
             {produtoId && hasPermission('produto.ler') ? (
               <Link to={`/produtos/${produtoId}`} className="btn btn-secondary">
                 Cadastro

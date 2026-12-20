@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
+import { VoltarLink } from '../components/VoltarLink';
 import { CondicaoPagamentoInput } from '../components/CondicaoPagamentoInput';
 import { OcPedidoComposicaoPanel } from '../components/OcPedidoComposicaoPanel';
 import { PageHeader } from '../components/PageHeader';
@@ -408,12 +409,7 @@ export function ComprasOrdemFormPage() {
         title={isEdit ? 'Editar ordem de compra' : 'Nova ordem de compra'}
         description={isEdit ? 'Rascunho editável.' : 'Salve em rascunho e envie na ficha.'}
         actions={
-          <Link
-            to={isEdit ? `/compras/ordens/${id}` : '/compras/ordens'}
-            className="btn btn-secondary"
-          >
-            Voltar
-          </Link>
+          <VoltarLink fallback={isEdit ? `/compras/ordens/${id}` : '/compras/ordens'} />
         }
       />
 

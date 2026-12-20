@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { PageHeader } from '../components/PageHeader';
 import { SortableTh } from '../components/SortableTh';
 import { StatusPill } from '../components/StatusPill';
 import { api, type BacklogItem } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { formatDateTime } from '../lib/format';
+import { readQuery } from '../lib/listQuery';
+import { useDraftFromApplied, useListSearchParams } from '../lib/useListScreen';
 import { useTableSort } from '../lib/useTableSort';
 
 type SituacaoFiltro = 'abertos' | 'concluidos' | 'todos';
@@ -21,10 +23,15 @@ const SORT = {
 export function BacklogPage() {
   const { hasGrantedPermission, refresh } = useAuth();
   const canWrite = hasGrantedPermission('backlog.escrever');
+  const { params, patch } = useListSearchParams();
 
   const [rows, setRows] = useState<BacklogItem[]>([]);
-  const [q, setQ] = useState('');
-  const [situacao, setSituacao] = useState<SituacaoFiltro>('abertos');
+  const qApplied = readQuery(params, 'q');
+  const situacaoRaw = readQuery(params, 'situacao');
+  const situacao: SituacaoFiltro =
+    situacaoRaw === 'concluidos' || situacaoRaw === 'todos' ? situacaoRaw : 'abertos';
+  const [q, setQ] = useDraftFromApplied(qApplied);
+  const [situacaoDraft, setSituacaoDraft] = useState<SituacaoFiltro>(situacao);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<number | null>(null);
@@ -37,37 +44,40 @@ export function BacklogPage() {
   const { sorted, sorts, sortKey, sortDir, requestSort } = useTableSort(rows, SORT, {
     initialKey: 'lancada',
     initialDir: 'desc',
+    syncUrl: true,
   });
 
-  const load = useCallback(
-    async (opts?: { q?: string; situacao?: SituacaoFiltro }) => {
-      setLoading(true);
-      setError(null);
-      try {
-        const params = new URLSearchParams();
-        const query = opts?.q ?? q;
-        const sit = opts?.situacao ?? situacao;
-        if (query.trim()) params.set('q', query.trim());
-        if (sit !== 'todos') params.set('situacao', sit);
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const apiParams = new URLSearchParams();
+      if (qApplied) apiParams.set('q', qApplied);
+      if (situacao !== 'todos') apiParams.set('situacao', situacao);
 
-        const qs = params.toString();
-        const res = await api.get<{ data: BacklogItem[] }>(`/backlog${qs ? `?${qs}` : ''}`);
-        setRows(res.data);
-      } catch (e) {
-        setError(e instanceof Error ? e.message : 'Falha ao carregar backlog.');
-        setRows([]);
-      } finally {
-        setLoading(false);
-      }
-    },
-    [q, situacao],
-  );
+      const qs = apiParams.toString();
+      const res = await api.get<{ data: BacklogItem[] }>(`/backlog${qs ? `?${qs}` : ''}`);
+      setRows(res.data);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Falha ao carregar backlog.');
+      setRows([]);
+    } finally {
+      setLoading(false);
+    }
+  }, [qApplied, situacao]);
+
+  useEffect(() => {
+    setSituacaoDraft(situacao);
+  }, [situacao]);
+
+  const filtrosProntos = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
     void (async () => {
       await refresh();
       if (!cancelled) {
+        filtrosProntos.current = true;
         await load();
       }
     })();
@@ -78,11 +88,19 @@ export function BacklogPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  useEffect(() => {
+    if (!filtrosProntos.current) return;
+    void load();
+  }, [load]);
+
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
     setEditingId(null);
     setConcludingId(null);
-    void load();
+    patch({
+      q: q.trim() || null,
+      situacao: situacaoDraft === 'abertos' ? null : situacaoDraft,
+    });
   };
 
   const stats = useMemo(() => {
@@ -202,8 +220,8 @@ export function BacklogPage() {
             <div className="form-group" style={{ minWidth: 160 }}>
               <label>Situação</label>
               <select
-                value={situacao}
-                onChange={(e) => setSituacao(e.target.value as SituacaoFiltro)}
+                value={situacaoDraft}
+                onChange={(e) => setSituacaoDraft(e.target.value as SituacaoFiltro)}
               >
                 <option value="abertos">Abertos</option>
                 <option value="concluidos">Concluídos</option>

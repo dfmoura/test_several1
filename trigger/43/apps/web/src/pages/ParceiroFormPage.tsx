@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useSearchTab } from '../lib/useSearchTab';
+import { VoltarLink } from '../components/VoltarLink';
 import { CnaeAtividadesPanel } from '../components/CnaeAtividadesPanel';
 import { CondicaoPagamentoInput } from '../components/CondicaoPagamentoInput';
 import { FormaPagamentoSelect } from '../components/FormaPagamentoSelect';
@@ -58,6 +60,31 @@ const PJ_ONLY_TABS = ['Atividades', 'Sócios'] as const;
 type BaseTab = (typeof BASE_TABS)[number];
 type PjTab = (typeof PJ_ONLY_TABS)[number];
 type Tab = BaseTab | PjTab;
+
+const PARCEIRO_TAB_SLUG: Record<Tab, string | null> = {
+  Identificação: null,
+  Atividades: 'atividades',
+  Endereço: 'endereco',
+  Entrega: 'entrega',
+  Fiscal: 'fiscal',
+  Sócios: 'socios',
+  Contatos: 'contatos',
+  Classificação: 'classificacao',
+  Financeiro: 'financeiro',
+};
+
+function parseParceiroTab(raw: string | null): Tab {
+  if (!raw) return 'Identificação';
+  const slug = raw.trim().toLowerCase();
+  const found = (Object.keys(PARCEIRO_TAB_SLUG) as Tab[]).find(
+    (t) => PARCEIRO_TAB_SLUG[t] === slug || t.toLowerCase() === slug,
+  );
+  return found ?? 'Identificação';
+}
+
+function parceiroTabSlug(tab: Tab): string | null {
+  return PARCEIRO_TAB_SLUG[tab];
+}
 
 function tabsForTipoPessoa(tipo: string): Tab[] {
   if (tipo === 'PJ') {
@@ -778,7 +805,7 @@ export function ParceiroFormPage() {
   const canCredito = hasPermission('credito.escrever');
   const canBancario = hasPermission('parceiro.bancario');
 
-  const [tab, setTab] = useState<Tab>('Identificação');
+  const [tab, setTab] = useSearchTab(parseParceiroTab, parceiroTabSlug);
   const [form, setForm] = useState<ParceiroFormData>(emptyForm());
   const [vendedorPadraoSel, setVendedorPadraoSel] = useState<ParceiroVinculo | null>(null);
   const [consulta, setConsulta] = useState<CnpjConsulta | null>(null);
@@ -806,7 +833,7 @@ export function ParceiroFormPage() {
     if (!visibleTabs.includes(tab)) {
       setTab('Identificação');
     }
-  }, [visibleTabs, tab]);
+  }, [visibleTabs, tab, setTab]);
 
   useEffect(() => {
     if (isNew) return;
@@ -1505,9 +1532,7 @@ export function ParceiroFormPage() {
       <>
         <PageHeader title="Parceiro" description="Não encontrado" />
         <div className="alert alert-error">{error || 'Parceiro não encontrado.'}</div>
-        <Link to="/parceiros" className="btn btn-secondary">
-          Voltar à lista
-        </Link>
+        <VoltarLink fallback="/parceiros" fallbackLabel="Voltar à lista" />
       </>
     );
   }
@@ -1570,9 +1595,7 @@ export function ParceiroFormPage() {
                 Imprimir ficha
               </a>
             )}
-            <Link to="/parceiros" className="btn btn-secondary">
-              Voltar
-            </Link>
+            <VoltarLink fallback="/parceiros" />
           </>
         }
       />

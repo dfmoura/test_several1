@@ -8,6 +8,8 @@ import { api, fiscalConsulta, type Produto, type ProdutoGrupo } from '../lib/api
 import { useAuth } from '../lib/auth';
 import { onAbrirFichaClick } from '../lib/fichaNav';
 import { familiaLabel, formatUnitPrice } from '../lib/format';
+import { readQuery } from '../lib/listQuery';
+import { useDraftFromApplied, useListSearchParams } from '../lib/useListScreen';
 import { useTableSort } from '../lib/useTableSort';
 
 const FAMILIAS = ['MP', 'EMB', 'REV', 'PA', 'SVC', 'FAC', 'MUC'] as const;
@@ -27,31 +29,35 @@ export function ProdutosPage() {
   const { hasPermission } = useAuth();
   const navigate = useNavigate();
   const canWrite = hasPermission('produto.escrever');
+  const { params, patch } = useListSearchParams();
   const [produtos, setProdutos] = useState<Produto[]>([]);
   const [grupos, setGrupos] = useState<ProdutoGrupo[]>([]);
-  const [q, setQ] = useState('');
-  const [familia, setFamilia] = useState('');
-  const [grupo, setGrupo] = useState('');
+  const qApplied = readQuery(params, 'q');
+  const familiaApplied = readQuery(params, 'familia');
+  const grupoApplied = readQuery(params, 'grupo');
+  const [q, setQ] = useDraftFromApplied(qApplied);
+  const [familia, setFamilia] = useDraftFromApplied(familiaApplied);
+  const [grupo, setGrupo] = useDraftFromApplied(grupoApplied);
   const [loading, setLoading] = useState(true);
-  const { sorted, sorts, sortKey, sortDir, requestSort } = useTableSort(produtos, SORT);
+  const { sorted, sorts, sortKey, sortDir, requestSort } = useTableSort(produtos, SORT, { syncUrl: true });
 
   const fichaGerencialPath = useMemo(() => {
-    const params = new URLSearchParams();
-    if (q.trim()) params.set('q', q.trim());
-    if (familia) params.set('familia', familia);
-    if (grupo) params.set('grupo', grupo);
-    const qs = params.toString();
+    const fichaParams = new URLSearchParams();
+    if (q.trim()) fichaParams.set('q', q.trim());
+    if (familia) fichaParams.set('familia', familia);
+    if (grupo) fichaParams.set('grupo', grupo);
+    const qs = fichaParams.toString();
     return `/produtos/ficha-gerencial${qs ? `?${qs}` : ''}`;
   }, [q, familia, grupo]);
 
   const load = async (search?: string, fam?: string, grp?: string) => {
     setLoading(true);
     try {
-      const params = new URLSearchParams();
-      if (search) params.set('q', search);
-      if (fam) params.set('familia', fam);
-      if (grp) params.set('grupo', grp);
-      const qs = params.toString();
+      const apiParams = new URLSearchParams();
+      if (search) apiParams.set('q', search);
+      if (fam) apiParams.set('familia', fam);
+      if (grp) apiParams.set('grupo', grp);
+      const qs = apiParams.toString();
       const res = await api.get<{ data: Produto[] }>(`/produtos${qs ? `?${qs}` : ''}`);
       setProdutos(res.data);
     } finally {
@@ -60,8 +66,9 @@ export function ProdutosPage() {
   };
 
   useEffect(() => {
-    void load();
-  }, []);
+    void load(qApplied, familiaApplied, grupoApplied);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [qApplied, familiaApplied, grupoApplied]);
 
   useEffect(() => {
     void (async () => {
@@ -79,7 +86,11 @@ export function ProdutosPage() {
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
-    void load(q, familia, grupo);
+    patch({
+      q: q.trim() || null,
+      familia: familia || null,
+      grupo: grupo || null,
+    });
   };
 
   return (

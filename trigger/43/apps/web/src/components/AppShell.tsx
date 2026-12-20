@@ -2,6 +2,7 @@ import type { ComponentType } from 'react';
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, Link, useLocation, useNavigate } from 'react-router-dom';
 import { BrandBar } from './BrandBar';
+import { ListViewSession } from './ListViewSession';
 import { ProductLogo } from './ProductLogo';
 import { TriggerByline } from './TriggerAttribution';
 import {
@@ -28,6 +29,7 @@ import {
 import { useAuth } from '../lib/auth';
 import { api, type AtivacaoData } from '../lib/api';
 import { BRAND } from '../lib/brand';
+import { resolveListHref } from '../lib/listView';
 
 type NavItem = {
   to: string;
@@ -377,7 +379,7 @@ export function AppShell() {
                 return (
                   <NavLink
                     key={item.to}
-                    to={item.to}
+                    to={resolveListHref(item.to, empresaId)}
                     end={item.end ?? false}
                     title={item.title}
                     className={({ isActive }) => {
@@ -522,6 +524,7 @@ export function AppShell() {
 
         <main className="app-content">
           <ContaAcaoBanner state={licenca} />
+          <ListViewSession />
           {/* Remonta a tela ao trocar EMP — listagens e formulários usam o novo contexto. */}
           <Outlet key={empresaId ?? 'sem-empresa'} />
         </main>

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { PageHeader } from '../components/PageHeader';
+import { VoltarLink } from '../components/VoltarLink';
 import { ApiError, api, fiscalConsulta, type ProdutoGrupo } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { familiaLabel, formatCnpjCpf } from '../lib/format';
@@ -237,9 +238,7 @@ export function ProdutoNovoDaNfPage() {
             <Link to="/produtos/novo" className="btn btn-secondary">
               Formulário completo
             </Link>
-            <Link to="/produtos" className="btn btn-secondary">
-              Voltar
-            </Link>
+            <VoltarLink fallback="/produtos" />
           </div>
         }
       />

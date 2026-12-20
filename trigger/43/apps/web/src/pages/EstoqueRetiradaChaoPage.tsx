@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { useParams, useSearchParams } from 'react-router-dom';
+import { ListHomeLink } from '../components/ListHomeLink';
 import { OpKitPainel } from '../components/OpKitPainel';
 import { api, type OrdemProducao } from '../lib/api';
 import { useAuth } from '../lib/auth';
@@ -41,9 +42,9 @@ export function EstoqueRetiradaChaoPage() {
   return (
     <div className="page">
       <div className="pick-toolbar">
-        <Link className="btn btn-secondary btn-sm" to="/estoque/retiradas">
+        <ListHomeLink className="btn btn-secondary btn-sm" to="/estoque/retiradas">
           Fila
-        </Link>
+        </ListHomeLink>
         {op ? (
           <a
             className="btn btn-secondary btn-sm"

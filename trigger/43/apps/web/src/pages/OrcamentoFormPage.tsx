@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { VoltarLink } from '../components/VoltarLink';
 import { CondicaoPagamentoInput } from '../components/CondicaoPagamentoInput';
 import { CondicaoPagamentoPreview } from '../components/CondicaoPagamentoPreview';
 import { FormaPagamentoSelect } from '../components/FormaPagamentoSelect';
@@ -1038,9 +1039,7 @@ export function OrcamentoFormPage() {
                 Imprimir ficha
               </a>
             ) : null}
-            <Link to={isNew ? '/orcamentos' : `/orcamentos/${id}`} className="btn btn-secondary">
-              Voltar
-            </Link>
+            <VoltarLink fallback={isNew ? '/orcamentos' : `/orcamentos/${id}`} />
           </div>
         }
       />

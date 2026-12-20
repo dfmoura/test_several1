@@ -1,4 +1,6 @@
 import { Link, useLocation } from 'react-router-dom';
+import { useAuth } from '../lib/auth';
+import { resolveListHref } from '../lib/listView';
 import { resolveVoltar } from '../lib/navReturn';
 
 type VoltarLinkProps = {
@@ -10,7 +12,8 @@ type VoltarLinkProps = {
 
 /**
  * Botão Voltar semântico: lê returnTo do location.state se válido;
- * senão cai no fallback. Visual idêntico ao Link btn-secondary existente.
+ * senão reabre o último recorte da lista nesta EMP; senão cai no fallback.
+ * Visual idêntico ao Link btn-secondary existente.
  */
 export function VoltarLink({
   fallback,
@@ -18,7 +21,13 @@ export function VoltarLink({
   className = 'btn btn-secondary',
 }: VoltarLinkProps) {
   const location = useLocation();
-  const { to, label } = resolveVoltar(fallback, location.state, fallbackLabel);
+  const { empresaId } = useAuth();
+  const { to, label } = resolveVoltar(
+    fallback,
+    location.state,
+    fallbackLabel,
+    resolveListHref(fallback, empresaId),
+  );
 
   return (
     <Link to={to} className={className}>

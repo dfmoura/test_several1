@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import { VoltarLink } from '../components/VoltarLink';
 import {
   facaDesenhoFromSnapshot,
   OrcamentoFacaDesenho,
@@ -373,9 +374,7 @@ export function OrcamentoDetailPage() {
       <>
         <PageHeader title="Orçamento" description="Não encontrado" />
         {erro ? <p className="form-error">{erro}</p> : null}
-        <Link to="/orcamentos" className="btn btn-secondary">
-          Voltar à lista
-        </Link>
+        <VoltarLink fallback="/orcamentos" fallbackLabel="Voltar à lista" />
       </>
     );
   }
@@ -466,12 +465,10 @@ export function OrcamentoDetailPage() {
         }
         actions={
           <div className="btn-row">
-            <Link
-              to={orc.status === 'CANCELADO' ? '/orcamentos?status=CANCELADO' : '/orcamentos'}
-              className="btn btn-secondary"
-            >
-              Lista
-            </Link>
+            <VoltarLink
+              fallback={orc.status === 'CANCELADO' ? '/orcamentos?status=CANCELADO' : '/orcamentos'}
+              fallbackLabel="Lista"
+            />
             <a
               href={`/orcamentos/${orc.id}/ficha`}
               className="btn btn-secondary"
@@ -952,9 +949,7 @@ export function OrcamentoDetailPage() {
                   Liberado financeiramente, mas o pedido ainda não aparece neste orçamento. Consulte a
                   lista de pedidos pela referência {orc.codigo}.
                 </p>
-                <Link to="/pedidos" className="btn btn-secondary">
-                  Abrir pedidos
-                </Link>
+                <VoltarLink fallback="/pedidos" fallbackLabel="Abrir pedidos" />
               </div>
             )}
           </div>

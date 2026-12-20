@@ -4,6 +4,7 @@ import { PageHeader } from '../components/PageHeader';
 import { StatusPill } from '../components/StatusPill';
 import { EspelhoFiscalPanel } from '../components/EspelhoFiscalPanel';
 import { IconTag } from '../components/NavIcons';
+import { ListHomeLink } from '../components/ListHomeLink';
 import { VoltarLink } from '../components/VoltarLink';
 import {
   ApiError,
@@ -962,9 +963,9 @@ export function ComprasOrdemDetailPage() {
               >
                 Ficha de entrada física (QR)
               </Link>
-              <Link className="btn btn-secondary" to="/estoque/guardar">
+              <ListHomeLink className="btn btn-secondary" to="/estoque/guardar">
                 Guardar no local
-              </Link>
+              </ListHomeLink>
             </div>
           )}
         </div>

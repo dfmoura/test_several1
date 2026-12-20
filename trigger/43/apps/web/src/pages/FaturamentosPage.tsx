@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { FormHelp } from '../components/FormHelp';
+import { ListHomeLink } from '../components/ListHomeLink';
 import { PageHeader } from '../components/PageHeader';
 import { SortableTh } from '../components/SortableTh';
 import { StatusPill } from '../components/StatusPill';
@@ -10,6 +11,8 @@ import { nfStatusLabel } from '../lib/fiscalUi';
 import { hrefFaturamento } from '../lib/cobrancaUi';
 import { PeriodoFiltro } from '../components/PeriodoFiltro';
 import { appendPeriodo, hasPeriodo, type PeriodoRange } from '../lib/periodo';
+import { periodPatch, readDateQuery, readQuery, resolvePeriodFromUrl } from '../lib/listQuery';
+import { useDraftFromApplied, useListSearchParams } from '../lib/useListScreen';
 import { useTableSort } from '../lib/useTableSort';
 
 const SORT = {
@@ -43,27 +46,32 @@ function fatStatusLabel(status: string): string {
 
 export function FaturamentosPage() {
   const navigate = useNavigate();
+  const { params, patch } = useListSearchParams();
   const [rows, setRows] = useState<Faturamento[]>([]);
-  const [q, setQ] = useState('');
-  const [de, setDe] = useState('');
-  const [ate, setAte] = useState('');
+  const qApplied = readQuery(params, 'q');
+  const periodo = resolvePeriodFromUrl(params);
+  const de = periodo.de;
+  const ate = periodo.ate;
+  const [q, setQ] = useDraftFromApplied(qApplied);
+  const [deDraft, setDeDraft] = useState(de);
+  const [ateDraft, setAteDraft] = useState(ate);
   const [loading, setLoading] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
-  const { sorted, sorts, sortKey, sortDir, requestSort } = useTableSort(rows, SORT);
+  const { sorted, sorts, sortKey, sortDir, requestSort } = useTableSort(rows, SORT, { syncUrl: true });
 
-  const setPeriodo = (next: PeriodoRange) => {
-    setDe(next.de);
-    setAte(next.ate);
-  };
+  useEffect(() => {
+    setDeDraft(de);
+    setAteDraft(ate);
+  }, [de, ate]);
 
   const load = async (search?: string, deVal?: string, ateVal?: string) => {
     setLoading(true);
     setErro(null);
     try {
-      const params = new URLSearchParams();
-      if (search) params.set('q', search);
-      appendPeriodo(params, deVal, ateVal);
-      const qs = params.toString();
+      const apiParams = new URLSearchParams();
+      if (search) apiParams.set('q', search);
+      appendPeriodo(apiParams, deVal, ateVal);
+      const qs = apiParams.toString();
       const res = await api.get<{ data: Faturamento[] }>(`/faturamentos${qs ? `?${qs}` : ''}`);
       setRows(res.data);
     } catch (e) {
@@ -74,18 +82,27 @@ export function FaturamentosPage() {
   };
 
   useEffect(() => {
-    void load(undefined, de, ate);
+    if (params.get('de') && !readDateQuery(params, 'de')) {
+      patch({ de: null });
+      return;
+    }
+    if (params.get('ate') && !readDateQuery(params, 'ate')) {
+      patch({ ate: null });
+      return;
+    }
+    void load(qApplied, de, ate);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [qApplied, de, ate, params, patch]);
 
   const handleSearch = (e: FormEvent) => {
     e.preventDefault();
-    void load(q, de, ate);
+    patch({ q: q.trim() || null });
   };
 
   const applyPeriodo = (next: PeriodoRange) => {
-    setPeriodo(next);
-    void load(q, next.de, next.ate);
+    setDeDraft(next.de);
+    setAteDraft(next.ate);
+    patch(periodPatch(next));
   };
 
   return (
@@ -106,12 +123,12 @@ export function FaturamentosPage() {
         }
         actions={
           <>
-            <Link className="btn btn-secondary" to="/pedidos">
+            <ListHomeLink className="btn btn-secondary" to="/pedidos">
               Pedidos
-            </Link>
-            <Link className="btn btn-secondary" to="/expedicao">
+            </ListHomeLink>
+            <ListHomeLink className="btn btn-secondary" to="/expedicao">
               Expedição
-            </Link>
+            </ListHomeLink>
           </>
         }
       />
@@ -126,9 +143,12 @@ export function FaturamentosPage() {
           </div>
           <PeriodoFiltro
             idPrefix="faturamentos"
-            de={de}
-            ate={ate}
-            onChange={setPeriodo}
+            de={deDraft}
+            ate={ateDraft}
+            onChange={(next) => {
+              setDeDraft(next.de);
+              setAteDraft(next.ate);
+            }}
             onApply={applyPeriodo}
           />
           <button type="submit" className="btn btn-secondary">

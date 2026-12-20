@@ -29,6 +29,14 @@ const ALLOWED_PREFIXES = [
   '/patrimonio',
   '/empresas',
   '/painel',
+  '/mapa-facas',
+  '/orcamento-catalogo',
+  '/departamentos',
+  '/feriados',
+  '/naturezas-gerenciais',
+  '/condicoes-pagamento',
+  '/usuarios',
+  '/backlog',
 ] as const;
 
 function isAllowedPath(path: string): boolean {
@@ -62,6 +70,7 @@ export function resolveVoltar(
   fallback: string,
   state: unknown,
   fallbackLabel = 'Voltar',
+  rememberedFallback?: string | null,
 ): { to: string; label: string } {
   const parsed = parseNavReturn(state);
   if (parsed) {
@@ -70,5 +79,5 @@ export function resolveVoltar(
       label: parsed.returnLabel ?? fallbackLabel,
     };
   }
-  return { to: fallback, label: fallbackLabel };
+  return { to: rememberedFallback || fallback, label: fallbackLabel };
 }

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { PageHeader } from '../components/PageHeader';
+import { VoltarLink } from '../components/VoltarLink';
 import { StatusPill } from '../components/StatusPill';
 import { api, type OpFechoModeloLinha, type OrdemProducao } from '../lib/api';
 import { useAuth } from '../lib/auth';
@@ -172,9 +173,7 @@ export function OrdemProducaoFecharPage() {
                 Voltar à ordem
               </Link>
             ) : (
-              <Link to="/ordens-producao" className="btn btn-secondary">
-                Ordens
-              </Link>
+              <VoltarLink fallback="/ordens-producao" fallbackLabel="Ordens" />
             )}
           </div>
         }

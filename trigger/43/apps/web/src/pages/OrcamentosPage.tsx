@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { IconDuplicate, IconEye, IconPencil } from '../components/NavIcons';
 import { FormHelp } from '../components/FormHelp';
 import { PageHeader } from '../components/PageHeader';
@@ -17,6 +17,8 @@ import {
 } from '../lib/orcamentoForm';
 import { tipoOperacaoFromSnap, tipoOperacaoLabel } from '../lib/operacoesSaida';
 import { appendPeriodo, hasPeriodo, type PeriodoRange } from '../lib/periodo';
+import { periodPatch, readDateQuery, readQuery, resolvePeriodFromUrl } from '../lib/listQuery';
+import { useDraftFromApplied, useListSearchParams } from '../lib/useListScreen';
 import { useTableSort } from '../lib/useTableSort';
 
 const SORT = {
@@ -56,33 +58,37 @@ function emptyMessage(status: StatusTab, q: string, de: string, ate: string): st
 export function OrcamentosPage() {
   const { hasPermission } = useAuth();
   const navigate = useNavigate();
-  const [searchParams, setSearchParams] = useSearchParams();
+  const { params, patch } = useListSearchParams();
   const canWrite = hasPermission('orcamento.escrever');
   const [lista, setLista] = useState<Orcamento[]>([]);
-  const [q, setQ] = useState('');
-  const [de, setDe] = useState('');
-  const [ate, setAte] = useState('');
-  const [status, setStatusState] = useState<StatusTab>(() => parseStatusTab(searchParams.get('status')));
+  const status = parseStatusTab(params.get('status'));
+  const qApplied = readQuery(params, 'q');
+  const periodo = resolvePeriodFromUrl(params);
+  const de = periodo.de;
+  const ate = periodo.ate;
+  const [q, setQ] = useDraftFromApplied(qApplied);
+  const [deDraft, setDeDraft] = useState(de);
+  const [ateDraft, setAteDraft] = useState(ate);
   const [loading, setLoading] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
   const [duplicandoId, setDuplicandoId] = useState<number | null>(null);
-  const { sorted, sorts, sortKey, sortDir, requestSort } = useTableSort(lista, SORT);
+  const { sorted, sorts, sortKey, sortDir, requestSort } = useTableSort(lista, SORT, { syncUrl: true });
 
-  const setPeriodo = (next: PeriodoRange) => {
-    setDe(next.de);
-    setAte(next.ate);
-  };
+  useEffect(() => {
+    setDeDraft(de);
+    setAteDraft(ate);
+  }, [de, ate]);
 
   const load = useCallback(async (search?: string, statusFilter?: string, deVal?: string, ateVal?: string) => {
     setLoading(true);
     setErro(null);
     try {
-      const params = new URLSearchParams();
+      const apiParams = new URLSearchParams();
       const qTrim = search?.trim();
-      if (qTrim) params.set('q', qTrim);
-      if (statusFilter) params.set('status', statusFilter);
-      appendPeriodo(params, deVal, ateVal);
-      const qs = params.toString();
+      if (qTrim) apiParams.set('q', qTrim);
+      if (statusFilter) apiParams.set('status', statusFilter);
+      appendPeriodo(apiParams, deVal, ateVal);
+      const qs = apiParams.toString();
       const res = await api.get<{ data: Orcamento[] }>(`/orcamentos${qs ? `?${qs}` : ''}`);
       setLista(res.data);
     } catch (e) {
@@ -93,34 +99,36 @@ export function OrcamentosPage() {
   }, []);
 
   useEffect(() => {
-    void load(undefined, status || undefined, de, ate);
-    // Carga inicial (aba vinda da URL). Trocas de aba/busca disparam load à parte.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    const raw = params.get('status');
+    if (raw && !parseStatusTab(raw)) {
+      patch({ status: null });
+      return;
+    }
+    if (params.get('de') && !readDateQuery(params, 'de')) {
+      patch({ de: null });
+      return;
+    }
+    if (params.get('ate') && !readDateQuery(params, 'ate')) {
+      patch({ ate: null });
+      return;
+    }
+    void load(qApplied, status || undefined, de, ate);
+  }, [params, patch, load, qApplied, status, de, ate]);
 
   const setStatus = (next: StatusTab) => {
     if (next === status) return;
-    setStatusState(next);
-    setSearchParams(
-      (prev) => {
-        const p = new URLSearchParams(prev);
-        if (next) p.set('status', next);
-        else p.delete('status');
-        return p;
-      },
-      { replace: true },
-    );
-    void load(q, next || undefined, de, ate);
+    patch({ status: next || null });
   };
 
   const handleSearch = (e: FormEvent) => {
     e.preventDefault();
-    void load(q, status || undefined, de, ate);
+    patch({ q: q.trim() || null });
   };
 
   const applyPeriodo = (next: PeriodoRange) => {
-    setPeriodo(next);
-    void load(q, status || undefined, next.de, next.ate);
+    setDeDraft(next.de);
+    setAteDraft(next.ate);
+    patch(periodPatch(next));
   };
 
   const duplicar = async (o: Orcamento) => {
@@ -200,9 +208,12 @@ export function OrcamentosPage() {
           </div>
           <PeriodoFiltro
             idPrefix="orcamentos"
-            de={de}
-            ate={ate}
-            onChange={setPeriodo}
+            de={deDraft}
+            ate={ateDraft}
+            onChange={(next) => {
+              setDeDraft(next.de);
+              setAteDraft(next.ate);
+            }}
             onApply={applyPeriodo}
           />
           <button type="submit" className="btn btn-secondary">

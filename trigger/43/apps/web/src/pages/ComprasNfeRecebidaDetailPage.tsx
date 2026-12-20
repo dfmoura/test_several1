@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { IconDownload, IconTag } from '../components/NavIcons';
 import { EspelhoFiscalPanel } from '../components/EspelhoFiscalPanel';
 import { PageHeader } from '../components/PageHeader';
+import { VoltarLink } from '../components/VoltarLink';
 import { api, type NfeEntradaDetalhe } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { formatCnpjCpf, formatCurrency, formatDate } from '../lib/format';
@@ -64,9 +65,7 @@ export function ComprasNfeRecebidaDetailPage() {
       <>
         <PageHeader title="NF-e vinculada" />
         <p className="form-error">{erro ?? 'Nota não encontrada.'}</p>
-        <Link to="/compras/nfe-recebidas" className="btn btn-secondary">
-          Voltar
-        </Link>
+        <VoltarLink fallback="/compras/nfe-recebidas" />
       </>
     );
   }
@@ -78,9 +77,7 @@ export function ComprasNfeRecebidaDetailPage() {
         description="Espelho fiscal da nota vinculada na entrada — matéria-prima do livro, sem escrituração no ERP."
         actions={
           <div className="btn-row">
-            <Link to="/compras/nfe-recebidas" className="btn btn-secondary">
-              Lista
-            </Link>
+            <VoltarLink fallback="/compras/nfe-recebidas" fallbackLabel="Lista" />
             {podeEstoque && nfe.movimento?.id ? (
               <Link
                 to={`/estoque/lotes/etiquetas?movimento_id=${nfe.movimento.id}`}

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import {
   NfsePrestadorCadastroCard,
   NfsePrestadorMark,
@@ -7,12 +7,16 @@ import {
   prestadorTitle,
   type NfsePrestador,
 } from '../components/NfsePrestadorCadastroCard';
+import { ListHomeLink } from '../components/ListHomeLink';
 import { PageHeader } from '../components/PageHeader';
 import { SortableTh } from '../components/SortableTh';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { formatCnpjCpf, formatCurrency, formatDate } from '../lib/format';
+import { periodPatch, readQuery, resolvePeriodFromUrl } from '../lib/listQuery';
+import { buildReturnState } from '../lib/navReturn';
 import { appendPeriodo, currentMonthRange } from '../lib/periodo';
+import { useDraftFromApplied, useListSearchParams } from '../lib/useListScreen';
 import { useTableSort } from '../lib/useTableSort';
 
 type Nota = {
@@ -45,13 +49,23 @@ const SORT = {
 
 export function ComprasNfseCaixaPage() {
   const { hasPermission } = useAuth();
+  const location = useLocation();
+  const { params, patch } = useListSearchParams();
   const podeParceiro = hasPermission('parceiro.escrever');
   const mesAtual = currentMonthRange();
+  const caixaReturn = buildReturnState(
+    `${location.pathname}${location.search}`,
+    'Voltar à caixa',
+  );
   const [rows, setRows] = useState<Nota[]>([]);
-  const [q, setQ] = useState('');
-  const [de, setDe] = useState(mesAtual.de);
-  const [ate, setAte] = useState(mesAtual.ate);
-  const [cadastro, setCadastro] = useState('');
+  const qApplied = readQuery(params, 'q');
+  const cadastro = readQuery(params, 'cadastro');
+  const periodo = resolvePeriodFromUrl(params, mesAtual);
+  const de = periodo.de;
+  const ate = periodo.ate;
+  const [q, setQ] = useDraftFromApplied(qApplied);
+  const [deDraft, setDeDraft] = useState(de);
+  const [ateDraft, setAteDraft] = useState(ate);
   const [sync, setSync] = useState<Sync | null>(null);
   const [loading, setLoading] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
@@ -63,12 +77,12 @@ export function ComprasNfseCaixaPage() {
     setLoading(true);
     setErro(null);
     try {
-      const params = new URLSearchParams();
-      params.set('situacao', 'NA_CAIXA');
-      if (search) params.set('q', search);
-      appendPeriodo(params, deVal, ateVal);
+      const apiParams = new URLSearchParams();
+      apiParams.set('situacao', 'NA_CAIXA');
+      if (search) apiParams.set('q', search);
+      appendPeriodo(apiParams, deVal, ateVal);
       const [lista, estado] = await Promise.all([
-        api.get<{ data: Nota[] }>(`/nfse-tomadas?${params.toString()}`),
+        api.get<{ data: Nota[] }>(`/nfse-tomadas?${apiParams.toString()}`),
         api.get<{ data: Sync }>('/nfse-sync'),
       ]);
       setRows(lista.data);
@@ -81,12 +95,17 @@ export function ComprasNfseCaixaPage() {
   };
 
   useEffect(() => {
-    void load(undefined, de, ate);
+    setDeDraft(de);
+    setAteDraft(ate);
+  }, [de, ate]);
+
+  useEffect(() => {
+    void load(qApplied, de, ate);
     return () => {
       if (pollRef.current != null) window.clearInterval(pollRef.current);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [qApplied, de, ate]);
 
   useEffect(() => {
     if (sync?.sync_status !== 'RUNNING') {
@@ -99,13 +118,17 @@ export function ComprasNfseCaixaPage() {
     }
     if (pollRef.current != null) return;
     pollRef.current = window.setInterval(() => {
-      void load(q, de, ate);
+      void load(qApplied, de, ate);
     }, 2500);
-  }, [sync?.sync_status, q, de, ate]);
+  }, [sync?.sync_status, qApplied, de, ate]);
 
   const handleSearch = (ev: FormEvent) => {
     ev.preventDefault();
-    void load(q, de, ate);
+    patch({
+      q: q.trim() || null,
+      cadastro: cadastro || null,
+      ...periodPatch({ de: deDraft, ate: ateDraft }, true),
+    });
   };
 
   const atualizar = async () => {
@@ -113,7 +136,7 @@ export function ComprasNfseCaixaPage() {
     setErro(null);
     try {
       await api.post('/nfse-sync', {});
-      await load(q, de, ate);
+      await load(qApplied, de, ate);
     } catch (e) {
       setErro(e instanceof Error ? e.message : 'Não foi possível atualizar a caixa.');
     } finally {
@@ -128,6 +151,7 @@ export function ComprasNfseCaixaPage() {
   const { sorted, sorts, sortKey, sortDir, requestSort } = useTableSort(filtradas, SORT, {
     initialKey: 'emissao',
     initialDir: 'desc',
+    syncUrl: true,
   });
 
   const abrirCadastro = (nota: Nota) => {
@@ -152,9 +176,9 @@ export function ComprasNfseCaixaPage() {
             >
               {sincronizando ? 'Atualizando…' : 'Atualizar do fisco'}
             </button>
-            <Link to="/compras/nfse-vinculadas" className="btn btn-secondary">
+            <ListHomeLink to="/compras/nfse-vinculadas" className="btn btn-secondary">
               NFS-e vinculadas
-            </Link>
+            </ListHomeLink>
           </>
         }
       />
@@ -173,16 +197,16 @@ export function ComprasNfseCaixaPage() {
           />
           <label className="nfe-destinadas-date">
             <span>De</span>
-            <input type="date" value={de} onChange={(e) => setDe(e.target.value)} />
+            <input type="date" value={deDraft} onChange={(e) => setDeDraft(e.target.value)} />
           </label>
           <label className="nfe-destinadas-date">
             <span>Até</span>
-            <input type="date" value={ate} onChange={(e) => setAte(e.target.value)} />
+            <input type="date" value={ateDraft} onChange={(e) => setAteDraft(e.target.value)} />
           </label>
           <select
             className="nfe-destinadas-select nfe-destinadas-select--situacao"
             value={cadastro}
-            onChange={(e) => setCadastro(e.target.value)}
+            onChange={(e) => patch({ cadastro: e.target.value || null })}
             aria-label="Cadastro do prestador"
           >
             <option value="">Todos os prestadores</option>
@@ -204,7 +228,7 @@ export function ComprasNfseCaixaPage() {
           onClose={() => setCadastroNota(null)}
           onCommitted={() => {
             setCadastroNota(null);
-            void load(q, de, ate);
+            void load(qApplied, de, ate);
           }}
         />
       ) : null}
@@ -217,7 +241,7 @@ export function ComprasNfseCaixaPage() {
             <div className="empty-state">
               {rows.length > 0 ? (
                 <>Nenhuma NFS-e com este cadastro de prestador neste resultado.</>
-              ) : q ? (
+              ) : qApplied ? (
                 <>Nenhuma NFS-e neste filtro.</>
               ) : de || ate ? (
                 <>
@@ -285,7 +309,12 @@ export function ComprasNfseCaixaPage() {
                       </td>
                       <td className="dfe-cadastro-cell">
                         {info?.status === 'cadastrado' && info.parceiro_id ? (
-                          <Link to={`/parceiros/${info.parceiro_id}`} title={title} className="dfe-cadastro-link">
+                          <Link
+                            to={`/parceiros/${info.parceiro_id}`}
+                            title={title}
+                            className="dfe-cadastro-link"
+                            state={caixaReturn}
+                          >
                             <NfsePrestadorMark prestador={info} title={title} ariaLabel={label} />
                           </Link>
                         ) : clicavel ? (
@@ -304,7 +333,9 @@ export function ComprasNfseCaixaPage() {
                       </td>
                       <td className="num">{n.valor_total ? formatCurrency(Number(n.valor_total)) : '—'}</td>
                       <td>
-                        <Link to={`/compras/nfse-tomadas/${n.id}`}>Conferir</Link>
+                        <Link to={`/compras/nfse-tomadas/${n.id}`} state={caixaReturn}>
+                          Conferir
+                        </Link>
                       </td>
                     </tr>
                   );

@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { EstoqueConsolidadoPanel } from '../components/EstoqueConsolidadoPanel';
 import { EstoqueModuleNav } from '../components/EstoqueModuleNav';
 import { EstoquePosicaoPanel } from '../components/EstoquePosicaoPanel';
+import { ListHomeLink } from '../components/ListHomeLink';
 import { PageHeader } from '../components/PageHeader';
 import { api, type EstoqueLote, type EstoqueSaldo } from '../lib/api';
 import {
@@ -14,6 +15,7 @@ import {
 } from '../lib/estoqueUi';
 import { familiaLabel } from '../lib/format';
 import { useAuth } from '../lib/auth';
+import { readQuery } from '../lib/listQuery';
 
 type VistaSaldo = 'analitico' | 'consolidado';
 
@@ -29,9 +31,9 @@ export function EstoquePage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const { hasPermission } = useAuth();
   const [saldos, setSaldos] = useState<EstoqueSaldo[]>([]);
-  const [q, setQ] = useState('');
-  const [validadeFiltro, setValidadeFiltro] = useState('');
-  const [familia, setFamilia] = useState(() => searchParams.get('familia') ?? '');
+  const q = readQuery(searchParams, 'q');
+  const validadeFiltro = readQuery(searchParams, 'validade');
+  const familia = searchParams.get('familia') ?? '';
   const [loading, setLoading] = useState(true);
   const vista = vistaFromParams(searchParams);
 
@@ -68,22 +70,30 @@ export function EstoquePage() {
     [setSearchParams],
   );
 
-  const setFamiliaUrl = useCallback(
-    (fam: string) => {
-      setFamilia(fam);
+  const patchEstoque = useCallback(
+    (patch: Record<string, string>) => {
       setSearchParams(
         (prev) => {
           const p = new URLSearchParams(prev);
           p.delete('tab');
           p.delete('grupo');
-          if (fam) p.set('familia', fam);
-          else p.delete('familia');
+          for (const [key, value] of Object.entries(patch)) {
+            if (value) p.set(key, value);
+            else p.delete(key);
+          }
           return p;
         },
         { replace: true },
       );
     },
     [setSearchParams],
+  );
+
+  const setFamiliaUrl = useCallback(
+    (fam: string) => {
+      patchEstoque({ familia: fam });
+    },
+    [patchEstoque],
   );
 
   const volumesAtivos = useMemo(
@@ -142,11 +152,11 @@ export function EstoquePage() {
 
   const alternarValidade = (status: 'VENCIDO' | 'A_VENCER') => {
     if (vista !== 'analitico' || validadeFiltro !== status) {
-      setValidadeFiltro(status);
+      patchEstoque({ validade: status });
       setVista('analitico');
       return;
     }
-    setValidadeFiltro('');
+    patchEstoque({ validade: '' });
   };
 
   const filtroAtivo = Boolean(q || familia || (vista === 'analitico' && validadeFiltro));
@@ -165,13 +175,13 @@ export function EstoquePage() {
       <div className="list-chrome">
         <p className="estoque-ops-line list-chrome__hint muted">
           Entrada na{' '}
-          <Link to="/compras/ordens">ordem de compra</Link>
+          <ListHomeLink to="/compras/ordens">ordem de compra</ListHomeLink>
           {' · '}
-          <Link to="/estoque/guardar">Guardar</Link>
+          <ListHomeLink to="/estoque/guardar">Guardar</ListHomeLink>
           {' · '}
-          <Link to="/estoque/retiradas">A buscar</Link>
+          <ListHomeLink to="/estoque/retiradas">A buscar</ListHomeLink>
           {' · '}
-          <Link to="/estoque/mapa">Mapa dos locais</Link>
+          <ListHomeLink to="/estoque/mapa">Mapa dos locais</ListHomeLink>
           {' · '}
           <Link to="/estoque/lotes/etiquetas">Reimprimir volumes</Link>
           {' · '}
@@ -227,7 +237,7 @@ export function EstoquePage() {
         {!loading && volumesSemLocal > 0 && (
           <div className="alert alert-warning alert--compact" style={{ marginBottom: 0 }}>
             {volumesSemLocal} volume(s) com saldo ainda sem local —{' '}
-            <Link to="/estoque/guardar">Guardar no local</Link>
+            <ListHomeLink to="/estoque/guardar">Guardar no local</ListHomeLink>
             {' · '}
             <Link to="/estoque/lotes/etiquetas?sem_endereco=1">Etiquetas</Link>
           </div>
@@ -259,7 +269,7 @@ export function EstoquePage() {
             <label>Buscar</label>
             <input
               value={q}
-              onChange={(e) => setQ(e.target.value)}
+              onChange={(e) => patchEstoque({ q: e.target.value })}
               placeholder={
                 vista === 'consolidado'
                   ? 'Produto, quantidade, dimensão…'
@@ -281,7 +291,7 @@ export function EstoquePage() {
           {vista === 'analitico' && (
             <div className="form-group" style={{ minWidth: 140 }}>
               <label>Validade</label>
-              <select value={validadeFiltro} onChange={(e) => setValidadeFiltro(e.target.value)}>
+              <select value={validadeFiltro} onChange={(e) => patchEstoque({ validade: e.target.value })}>
                 <option value="">Todas</option>
                 <option value="VENCIDO">Vencidos</option>
                 <option value="A_VENCER">A vencer</option>
