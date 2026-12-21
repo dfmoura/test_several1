@@ -1102,6 +1102,15 @@ export function OrcamentoDetailPage() {
           modoServico={isServico}
           echoEspecificacao={false}
           itensUi={itensUiDetalhe}
+          itemFocoOrdem={multiFicha ? itemFicha.ordem : undefined}
+          onItemFocoOrdem={
+            multiFicha
+              ? (ordem) => {
+                  const idx = itensFicha.findIndex((it) => it.ordem === ordem);
+                  if (idx >= 0) setItemFichaAba(idx);
+                }
+              : undefined
+          }
           guiaEspec={isServico || somenteRevendaDoc ? null : especFromSnapshot(inputFabrica)}
           modelosComposicao={
             isServico || somenteRevendaDoc

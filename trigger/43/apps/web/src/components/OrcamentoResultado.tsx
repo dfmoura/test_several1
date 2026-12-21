@@ -116,6 +116,13 @@ type Props = {
    * N=1: ignorado (fluxo clássico).
    */
   itensUi?: OrcResultadoItemUi[] | null;
+  /**
+   * Ordem 1-based do item em foco na Composição e na Guia.
+   * Formulário e detalhe usam isto para a posição visível.
+   */
+  itemFocoOrdem?: number;
+  /** Quando o seletor do resultado muda a posição, o pai acompanha. */
+  onItemFocoOrdem?: (ordem: number) => void;
   /** Ordem 1-based do item editável no formulário — composição só ajusta este. */
   itemEdicaoOrdem?: number;
 };
@@ -1395,6 +1402,8 @@ export function OrcamentoResultado({
   onCommitReducao,
   aplicandoParametros = false,
   itensUi: itensUiProp = null,
+  itemFocoOrdem,
+  onItemFocoOrdem,
   itemEdicaoOrdem,
 }: Props) {
   const servico = modoServico || calculo.tipo_operacao === 'SERVICO';
@@ -1428,19 +1437,26 @@ export function OrcamentoResultado({
   /** Serviço ou orçamento inteiro de revenda: só proposta comercial, sem fábrica. */
   const comercialInformado = servico || somenteRevenda;
 
-  const [itemAba, setItemAba] = useState(0);
+  const [itemAbaLivre, setItemAbaLivre] = useState(0);
   useEffect(() => {
-    setItemAba(0);
+    setItemAbaLivre(0);
     setFaixaDetalhe(0);
   }, [calculo.itens?.length, calculo.totais?.soma_primeira_faixa_proposta]);
 
   useEffect(() => {
-    if (itemEdicaoOrdem == null || !multi) return;
-    setItemAba(Math.max(0, itemEdicaoOrdem - 1));
     setFaixaDetalhe(0);
-  }, [itemEdicaoOrdem, multi]);
+  }, [itemFocoOrdem]);
 
-  const itemAtivo = itensUi[Math.min(itemAba, Math.max(0, itensUi.length - 1))] ?? itensUi[0];
+  const indiceFoco =
+    multi && itemFocoOrdem != null
+      ? itensUi.findIndex((it) => it.ordem === itemFocoOrdem)
+      : -1;
+  const itemAba =
+    indiceFoco >= 0
+      ? indiceFoco
+      : Math.min(itemAbaLivre, Math.max(0, itensUi.length - 1));
+
+  const itemAtivo = itensUi[itemAba] ?? itensUi[0];
   const itemAtivoRevenda = !servico && itemResultadoEhRevenda(itemAtivo);
   const resultAtivo = itemAtivo?.result ?? calculo;
   const faixas = resultAtivo.faixas ?? [];
@@ -1490,8 +1506,9 @@ export function OrcamentoResultado({
               className={itemAba === i ? 'active' : ''}
               title={rotuloGuia}
               onClick={() => {
-                setItemAba(i);
+                setItemAbaLivre(i);
                 setFaixaDetalhe(0);
+                onItemFocoOrdem?.(it.ordem);
               }}
             >
               {rotuloGuia}

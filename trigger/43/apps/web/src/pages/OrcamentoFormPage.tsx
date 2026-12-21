@@ -2376,6 +2376,8 @@ export function OrcamentoFormPage() {
             prazoEntregaDias={form.prazo_entrega_dias}
             validadeDias={form.validade_dias}
             toleranciaQtdPct={somenteRevendaDocumento ? 0 : form.tolerancia_qtd_pct}
+            itemFocoOrdem={ativo + 1}
+            onItemFocoOrdem={(ordem) => selecionarPosicao(Math.max(0, ordem - 1))}
             itemEdicaoOrdem={ativo + 1}
             itensUi={
               modoServicoDocumento
