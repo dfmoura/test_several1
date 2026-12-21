@@ -2614,6 +2614,8 @@ export type OrcamentoItemPreview = {
 export type OrcamentoResult = {
   tipo_operacao?: string;
   tipo_servico?: string;
+  /** Item: PRODUCAO | REVENDA | SERVICO. Revenda grava no result; etiqueta pode omitir. */
+  necessidade?: string | null;
   chave_matriz: string | null;
   cobra_matriz: boolean;
   valor_matriz: number;

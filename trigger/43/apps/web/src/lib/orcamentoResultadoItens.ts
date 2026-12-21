@@ -5,10 +5,27 @@
 import type { OrcamentoItemPreview, OrcamentoResult } from './api';
 import { normalizeTintas } from './modeloTintas';
 import { decisaoModeloCliente } from './modeloDecisao';
-import { facasFromSnapshot, somaValorFacas, type ModeloComposicaoForm } from './orcamentoForm';
+import {
+  facasFromSnapshot,
+  somaValorFacas,
+  type ModeloComposicaoForm,
+} from './orcamentoForm';
+import {
+  documentoSomenteRevenda,
+  itemResultadoEhRevenda,
+  necessidadeItemOrc,
+  snapsSomenteRevenda,
+} from './orcamentoNecessidadeResultado';
 import { totalPropostaFaixa } from './orcamentoFrete';
 import type { OrcGuiaProducaoEspec } from './orcamentoGuiaProducao';
 import { especFromSnapshot } from './orcamentoGuiaProducao';
+
+export {
+  documentoSomenteRevenda,
+  itemResultadoEhRevenda,
+  necessidadeItemOrc,
+  snapsSomenteRevenda,
+};
 
 export type OrcResultadoItemUi = {
   ordem: number;
@@ -17,6 +34,8 @@ export type OrcResultadoItemUi = {
   modelosComposicao: ModeloComposicaoForm[];
   quantidadesPorFaixa?: number[][];
   guiaEspec: OrcGuiaProducaoEspec | null;
+  /** PRODUCAO | REVENDA | SERVICO — do input do item, senão do result. */
+  necessidade: string | null;
 };
 
 export function isOrcMultiItem(calculo: OrcamentoResult): boolean {
@@ -73,6 +92,7 @@ export function buildItensResultadoUi(
     modelosComposicao?: ModeloComposicaoForm[] | null;
     guiaEspec?: OrcGuiaProducaoEspec | null;
     input_snapshot?: Record<string, unknown> | null;
+    necessidade?: string | null;
   }> | null,
 ): OrcResultadoItemUi[] {
   const previews: OrcamentoItemPreview[] =
@@ -88,7 +108,7 @@ export function buildItensResultadoUi(
 
   return previews.map((p, i) => {
     const extra = extras?.find((e) => (e.ordem ?? i + 1) === p.ordem) ?? extras?.[i];
-    const input = extra?.input_snapshot ?? null;
+    const input = extra?.input_snapshot ?? p.input_snapshot ?? null;
     const modelos =
       extra?.modelosComposicao ??
       (input ? modelosFromSnap(input) : []);
@@ -98,13 +118,15 @@ export function buildItensResultadoUi(
     const quantidadesPorFaixa = Array.isArray(input?.modelos_composicao_quantidades)
       ? (input!.modelos_composicao_quantidades as number[][])
       : undefined;
+    const result = p.result ?? calculo;
     return {
       ordem: p.ordem,
       rotulo: p.rotulo ?? extra?.rotulo ?? null,
-      result: p.result ?? calculo,
+      result,
       modelosComposicao: (modelos ?? []).filter((m) => String(m.nome ?? '').trim() !== ''),
       quantidadesPorFaixa,
       guiaEspec: guia,
+      necessidade: necessidadeItemOrc(result, input, extra?.necessidade),
     };
   });
 }

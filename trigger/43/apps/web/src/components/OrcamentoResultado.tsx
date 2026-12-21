@@ -29,7 +29,10 @@ import { modeloArteCaptionFromMedida } from './ModeloArteOverlay';
 import { descontoAplicadoNoTotal, facasFromSnapshot, labelFerramentalAddOn, somaValorFacas } from '../lib/orcamentoForm';
 import {
   buildItensResultadoUi,
+  documentoSomenteRevenda,
   isOrcMultiItem,
+  itemResultadoEhRevenda,
+  necessidadeItemOrc,
   resumoTotaisItem,
   rotuloItemOrc,
   type OrcResultadoItemUi,
@@ -87,7 +90,10 @@ type Props = {
   echoEspecificacao?: boolean;
   /** Desconto do documento (cabeçalho). Não altera as linhas do motor. */
   valorDesconto?: number;
-  /** Prestação de serviço: sem breakdown de papel/faca e sem guia de produção. */
+  /**
+   * Prestação de serviço: sem breakdown de papel/faca e sem guia de produção.
+   * Revenda não entra aqui — o documento só esconde fábrica quando todas as posições são REV.
+   */
   modoServico?: boolean;
   /**
    * Contexto para ajustar parâmetros “ao seu entendimento” (só formulário editável).
@@ -1394,6 +1400,7 @@ export function OrcamentoResultado({
   const servico = modoServico || calculo.tipo_operacao === 'SERVICO';
   const [aba, setAba] = useState<AbaResultado>('comercial');
   const [faixaDetalhe, setFaixaDetalhe] = useState(0);
+  /** Multi vale para qualquer N>1 de venda (misto ou só REV). Serviço permanece homogêneo. */
   const multi = !servico && isOrcMultiItem(calculo);
   const fechamentoDoc = descontoAplicadoNoTotal(
     valorDesconto,
@@ -1407,6 +1414,8 @@ export function OrcamentoResultado({
           ordem: 1,
           modelosComposicao: modelosComposicao ?? [],
           guiaEspec: guiaEspec ?? null,
+          necessidade:
+            itensUiProp?.[0]?.necessidade ?? necessidadeItemOrc(calculo),
         },
       ]);
     }
@@ -1414,6 +1423,10 @@ export function OrcamentoResultado({
       ? itensUiProp
       : buildItensResultadoUi(calculo);
   }, [multi, calculo, itensUiProp, modelosComposicao, guiaEspec]);
+
+  const somenteRevenda = !servico && documentoSomenteRevenda(itensUi);
+  /** Serviço ou orçamento inteiro de revenda: só proposta comercial, sem fábrica. */
+  const comercialInformado = servico || somenteRevenda;
 
   const [itemAba, setItemAba] = useState(0);
   useEffect(() => {
@@ -1428,6 +1441,7 @@ export function OrcamentoResultado({
   }, [itemEdicaoOrdem, multi]);
 
   const itemAtivo = itensUi[Math.min(itemAba, Math.max(0, itensUi.length - 1))] ?? itensUi[0];
+  const itemAtivoRevenda = !servico && itemResultadoEhRevenda(itemAtivo);
   const resultAtivo = itemAtivo?.result ?? calculo;
   const faixas = resultAtivo.faixas ?? [];
   const detalhe = faixas[faixaDetalhe] ?? faixas[0];
@@ -1451,7 +1465,7 @@ export function OrcamentoResultado({
     ? itemAtivo?.modelosComposicao ?? []
     : (modelosComposicao ?? []).filter((m) => String(m.nome ?? '').trim() !== '');
 
-  const abaAtiva: AbaResultado = servico ? 'comercial' : aba;
+  const abaAtiva: AbaResultado = comercialInformado ? 'comercial' : aba;
   const podeAjustarItem =
     !multi ||
     itemEdicaoOrdem == null ||
@@ -1500,7 +1514,7 @@ export function OrcamentoResultado({
           >
             Proposta comercial
           </button>
-          {servico ? null : (
+          {comercialInformado ? null : (
             <>
               <button
                 type="button"
@@ -1537,6 +1551,17 @@ export function OrcamentoResultado({
                   : ''}
                 {validadeDias != null ? ` · validade ${validadeDias} dias` : ''}
                 {toleranciaQtdPct != null ? ` · ±${toleranciaQtdPct}%` : ''}
+              </>
+            ) : somenteRevenda ? (
+              <>
+                Preço comercial da revenda · NF-e, sem produção
+                {prazoEntregaDias != null
+                  ? ` · ${prazoUtilLabel(
+                      calculo.prazo_efetivo_dias ?? prazoEntregaDias,
+                      calculo.data_entrega_prevista,
+                    )}`
+                  : ''}
+                {validadeDias != null ? ` · validade ${validadeDias} dias` : ''}
               </>
             ) : multi ? (
               <>
@@ -1669,7 +1694,7 @@ export function OrcamentoResultado({
                   <PropostaItemBloco
                     key={it.ordem}
                     item={it}
-                    modoServico={servico}
+                    modoServico={servico || itemResultadoEhRevenda(it)}
                     defaultOpen={i === 0}
                   />
                 ))}
@@ -1700,7 +1725,7 @@ export function OrcamentoResultado({
                   labelFaca={labelFerramental}
                   mostrarFrete={Boolean(calculo.frete)}
                   freteADefinir={modoComFrete(calculo.frete?.modo)}
-                  modoServico={servico}
+                  modoServico={comercialInformado}
                   etiqPorRolo={
                     guiaEspec?.etiq_por_rolo != null && guiaEspec.etiq_por_rolo !== ''
                       ? Number(guiaEspec.etiq_por_rolo)
@@ -1734,6 +1759,13 @@ export function OrcamentoResultado({
         {abaAtiva === 'interno' ? (
           <>
             {seletorItens}
+            {itemAtivoRevenda ? (
+              <p className="form-hint" style={{ marginTop: 0 }}>
+                {rotuloItemOrc(itemAtivo.ordem, itemAtivo.rotulo)} é produto de revenda:
+                preço comercial, sem composição de fábrica.
+              </p>
+            ) : (
+              <>
             {multi && !podeAjustarItem ? (
               <p className="field-note" style={{ marginTop: 0 }}>
                 Ajuste de parâmetros só no item em edição no formulário (
@@ -1769,12 +1801,21 @@ export function OrcamentoResultado({
                     : 1
               }
             />
+              </>
+            )}
           </>
         ) : null}
 
         {abaAtiva === 'producao' ? (
           <>
             {seletorItens}
+            {itemAtivoRevenda ? (
+              <p className="form-hint" style={{ marginTop: 0 }}>
+                {rotuloItemOrc(itemAtivo.ordem, itemAtivo.rotulo)} é produto de revenda:
+                sem guia de produção. A fábrica vale só para a etiqueta sob medida.
+              </p>
+            ) : (
+              <>
             {multi ? (
               <p className="orc-result-meta" style={{ marginTop: 0 }}>
                 Guia operacional — {rotuloItemOrc(itemAtivo.ordem, itemAtivo.rotulo)}
@@ -1788,6 +1829,8 @@ export function OrcamentoResultado({
               onFaixa={setFaixaDetalhe}
               modelosComposicao={modelosVisiveis}
             />
+              </>
+            )}
           </>
         ) : null}
       </div>

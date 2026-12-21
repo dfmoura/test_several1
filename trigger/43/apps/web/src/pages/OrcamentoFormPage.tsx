@@ -199,6 +199,10 @@ export function OrcamentoFormPage() {
   const form = itens[Math.min(ativo, Math.max(0, itens.length - 1))] ?? itens[0];
   const rotuloAtivoExibicao = (rotulos[ativo] ?? '').trim();
   const modoPrecoComercial = form.tipo_operacao === TIPO_SERVICO || isRevendaItem(form);
+  /** Resultado é do documento: serviço só no cabeçalho; revenda só se todas as posições forem REV. */
+  const modoServicoDocumento = form.tipo_operacao === TIPO_SERVICO;
+  const somenteRevendaDocumento =
+    !modoServicoDocumento && itens.length > 0 && itens.every((it) => isRevendaItem(it));
 
   const setForm = (updater: OrcForm | ((prev: OrcForm) => OrcForm)) => {
     setItens((prevItens) => {
@@ -2368,13 +2372,13 @@ export function OrcamentoFormPage() {
           <OrcamentoResultado
             calculo={calculo}
             valorDesconto={form.valor_desconto}
-            modoServico={modoPrecoComercial}
+            modoServico={modoServicoDocumento}
             prazoEntregaDias={form.prazo_entrega_dias}
             validadeDias={form.validade_dias}
-            toleranciaQtdPct={isRevendaItem(form) ? 0 : form.tolerancia_qtd_pct}
+            toleranciaQtdPct={somenteRevendaDocumento ? 0 : form.tolerancia_qtd_pct}
             itemEdicaoOrdem={ativo + 1}
             itensUi={
-              modoPrecoComercial
+              modoServicoDocumento
                 ? null
                 : buildItensResultadoUi(
                     calculo,
@@ -2382,33 +2386,37 @@ export function OrcamentoFormPage() {
                       ordem: i + 1,
                       rotulo: (rotulos[i] ?? '').trim() || null,
                       modelosComposicao: itemForm.modelos_composicao,
+                      necessidade: isRevendaItem(itemForm) ? 'REVENDA' : 'PRODUCAO',
                       input_snapshot: {
+                        necessidade: isRevendaItem(itemForm) ? 'REVENDA' : 'PRODUCAO',
                         modelos_composicao_quantidades: itemForm.modelos_composicao_quantidades,
                       },
-                      guiaEspec: {
-                        medida: itemForm.medida,
-                        largura_cm: itemForm.largura_cm,
-                        puxada_cm: itemForm.puxada_cm,
-                        cores: itemForm.cores,
-                        papel: itemForm.papel,
-                        acabamento: itemForm.acabamento,
-                        maquina: itemForm.maquina,
-                        tubete: itemForm.tubete,
-                        tubete_rotulo: itemForm.tubete_rotulo || null,
-                        etiq_por_rolo: itemForm.etiq_por_rolo,
-                        modelos: itemForm.modelos,
-                        colunas: itemForm.colunas,
-                        coluna_rebobinacao: itemForm.coluna_rebobinacao,
-                        saida_etiqueta: itemForm.saida_etiqueta || null,
-                        tipo_troca_produto: itemForm.tipo_troca_produto,
-                        rpm: itemForm.rpm,
-                        z: itemForm.z === '' ? null : itemForm.z,
-                        faca_nova: itemForm.faca_nova,
-                        faca_posicao: itemForm.faca_posicao || null,
-                        formato_faca: itemForm.formato_faca,
-                        matriz: itemForm.matriz,
-                        valor_faca_nova: itemForm.valor_faca_nova,
-                      },
+                      guiaEspec: isRevendaItem(itemForm)
+                        ? null
+                        : {
+                            medida: itemForm.medida,
+                            largura_cm: itemForm.largura_cm,
+                            puxada_cm: itemForm.puxada_cm,
+                            cores: itemForm.cores,
+                            papel: itemForm.papel,
+                            acabamento: itemForm.acabamento,
+                            maquina: itemForm.maquina,
+                            tubete: itemForm.tubete,
+                            tubete_rotulo: itemForm.tubete_rotulo || null,
+                            etiq_por_rolo: itemForm.etiq_por_rolo,
+                            modelos: itemForm.modelos,
+                            colunas: itemForm.colunas,
+                            coluna_rebobinacao: itemForm.coluna_rebobinacao,
+                            saida_etiqueta: itemForm.saida_etiqueta || null,
+                            tipo_troca_produto: itemForm.tipo_troca_produto,
+                            rpm: itemForm.rpm,
+                            z: itemForm.z === '' ? null : itemForm.z,
+                            faca_nova: itemForm.faca_nova,
+                            faca_posicao: itemForm.faca_posicao || null,
+                            formato_faca: itemForm.formato_faca,
+                            matriz: itemForm.matriz,
+                            valor_faca_nova: itemForm.valor_faca_nova,
+                          },
                     })),
                   )
             }
@@ -2420,7 +2428,7 @@ export function OrcamentoFormPage() {
                 ? null
                 : form.modelos_composicao_quantidades
             }
-            echoEspecificacao={!modoPrecoComercial}
+            echoEspecificacao={!modoServicoDocumento && !somenteRevendaDocumento}
             parametrosAjuste={
               modoPrecoComercial || !canWrite
                 ? null
@@ -2488,7 +2496,7 @@ export function OrcamentoFormPage() {
         <p className="form-hint" style={{ marginTop: '1rem' }}>
           {form.tipo_operacao === TIPO_SERVICO
             ? 'Calcule para visualizar o total comercial do serviço (NFS-e Nacional).'
-            : isRevendaItem(form)
+            : somenteRevendaDocumento
               ? 'Calcule para visualizar o total comercial da revenda (NF-e, sem produção).'
             : form.tipo_operacao === TIPO_CESSAO_BEM
               ? 'Cessão de equipamento não passa por este cálculo — use o patrimônio.'

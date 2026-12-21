@@ -12,7 +12,12 @@ import {
   facasFromSnapshot,
   valorDescontoInformado,
 } from '../lib/orcamentoForm';
-import { buildItensResultadoUi, rotuloItemOrc } from '../lib/orcamentoResultadoItens';
+import {
+  buildItensResultadoUi,
+  necessidadeItemOrc,
+  rotuloItemOrc,
+  snapsSomenteRevenda,
+} from '../lib/orcamentoResultadoItens';
 import { CondicaoPagamentoPreview } from '../components/CondicaoPagamentoPreview';
 import { OrcamentoResultado } from '../components/OrcamentoResultado';
 import { FormHelp } from '../components/FormHelp';
@@ -392,7 +397,6 @@ export function OrcamentoDetailPage() {
   const condicoesComerciaisSnap = [condicaoSnap, formaSnap].filter(Boolean).join(' · ');
 
   const isServico = tipoOperacaoFromSnap(input) === 'SERVICO';
-  const isRevendaDoc = isRevendaSnap(input);
   const itensFicha: ItemFichaSnap[] =
     !isServico && orc.itens && orc.itens.length > 0
       ? orc.itens.map((it) => ({
@@ -414,7 +418,6 @@ export function OrcamentoDetailPage() {
     itensFicha[Math.min(itemFichaAba, Math.max(0, itensFicha.length - 1))] ?? itensFicha[0];
   const inputItem = itemFicha.input;
   const facaDesenho = facaDesenhoFromSnapshot(inputItem);
-  const modelosComp = modelosFromSnap(inputItem);
   const facasComp = facasFromSnapshot(inputItem);
   const isRevendaItem = isRevendaSnap(inputItem);
   const specTiles = buildOrcSpecTiles(inputItem, isServico, isRevendaItem);
@@ -431,9 +434,19 @@ export function OrcamentoDetailPage() {
             ordem: it.ordem,
             rotulo: it.rotulo,
             input_snapshot: it.input_snapshot,
+            necessidade: necessidadeItemOrc(it.result_snapshot, it.input_snapshot),
           })),
         )
       : null;
+  const somenteRevendaDoc =
+    !isServico &&
+    snapsSomenteRevenda(
+      itensFicha.map((it) => it.input),
+    );
+  /** Snapshot de fábrica do detalhe: no misto, a primeira etiqueta — não o item 1 se for REV. */
+  const inputFabrica =
+    itensFicha.find((it) => !isRevendaSnap(it.input))?.input ?? input;
+  const modelosFabrica = modelosFromSnap(inputFabrica);
 
   const lockNote = (() => {
     if (orc.status === 'CANCELADO') {
@@ -1086,14 +1099,14 @@ export function OrcamentoDetailPage() {
         <OrcamentoResultado
           calculo={calculoDetalhe}
           valorDesconto={valorDescontoInformado(input.valor_desconto)}
-          modoServico={isServico || isRevendaDoc}
+          modoServico={isServico}
           echoEspecificacao={false}
           itensUi={itensUiDetalhe}
-          guiaEspec={isServico || isRevendaDoc ? null : especFromSnapshot(orc.input_snapshot)}
+          guiaEspec={isServico || somenteRevendaDoc ? null : especFromSnapshot(inputFabrica)}
           modelosComposicao={
-            isServico || isRevendaDoc
+            isServico || somenteRevendaDoc
               ? null
-              : modelosComp.map((m, i) => ({
+              : modelosFabrica.map((m, i) => ({
                   ordem: Number(m.ordem) || i + 1,
                   nome: String(m.nome ?? ''),
                   percentual: Number(m.percentual) || 0,
@@ -1105,25 +1118,25 @@ export function OrcamentoDetailPage() {
                 }))
           }
           parametrosAjuste={
-            isServico || isRevendaDoc
+            isServico || somenteRevendaDoc
               ? null
               : (() => {
-                  const faixasIn = Array.isArray(input.faixas)
-                    ? (input.faixas as Array<{ comissao_pct?: number }>)
+                  const faixasIn = Array.isArray(inputFabrica.faixas)
+                    ? (inputFabrica.faixas as Array<{ comissao_pct?: number }>)
                     : [];
                   return {
-                    papel: String(input.papel_tarifa || input.papel || ''),
-                    acabamento: String(input.acabamento ?? ''),
-                    maquina: String(input.maquina ?? ''),
-                    cores: String(input.cores ?? ''),
-                    tubete: String(input.tubete ?? ''),
-                    tipoTroca: String(input.tipo_troca_produto ?? ''),
-                    impostoPct: Number(input.imposto_pct) || 16,
+                    papel: String(inputFabrica.papel_tarifa || inputFabrica.papel || ''),
+                    acabamento: String(inputFabrica.acabamento ?? ''),
+                    maquina: String(inputFabrica.maquina ?? ''),
+                    cores: String(inputFabrica.cores ?? ''),
+                    tubete: String(inputFabrica.tubete ?? ''),
+                    tipoTroca: String(inputFabrica.tipo_troca_produto ?? ''),
+                    impostoPct: Number(inputFabrica.imposto_pct) || 16,
                     comissaoPct: Number(faixasIn[0]?.comissao_pct) || 0,
                     comissaoPctByFaixa: faixasIn.map((f) => Number(f.comissao_pct) || 0),
                     overrides:
-                      input.overrides && typeof input.overrides === 'object'
-                        ? (input.overrides as OrcOverrides)
+                      inputFabrica.overrides && typeof inputFabrica.overrides === 'object'
+                        ? (inputFabrica.overrides as OrcOverrides)
                         : {},
                   };
                 })()

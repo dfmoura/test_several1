@@ -891,6 +891,60 @@ class OrcamentoTest extends TestCase
         }
     }
 
+    public function test_misto_revenda_depois_etiqueta_preserva_as_duas_posicoes(): void
+    {
+        Sanctum::actingAs($this->comercial);
+        $h = ['X-Empresa-Id' => (string) $this->empresa->id];
+        $sku = $this->skuRevendaComSaldo();
+
+        $payload = array_merge($this->headerPayload(), [
+            'itens' => [
+                $this->jobRevenda($sku->id, 'Ribbon'),
+                array_merge($this->jobPayload(), ['rotulo' => 'Etiqueta']),
+            ],
+        ]);
+
+        $calc = $this->withHeaders($h)->postJson('/api/v1/orcamentos/calcular', $payload);
+        $calc->assertOk();
+        $this->assertCount(2, $calc->json('data.itens'));
+        $this->assertSame('REVENDA', $calc->json('data.necessidade'));
+        $this->assertSame('REVENDA', $calc->json('data.itens.0.result.necessidade'));
+        $this->assertNotEmpty($calc->json('data.itens.1.result.faixas'));
+        $this->assertGreaterThan(0, (float) $calc->json('data.itens.1.result.faixas.0.valor_etiqueta'));
+
+        $create = $this->withHeaders($h)->postJson('/api/v1/orcamentos', $payload);
+        $create->assertCreated();
+        $this->assertSame('REVENDA', $create->json('data.input_snapshot.necessidade'));
+        $this->assertSame(2, $create->json('data.result_snapshot.totais.n_itens'));
+        $this->assertSame('REVENDA', $create->json('data.itens.0.input_snapshot.necessidade'));
+        $this->assertSame('PRODUCAO', $create->json('data.itens.1.input_snapshot.necessidade'));
+        $this->assertNotEmpty($create->json('data.itens.1.result_snapshot.faixas'));
+        $this->assertNotEmpty($create->json('data.itens.1.input_snapshot.medida'));
+    }
+
+    public function test_misto_etiqueta_depois_revenda_espelha_producao_no_documento(): void
+    {
+        Sanctum::actingAs($this->comercial);
+        $h = ['X-Empresa-Id' => (string) $this->empresa->id];
+        $sku = $this->skuRevendaComSaldo();
+
+        $payload = array_merge($this->headerPayload(), [
+            'itens' => [
+                array_merge($this->jobPayload(), ['rotulo' => 'Etiqueta']),
+                $this->jobRevenda($sku->id, 'Ribbon'),
+            ],
+        ]);
+
+        $create = $this->withHeaders($h)->postJson('/api/v1/orcamentos', $payload);
+        $create->assertCreated();
+        $this->assertSame('PRODUCAO', $create->json('data.input_snapshot.necessidade'));
+        $this->assertSame(2, $create->json('data.result_snapshot.totais.n_itens'));
+        $this->assertSame('PRODUCAO', $create->json('data.itens.0.input_snapshot.necessidade'));
+        $this->assertSame('REVENDA', $create->json('data.itens.1.input_snapshot.necessidade'));
+        $this->assertNotEmpty($create->json('data.itens.0.result_snapshot.faixas'));
+        $this->assertSame('REVENDA', $create->json('data.itens.1.result_snapshot.necessidade'));
+    }
+
     public function test_multi_item_create_dois_jobs_flat_espelha_item1(): void
     {
         Sanctum::actingAs($this->comercial);
@@ -1025,5 +1079,47 @@ class OrcamentoTest extends TestCase
         }
 
         return array_merge($p, $overrides);
+    }
+
+    private function skuRevendaComSaldo(): Produto
+    {
+        $sku = Produto::query()->create([
+            'empresa_id' => $this->empresa->id,
+            'codigo' => 'REV-ORC-MIX',
+            'familia' => 'REV',
+            'grupo' => 'REV-RIB',
+            'descricao_fiscal' => 'RIBBON CERA 110MM',
+            'descricao_comercial' => 'Ribbon cera 110 mm',
+            'unidade_comercial' => 'UN',
+            'unidade_interna' => 'UN',
+            'fator_conversao' => '1',
+            'preco_tabela' => '37.500000',
+            'situacao' => 'ATIVO',
+            'custo_medio' => '12.000000',
+        ]);
+        EstoqueSaldo::query()->create([
+            'empresa_id' => $this->empresa->id,
+            'produto_id' => $sku->id,
+            'qtde' => '10.0000',
+            'unidade' => 'UN',
+            'custo_medio' => '12.000000',
+        ]);
+
+        return $sku;
+    }
+
+    /** @return array<string, mixed> */
+    private function jobRevenda(int $produtoId, string $rotulo): array
+    {
+        return [
+            'rotulo' => $rotulo,
+            'necessidade' => 'REVENDA',
+            'produto_id' => $produtoId,
+            'descricao_comercial' => 'Ribbon cera 110 mm',
+            'unidade' => 'UN',
+            'faixas' => [
+                ['quantidade' => 4, 'valor_unitario' => 37.5, 'comissao_pct' => 0],
+            ],
+        ];
     }
 }
