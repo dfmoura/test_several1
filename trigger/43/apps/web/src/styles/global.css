@@ -5380,6 +5380,16 @@ table.data-table td.acoes {
   justify-self: end;
 }
 
+.orc-revenda-grade-acoes-linha {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.1rem;
+}
+
+.orc-revenda-grade-add {
+  margin-top: 0.75rem;
+}
+
 .orc-revenda-grade-mais {
   margin-top: 0.45rem;
 }

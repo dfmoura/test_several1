@@ -324,6 +324,18 @@ export function isRevendaItem(form: Pick<OrcForm, 'necessidade' | 'tipo_operacao
   return form.tipo_operacao !== TIPO_SERVICO && form.necessidade === 'REVENDA';
 }
 
+/** Etiqueta ainda sem medida/faca — o comercial ainda não começou o job. */
+export function etiquetaSemConteudo(
+  form: Pick<OrcForm, 'necessidade' | 'tipo_operacao' | 'medida' | 'facas' | 'faca_nova'>,
+): boolean {
+  return (
+    !isRevendaItem(form) &&
+    form.medida.trim() === '' &&
+    form.facas.length === 0 &&
+    !form.faca_nova
+  );
+}
+
 export function isRevendaSnap(snap: Record<string, unknown> | null | undefined): boolean {
   return String(snap?.necessidade ?? '').toUpperCase() === 'REVENDA';
 }
@@ -1179,8 +1191,10 @@ export function payloadFromFormDocumento(
   }
 
   // Sempre cabeçalho + itens[] — mesmo contrato N=1 e N>1; preserva rótulo opcional (ADR_ORC_ITENS).
+  // Tolerância e demais campos de fábrica saem da primeira etiqueta, se houver.
+  const headerSource = itens.find((item) => !isRevendaItem(item)) ?? itens[0];
   return {
-    ...headerFrom(itens[0]),
+    ...headerFrom(headerSource),
     itens: itens.map((item, i) => jobOnlyPayload(item, rotulos?.[i] ?? null)),
   };
 }

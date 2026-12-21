@@ -70,14 +70,15 @@ N SKUs de revenda = **N posições** do mesmo `ORC-` (`ADR_ORC_ITENS`). Cada lin
 
 | Caso | UX |
 |------|-----|
-| Qualquer item REV | Guia do item: produto, qtde, unitário, comissão e total na mesma linha. Unidade, descrição, gordura e redução ficam em **Ajustes desta linha**. |
+| Só revenda | Sem guias de item. Seção **2. Produto de revenda**: cada SKU é uma linha (produto, qtde, unitário, comissão, total). Unidade, descrição, gordura e redução ficam em **Ajustes desta linha**. |
 | Etiqueta sob medida | Guia do item: faca, especificação, quantidades e artes. |
-| Adicionar | Na guia REV, **Produto de revenda** nasce `necessidade=REVENDA`. Na guia de etiqueta, **Item** nasce produção. A ação secundária troca o tipo da nova guia. |
-| Remover / duplicar | Ícones da casa na guia ativa. Na linha REV, lixeira remove aquele produto. Mínimo 1 item. |
+| Misto | Guias só das etiquetas + uma guia **Produtos de revenda** com todas as linhas REV. |
+| Adicionar | **Produto de revenda** acrescenta a linha abaixo, na mesma lista. No orçamento novo ainda em branco, o mesmo gesto inicia a cotação de revenda. **Item** / **Etiqueta sob medida** abre outra guia de fábrica. |
+| Remover / duplicar | Na linha REV, ícones da casa. Na guia de etiqueta, duplicar/remover da guia ativa. Mínimo 1 item. |
 
 Faixa extra no mesmo SKU não é outro produto. Oferta nova de revenda usa uma quantidade. ORC já gravado com N faixas permanece editável na própria linha.
 
-Resultado só-REV: produto, quantidade, unitário e total — sem colunas de faca/arte.
+Resultado e detalhe só-REV: lista de produtos (quantidade, unitário e total) — sem guias Item 1…N e sem colunas de faca/arte.
 
 ## Proibido
 

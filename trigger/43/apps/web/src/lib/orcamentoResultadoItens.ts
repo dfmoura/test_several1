@@ -47,6 +47,16 @@ export function rotuloItemOrc(ordem: number, rotulo?: string | null): string {
   return r ? `Item ${ordem} · ${r}` : `Item ${ordem}`;
 }
 
+/** Título da posição no resultado: etiqueta continua Item N; revenda usa o produto. */
+export function rotuloPosicaoResultado(item: OrcResultadoItemUi): string {
+  const livre = (item.rotulo ?? '').trim();
+  if (itemResultadoEhRevenda(item)) {
+    const produto = revendaLinhaResumo(item.result).produto;
+    return livre ? `${produto} · ${livre}` : produto;
+  }
+  return rotuloItemOrc(item.ordem, item.rotulo);
+}
+
 export function revendaLinhaResumo(
   result: OrcamentoResult,
   input?: Record<string, unknown> | null,

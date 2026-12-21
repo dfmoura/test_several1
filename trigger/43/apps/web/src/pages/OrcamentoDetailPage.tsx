@@ -414,6 +414,12 @@ export function OrcamentoDetailPage() {
           },
         ];
   const multiFicha = !isServico && itensFicha.length > 1;
+  const indicesEtiquetaFicha = itensFicha
+    .map((it, i) => (!isRevendaSnap(it.input) ? i : -1))
+    .filter((i) => i >= 0);
+  const temEtiquetaFicha = indicesEtiquetaFicha.length > 0;
+  const temRevendaFicha = itensFicha.some((it) => isRevendaSnap(it.input));
+  const mistoFicha = temEtiquetaFicha && temRevendaFicha;
   const itemFicha =
     itensFicha[Math.min(itemFichaAba, Math.max(0, itensFicha.length - 1))] ?? itensFicha[0];
   const inputItem = itemFicha.input;
@@ -1011,14 +1017,58 @@ export function OrcamentoDetailPage() {
 
       <div className={`card${facaEscolhida || facaDesenho ? ' orc-faca-card' : ''}`} style={{ marginBottom: '1rem' }}>
         <div className="card-body">
-          {multiFicha ? (
+          {somenteRevendaDoc && multiFicha ? (
+            <>
+              <h3 className="orc-section-title" style={{ marginTop: 0 }}>
+                Produtos de revenda
+              </h3>
+              <p className="field-note" style={{ margin: '0.25rem 0 0.75rem' }}>
+                Cada linha é um produto deste orçamento, com quantidade e preço comercial.
+              </p>
+              <div className="table-wrap">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>Produto</th>
+                      <th className="num">Qtde</th>
+                      <th className="num">Unitário</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {itensFicha.map((it) => {
+                      const faixas = Array.isArray(it.input.faixas)
+                        ? (it.input.faixas as Array<{
+                            quantidade?: number;
+                            valor_unitario?: number;
+                          }>)
+                        : [];
+                      const fx = faixas[0] ?? {};
+                      const produto = [it.input.produto_codigo, it.input.produto_descricao]
+                        .map((v) => String(v ?? '').trim())
+                        .filter(Boolean)
+                        .join(' · ') || 'Produto de revenda';
+                      return (
+                        <tr key={it.ordem}>
+                          <td>{produto}</td>
+                          <td className="num">
+                            {(Number(fx.quantidade) || 0).toLocaleString('pt-BR')}
+                          </td>
+                          <td className="num">{formatCurrency(Number(fx.valor_unitario) || 0)}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          ) : multiFicha ? (
             <>
               <h3 className="orc-section-title" style={{ marginTop: 0 }}>
                 Itens deste orçamento
               </h3>
                 <p className="field-note" style={{ margin: '0.25rem 0 0.75rem' }}>
-                {somenteRevendaDoc
-                  ? 'Cada guia mostra o produto, a quantidade e o valor daquela posição.'
+                {mistoFicha
+                  ? 'Cada guia é uma etiqueta sob medida. Os produtos de revenda ficam juntos na lista comercial.'
                   : 'Cada guia mostra faca, especificação e composição daquele item.'}
               </p>
               <div
@@ -1027,7 +1077,8 @@ export function OrcamentoDetailPage() {
                 aria-label="Itens deste orçamento"
                 style={{ marginBottom: '0.85rem' }}
               >
-                {itensFicha.map((it, i) => {
+                {(mistoFicha ? indicesEtiquetaFicha : itensFicha.map((_, i) => i)).map((i) => {
+                  const it = itensFicha[i];
                   const rotuloGuia = rotuloItemOrc(it.ordem, it.rotulo);
                   return (
                     <button
@@ -1043,6 +1094,21 @@ export function OrcamentoDetailPage() {
                     </button>
                   );
                 })}
+                {mistoFicha ? (
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={isRevendaSnap(itemFicha.input)}
+                    className={isRevendaSnap(itemFicha.input) ? 'active' : ''}
+                    title="Produtos de revenda"
+                    onClick={() => {
+                      const idx = itensFicha.findIndex((it) => isRevendaSnap(it.input));
+                      if (idx >= 0) setItemFichaAba(idx);
+                    }}
+                  >
+                    Produtos de revenda
+                  </button>
+                ) : null}
               </div>
             </>
           ) : null}
@@ -1058,6 +1124,49 @@ export function OrcamentoDetailPage() {
               <OrcamentoFacaDesenho {...facaDesenho} variant="inline" />
             </div>
           ) : null}
+          {somenteRevendaDoc && multiFicha ? null : mistoFicha && isRevendaSnap(itemFicha.input) ? (
+            <>
+              <h3 className="orc-section-title" style={{ marginTop: '0.75rem' }}>
+                Produtos de revenda
+              </h3>
+              <div className="table-wrap">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>Produto</th>
+                      <th className="num">Qtde</th>
+                      <th className="num">Unitário</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {itensFicha.filter((it) => isRevendaSnap(it.input)).map((it) => {
+                      const faixas = Array.isArray(it.input.faixas)
+                        ? (it.input.faixas as Array<{
+                            quantidade?: number;
+                            valor_unitario?: number;
+                          }>)
+                        : [];
+                      const fx = faixas[0] ?? {};
+                      const produto = [it.input.produto_codigo, it.input.produto_descricao]
+                        .map((v) => String(v ?? '').trim())
+                        .filter(Boolean)
+                        .join(' · ') || 'Produto de revenda';
+                      return (
+                        <tr key={it.ordem}>
+                          <td>{produto}</td>
+                          <td className="num">
+                            {(Number(fx.quantidade) || 0).toLocaleString('pt-BR')}
+                          </td>
+                          <td className="num">{formatCurrency(Number(fx.valor_unitario) || 0)}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          ) : (
+            <>
           <h3
             className="orc-section-title"
             style={{ marginTop: facaEscolhida || facaDesenho || multiFicha ? '0.75rem' : 0 }}
@@ -1089,6 +1198,8 @@ export function OrcamentoDetailPage() {
               </div>
             ) : null}
           </div>
+            </>
+          )}
           {orc.observacao ? (
             <p style={{ marginBottom: 0, marginTop: '0.85rem' }}>
               <strong>Obs. interna:</strong> {orc.observacao}

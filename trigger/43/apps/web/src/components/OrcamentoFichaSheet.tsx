@@ -21,7 +21,11 @@ import {
   statusOrcLabel,
 } from '../lib/orcamentoForm';
 import { entregaComercialTexto, formatValorFrete, modoComFrete, modoEntregaLabel, totalPropostaFaixa } from '../lib/orcamentoFrete';
-import { resumoTotaisItem, rotuloItemOrc } from '../lib/orcamentoResultadoItens';
+import {
+  resumoTotaisItem,
+  revendaLinhaResumo,
+  rotuloItemOrc,
+} from '../lib/orcamentoResultadoItens';
 import { SaidaEtiquetaBadge } from './SaidaEtiquetaBadge';
 import { isSaidaEtiqueta } from '../lib/saidaEtiqueta';
 import { linhagemLabel, linhagemRefCliente } from '../lib/orcamentoLinhagem';
@@ -157,6 +161,13 @@ type FichaItemJob = {
   input: Record<string, unknown>;
   result: OrcamentoResult | null;
 };
+
+function produtoFichaRevenda(it: FichaItemJob): string {
+  if (it.result) return revendaLinhaResumo(it.result, it.input).produto;
+  const codigo = String(it.input.produto_codigo ?? '').trim();
+  const desc = String(it.input.produto_descricao ?? '').trim();
+  return [codigo, desc].filter(Boolean).join(' · ') || 'Produto de revenda';
+}
 
 function itensFichaOrc(orc: Orcamento): FichaItemJob[] {
   if (orc.itens && orc.itens.length > 0) {
@@ -803,7 +814,7 @@ export function OrcamentoFichaSheet({
           <table className="ficha-table ficha-table-num">
             <thead>
               <tr>
-                <th>Item</th>
+                <th>{somenteRevenda ? 'Produto' : 'Item'}</th>
                 {somenteRevenda ? null : (
                   <>
                     <th className="ficha-th-num">Facas</th>
@@ -820,7 +831,11 @@ export function OrcamentoFichaSheet({
                   : { valorFacas: 0, valorArtes: 0, total: 0 };
                 return (
                   <tr key={it.ordem}>
-                    <td>{rotuloItemOrc(it.ordem, it.rotulo)}</td>
+                    <td>
+                      {somenteRevenda
+                        ? produtoFichaRevenda(it)
+                        : rotuloItemOrc(it.ordem, it.rotulo)}
+                    </td>
                     {somenteRevenda ? null : (
                       <>
                         <td className="ficha-td-num">{money(r.valorFacas)}</td>
@@ -870,7 +885,11 @@ export function OrcamentoFichaSheet({
       {itens.map((it) => (
         <Fragment key={it.ordem}>
           {multi ? (
-            <h3 className="ficha-item-heading">{rotuloItemOrc(it.ordem, it.rotulo)}</h3>
+            <h3 className="ficha-item-heading">
+              {somenteRevenda || isRevendaSnap(it.input)
+                ? produtoFichaRevenda(it)
+                : rotuloItemOrc(it.ordem, it.rotulo)}
+            </h3>
           ) : null}
           <FichaItemBody item={it} multi={multi} freteDoc={resultDoc?.frete} />
         </Fragment>

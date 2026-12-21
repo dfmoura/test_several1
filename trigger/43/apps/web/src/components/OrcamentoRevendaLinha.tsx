@@ -1,4 +1,4 @@
-import { IconTrash } from './NavIcons';
+import { IconDuplicate, IconTrash } from './NavIcons';
 import { NumericInput } from './NumericInput';
 import { RevendaSkuCombobox, type RevendaSkuOpcao } from './RevendaSkuCombobox';
 import { formatCurrency } from '../lib/format';
@@ -14,9 +14,11 @@ type Props = {
   canWrite: boolean;
   produtoLabel?: string;
   showRemove?: boolean;
+  showDuplicate?: boolean;
   onChange: (next: OrcForm) => void;
   onRotulo: (rotulo: string) => void;
   onRemover?: () => void;
+  onDuplicar?: () => void;
 };
 
 function skuDaLinha(item: OrcForm): RevendaSkuOpcao | null {
@@ -54,9 +56,11 @@ export function OrcamentoRevendaLinha({
   canWrite,
   produtoLabel = 'Produto',
   showRemove = false,
+  showDuplicate = false,
   onChange,
   onRotulo,
   onRemover,
+  onDuplicar,
 }: Props) {
   const fx = faixaRevendaPrincipal(item);
   const unidade = item.unidade_revenda || 'UN';
@@ -64,7 +68,9 @@ export function OrcamentoRevendaLinha({
 
   return (
     <div className="orc-revenda-grade-item">
-      <div className={`orc-revenda-grade-row${showRemove ? ' has-remove' : ''}`}>
+      <div
+        className={`orc-revenda-grade-row${showRemove || showDuplicate ? ' has-remove' : ''}`}
+      >
         <RevendaSkuCombobox
           compact
           label={produtoLabel}
@@ -112,19 +118,35 @@ export function OrcamentoRevendaLinha({
           <label>Total</label>
           <div>{formatCurrency(totalFaixa(fx.quantidade, fx.valor_unitario, fx.comissao_pct))}</div>
         </div>
-        {showRemove ? (
+        {showDuplicate || showRemove ? (
           <div className="form-group orc-revenda-grade-remove">
             <label>&nbsp;</label>
-            <button
-              type="button"
-              className="btn-icon"
-              disabled={!canWrite}
-              onClick={onRemover}
-              title="Remover este produto"
-              aria-label="Remover este produto de revenda"
-            >
-              <IconTrash />
-            </button>
+            <div className="orc-revenda-grade-acoes-linha">
+              {showDuplicate ? (
+                <button
+                  type="button"
+                  className="btn-icon"
+                  disabled={!canWrite}
+                  onClick={onDuplicar}
+                  title="Duplicar este produto"
+                  aria-label="Duplicar este produto de revenda"
+                >
+                  <IconDuplicate />
+                </button>
+              ) : null}
+              {showRemove ? (
+                <button
+                  type="button"
+                  className="btn-icon"
+                  disabled={!canWrite}
+                  onClick={onRemover}
+                  title="Remover este produto"
+                  aria-label="Remover este produto de revenda"
+                >
+                  <IconTrash />
+                </button>
+              ) : null}
+            </div>
           </div>
         ) : null}
       </div>

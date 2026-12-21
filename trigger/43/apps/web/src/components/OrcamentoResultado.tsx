@@ -36,6 +36,7 @@ import {
   resumoTotaisItem,
   revendaLinhaResumo,
   rotuloItemOrc,
+  rotuloPosicaoResultado,
   type OrcResultadoItemUi,
 } from '../lib/orcamentoResultadoItens';
 import { SortableTh } from './SortableTh';
@@ -1339,7 +1340,7 @@ function PropostaItemBloco({
   return (
     <details className="orc-item-detalhe" open={defaultOpen}>
       <summary className="orc-item-detalhe-summary">
-        <strong>{rotuloItemOrc(item.ordem, item.rotulo)}</strong>
+        <strong>{rotuloPosicaoResultado(item)}</strong>
         <span className="orc-result-meta" style={{ margin: 0 }}>
           {formatCurrency(total)}
           {valorFerramental > 0 ? ` · facas ${formatCurrency(valorFerramental)}` : ''}
@@ -1678,7 +1679,6 @@ export function OrcamentoResultado({
                   <table className="data-table">
                     <thead>
                       <tr>
-                        <th>Item</th>
                         {somenteRevenda ? (
                           <>
                             <th>Produto</th>
@@ -1687,6 +1687,7 @@ export function OrcamentoResultado({
                           </>
                         ) : (
                           <>
+                            <th>Item</th>
                             <th className="num">Facas</th>
                             <th className="num">Artes</th>
                           </>
@@ -1700,7 +1701,6 @@ export function OrcamentoResultado({
                         const rev = somenteRevenda ? revendaLinhaResumo(it.result) : null;
                         return (
                           <tr key={it.ordem}>
-                            <td>{rotuloItemOrc(it.ordem, it.rotulo)}</td>
                             {rev ? (
                               <>
                                 <td>{rev.produto}</td>
@@ -1709,6 +1709,7 @@ export function OrcamentoResultado({
                               </>
                             ) : (
                               <>
+                                <td>{rotuloItemOrc(it.ordem, it.rotulo)}</td>
                                 <td className="num">{formatCurrency(r.valorFacas)}</td>
                                 <td className="num">{formatCurrency(r.valorArtes)}</td>
                               </>

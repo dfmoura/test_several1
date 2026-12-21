@@ -47,6 +47,7 @@ import {
   blankOrcFormItem,
   blankOrcFormItemRevenda,
   cloneOrcFormItem,
+  etiquetaSemConteudo,
   defaultOrcForm,
   descricaoFilmeAcabamento,
   opcoesTipoTrocaProduto,
@@ -205,6 +206,13 @@ export function OrcamentoFormPage() {
   const modoServicoDocumento = form.tipo_operacao === TIPO_SERVICO;
   const somenteRevendaDocumento =
     !modoServicoDocumento && itens.length > 0 && itens.every((it) => isRevendaItem(it));
+  const indicesEtiqueta = itens
+    .map((it, i) => (!isRevendaItem(it) ? i : -1))
+    .filter((i) => i >= 0);
+  const temEtiqueta = indicesEtiqueta.length > 0;
+  const temRevenda = itens.some((it) => isRevendaItem(it));
+  const mistoDocumento = temEtiqueta && temRevenda;
+  const vistaRevenda = isRevendaItem(form);
 
   const setForm = (updater: OrcForm | ((prev: OrcForm) => OrcForm)) => {
     setItens((prevItens) => {
@@ -357,6 +365,19 @@ export function OrcamentoFormPage() {
   const adicionarPosicao = (necessidade?: 'PRODUCAO' | 'REVENDA') => {
     if (itens.length >= 20) return;
     const nec = necessidade ?? (isRevendaItem(form) ? 'REVENDA' : 'PRODUCAO');
+    if (
+      nec === 'REVENDA' &&
+      itens.length === 1 &&
+      etiquetaSemConteudo(itens[0])
+    ) {
+      const convertido = blankOrcFormItemRevenda(itens[0], catalog);
+      setItens([convertido]);
+      setRotulos([null]);
+      setAtivo(0);
+      setFacaSel(null);
+      setCalculo(null);
+      return;
+    }
     const novo =
       nec === 'REVENDA' ? blankOrcFormItemRevenda(form, catalog) : blankOrcFormItem(form, catalog);
     setItens((prev) => [...prev, novo]);
@@ -366,13 +387,27 @@ export function OrcamentoFormPage() {
     setCalculo(null);
   };
 
-  const duplicarPosicao = () => {
+  const duplicarPosicao = (index = ativo) => {
     if (itens.length >= 20) return;
-    const novo = cloneOrcFormItem(form, catalog);
-    setItens((prev) => [...prev, novo]);
-    const rotuloBase = (rotulos[ativo] ?? '').trim();
-    setRotulos((prev) => [...prev, rotuloBase ? `${rotuloBase} (cópia)` : null]);
-    setAtivo(itens.length);
+    const origem = itens[index] ?? form;
+    const novo = cloneOrcFormItem(origem, catalog);
+    const abaixo = isRevendaItem(origem);
+    const insertAt = abaixo ? index + 1 : itens.length;
+    setItens((prev) => {
+      const next = [...prev];
+      if (abaixo) next.splice(index + 1, 0, novo);
+      else next.push(novo);
+      return next;
+    });
+    const rotuloBase = (rotulos[index] ?? '').trim();
+    setRotulos((prev) => {
+      const next = [...prev];
+      const rotulo = rotuloBase ? `${rotuloBase} (cópia)` : null;
+      if (abaixo) next.splice(index + 1, 0, rotulo);
+      else next.push(rotulo);
+      return next;
+    });
+    setAtivo(insertAt);
     setFacaSel(facaSelFromForm(novo));
     setCalculo(null);
   };
@@ -380,11 +415,19 @@ export function OrcamentoFormPage() {
   const removerPosicao = (index = ativo) => {
     if (itens.length <= 1) return;
     const remaining = itens.filter((_, i) => i !== index);
-    const nextIdx = Math.min(index === ativo ? ativo : ativo > index ? ativo - 1 : ativo, remaining.length - 1);
+    const nextIdx = Math.min(
+      index === ativo ? ativo : ativo > index ? ativo - 1 : ativo,
+      remaining.length - 1,
+    );
+    const vistaEraRevenda = isRevendaItem(itens[Math.min(ativo, itens.length - 1)] ?? form);
+    let nextAtivo = Math.max(0, nextIdx);
+    if (vistaEraRevenda && remaining.some((it) => isRevendaItem(it)) && !isRevendaItem(remaining[nextAtivo])) {
+      nextAtivo = remaining.findIndex((it) => isRevendaItem(it));
+    }
     setItens(remaining);
     setRotulos((prev) => prev.filter((_, i) => i !== index));
-    setAtivo(Math.max(0, nextIdx));
-    setFacaSel(facaSelFromForm(remaining[Math.max(0, nextIdx)]));
+    setAtivo(nextAtivo);
+    setFacaSel(facaSelFromForm(remaining[nextAtivo]));
     setCalculo(null);
   };
 
@@ -829,7 +872,15 @@ export function OrcamentoFormPage() {
   };
 
   const validateItem = (item: OrcForm, index: number): string | null => {
-    const prefix = itens.length > 1 ? `Item ${index + 1}: ` : '';
+    const prefix = (() => {
+      if (itens.length <= 1) return '';
+      if (somenteRevendaDocumento) return `Produto ${index + 1}: `;
+      if (isRevendaItem(item)) {
+        const n = itens.slice(0, index + 1).filter((it) => isRevendaItem(it)).length;
+        return `Produto ${n}: `;
+      }
+      return `Item ${index + 1}: `;
+    })();
     if (item.tipo_operacao === TIPO_SERVICO) {
       if (item.descricao_servico.trim().length < 3) {
         return `${prefix}Descreva o serviço (mín. 3 caracteres).`;
@@ -1370,6 +1421,7 @@ export function OrcamentoFormPage() {
                     disabled={!canWrite}
                   />
                 </div>
+                {somenteRevendaDocumento ? null : (
                 <div className="form-group">
                   <label>Tolerância qtd %</label>
                   <NumericInput
@@ -1382,6 +1434,7 @@ export function OrcamentoFormPage() {
                     disabled={!canWrite}
                   />
                 </div>
+                )}
                 {form.tipo_operacao === TIPO_INDUSTRIALIZACAO ? (
                   <div className="form-group">
                     <label>
@@ -1425,6 +1478,7 @@ export function OrcamentoFormPage() {
 
           {form.tipo_operacao === TIPO_INDUSTRIALIZACAO ? (
             <>
+          {temEtiqueta ? (
           <section className="orc-section orc-itens-bar">
             <div className="orc-section-head">
               <div>
@@ -1432,11 +1486,9 @@ export function OrcamentoFormPage() {
                   Itens deste orçamento
                 </h3>
                 <p className="field-note" style={{ margin: '0.35rem 0 0', maxWidth: '42rem' }}>
-                  {somenteRevendaDocumento
-                    ? 'Cada guia é um produto de revenda. Produto, quantidade e preço ficam nesta guia.'
-                    : itens.every((it) => !isRevendaItem(it))
-                      ? 'Cada guia é uma etiqueta sob medida. Outra medida = outro item.'
-                      : 'Cada guia é etiqueta sob medida ou produto de revenda. O cadastro acima vale para o orçamento inteiro.'}
+                  {mistoDocumento
+                    ? 'Cada guia é uma etiqueta sob medida. Os produtos de revenda ficam juntos na lista comercial.'
+                    : 'Cada guia é uma etiqueta sob medida. Outra medida = outro item.'}
                 </p>
               </div>
               <div className="btn-row orc-itens-acoes">
@@ -1444,54 +1496,47 @@ export function OrcamentoFormPage() {
                   type="button"
                   className="btn btn-secondary btn-sm"
                   disabled={!canWrite || itens.length >= 20}
-                  onClick={() => adicionarPosicao()}
+                  onClick={() => adicionarPosicao('PRODUCAO')}
                 >
                   <IconPlus />
-                  {isRevendaItem(form) ? 'Produto de revenda' : 'Item'}
+                  Item
                 </button>
-                {isRevendaItem(form) ? (
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    disabled={!canWrite || itens.length >= 20}
-                    onClick={() => adicionarPosicao('PRODUCAO')}
-                  >
-                    Etiqueta sob medida
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    disabled={!canWrite || itens.length >= 20}
-                    onClick={() => adicionarPosicao('REVENDA')}
-                  >
-                    Produto de revenda
-                  </button>
-                )}
                 <button
                   type="button"
-                  className="btn-icon"
+                  className="btn btn-secondary btn-sm"
                   disabled={!canWrite || itens.length >= 20}
-                  onClick={duplicarPosicao}
-                  title="Duplicar esta guia"
-                  aria-label={`Duplicar item ${ativo + 1}`}
+                  onClick={() => adicionarPosicao('REVENDA')}
                 >
-                  <IconDuplicate />
+                  Produto de revenda
                 </button>
-                <button
-                  type="button"
-                  className="btn-icon"
-                  disabled={!canWrite || itens.length <= 1}
-                  onClick={() => removerPosicao()}
-                  title={
-                    itens.length <= 1
-                      ? 'O orçamento precisa de ao menos 1 item'
-                      : 'Remover esta guia'
-                  }
-                  aria-label={`Remover item ${ativo + 1}`}
-                >
-                  <IconTrash />
-                </button>
+                {vistaRevenda ? null : (
+                  <>
+                    <button
+                      type="button"
+                      className="btn-icon"
+                      disabled={!canWrite || itens.length >= 20}
+                      onClick={() => duplicarPosicao()}
+                      title="Duplicar esta guia"
+                      aria-label={`Duplicar item ${ativo + 1}`}
+                    >
+                      <IconDuplicate />
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-icon"
+                      disabled={!canWrite || itens.length <= 1}
+                      onClick={() => removerPosicao()}
+                      title={
+                        itens.length <= 1
+                          ? 'O orçamento precisa de ao menos 1 item'
+                          : 'Remover esta guia'
+                      }
+                      aria-label={`Remover item ${ativo + 1}`}
+                    >
+                      <IconTrash />
+                    </button>
+                  </>
+                )}
               </div>
             </div>
             <div
@@ -1500,20 +1545,16 @@ export function OrcamentoFormPage() {
               aria-label="Itens do orçamento"
               style={{ marginTop: '0.75rem' }}
             >
-              {itens.map((itemGuia, i) => {
+              {indicesEtiqueta.map((i) => {
                 const rotuloLivre = (rotulos[i] ?? '').trim();
-                const rotuloGuia = rotuloLivre
-                  ? rotuloItemOrc(i + 1, rotuloLivre)
-                  : isRevendaItem(itemGuia) && itemGuia.produto_revenda_codigo
-                    ? `Item ${i + 1} · ${itemGuia.produto_revenda_codigo}`
-                    : rotuloItemOrc(i + 1, null);
+                const rotuloGuia = rotuloItemOrc(i + 1, rotuloLivre || null);
                 return (
                   <button
                     key={i}
                     type="button"
                     role="tab"
-                    aria-selected={ativo === i}
-                    className={ativo === i ? 'active' : ''}
+                    aria-selected={!vistaRevenda && ativo === i}
+                    className={!vistaRevenda && ativo === i ? 'active' : ''}
                     disabled={!canWrite && ativo !== i}
                     title={rotuloGuia}
                     onClick={() => selecionarPosicao(i)}
@@ -1522,8 +1563,24 @@ export function OrcamentoFormPage() {
                   </button>
                 );
               })}
+              {temRevenda ? (
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={vistaRevenda}
+                  className={vistaRevenda ? 'active' : ''}
+                  disabled={!canWrite && !vistaRevenda}
+                  title="Produtos de revenda"
+                  onClick={() => {
+                    const idx = itens.findIndex((it) => isRevendaItem(it));
+                    if (idx >= 0) selecionarPosicao(idx);
+                  }}
+                >
+                  Produtos de revenda
+                </button>
+              ) : null}
             </div>
-            {isRevendaItem(form) ? null : (
+            {vistaRevenda ? null : (
             <div className="form-group" style={{ marginTop: '0.75rem' }}>
               <label>Nome deste item (opcional)</label>
               <input
@@ -1537,6 +1594,7 @@ export function OrcamentoFormPage() {
               />
             </div>
             )}
+            {vistaRevenda ? null : (
             <div className="orc-modo-tabs orc-modo-tabs-sub" role="tablist" aria-label="Tipo do item" style={{ marginTop: '0.75rem' }}>
               <button
                 type="button"
@@ -1579,45 +1637,105 @@ export function OrcamentoFormPage() {
                 Produto de revenda
               </button>
             </div>
+            )}
           </section>
+          ) : null}
 
-          {isRevendaItem(form) ? (
+          {vistaRevenda ? (
             <section className="orc-section">
+              {somenteRevendaDocumento && itens.length === 1 ? (
+                <div
+                  className="orc-modo-tabs orc-modo-tabs-sub"
+                  role="tablist"
+                  aria-label="Tipo do item"
+                  style={{ marginBottom: '0.85rem' }}
+                >
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={false}
+                    disabled={!canWrite}
+                    onClick={() => {
+                      setForm((prev) => ({
+                        ...prev,
+                        necessidade: 'PRODUCAO',
+                        faixas: [{ quantidade: 0, comissao_pct: prev.faixas[0]?.comissao_pct ?? 0 }],
+                      }));
+                    }}
+                  >
+                    Etiqueta sob medida
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected
+                    className="active"
+                    disabled={!canWrite}
+                  >
+                    Produto de revenda
+                  </button>
+                </div>
+              ) : null}
               <h3 className="orc-section-title form-group__label-row">
-                <span>
-                  2. Produto de revenda
-                  {itens.length > 1 ? (
-                    <span className="field-note" style={{ fontWeight: 400, marginLeft: '0.5rem' }}>
-                      · item {ativo + 1}
-                      {rotuloAtivoExibicao ? ` (${rotuloAtivoExibicao})` : ''}
-                    </span>
-                  ) : null}
-                </span>
+                <span>2. Produto de revenda</span>
                 <FormHelp label="Sobre produto de revenda">
                   <p>
                     SKU de revenda com saldo nesta empresa, quantidade e preço comercial. Sem
-                    motor de etiqueta e sem ordem de produção. Outro SKU entra em outra guia.
+                    motor de etiqueta e sem ordem de produção. Outro SKU entra na linha abaixo.
                   </p>
                 </FormHelp>
               </h3>
               <div className="orc-revenda-grade">
-                <OrcamentoRevendaLinha
-                  item={form}
-                  rotulo={rotulos[ativo] ?? null}
-                  canWrite={canWrite}
-                  produtoLabel="Produto"
-                  showRemove={itens.length > 1}
-                  onChange={(next) => patchItemAt(ativo, () => next)}
-                  onRotulo={(rotulo) => {
-                    setRotulos((prev) => {
-                      const next = [...prev];
-                      next[ativo] = rotulo;
-                      return next;
-                    });
-                  }}
-                  onRemover={() => removerPosicao(ativo)}
-                />
+                {itens.map((itemLinha, i) =>
+                  isRevendaItem(itemLinha) ? (
+                    <OrcamentoRevendaLinha
+                      key={i}
+                      item={itemLinha}
+                      rotulo={rotulos[i] ?? null}
+                      canWrite={canWrite}
+                      produtoLabel="Produto"
+                      showRemove={itens.length > 1}
+                      showDuplicate={canWrite && itens.length < 20}
+                      onChange={(next) => {
+                        setAtivo(i);
+                        patchItemAt(i, () => next);
+                      }}
+                      onRotulo={(rotulo) => {
+                        setRotulos((prev) => {
+                          const next = [...prev];
+                          next[i] = rotulo;
+                          return next;
+                        });
+                      }}
+                      onRemover={() => removerPosicao(i)}
+                      onDuplicar={() => duplicarPosicao(i)}
+                    />
+                  ) : null,
+                )}
               </div>
+              {canWrite ? (
+                <div className="btn-row orc-itens-acoes orc-revenda-grade-add">
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    disabled={itens.length >= 20}
+                    onClick={() => adicionarPosicao('REVENDA')}
+                  >
+                    <IconPlus />
+                    Produto de revenda
+                  </button>
+                  {somenteRevendaDocumento ? (
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      disabled={itens.length >= 20}
+                      onClick={() => adicionarPosicao('PRODUCAO')}
+                    >
+                      Etiqueta sob medida
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
             </section>
           ) : (
             <>

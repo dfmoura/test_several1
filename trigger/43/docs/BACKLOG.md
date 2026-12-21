@@ -15,7 +15,7 @@ Status: `Backlog` · `Pronto para executar` · `Em andamento` · `Feito`
 
 ## Próximo ID
 
-`BL-123`
+`BL-124`
 
 ---
 
@@ -63,6 +63,20 @@ Status: `Backlog` · `Pronto para executar` · `Em andamento` · `Feito`
   - [x] Guia REV concentra produto, quantidade e valor
   - [x] Adicionar na guia REV nasce outro produto de revenda
   - [x] Etiqueta clássica intacta
+- **Fora de escopo:** SKU aninhado · quarto tipo de ORC · mudar R1–R20
+- **Norma:** `docs/ADR_ORC_ITEM_REVENDA.md`
+
+### BL-123 · [orc/ux] Novo produto de revenda entra na lista, não em guia
+- **Status:** Feito
+- **Prioridade:** P1
+- **Origem:** Chat 2026-12-21 — adicionar **Produto de revenda** abria outra guia em vez de linha abaixo em **2. Produto de revenda**
+- **Depende de:** BL-120 · BL-121 · `ADR_ORC_ITEM_REVENDA.md` · `ADR_ORC_ITENS.md`
+- **Decisão (fechada):** N SKUs continuam N posições. A UI de revenda é lista comercial. Guias ficam para etiqueta. Misto: guias de etiqueta + uma guia **Produtos de revenda**.
+- **Aceite:**
+  - [x] Adicionar produto de revenda cria linha abaixo na mesma seção
+  - [x] Só-REV N>1 não usa guias Item 1…N
+  - [x] Etiqueta clássica intacta (outra medida = outra guia)
+  - [x] Motor, PED, estoque e NF-e intactos
 - **Fora de escopo:** SKU aninhado · quarto tipo de ORC · mudar R1–R20
 - **Norma:** `docs/ADR_ORC_ITEM_REVENDA.md`
 
