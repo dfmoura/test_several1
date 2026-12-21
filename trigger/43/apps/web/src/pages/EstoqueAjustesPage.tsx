@@ -1567,15 +1567,22 @@ export function EstoqueAjustesPage() {
                         </div>
                       )}
                       <div className="oc-volumes-scroll">
-                        <table className="oc-volumes-table">
+                        <table className="oc-volumes-table aju-volumes-entrada">
                           <thead>
                             <tr>
                               <th className="col-idx">#</th>
                               <th className="col-lote">Código / nLote</th>
-                              {mostraLxC && <th className="col-dim">Largura (mm)</th>}
+                              {mostraLxC && (
+                                <th className="col-dim" title="Largura (mm)">
+                                  Larg. mm
+                                </th>
+                              )}
                               {(mostraLxC || saldoLinear) && (
-                                <th className={saldoLinear ? 'col-num' : 'col-dim'}>
-                                  Comprimento (m)
+                                <th
+                                  className={saldoLinear ? 'col-num' : 'col-dim'}
+                                  title="Comprimento (m)"
+                                >
+                                  Comp. m
                                 </th>
                               )}
                               {!saldoLinear && (
@@ -1587,7 +1594,18 @@ export function EstoqueAjustesPage() {
                                       : 'Qtde do volume'}
                                 </th>
                               )}
-                              <th className="col-date">Entrada</th>
+                              <th className="col-date" title="Data de entrada do volume">
+                                <span className="aju-vol-th-entrada">
+                                  <span
+                                    className="aju-vol-campo__modo aju-vol-th-entrada__sizer"
+                                    aria-hidden="true"
+                                  >
+                                    <span>Auto</span>
+                                    <span>Man</span>
+                                  </span>
+                                  <span>Entrada</span>
+                                </span>
+                              </th>
                               {selectedProduto?.controla_validade && (
                                 <th className="col-date">Validade</th>
                               )}
@@ -1785,13 +1803,21 @@ export function EstoqueAjustesPage() {
                                           : '',
                                       })
                                     }
+                                    title={
+                                      v.endereco_id === ''
+                                        ? 'Local do volume'
+                                        : rotuloEndereco(v.endereco_id, enderecos)
+                                    }
                                     aria-label={`Local do volume ${idx + 1}`}
                                   >
                                     <option value="">Local…</option>
                                     {enderecos.map((e) => (
-                                      <option key={e.id} value={e.id}>
+                                      <option
+                                        key={e.id}
+                                        value={e.id}
+                                        title={rotuloEndereco(e.id, enderecos)}
+                                      >
                                         {e.codigo}
-                                        {e.nome?.trim() ? ` — ${e.nome.trim()}` : ''}
                                       </option>
                                     ))}
                                   </select>

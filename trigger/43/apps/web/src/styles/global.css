@@ -19627,6 +19627,94 @@ a.linkish.linkish--meta:hover {
   padding: 0.28rem 0.55rem;
 }
 
+/*
+ * Grade de entrada AJU — cabe no card sem scroll horizontal.
+ * Escopo só nesta tabela: OC, A repor, baixa e volumes já lançados ficam no padrão atual.
+ */
+.estoque-ajustes-page .aju-volumes-entrada.oc-volumes-table thead th,
+.estoque-ajustes-page .aju-volumes-entrada.oc-volumes-table td {
+  padding-left: 0.22rem;
+  padding-right: 0.22rem;
+}
+
+.estoque-ajustes-page .aju-volumes-entrada .aju-vol-th-entrada {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.22rem;
+}
+
+.estoque-ajustes-page .aju-volumes-entrada .aju-vol-th-entrada__sizer {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.estoque-ajustes-page .aju-volumes-entrada .aju-vol-th-entrada__sizer > span {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.1rem 0.26rem;
+  font-size: 0.62rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.estoque-ajustes-page .aju-volumes-entrada .aju-vol-th-entrada__sizer > span + span {
+  border-left: 1px solid var(--border);
+}
+
+.estoque-ajustes-page .aju-volumes-entrada input,
+.estoque-ajustes-page .aju-volumes-entrada select {
+  height: 1.55rem;
+  box-sizing: border-box;
+}
+
+.estoque-ajustes-page .aju-volumes-entrada .col-num .form-help,
+.estoque-ajustes-page .aju-volumes-entrada .col-dim .form-help {
+  display: flex;
+  margin-top: 0.15rem;
+}
+
+.estoque-ajustes-page .aju-volumes-entrada .col-local {
+  width: 5.5rem;
+  min-width: 5.25rem;
+  max-width: 5.75rem;
+}
+
+.estoque-ajustes-page .aju-volumes-entrada .col-local select {
+  width: 100%;
+  min-width: 0;
+  max-width: 5.75rem;
+  padding: 0.12rem 0.22rem;
+  font-size: 0.78rem;
+  line-height: 1.2;
+}
+
+.estoque-ajustes-page .aju-volumes-entrada .col-forn {
+  min-width: 9rem;
+  max-width: 10.75rem;
+  vertical-align: middle;
+}
+
+.estoque-ajustes-page .aju-volumes-entrada .col-forn .aju-vol-fornecedor {
+  min-width: 8.75rem;
+}
+
+.estoque-ajustes-page .aju-volumes-entrada .col-forn .fiscal-combo-control {
+  min-height: 1.55rem;
+  height: 1.55rem;
+}
+
+.estoque-ajustes-page .aju-volumes-entrada .col-forn .fiscal-combo-control input {
+  font-size: 0.78rem;
+  padding: 0.12rem 0.28rem;
+  height: 1.55rem;
+}
+
+.estoque-ajustes-page .aju-volumes-entrada .col-forn .fiscal-combo-icon-btn {
+  width: 1.4rem;
+  height: 1.4rem;
+  font-size: 0.85rem;
+}
+
 .estoque-ajustes-table {
   min-width: 720px;
   font-size: 0.8rem;
