@@ -990,6 +990,17 @@ textarea {
   font-size: 0.82rem;
 }
 
+.orc-itens-acoes .btn-sm {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.orc-itens-acoes .btn-sm svg {
+  width: 0.95rem;
+  height: 0.95rem;
+}
+
 /* Ícone-only em listagens (leve, sem peso visual de botão) */
 .btn-icon {
   display: inline-flex;

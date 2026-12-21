@@ -15,7 +15,7 @@ Status: `Backlog` · `Pronto para executar` · `Em andamento` · `Feito`
 
 ## Próximo ID
 
-`BL-122`
+`BL-123`
 
 ---
 
@@ -50,6 +50,20 @@ Status: `Backlog` · `Pronto para executar` · `Em andamento` · `Feito`
   - [x] N=1 revenda mostra produto, qtde, unitário, comissão e total na mesma linha
   - [x] Adicionar produto abre a segunda linha na mesma grade
 - **Fora de escopo:** mudar motor, PED ou estoque
+- **Norma:** `docs/ADR_ORC_ITEM_REVENDA.md`
+
+### BL-122 · [orc/ux] Guias distintas para revenda e etiqueta
+- **Status:** Feito
+- **Prioridade:** P1
+- **Origem:** Chat 2026-12-21 — adicionar item precisava de comportamento próprio para REV e para etiqueta
+- **Depende de:** BL-120 · BL-121 · `ADR_ORC_ITEM_REVENDA.md` · `ADR_ORC_ITENS.md`
+- **Decisão (fechada):** cada posição continua 1 item. Só-REV usa as mesmas guias do misto. Na guia REV, produto/qtde/preço ficam juntos. Adicionar produto cria outra guia REV. Remover e duplicar usam os ícones da casa.
+- **Aceite:**
+  - [x] Só-REV N>1 mostra guias Item 1…N
+  - [x] Guia REV concentra produto, quantidade e valor
+  - [x] Adicionar na guia REV nasce outro produto de revenda
+  - [x] Etiqueta clássica intacta
+- **Fora de escopo:** SKU aninhado · quarto tipo de ORC · mudar R1–R20
 - **Norma:** `docs/ADR_ORC_ITEM_REVENDA.md`
 
 ### BL-119 · [estoque/ux] Separação REV — QR + local + ficha (paridade A buscar)

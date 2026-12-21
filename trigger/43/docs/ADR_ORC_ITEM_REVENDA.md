@@ -70,11 +70,12 @@ N SKUs de revenda = **N posições** do mesmo `ORC-` (`ADR_ORC_ITENS`). Cada lin
 
 | Caso | UX |
 |------|-----|
-| Só-REV (N=1 ou N>1) | Grade comercial: uma linha por posição (SKU, qtde, unitário, comissão, total). Cada linha = 1 `orcamento_itens`. Unidade, descrição, gordura e redução ficam em **Ajustes desta linha**. |
-| Misto etiqueta + REV | Guias de item. O item REV usa a mesma linha comercial (SKU, qtde, unitário, total). **Adicionar item** herda o tipo da posição ativa. |
-| CTA | **Adicionar produto** nasce `necessidade=REVENDA`. N=1 ainda troca **Etiqueta sob medida** \| **Produto de revenda**. |
+| Qualquer item REV | Guia do item: produto, qtde, unitário, comissão e total na mesma linha. Unidade, descrição, gordura e redução ficam em **Ajustes desta linha**. |
+| Etiqueta sob medida | Guia do item: faca, especificação, quantidades e artes. |
+| Adicionar | Na guia REV, **Produto de revenda** nasce `necessidade=REVENDA`. Na guia de etiqueta, **Item** nasce produção. A ação secundária troca o tipo da nova guia. |
+| Remover / duplicar | Ícones da casa na guia ativa. Na linha REV, lixeira remove aquele produto. Mínimo 1 item. |
 
-Faixa extra no mesmo SKU não é outro produto. Oferta nova de revenda usa uma quantidade. ORC já gravado com N faixas permanece editável na própria linha. No misto, o item REV usa a mesma linha comercial das demais posições de revenda.
+Faixa extra no mesmo SKU não é outro produto. Oferta nova de revenda usa uma quantidade. ORC já gravado com N faixas permanece editável na própria linha.
 
 Resultado só-REV: produto, quantidade, unitário e total — sem colunas de faca/arte.
 

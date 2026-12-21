@@ -1,3 +1,4 @@
+import { IconTrash } from './NavIcons';
 import { NumericInput } from './NumericInput';
 import { RevendaSkuCombobox, type RevendaSkuOpcao } from './RevendaSkuCombobox';
 import { formatCurrency } from '../lib/format';
@@ -116,11 +117,13 @@ export function OrcamentoRevendaLinha({
             <label>&nbsp;</label>
             <button
               type="button"
-              className="btn btn-secondary btn-sm"
+              className="btn-icon"
               disabled={!canWrite}
               onClick={onRemover}
+              title="Remover este produto"
+              aria-label="Remover este produto de revenda"
             >
-              Remover
+              <IconTrash />
             </button>
           </div>
         ) : null}
