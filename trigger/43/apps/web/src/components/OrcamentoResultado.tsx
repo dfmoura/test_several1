@@ -34,6 +34,7 @@ import {
   itemResultadoEhRevenda,
   necessidadeItemOrc,
   resumoTotaisItem,
+  revendaLinhaResumo,
   rotuloItemOrc,
   type OrcResultadoItemUi,
 } from '../lib/orcamentoResultadoItens';
@@ -1678,20 +1679,41 @@ export function OrcamentoResultado({
                     <thead>
                       <tr>
                         <th>Item</th>
-                        <th className="num">Facas</th>
-                        <th className="num">Artes</th>
+                        {somenteRevenda ? (
+                          <>
+                            <th>Produto</th>
+                            <th className="num">Qtde</th>
+                            <th className="num">Unitário</th>
+                          </>
+                        ) : (
+                          <>
+                            <th className="num">Facas</th>
+                            <th className="num">Artes</th>
+                          </>
+                        )}
                         <th className="num">Total</th>
                       </tr>
                     </thead>
                     <tbody>
                       {itensUi.map((it) => {
                         const r = resumoTotaisItem(it.result);
+                        const rev = somenteRevenda ? revendaLinhaResumo(it.result) : null;
                         return (
                           <tr key={it.ordem}>
                             <td>{rotuloItemOrc(it.ordem, it.rotulo)}</td>
-                            <td className="num">{formatCurrency(r.valorFacas)}</td>
-                            <td className="num">{formatCurrency(r.valorArtes)}</td>
-                            <td className="num">{formatCurrency(r.total)}</td>
+                            {rev ? (
+                              <>
+                                <td>{rev.produto}</td>
+                                <td className="num">{rev.quantidade.toLocaleString('pt-BR')}</td>
+                                <td className="num">{formatCurrency(rev.unitario)}</td>
+                              </>
+                            ) : (
+                              <>
+                                <td className="num">{formatCurrency(r.valorFacas)}</td>
+                                <td className="num">{formatCurrency(r.valorArtes)}</td>
+                              </>
+                            )}
+                            <td className="num">{formatCurrency(rev ? rev.total : r.total)}</td>
                           </tr>
                         );
                       })}
@@ -1699,8 +1721,9 @@ export function OrcamentoResultado({
                   </table>
                 </div>
                 <p className="field-note" style={{ marginTop: '0.65rem' }}>
-                  Frete, validade e condições são do orçamento (não se repetem por item). Abra cada
-                  item para ver faixas e composição.
+                  {somenteRevenda
+                    ? 'Frete, validade e condições são do orçamento (não se repetem por item).'
+                    : 'Frete, validade e condições são do orçamento (não se repetem por item). Abra cada item para ver faixas e composição.'}
                 </p>
               </div>
             ) : null}

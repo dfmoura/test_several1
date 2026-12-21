@@ -351,6 +351,108 @@ class RevendaOrcAteFaturamentoTest extends TestCase
         $this->assertSame(0, EstoqueMovimento::query()->count());
     }
 
+    public function test_dois_skus_revenda_viram_duas_linhas_no_ped(): void
+    {
+        Sanctum::actingAs($this->comercial);
+        $h = $this->h();
+
+        $skuB = Produto::query()->create([
+            'empresa_id' => $this->empresa->id,
+            'codigo' => 'REV-RIB-002',
+            'familia' => 'REV',
+            'grupo' => 'REV-RIB',
+            'descricao_fiscal' => 'RIBBON CERA 80MM',
+            'descricao_comercial' => 'Ribbon cera 80 mm',
+            'unidade_comercial' => 'UN',
+            'unidade_interna' => 'UN',
+            'fator_conversao' => '1',
+            'preco_tabela' => '20.000000',
+            'situacao' => 'ATIVO',
+            'custo_medio' => '8.000000',
+        ]);
+        EstoqueSaldo::query()->create([
+            'empresa_id' => $this->empresa->id,
+            'produto_id' => $skuB->id,
+            'qtde' => '8.0000',
+            'unidade' => 'UN',
+            'custo_medio' => '8.000000',
+        ]);
+
+        $payload = [
+            'parceiro_id' => $this->parceiro->id,
+            'tipo_operacao' => 'INDUSTRIALIZACAO',
+            'prazo_entrega_dias' => 5,
+            'validade_dias' => 7,
+            'tolerancia_qtd_pct' => 0,
+            'condicao_pagamento' => '28 DDL',
+            'forma_pagamento' => 'PIX',
+            'itens' => [
+                [
+                    'rotulo' => 'Ribbon 110',
+                    'necessidade' => PedidoItem::NEC_REVENDA,
+                    'produto_id' => $this->sku->id,
+                    'descricao_comercial' => 'Ribbon cera 110 mm',
+                    'unidade' => 'UN',
+                    'faixas' => [
+                        ['quantidade' => 4, 'valor_unitario' => 37.5, 'comissao_pct' => 0],
+                    ],
+                ],
+                [
+                    'rotulo' => 'Ribbon 80',
+                    'necessidade' => PedidoItem::NEC_REVENDA,
+                    'produto_id' => $skuB->id,
+                    'descricao_comercial' => 'Ribbon cera 80 mm',
+                    'unidade' => 'UN',
+                    'faixas' => [
+                        ['quantidade' => 2, 'valor_unitario' => 20, 'comissao_pct' => 0],
+                    ],
+                ],
+            ],
+        ];
+
+        $orcRes = $this->withHeaders($h)->postJson('/api/v1/orcamentos', $payload)->assertCreated();
+        $orcId = (int) $orcRes->json('data.id');
+        $this->assertSame(2, $orcRes->json('data.result_snapshot.totais.n_itens'));
+
+        $dest = $this->withHeaders($h)->getJson("/api/v1/orcamentos/{$orcId}/destinatarios-aprovacao");
+        $contatoId = $dest->json('data.destinatarios.0.parceiro_contato_id');
+        $env = $this->withHeaders($h)->postJson("/api/v1/orcamentos/{$orcId}/enviar-aprovacao", [
+            'parceiro_contato_id' => $contatoId,
+        ]);
+        $token = $env->json('data.token');
+
+        $ok = $this->postJson("/api/v1/publico/orcamentos/{$token}/decidir", [
+            'acao' => 'APROVAR',
+            'nome_cliente' => 'Ana Compras',
+            'faixas_itens' => [
+                ['ordem' => 1, 'faixa_index' => 0],
+                ['ordem' => 2, 'faixa_index' => 0],
+            ],
+        ]);
+        $ok->assertOk();
+        $this->assertSame('LIBERADO', $ok->json('data.financeiro_status'));
+
+        $pedido = Pedido::query()->where('orcamento_id', $orcId)->first();
+        $this->assertNotNull($pedido);
+        $itens = $pedido->itens()->orderBy('ordem')->get();
+        $this->assertCount(2, $itens);
+        $this->assertSame(PedidoItem::NEC_REVENDA, $itens[0]->necessidade);
+        $this->assertSame(PedidoItem::NEC_REVENDA, $itens[1]->necessidade);
+        $this->assertSame($this->sku->id, (int) $itens[0]->produto_pa_id);
+        $this->assertSame($skuB->id, (int) $itens[1]->produto_pa_id);
+        $this->assertSame('4.0000', (string) $itens[0]->qtde_pedida);
+        $this->assertSame('2.0000', (string) $itens[1]->qtde_pedida);
+
+        Sanctum::actingAs($this->producao);
+        $this->withHeaders($h)->postJson("/api/v1/pedidos/{$pedido->id}/abrir-op", [
+            'pedido_item_id' => $itens[0]->id,
+        ])->assertStatus(422);
+        $this->withHeaders($h)->postJson("/api/v1/pedidos/{$pedido->id}/abrir-op", [
+            'pedido_item_id' => $itens[1]->id,
+        ])->assertStatus(422);
+        $this->assertSame(0, OrdemProducao::query()->count());
+    }
+
     public function test_orcamento_recusa_sku_que_nao_e_rev(): void
     {
         Sanctum::actingAs($this->comercial);

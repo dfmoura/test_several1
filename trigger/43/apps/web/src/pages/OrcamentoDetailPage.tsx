@@ -1016,8 +1016,10 @@ export function OrcamentoDetailPage() {
               <h3 className="orc-section-title" style={{ marginTop: 0 }}>
                 Itens deste orçamento
               </h3>
-              <p className="field-note" style={{ margin: '0.25rem 0 0.75rem' }}>
-                Cada guia mostra faca, especificação e composição daquele item.
+                <p className="field-note" style={{ margin: '0.25rem 0 0.75rem' }}>
+                {somenteRevendaDoc
+                  ? 'Cada guia mostra o produto, a quantidade e o valor daquela posição.'
+                  : 'Cada guia mostra faca, especificação e composição daquele item.'}
               </p>
               <div
                 className="orc-modo-tabs orc-modo-tabs-sub orc-modo-tabs-itens"

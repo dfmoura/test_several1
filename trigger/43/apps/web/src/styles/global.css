@@ -5304,6 +5304,86 @@ table.data-table td.acoes {
   margin-top: 0.15rem;
 }
 
+.orc-revenda-grade {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.orc-revenda-grade-head,
+.orc-revenda-grade-row {
+  display: grid;
+  grid-template-columns:
+    minmax(12rem, 1.6fr)
+    minmax(4.75rem, 5.75rem)
+    minmax(5.5rem, 6.75rem)
+    minmax(5rem, 6rem)
+    minmax(5.5rem, 6.5rem)
+    auto;
+  gap: 0.35rem 0.45rem;
+  align-items: start;
+}
+
+.orc-revenda-grade-head {
+  font-size: 0.75rem;
+  font-weight: 650;
+  color: var(--text-muted);
+  padding: 0 0.1rem;
+}
+
+.orc-revenda-grade-item {
+  padding-bottom: 0.65rem;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+}
+
+.orc-revenda-grade-item:last-of-type {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.orc-revenda-grade-row > .form-group,
+.orc-revenda-grade-row > .fiscal-combo {
+  min-width: 0;
+}
+
+.orc-revenda-grade-row .fiscal-combo-list {
+  min-width: min(28rem, 70vw);
+}
+
+.orc-revenda-grade-total > div {
+  min-height: 2.15rem;
+  display: flex;
+  align-items: center;
+  font-weight: 650;
+}
+
+.orc-revenda-grade-remove {
+  justify-self: end;
+}
+
+.orc-revenda-grade-extra {
+  margin-top: 0.45rem;
+}
+
+@media (max-width: 900px) {
+  .orc-revenda-grade-head {
+    display: none;
+  }
+
+  .orc-revenda-grade-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .orc-revenda-grade-row > .fiscal-combo {
+    grid-column: 1 / -1;
+  }
+
+  .orc-revenda-grade-remove {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+}
+
 .orc-modelos-composicao {
   margin-top: 0.85rem;
   padding-top: 0.75rem;

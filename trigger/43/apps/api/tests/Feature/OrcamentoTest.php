@@ -945,6 +945,45 @@ class OrcamentoTest extends TestCase
         $this->assertSame('REVENDA', $create->json('data.itens.1.result_snapshot.necessidade'));
     }
 
+    public function test_dois_skus_revenda_calculam_e_salvam_no_mesmo_orc(): void
+    {
+        Sanctum::actingAs($this->comercial);
+        $h = ['X-Empresa-Id' => (string) $this->empresa->id];
+        $skuA = $this->skuRevendaComSaldo('REV-ORC-A');
+        $skuB = $this->skuRevendaComSaldo('REV-ORC-B');
+
+        $payload = array_merge($this->headerPayload(), [
+            'itens' => [
+                $this->jobRevenda($skuA->id, 'Ribbon A'),
+                array_merge($this->jobRevenda($skuB->id, 'Ribbon B'), [
+                    'descricao_comercial' => 'Ribbon B',
+                    'faixas' => [
+                        ['quantidade' => 2, 'valor_unitario' => 20, 'comissao_pct' => 0],
+                    ],
+                ]),
+            ],
+        ]);
+
+        $calc = $this->withHeaders($h)->postJson('/api/v1/orcamentos/calcular', $payload);
+        $calc->assertOk();
+        $this->assertCount(2, $calc->json('data.itens'));
+        $this->assertSame(2, $calc->json('data.totais.n_itens'));
+        $this->assertSame('REVENDA', $calc->json('data.itens.0.result.necessidade'));
+        $this->assertSame('REVENDA', $calc->json('data.itens.1.result.necessidade'));
+        $this->assertSame(150.0, (float) $calc->json('data.itens.0.result.faixas.0.valor_etiqueta'));
+        $this->assertSame(40.0, (float) $calc->json('data.itens.1.result.faixas.0.valor_etiqueta'));
+        $this->assertSame(190.0, (float) $calc->json('data.totais.soma_primeira_faixa_proposta'));
+
+        $create = $this->withHeaders($h)->postJson('/api/v1/orcamentos', $payload);
+        $create->assertCreated();
+        $this->assertSame(2, $create->json('data.result_snapshot.totais.n_itens'));
+        $this->assertSame('REVENDA', $create->json('data.itens.0.input_snapshot.necessidade'));
+        $this->assertSame('REVENDA', $create->json('data.itens.1.input_snapshot.necessidade'));
+        $this->assertSame($skuA->id, (int) $create->json('data.itens.0.input_snapshot.produto_id'));
+        $this->assertSame($skuB->id, (int) $create->json('data.itens.1.input_snapshot.produto_id'));
+        $this->assertSame('REVENDA', $create->json('data.input_snapshot.necessidade'));
+    }
+
     public function test_multi_item_create_dois_jobs_flat_espelha_item1(): void
     {
         Sanctum::actingAs($this->comercial);
@@ -1081,11 +1120,11 @@ class OrcamentoTest extends TestCase
         return array_merge($p, $overrides);
     }
 
-    private function skuRevendaComSaldo(): Produto
+    private function skuRevendaComSaldo(string $codigo = 'REV-ORC-MIX'): Produto
     {
         $sku = Produto::query()->create([
             'empresa_id' => $this->empresa->id,
-            'codigo' => 'REV-ORC-MIX',
+            'codigo' => $codigo,
             'familia' => 'REV',
             'grupo' => 'REV-RIB',
             'descricao_fiscal' => 'RIBBON CERA 110MM',

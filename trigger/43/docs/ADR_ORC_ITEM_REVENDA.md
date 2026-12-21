@@ -64,6 +64,21 @@ QR = leitura (scan marca; humano confirma) — mesmo contrato de `ADR_PRODUCAO_C
 - Chão: Estoque · **A separar** — cabeçalho da ficha do item (valores) e formulário de faixa do orçamento para acrescentar ou remover volumes já conhecidos (e ler QR). Sem busca no estoque. Sem debitar.
 - Na mesma confirmação: SKU `EMB-CX` ativo da EMP e quantidade de caixas (≥ 1). Sem os dois, a separação não confirma e o faturamento não abre. Linha já separada ainda pode registrar a caixa até a NF-e oficial. A baixa da caixa é o mesmo `SAIDA_VENDA` da nota, pelo custo médio. Volumes da NF somam essa quantidade com as caixas da etiqueta. Sem OP, sem bobina e sem herdar a caixa do PA.
 
+## Emenda 2026-12-21 — N produtos de revenda no mesmo ORC
+
+N SKUs de revenda = **N posições** do mesmo `ORC-` (`ADR_ORC_ITENS`). Cada linha continua 1 SKU · 1 quantidade · 1 unitário. Sem lista aninhada no snapshot de um item. Sem segundo PED.
+
+| Caso | UX |
+|------|-----|
+| N=1 só-REV | Formulário atual (SKU + quantidade + valor). |
+| N>1 só-REV | Grade comercial: uma linha por posição (SKU, qtde, unitário, comissão, total). Cada linha = 1 `orcamento_itens`. |
+| Misto etiqueta + REV | Guias de item. **Adicionar item** herda o tipo da posição ativa. |
+| CTA | **Adicionar produto de revenda** nasce `necessidade=REVENDA`. |
+
+Faixa extra no mesmo SKU não é outro produto. Oferta nova de revenda usa uma quantidade. ORC já gravado com N faixas permanece editável.
+
+Resultado N>1 só-REV: resumo com produto, quantidade, unitário e total — sem colunas de faca/arte.
+
 ## Proibido
 
 1. Quarto `tipo_operacao=REVENDA` no cabeçalho.  
@@ -81,7 +96,7 @@ QR = leitura (scan marca; humano confirma) — mesmo contrato de `ADR_PRODUCAO_C
 - `OrcamentoService::buscarRevenda` · `GET /orcamentos/revenda-skus` · `OrcamentoRevendaPrecificador` · `PedidoService::separarRevenda`  
 - `EstoqueSeparacaoRevendaService` · `GET/POST /estoque/separacoes…` · `GET …/volume` (QR)  
 - `POST /pedidos/{pedido}/separar-revenda` (legado / atalho sem volumes na UI)  
-- Testes: `OrcamentoRevendaPrecificadorTest` · `RevendaOrcAteFaturamentoTest` · `EstoqueSeparacaoRevendaTest`
+- Testes: `OrcamentoRevendaPrecificadorTest` · `RevendaOrcAteFaturamentoTest` · `EstoqueSeparacaoRevendaTest` · `OrcamentoTest` (dois SKUs REV)
 
 ## Emenda 2026-10-19 — caixa antes de faturar
 

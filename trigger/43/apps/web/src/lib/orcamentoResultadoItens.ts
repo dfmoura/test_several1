@@ -47,6 +47,25 @@ export function rotuloItemOrc(ordem: number, rotulo?: string | null): string {
   return r ? `Item ${ordem} · ${r}` : `Item ${ordem}`;
 }
 
+export function revendaLinhaResumo(
+  result: OrcamentoResult,
+  input?: Record<string, unknown> | null,
+): { produto: string; quantidade: number; unitario: number; total: number } {
+  const snap = (result.catalog_snapshot?.revenda ?? {}) as Record<string, unknown>;
+  const codigo = String(input?.produto_codigo ?? snap.produto_codigo ?? '').trim();
+  const desc = String(input?.produto_descricao ?? snap.produto_descricao ?? '').trim();
+  const produto = [codigo, desc].filter(Boolean).join(' · ') || 'Produto de revenda';
+  const fx = result.faixas?.[0];
+  const quantidade = Number(fx?.quantidade ?? (Array.isArray(input?.faixas) ? (input!.faixas as Array<{ quantidade?: number }>)[0]?.quantidade : 0)) || 0;
+  const unitario =
+    Number(fx?.valor_unitario_informado ?? 0) ||
+    (quantidade > 0 ? (Number(fx?.valor_etiqueta) || 0) / quantidade : 0);
+  const total = fx
+    ? totalPropostaFaixa(fx, false, 0, 0)
+    : 0;
+  return { produto, quantidade, unitario, total };
+}
+
 export function resumoTotaisItem(result: OrcamentoResult): {
   valorFacas: number;
   valorArtes: number;

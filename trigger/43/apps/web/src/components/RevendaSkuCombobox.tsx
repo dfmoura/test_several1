@@ -13,6 +13,9 @@ type Props = {
   value: RevendaSkuOpcao | null;
   onChange: (sku: RevendaSkuOpcao | null) => void;
   disabled?: boolean;
+  /** Grade N SKUs: sem dica longa em cada linha. */
+  compact?: boolean;
+  label?: string;
 };
 
 async function buscar(q: string, incluirId: number | null): Promise<RevendaSkuOpcao[]> {
@@ -28,7 +31,13 @@ async function buscar(q: string, incluirId: number | null): Promise<RevendaSkuOp
  * Busca de SKU REV ativo da empresa, com saldo. Não usa o cadastro geral de produtos.
  * O item já escolhido permanece na lista se o saldo zerar.
  */
-export function RevendaSkuCombobox({ value, onChange, disabled = false }: Props) {
+export function RevendaSkuCombobox({
+  value,
+  onChange,
+  disabled = false,
+  compact = false,
+  label = 'Produto *',
+}: Props) {
   const listId = useId();
   const rootRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
@@ -108,8 +117,8 @@ export function RevendaSkuCombobox({ value, onChange, disabled = false }: Props)
   };
 
   return (
-    <div className="form-group span-full fiscal-combo" ref={rootRef}>
-      <label>Produto *</label>
+    <div className={`form-group fiscal-combo${compact ? '' : ' span-full'}`} ref={rootRef}>
+      <label>{label}</label>
       <div className={`fiscal-combo-control${open ? ' is-open' : ''}${disabled ? ' is-disabled' : ''}`}>
         <input
           role="combobox"
@@ -165,9 +174,11 @@ export function RevendaSkuCombobox({ value, onChange, disabled = false }: Props)
             : null}
         </ul>
       ) : null}
-      <p className="form-hint" style={{ marginBottom: 0 }}>
-        Família REV, ativa, desta empresa, com saldo. O preço de tabela só sugere o unitário.
-      </p>
+      {compact ? null : (
+        <p className="form-hint" style={{ marginBottom: 0 }}>
+          Família REV, ativa, desta empresa, com saldo. O preço de tabela só sugere o unitário.
+        </p>
+      )}
     </div>
   );
 }

@@ -15,11 +15,30 @@ Status: `Backlog` · `Pronto para executar` · `Em andamento` · `Feito`
 
 ## Próximo ID
 
-`BL-120`
+`BL-121`
 
 ---
 
 ## Itens
+
+### BL-120 · [orc/ux] N produtos de revenda no mesmo ORC
+- **Status:** Feito
+- **Prioridade:** P1
+- **Origem:** Chat 2026-12-21 — na tela Orçamentos, revenda só deixava um SKU à vista
+- **Depende de:** `ADR_ORC_ITEM_REVENDA.md` · `ADR_ORC_ITENS.md`
+- **Decisão (fechada):**
+  1. N SKUs REV = N posições do mesmo ORC. Sem lista aninhada no item.
+  2. N=1 só-REV permanece o formulário atual.
+  3. N>1 só-REV: grade comercial; cada linha = 1 `orcamento_itens`.
+  4. **Adicionar produto de revenda** nasce `REVENDA`. Misto herda o tipo da posição ativa.
+  5. Motor, PED, A separar, NF-e e saldo intactos.
+- **Aceite:**
+  - [x] Dois SKUs REV calculam/salvam no mesmo ORC
+  - [x] PED nasce com 2 linhas `REVENDA`
+  - [x] N=1 revenda e etiqueta clássica intactos
+- **Fora de escopo:** quarto tipo de ORC · SKU aninhado · mudar R1–R20
+- **Norma:** `docs/ADR_ORC_ITEM_REVENDA.md`
+- **Teste:** `php vendor/bin/phpunit --filter 'test_dois_skus_revenda|test_dois_skus_revenda_viram_duas_linhas_no_ped'`
 
 ### BL-119 · [estoque/ux] Separação REV — QR + local + ficha (paridade A buscar)
 - **Status:** Feito

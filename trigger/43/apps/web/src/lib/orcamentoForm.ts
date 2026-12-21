@@ -1216,6 +1216,56 @@ export function blankOrcFormItem(headerSource: OrcForm, catalog: OrcCatalogo | n
   return syncHeaderAcrossItens([defaultOrcForm(catalog)], headerSource)[0];
 }
 
+/** Nova posição de revenda: 1 SKU, 1 quantidade, preço comercial. */
+export function blankOrcFormItemRevenda(headerSource: OrcForm, catalog: OrcCatalogo | null): OrcForm {
+  const blank = blankOrcFormItem(headerSource, catalog);
+  return {
+    ...blank,
+    necessidade: 'REVENDA',
+    faixas: [
+      {
+        quantidade: 1,
+        comissao_pct: headerSource.faixas[0]?.comissao_pct ?? 0,
+        valor_unitario: 0,
+      },
+    ],
+  };
+}
+
+export function aplicarSkuRevenda(form: OrcForm, sku: {
+  id: number;
+  codigo: string;
+  descricao: string;
+  unidade: string;
+  preco_tabela: string | null;
+} | null): OrcForm {
+  return {
+    ...form,
+    produto_revenda_id: sku?.id ?? '',
+    produto_revenda_codigo: sku?.codigo ?? '',
+    produto_revenda_descricao: sku?.descricao ?? '',
+    unidade_revenda: sku?.unidade ?? 'UN',
+    faixas: form.faixas.map((f, i) =>
+      i === 0 && sku?.preco_tabela
+        ? { ...f, valor_unitario: Number(sku.preco_tabela) || f.valor_unitario }
+        : f,
+    ),
+  };
+}
+
+export function faixaRevendaPrincipal(form: Pick<OrcForm, 'faixas'>): {
+  quantidade: number;
+  valor_unitario: number;
+  comissao_pct: number;
+} {
+  const f = form.faixas[0];
+  return {
+    quantidade: Number(f?.quantidade) || 0,
+    valor_unitario: Number(f?.valor_unitario) || 0,
+    comissao_pct: Number(f?.comissao_pct) || 0,
+  };
+}
+
 /** Reconstrói o result de UI com itens+totais a partir do show (ADR_ORC_ITENS). */
 export function calculoComItensDoOrcamento(
   result: OrcamentoResult | null | undefined,
