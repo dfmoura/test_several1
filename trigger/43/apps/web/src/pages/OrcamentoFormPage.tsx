@@ -14,8 +14,8 @@ import { buildItensResultadoUi, rotuloItemOrc } from '../lib/orcamentoResultadoI
 import { FormHelp } from '../components/FormHelp';
 import { PageHeader } from '../components/PageHeader';
 import { ParceiroCombobox } from '../components/ParceiroCombobox';
-import { RevendaSkuCombobox, type RevendaSkuOpcao } from '../components/RevendaSkuCombobox';
 import { OrcamentoRevendaItensGrade } from '../components/OrcamentoRevendaItensGrade';
+import { OrcamentoRevendaLinha } from '../components/OrcamentoRevendaLinha';
 import type { InsumoSkuOpcao } from '../components/InsumoSkuCombobox';
 import { InsumoSkuPicker } from '../components/InsumoSkuPicker';
 import { FORMATOS_CANONICOS, mergeVocabulario } from '../lib/facasMapa';
@@ -44,7 +44,6 @@ import {
   CORES_OPCOES,
   ajustarMatrizFaixaTotal,
   aplicarQuantidadeModeloMatriz,
-  aplicarSkuRevenda,
   blankOrcFormItem,
   blankOrcFormItemRevenda,
   cloneOrcFormItem,
@@ -206,11 +205,8 @@ export function OrcamentoFormPage() {
   const modoServicoDocumento = form.tipo_operacao === TIPO_SERVICO;
   const somenteRevendaDocumento =
     !modoServicoDocumento && itens.length > 0 && itens.every((it) => isRevendaItem(it));
-  /** N>1 só-REV: grade comercial. Cada linha continua 1 posição do ORC. Faixas extras (legado) ficam nas guias. */
-  const gradeRevenda =
-    somenteRevendaDocumento &&
-    itens.length > 1 &&
-    itens.every((it) => it.faixas.length <= 1);
+  /** Só-REV: grade comercial. Cada linha = 1 posição; faixas extras do mesmo SKU ficam na linha. */
+  const gradeRevenda = somenteRevendaDocumento;
 
   const setForm = (updater: OrcForm | ((prev: OrcForm) => OrcForm)) => {
     setItens((prevItens) => {
@@ -1431,6 +1427,40 @@ export function OrcamentoFormPage() {
 
           {form.tipo_operacao === TIPO_INDUSTRIALIZACAO ? (
             <>
+          {gradeRevenda && itens.length === 1 ? (
+            <div
+              className="orc-modo-tabs orc-modo-tabs-sub"
+              role="tablist"
+              aria-label="Tipo do item"
+              style={{ marginBottom: '0.85rem' }}
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={false}
+                disabled={!canWrite}
+                onClick={() => {
+                  setForm((prev) => ({
+                    ...prev,
+                    necessidade: 'PRODUCAO',
+                    faixas: [{ quantidade: 0, comissao_pct: prev.faixas[0]?.comissao_pct ?? 0 }],
+                  }));
+                }}
+              >
+                Etiqueta sob medida
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected
+                className="active"
+                disabled={!canWrite}
+              >
+                Produto de revenda
+              </button>
+            </div>
+          ) : null}
+          {gradeRevenda ? null : (
           <section className="orc-section orc-itens-bar">
             <div className="orc-section-head">
               <div>
@@ -1442,7 +1472,6 @@ export function OrcamentoFormPage() {
                   de revenda do cadastro. O cadastro acima vale para o orçamento inteiro.
                 </p>
               </div>
-              {gradeRevenda ? null : (
               <div className="btn-row">
                 <button
                   type="button"
@@ -1489,10 +1518,7 @@ export function OrcamentoFormPage() {
                   Remover
                 </button>
               </div>
-              )}
             </div>
-            {gradeRevenda ? null : (
-            <>
             <div
               className="orc-modo-tabs orc-modo-tabs-sub orc-modo-tabs-itens"
               role="tablist"
@@ -1517,20 +1543,20 @@ export function OrcamentoFormPage() {
                 );
               })}
             </div>
+            {isRevendaItem(form) ? null : (
             <div className="form-group" style={{ marginTop: '0.75rem' }}>
               <label>Nome deste item (opcional)</label>
               <input
                 value={rotulos[ativo] ?? ''}
                 onChange={(e) => setRotuloAtivo(e.target.value)}
                 onBlur={commitRotuloAtivo}
-                placeholder={
-                  isRevendaItem(form) ? 'ex.: Ribbon cera 110×300' : 'ex.: Etiqueta frente · 50×30'
-                }
+                placeholder="ex.: Etiqueta frente · 50×30"
                 disabled={!canWrite}
                 maxLength={120}
                 autoComplete="off"
               />
             </div>
+            )}
             <div className="orc-modo-tabs orc-modo-tabs-sub" role="tablist" aria-label="Tipo do item" style={{ marginTop: '0.75rem' }}>
               <button
                 type="button"
@@ -1573,9 +1599,8 @@ export function OrcamentoFormPage() {
                 Produto de revenda
               </button>
             </div>
-            </>
-            )}
           </section>
+          )}
 
           {gradeRevenda ? (
             <OrcamentoRevendaItensGrade
@@ -1599,85 +1624,36 @@ export function OrcamentoFormPage() {
               <h3 className="orc-section-title form-group__label-row">
                 <span>
                   2. Produto de revenda
-                  <span className="field-note" style={{ fontWeight: 400, marginLeft: '0.5rem' }}>
-                    · item {ativo + 1}
-                    {rotuloAtivoExibicao ? ` (${rotuloAtivoExibicao})` : ''}
-                  </span>
+                  {itens.length > 1 ? (
+                    <span className="field-note" style={{ fontWeight: 400, marginLeft: '0.5rem' }}>
+                      · item {ativo + 1}
+                      {rotuloAtivoExibicao ? ` (${rotuloAtivoExibicao})` : ''}
+                    </span>
+                  ) : null}
                 </span>
                 <FormHelp label="Sobre produto de revenda">
                   <p>
-                    SKU de revenda com saldo nesta empresa. Preço comercial — sem motor de
-                    etiqueta, sem ordem de produção.
+                    SKU de revenda com saldo nesta empresa, quantidade e preço comercial. Sem
+                    motor de etiqueta e sem ordem de produção.
                   </p>
                 </FormHelp>
               </h3>
-                <div className="form-grid">
-                  <RevendaSkuCombobox
-                    disabled={!canWrite}
-                    value={
-                      form.produto_revenda_id === ''
-                        ? null
-                        : {
-                            id: form.produto_revenda_id,
-                            codigo: form.produto_revenda_codigo,
-                            descricao: form.produto_revenda_descricao,
-                            unidade: form.unidade_revenda,
-                            preco_tabela: null,
-                          }
-                    }
-                    onChange={(sku: RevendaSkuOpcao | null) => {
-                      setForm((prev) => aplicarSkuRevenda(prev, sku));
-                    }}
-                  />
-                  <div className="form-group">
-                    <label>Unidade</label>
-                    <input
-                      value={form.unidade_revenda}
-                      maxLength={8}
-                      disabled={!canWrite}
-                      onChange={(e) => setField('unidade_revenda', e.target.value.toUpperCase())}
-                    />
-                  </div>
-                  <div className="form-group span-full">
-                    <label>Descrição comercial</label>
-                    <input
-                      value={form.produto_revenda_descricao}
-                      maxLength={255}
-                      disabled={!canWrite}
-                      onChange={(e) => setField('produto_revenda_descricao', e.target.value)}
-                    />
-                  </div>
-                  <div className="form-group">
-                    <label>
-                      Gordura <span className="field-note">interno — cliente não vê</span>
-                    </label>
-                    <NumericInput
-                      step="0.01"
-                      min={0}
-                      value={form.valor_gordura}
-                      emptyCommit={0}
-                      blankZero
-                      onCommit={(v) => setField('valor_gordura', v === '' ? 0 : Math.max(0, v))}
-                      disabled={!canWrite}
-                      placeholder="0,00"
-                    />
-                  </div>
-                  <div className="form-group">
-                    <label>
-                      Redução <span className="field-note">interno — cliente não vê</span>
-                    </label>
-                    <NumericInput
-                      step="0.01"
-                      min={0}
-                      value={form.valor_reducao}
-                      emptyCommit={0}
-                      blankZero
-                      onCommit={(v) => setField('valor_reducao', v === '' ? 0 : Math.max(0, v))}
-                      disabled={!canWrite}
-                      placeholder="0,00"
-                    />
-                  </div>
-                </div>
+              <div className="orc-revenda-grade">
+                <OrcamentoRevendaLinha
+                  item={form}
+                  rotulo={rotulos[ativo] ?? null}
+                  canWrite={canWrite}
+                  produtoLabel="Produto"
+                  onChange={(next) => patchItemAt(ativo, () => next)}
+                  onRotulo={(rotulo) => {
+                    setRotulos((prev) => {
+                      const next = [...prev];
+                      next[ativo] = rotulo;
+                      return next;
+                    });
+                  }}
+                />
+              </div>
             </section>
           ) : (
             <>
@@ -2226,7 +2202,7 @@ export function OrcamentoFormPage() {
 
           {/* 4. Quantidades — escada comercial + composição das artes (mesmo bloco UX; payloads distintos) */}
           <section className="orc-section">
-            {gradeRevenda ? null : (
+            {isRevendaItem(form) ? null : (
             <>
             <div className="orc-section-head">
               <h3 className="orc-section-title form-group__label-row">
@@ -2392,9 +2368,7 @@ export function OrcamentoFormPage() {
                 rows={2}
                 value={form.observacao}
                 onChange={(e) =>
-                  gradeRevenda
-                    ? setFormAll((prev) => ({ ...prev, observacao: e.target.value }))
-                    : setField('observacao', e.target.value)
+                  setFormAll((prev) => ({ ...prev, observacao: e.target.value }))
                 }
                 disabled={!canWrite}
               />

@@ -59,7 +59,7 @@ QR = leitura (scan marca; humano confirma) — mesmo contrato de `ADR_PRODUCAO_C
 
 - No item: **Etiqueta sob medida** | **Produto de revenda**.
 - Revenda: busca por código ou descrição (`GET /orcamentos/revenda-skus`, permissão do orçamento). Só REV ativo da empresa **com saldo**. O id já escolhido neste orçamento continua na busca (`incluir_id`). O preço de tabela só sugere o unitário. Sem número de saldo, lote ou lista de 200 no catálogo.  
-- N=1 só-REV: zero chrome de fábrica (sem faca/escada de artes).  
+- Só-REV: zero chrome de fábrica (sem faca/escada de artes). A cotação é comercial: produto, quantidade e unitário na mesma linha.
 - PED: CTA **Separar no estoque** / **Ficha de separação** → `/estoque/separacoes/:pedidoItem`; sem OP/OS.  
 - Chão: Estoque · **A separar** — cabeçalho da ficha do item (valores) e formulário de faixa do orçamento para acrescentar ou remover volumes já conhecidos (e ler QR). Sem busca no estoque. Sem debitar.
 - Na mesma confirmação: SKU `EMB-CX` ativo da EMP e quantidade de caixas (≥ 1). Sem os dois, a separação não confirma e o faturamento não abre. Linha já separada ainda pode registrar a caixa até a NF-e oficial. A baixa da caixa é o mesmo `SAIDA_VENDA` da nota, pelo custo médio. Volumes da NF somam essa quantidade com as caixas da etiqueta. Sem OP, sem bobina e sem herdar a caixa do PA.
@@ -70,14 +70,13 @@ N SKUs de revenda = **N posições** do mesmo `ORC-` (`ADR_ORC_ITENS`). Cada lin
 
 | Caso | UX |
 |------|-----|
-| N=1 só-REV | Formulário atual (SKU + quantidade + valor). |
-| N>1 só-REV | Grade comercial: uma linha por posição (SKU, qtde, unitário, comissão, total). Cada linha = 1 `orcamento_itens`. |
-| Misto etiqueta + REV | Guias de item. **Adicionar item** herda o tipo da posição ativa. |
-| CTA | **Adicionar produto de revenda** nasce `necessidade=REVENDA`. |
+| Só-REV (N=1 ou N>1) | Grade comercial: uma linha por posição (SKU, qtde, unitário, comissão, total). Cada linha = 1 `orcamento_itens`. Unidade, descrição, gordura e redução ficam em **Ajustes desta linha**. |
+| Misto etiqueta + REV | Guias de item. O item REV usa a mesma linha comercial (SKU, qtde, unitário, total). **Adicionar item** herda o tipo da posição ativa. |
+| CTA | **Adicionar produto** nasce `necessidade=REVENDA`. N=1 ainda troca **Etiqueta sob medida** \| **Produto de revenda**. |
 
-Faixa extra no mesmo SKU não é outro produto. Oferta nova de revenda usa uma quantidade. ORC já gravado com N faixas permanece editável.
+Faixa extra no mesmo SKU não é outro produto. Oferta nova de revenda usa uma quantidade. ORC já gravado com N faixas permanece editável na própria linha. No misto, o item REV usa a mesma linha comercial das demais posições de revenda.
 
-Resultado N>1 só-REV: resumo com produto, quantidade, unitário e total — sem colunas de faca/arte.
+Resultado só-REV: produto, quantidade, unitário e total — sem colunas de faca/arte.
 
 ## Proibido
 

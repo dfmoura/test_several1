@@ -15,7 +15,7 @@ Status: `Backlog` · `Pronto para executar` · `Em andamento` · `Feito`
 
 ## Próximo ID
 
-`BL-121`
+`BL-122`
 
 ---
 
@@ -28,17 +28,29 @@ Status: `Backlog` · `Pronto para executar` · `Em andamento` · `Feito`
 - **Depende de:** `ADR_ORC_ITEM_REVENDA.md` · `ADR_ORC_ITENS.md`
 - **Decisão (fechada):**
   1. N SKUs REV = N posições do mesmo ORC. Sem lista aninhada no item.
-  2. N=1 só-REV permanece o formulário atual.
-  3. N>1 só-REV: grade comercial; cada linha = 1 `orcamento_itens`.
-  4. **Adicionar produto de revenda** nasce `REVENDA`. Misto herda o tipo da posição ativa.
-  5. Motor, PED, A separar, NF-e e saldo intactos.
+  2. Só-REV (N=1 e N>1): grade comercial; cada linha = 1 `orcamento_itens`.
+  3. **Adicionar produto** nasce `REVENDA`. Misto herda o tipo da posição ativa.
+  4. Motor, PED, A separar, NF-e e saldo intactos.
 - **Aceite:**
   - [x] Dois SKUs REV calculam/salvam no mesmo ORC
   - [x] PED nasce com 2 linhas `REVENDA`
-  - [x] N=1 revenda e etiqueta clássica intactos
+  - [x] Só-REV cota na grade comercial (produto + qtde + unitário na mesma linha)
+  - [x] Etiqueta clássica intacta
 - **Fora de escopo:** quarto tipo de ORC · SKU aninhado · mudar R1–R20
 - **Norma:** `docs/ADR_ORC_ITEM_REVENDA.md`
 - **Teste:** `php vendor/bin/phpunit --filter 'test_dois_skus_revenda|test_dois_skus_revenda_viram_duas_linhas_no_ped'`
+
+### BL-121 · [orc/ux] Grade comercial também no N=1 de revenda
+- **Status:** Feito
+- **Prioridade:** P1
+- **Origem:** Chat 2026-12-21 — N=1 só-REV ainda fatiava produto e quantidade em blocos de fábrica
+- **Depende de:** BL-120 · `ADR_ORC_ITEM_REVENDA.md`
+- **Decisão (fechada):** a mesma grade vale desde o primeiro SKU. Sem seção “2. Produto” + “3. Quantidade e valor”. Ajustes internos ficam recolhidos.
+- **Aceite:**
+  - [x] N=1 revenda mostra produto, qtde, unitário, comissão e total na mesma linha
+  - [x] Adicionar produto abre a segunda linha na mesma grade
+- **Fora de escopo:** mudar motor, PED ou estoque
+- **Norma:** `docs/ADR_ORC_ITEM_REVENDA.md`
 
 ### BL-119 · [estoque/ux] Separação REV — QR + local + ficha (paridade A buscar)
 - **Status:** Feito
