@@ -80,6 +80,8 @@ Faixa extra no mesmo SKU não é outro produto. Oferta nova de revenda usa uma q
 
 Resultado e detalhe só-REV: lista de produtos (quantidade, unitário e total) — sem guias Item 1…N e sem colunas de faca/arte.
 
+No misto, Composição e Guia espelham as guias do formulário/detalhe: seletor só das etiquetas + uma guia **Produtos de revenda** (sem listar cada REV como aba de fábrica). A Proposta comercial continua com acordeão por posição. Abertura do misto: primeira etiqueta em foco.
+
 ## Proibido
 
 1. Quarto `tipo_operacao=REVENDA` no cabeçalho.  

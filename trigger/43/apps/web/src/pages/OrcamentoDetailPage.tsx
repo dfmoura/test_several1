@@ -202,7 +202,19 @@ export function OrcamentoDetailPage() {
   }, [id]);
 
   useEffect(() => {
-    setItemFichaAba(0);
+    if (!orc) {
+      setItemFichaAba(0);
+      return;
+    }
+    const snaps = (orc.itens ?? []).map((it) => it.input_snapshot ?? {});
+    if (snaps.length === 0) {
+      setItemFichaAba(0);
+      return;
+    }
+    const temRev = snaps.some((s) => isRevendaSnap(s));
+    const firstEtq = snaps.findIndex((s) => !isRevendaSnap(s));
+    // Misto: abre na primeira etiqueta (fábrica). Só-REV / só-etiqueta: índice 0.
+    setItemFichaAba(temRev && firstEtq >= 0 ? firstEtq : 0);
   }, [orc?.id, orc?.itens?.length]);
 
   const destKey = (d: OrcamentoDestinatarioAprovacao) =>

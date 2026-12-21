@@ -40,6 +40,29 @@ export function documentoSomenteRevenda(itens: OrcNecessidadeItem[]): boolean {
   return itens.length > 0 && itens.every((it) => itemResultadoEhRevenda(it));
 }
 
+/** Misto: há fábrica e há revenda — ADR_ORC_ITEM_REVENDA (guias só de etiqueta + guia REV). */
+export function documentoMistoRevendaFabrica(itens: OrcNecessidadeItem[]): boolean {
+  if (itens.length < 2) return false;
+  let temRev = false;
+  let temFabrica = false;
+  for (const it of itens) {
+    if (itemResultadoEhRevenda(it)) temRev = true;
+    else temFabrica = true;
+    if (temRev && temFabrica) return true;
+  }
+  return false;
+}
+
+/** Índice da primeira etiqueta (fábrica); -1 se não houver. */
+export function indicePrimeiraFabrica(itens: OrcNecessidadeItem[]): number {
+  return itens.findIndex((it) => !itemResultadoEhRevenda(it));
+}
+
+/** Índice da primeira revenda; -1 se não houver. */
+export function indicePrimeiraRevenda(itens: OrcNecessidadeItem[]): number {
+  return itens.findIndex((it) => itemResultadoEhRevenda(it));
+}
+
 /** Atalho para snapshots persistidos (ficha / detalhe). */
 export function snapsSomenteRevenda(
   snaps: Array<Record<string, unknown> | null | undefined>,

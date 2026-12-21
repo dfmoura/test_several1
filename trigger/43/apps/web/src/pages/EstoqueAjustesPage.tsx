@@ -1571,7 +1571,9 @@ export function EstoqueAjustesPage() {
                           <thead>
                             <tr>
                               <th className="col-idx">#</th>
-                              <th className="col-lote">Código / nLote</th>
+                              <th className="col-lote" title="Código / nLote">
+                                Cód. nLote
+                              </th>
                               {mostraLxC && (
                                 <th className="col-dim" title="Largura (mm)">
                                   Larg. mm
@@ -1682,53 +1684,57 @@ export function EstoqueAjustesPage() {
                                 )}
                                 {(mostraLxC || saldoLinear) && (
                                   <td className={saldoLinear ? 'col-num' : 'col-dim'}>
-                                    <input
-                                      required={saldoLinear}
-                                      inputMode="decimal"
-                                      value={v.comprimento_m}
-                                      onChange={(e) =>
-                                        patchVolume(idx, { comprimento_m: e.target.value })
-                                      }
-                                      placeholder="1000"
-                                      title={
-                                        saldoLinear
-                                          ? 'Comprimento do rolo — quantidade do saldo em metro linear'
-                                          : undefined
-                                      }
-                                      aria-label={
-                                        saldoLinear
-                                          ? `Comprimento (metro linear) do volume ${idx + 1}`
-                                          : `Comprimento do volume ${idx + 1} em m`
-                                      }
-                                    />
-                                    {saldoLinear && (
-                                      <EcoComercial asHelp qtde={v.qtde} {...ecoProduto} />
-                                    )}
+                                    <div className="aju-vol-qtde">
+                                      <input
+                                        required={saldoLinear}
+                                        inputMode="decimal"
+                                        value={v.comprimento_m}
+                                        onChange={(e) =>
+                                          patchVolume(idx, { comprimento_m: e.target.value })
+                                        }
+                                        placeholder="1000"
+                                        title={
+                                          saldoLinear
+                                            ? 'Comprimento do rolo — quantidade do saldo em metro linear'
+                                            : undefined
+                                        }
+                                        aria-label={
+                                          saldoLinear
+                                            ? `Comprimento (metro linear) do volume ${idx + 1}`
+                                            : `Comprimento do volume ${idx + 1} em m`
+                                        }
+                                      />
+                                      {saldoLinear && (
+                                        <EcoComercial asHelp qtde={v.qtde} {...ecoProduto} />
+                                      )}
+                                    </div>
                                   </td>
                                 )}
                                 {!saldoLinear && (
                                   <td className="col-num">
-                                    <input
-                                      required
-                                      inputMode="decimal"
-                                      readOnly={qtdeDerivada}
-                                      value={v.qtde}
-                                      onChange={(e) =>
-                                        patchVolume(idx, { qtde: e.target.value })
-                                      }
-                                      placeholder={qtdeDerivada ? 'calculado' : '0.0000'}
-                                      title={
-                                        saldoArea
-                                          ? 'Área em m², calculada pela largura e pelo comprimento'
-                                          : 'Quantidade na unidade de estoque do produto'
-                                      }
-                                      aria-label={
-                                        saldoArea
-                                          ? `Área em m² do volume ${idx + 1}`
-                                          : `Quantidade do volume ${idx + 1}`
-                                      }
-                                    />
-                                    <EcoComercial asHelp qtde={v.qtde} {...ecoProduto} />
+                                    <div className="aju-vol-qtde">
+                                      <input
+                                        required
+                                        inputMode="decimal"
+                                        readOnly={qtdeDerivada}
+                                        value={v.qtde}
+                                        onChange={(e) =>
+                                          patchVolume(idx, { qtde: e.target.value })
+                                        }
+                                        placeholder={qtdeDerivada ? 'calculado' : '0.0000'}
+                                        title={
+                                          saldoArea
+                                            ? 'Área em m², calculada pela largura e pelo comprimento'
+                                            : 'Quantidade na unidade de estoque do produto'
+                                        }
+                                        aria-label={
+                                          saldoArea
+                                            ? `Área em m² do volume ${idx + 1}`
+                                            : `Quantidade do volume ${idx + 1}`
+                                        }
+                                      />
+                                      <EcoComercial asHelp qtde={v.qtde} {...ecoProduto} />
+                                    </div>
                                   </td>
                                 )}
                                 <td className="col-date">

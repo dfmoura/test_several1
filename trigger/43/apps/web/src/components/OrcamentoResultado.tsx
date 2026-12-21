@@ -29,7 +29,9 @@ import { modeloArteCaptionFromMedida } from './ModeloArteOverlay';
 import { descontoAplicadoNoTotal, facasFromSnapshot, labelFerramentalAddOn, somaValorFacas } from '../lib/orcamentoForm';
 import {
   buildItensResultadoUi,
+  documentoMistoRevendaFabrica,
   documentoSomenteRevenda,
+  indicePrimeiraRevenda,
   isOrcMultiItem,
   itemResultadoEhRevenda,
   necessidadeItemOrc,
@@ -1436,6 +1438,7 @@ export function OrcamentoResultado({
   }, [multi, calculo, itensUiProp, modelosComposicao, guiaEspec]);
 
   const somenteRevenda = !servico && documentoSomenteRevenda(itensUi);
+  const mistoRevendaFabrica = !servico && documentoMistoRevendaFabrica(itensUi);
   /** Serviço ou orçamento inteiro de revenda: só proposta comercial, sem fábrica. */
   const comercialInformado = servico || somenteRevenda;
 
@@ -1463,6 +1466,7 @@ export function OrcamentoResultado({
   const resultAtivo = itemAtivo?.result ?? calculo;
   const faixas = resultAtivo.faixas ?? [];
   const detalhe = faixas[faixaDetalhe] ?? faixas[0];
+  const indiceRevendaGrupo = indicePrimeiraRevenda(itensUi);
 
   const valorArtes = Number(resultAtivo.valor_artes) || 0;
   const facasRows = facasFromSnapshot({
@@ -1489,6 +1493,7 @@ export function OrcamentoResultado({
     itemEdicaoOrdem == null ||
     itemAtivo?.ordem === itemEdicaoOrdem;
 
+  /** Composição/Guia: misto = guias de etiqueta + uma guia REV (ADR_ORC_ITEM_REVENDA). */
   const seletorItens =
     multi && itensUi.length > 1 ? (
       <div
@@ -1497,7 +1502,11 @@ export function OrcamentoResultado({
         aria-label="Itens do resultado"
         style={{ marginBottom: '0.85rem' }}
       >
-        {itensUi.map((it, i) => {
+        {(mistoRevendaFabrica
+          ? itensUi.filter((it) => !itemResultadoEhRevenda(it))
+          : itensUi
+        ).map((it) => {
+          const i = itensUi.findIndex((x) => x.ordem === it.ordem);
           const rotuloGuia = rotuloItemOrc(it.ordem, it.rotulo);
           return (
             <button
@@ -1517,6 +1526,23 @@ export function OrcamentoResultado({
             </button>
           );
         })}
+        {mistoRevendaFabrica && indiceRevendaGrupo >= 0 ? (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={itemAtivoRevenda}
+            className={itemAtivoRevenda ? 'active' : ''}
+            title="Produtos de revenda"
+            onClick={() => {
+              const rev = itensUi[indiceRevendaGrupo];
+              setItemAbaLivre(indiceRevendaGrupo);
+              setFaixaDetalhe(0);
+              onItemFocoOrdem?.(rev.ordem);
+            }}
+          >
+            Produtos de revenda
+          </button>
+        ) : null}
       </div>
     ) : null;
 
@@ -1802,8 +1828,9 @@ export function OrcamentoResultado({
             {seletorItens}
             {itemAtivoRevenda ? (
               <p className="form-hint" style={{ marginTop: 0 }}>
-                {rotuloItemOrc(itemAtivo.ordem, itemAtivo.rotulo)} é produto de revenda:
-                preço comercial, sem composição de fábrica.
+                {mistoRevendaFabrica
+                  ? 'Produtos de revenda: preço comercial, sem composição de fábrica. A fábrica vale só para a etiqueta sob medida.'
+                  : `${rotuloItemOrc(itemAtivo.ordem, itemAtivo.rotulo)} é produto de revenda: preço comercial, sem composição de fábrica.`}
               </p>
             ) : (
               <>
@@ -1852,8 +1879,9 @@ export function OrcamentoResultado({
             {seletorItens}
             {itemAtivoRevenda ? (
               <p className="form-hint" style={{ marginTop: 0 }}>
-                {rotuloItemOrc(itemAtivo.ordem, itemAtivo.rotulo)} é produto de revenda:
-                sem guia de produção. A fábrica vale só para a etiqueta sob medida.
+                {mistoRevendaFabrica
+                  ? 'Produtos de revenda: sem guia de produção. A fábrica vale só para a etiqueta sob medida.'
+                  : `${rotuloItemOrc(itemAtivo.ordem, itemAtivo.rotulo)} é produto de revenda: sem guia de produção. A fábrica vale só para a etiqueta sob medida.`}
               </p>
             ) : (
               <>

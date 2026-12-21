@@ -19667,10 +19667,21 @@ a.linkish.linkish--meta:hover {
   box-sizing: border-box;
 }
 
-.estoque-ajustes-page .aju-volumes-entrada .col-num .form-help,
-.estoque-ajustes-page .aju-volumes-entrada .col-dim .form-help {
-  display: flex;
-  margin-top: 0.15rem;
+/* ? do equivalente comercial ao lado do valor — sem quebrar a linha sob Comp. */
+.estoque-ajustes-page .aju-volumes-entrada .aju-vol-qtde {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  max-width: 100%;
+}
+
+.estoque-ajustes-page .aju-volumes-entrada .aju-vol-qtde .form-help {
+  margin-top: 0;
+  flex: 0 0 auto;
+}
+
+.estoque-ajustes-page .aju-volumes-entrada .col-lote {
+  min-width: 9.25rem;
 }
 
 .estoque-ajustes-page .aju-volumes-entrada .col-local {

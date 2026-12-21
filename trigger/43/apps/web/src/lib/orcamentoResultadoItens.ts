@@ -11,7 +11,10 @@ import {
   type ModeloComposicaoForm,
 } from './orcamentoForm';
 import {
+  documentoMistoRevendaFabrica,
   documentoSomenteRevenda,
+  indicePrimeiraFabrica,
+  indicePrimeiraRevenda,
   itemResultadoEhRevenda,
   necessidadeItemOrc,
   snapsSomenteRevenda,
@@ -21,7 +24,10 @@ import type { OrcGuiaProducaoEspec } from './orcamentoGuiaProducao';
 import { especFromSnapshot } from './orcamentoGuiaProducao';
 
 export {
+  documentoMistoRevendaFabrica,
   documentoSomenteRevenda,
+  indicePrimeiraFabrica,
+  indicePrimeiraRevenda,
   itemResultadoEhRevenda,
   necessidadeItemOrc,
   snapsSomenteRevenda,

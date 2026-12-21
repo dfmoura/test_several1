@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
+  documentoMistoRevendaFabrica,
   documentoSomenteRevenda,
+  indicePrimeiraFabrica,
+  indicePrimeiraRevenda,
   itemResultadoEhRevenda,
   necessidadeItemOrc,
   snapsSomenteRevenda,
@@ -44,5 +47,24 @@ describe('necessidade por item do resultado ORC', () => {
       false,
     );
     assert.equal(snapsSomenteRevenda([{ necessidade: 'REVENDA' }]), true);
+  });
+
+  it('misto detecta fábrica + revenda e aponta a primeira de cada', () => {
+    const misto = [
+      { necessidade: 'REVENDA' },
+      { necessidade: 'REVENDA' },
+      { necessidade: 'PRODUCAO' },
+    ];
+    assert.equal(documentoMistoRevendaFabrica(misto), true);
+    assert.equal(indicePrimeiraRevenda(misto), 0);
+    assert.equal(indicePrimeiraFabrica(misto), 2);
+    assert.equal(documentoMistoRevendaFabrica([{ necessidade: 'REVENDA' }]), false);
+    assert.equal(
+      documentoMistoRevendaFabrica([
+        { necessidade: 'PRODUCAO' },
+        { necessidade: 'PRODUCAO' },
+      ]),
+      false,
+    );
   });
 });

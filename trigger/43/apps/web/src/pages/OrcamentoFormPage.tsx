@@ -262,11 +262,15 @@ export function OrcamentoFormPage() {
             const loaded = apiItens.map((item) =>
               formFromSnapshot(item.input_snapshot, catRes.data),
             );
+            const temRev = loaded.some((it) => isRevendaItem(it));
+            const firstEtq = loaded.findIndex((it) => !isRevendaItem(it));
+            // Misto: abre na primeira etiqueta (fábrica). Cabeçalho continua o dual-write do item 1.
+            const foco = temRev && firstEtq >= 0 ? firstEtq : 0;
             nextForm = loaded[0];
             setItens(syncHeaderAcrossItens(loaded, nextForm));
             setRotulos(apiItens.map((item) => item.rotulo ?? null));
-            setAtivo(0);
-            setFacaSel(facaSelFromForm(nextForm));
+            setAtivo(foco);
+            setFacaSel(facaSelFromForm(loaded[foco]));
           } else {
             nextForm = formFromSnapshot(orc.data.input_snapshot, catRes.data);
             setItens([nextForm]);
