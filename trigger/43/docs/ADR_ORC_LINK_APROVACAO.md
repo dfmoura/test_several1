@@ -1,6 +1,6 @@
 # ADR — Link público de aprovação do orçamento (ORC)
 
-**Status:** Aceito · **Data:** 2026-08-09  
+**Status:** Aceito · **Data:** 2026-08-09 · emenda 2026-12-21 (complemento fiscal pós-aceite)  
 **Norma:** `../32/APROVACAO_ORCAMENTO_CLIENTE.txt` · `../32/GERACAO_ORCAMENTO.txt` §6/§9 · protótipo `../33`  
 **Escopo:** envio → link → aceite/recusa. **Fora:** WhatsApp API, PED, crédito, aceite manual gerente.
 
@@ -17,6 +17,8 @@ O 39 já persiste ORC em `RASCUNHO`/`CALCULADO` (editáveis). Falta o gatilho fo
 | **Tabela `orcamento_links_aprovacao`** (1:1) | Token longo, validade, visualizações, `ativo`/`usado_em` — sem expor `id` sequencial. |
 | **Destinatário = contato oficial autorizado** | Estudo §1.4 / §3.4: sem senha no link; identificação = canal + token. Proibido número/e-mail avulso no envio. Flag `parceiro_contatos.autorizado_aprovar`. |
 | **Pré-condição: cadastro comercial do cliente** | Antes de gerar o link: identidade (tipo + CNPJ/CPF), endereço base, não-prospect, situação ativa. Motor: `ParceiroProntidaoProposta`. **Não** exige completude fiscal (IE/IBGE/finalidade) — isso fica no gate de NF. Rascunho/cálculo continua livre. |
+| **Aviso fiscal interno, sem gate** | No envio, `GET …/destinatarios-aprovacao` também devolve `parceiro_fiscal` (`ParceiroFiscalRules`). UX avisa e aponta a aba Fiscal. **Não** impede gerar o link. |
+| **Complemento do cliente só depois do aceite** | Aceite continua só nome + faixa. Depois, cartão opcional pede finalidade, e-mail da NF e IE se ainda vazios. Motor: `ParceiroComplementoFiscalAceite`. Não reabre a proposta, não altera status do ORC, não marca IE como OK. |
 | **DTO só comercial no público** | Nunca custo, margem, comissão, imposto, gordura (estudo §3 · `ADR_ORC_GORDURA_COMERCIAL`). Página declara **quem** deve decidir. |
 | **Clipboard + texto padrão + deep link do canal** | “Olá, [contato]! …” + botão Abrir WhatsApp/e-mail. E-mail automático: `ADR_ORC_EMAIL_PROPOSTA.md`. WhatsApp ViaZap: `ADR_ORC_WHATSAPP_VIAZAP.md` (fail-soft; clipboard intacto). |
 | **Prévia interna ≠ link do cliente** | “Abrir proposta” no ERP abre `/orcamentos/{id}/proposta` (autenticado, `modo: preview`, sem decidir). Aprovar/recusar só em `/p/{token}`. |
@@ -85,22 +87,23 @@ ENVIADO / VISUALIZADO →  "Enviado p/ aprovação"  imutável
 | REPROVADO | sim (vira CALCULADO) | sim | indisponível até novo envio |
 | CANCELADO, VENCIDO | não | — | — |
 
-Após aprovar **ou** rejeitar, GET do token responde **indisponível** (não mostra a proposta).
+Após recusar, GET do token responde **indisponível**. Após aprovar: se o PIX estiver pendente, `modo: pagamento`; senão, se ainda faltar dado fiscal que o cliente possa informar, `modo: complemento` (sem reabrir a proposta); senão **indisponível**.
 
-A ficha do cliente e a prévia autenticada (`GET …/proposta-comercial`) trocam o título para **Proposta aprovada** (ou recusada) e a faixa da pessoa passa a dizer **Aprovado por**, com nome, função e data. É o mesmo lugar de “Aos cuidados de”; se o aprovador for outra pessoa, as duas linhas permanecem. Sem card novo, sem alterar a tabela. Sem IP, navegador, custo ou gordura. O link público não reabre.
+A ficha do cliente e a prévia autenticada (`GET …/proposta-comercial`) trocam o título para **Proposta aprovada** (ou recusada) e a faixa da pessoa passa a dizer **Aprovado por**, com nome, função e data. É o mesmo lugar de “Aos cuidados de”; se o aprovador for outra pessoa, as duas linhas permanecem. Sem card novo, sem alterar a tabela. Sem IP, navegador, custo ou gordura. O link público não reabre a proposta; só a janela de PIX ou de complemento fiscal, quando couber.
 
 ## API
 
 **Autenticada** (`orcamento.escrever` / `orcamento.ler`):
 
-- `GET  /api/v1/orcamentos/{id}/destinatarios-aprovacao` → contatos elegíveis + `parceiro_pronto` + `orcamento_pronto`
+- `GET  /api/v1/orcamentos/{id}/destinatarios-aprovacao` → contatos elegíveis + `parceiro_pronto` + `orcamento_pronto` + `parceiro_fiscal` (aviso; não bloqueia)
 - `POST /api/v1/orcamentos/{id}/enviar-aprovacao` → `{ parceiro_contato_id }` → `{ url, token, mensagem, canal_url, destinatario, … }` (422 se cadastro comercial **ou** documento incompleto; lembrete não reaplica o gate do documento)
 - `GET  /api/v1/orcamentos/{id}/proposta-comercial` → mesma visão comercial, `modo: preview` / `somente_leitura` (não consome token, sem decidir)
 
 **Pública** (throttle; sem Sanctum):
 
-- `GET  /api/v1/publico/orcamentos/{token}` → proposta + `destinatario.instrucao`
-- `POST /api/v1/publico/orcamentos/{token}/decidir` → `{ acao: APROVAR|RECUSAR, … }`
+- `GET  /api/v1/publico/orcamentos/{token}` → proposta + `destinatario.instrucao`. Pós-aceite: `modo: pagamento` (PIX) ou `modo: complemento` (só dados fiscais faltantes; sem faixas)
+- `POST /api/v1/publico/orcamentos/{token}/decidir` → `{ acao: APROVAR|RECUSAR, … }` — aceite **não** exige complemento fiscal
+- `POST /api/v1/publico/orcamentos/{token}/complemento-fiscal` → `{ ie?, finalidade?, email_xml? }` só depois do aceite; só campo vazio da allowlist
 
 ## Consequências
 

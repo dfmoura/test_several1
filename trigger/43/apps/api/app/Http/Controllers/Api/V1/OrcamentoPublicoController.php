@@ -41,6 +41,19 @@ class OrcamentoPublicoController extends Controller
         return response()->json(['data' => $data]);
     }
 
+    public function complementarFiscal(Request $request, string $token): JsonResponse
+    {
+        $data = $request->validate([
+            'ie' => ['nullable', 'string', 'max:32'],
+            'finalidade' => ['nullable', 'string', 'max:32'],
+            'email_xml' => ['nullable', 'email', 'max:160'],
+        ]);
+
+        $result = $this->aprovacao->complementarFiscalPeloLink($token, $data);
+
+        return response()->json(['data' => $result]);
+    }
+
     public function decidir(Request $request, string $token): JsonResponse
     {
         $data = $request->validate([

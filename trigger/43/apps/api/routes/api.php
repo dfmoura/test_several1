@@ -94,6 +94,9 @@ Route::prefix('v1')->group(function () {
     Route::post('/publico/orcamentos/{token}/decidir', [OrcamentoPublicoController::class, 'decidir'])
         ->where('token', '[A-Za-z0-9_-]{20,128}')
         ->middleware('throttle:publico-orc-decidir');
+    Route::post('/publico/orcamentos/{token}/complemento-fiscal', [OrcamentoPublicoController::class, 'complementarFiscal'])
+        ->where('token', '[A-Za-z0-9_-]{20,128}')
+        ->middleware('throttle:publico-orc-complemento');
     Route::post('/publico/orcamentos/{token}/modelos/decidir', [OrcamentoPublicoController::class, 'decidirModelo'])
         ->where('token', '[A-Za-z0-9_-]{20,128}')
         ->middleware('throttle:publico-orc-modelo');

@@ -4015,6 +4015,24 @@ export type OrcamentoParceiroPronto = {
   bloqueios: Record<string, string[]>;
 };
 
+export type OrcamentoParceiroFiscalAviso = {
+  apto_cadastro: boolean;
+  apto_emissao_nfe: boolean;
+  pendencias: string[];
+  pendencias_emissao: string[];
+  aviso: string | null;
+};
+
+export type OrcamentoComplementoFiscalPublico = {
+  precisa: boolean;
+  campos: {
+    ie: boolean;
+    finalidade: boolean;
+    email_xml: boolean;
+  };
+  sugestao_email: string | null;
+};
+
 export type OrcamentoDocumentoPronto = {
   apto: boolean;
   orcamento_id: number | null;
@@ -4057,7 +4075,7 @@ export type OrcamentoAdiantamentoPublico = {
 };
 
 export type OrcamentoPropostaPublica = {
-  modo?: 'proposta' | 'pagamento' | 'preview' | string;
+  modo?: 'proposta' | 'pagamento' | 'complemento' | 'preview' | string;
   mensagem?: string;
   status_exibicao?: string | null;
   codigo: string;
@@ -4232,6 +4250,7 @@ export type OrcamentoPropostaPublica = {
   /** URL pública da prova de arte (PDF/imagem/Drive…). Só http(s). */
   url_arte?: string | null;
   adiantamento?: OrcamentoAdiantamentoPublico | null;
+  complemento_fiscal?: OrcamentoComplementoFiscalPublico | null;
 };
 
 export type OrcamentoCatalogo = {

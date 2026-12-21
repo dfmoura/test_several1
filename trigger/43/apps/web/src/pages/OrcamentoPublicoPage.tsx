@@ -7,6 +7,7 @@ import {
   ApiError,
   api,
   type OrcamentoAdiantamentoPublico,
+  type OrcamentoComplementoFiscalPublico,
   type OrcamentoPropostaPublica,
 } from '../lib/api';
 import { BRAND } from '../lib/brand';
@@ -26,7 +27,119 @@ type Decidido = {
   mensagem: string;
   statusExibicao?: string | null;
   adiantamento?: OrcamentoAdiantamentoPublico | null;
+  complemento?: OrcamentoComplementoFiscalPublico | null;
 } | null;
+
+function ComplementoFiscalPanel({
+  token,
+  complemento,
+  onAtualizado,
+}: {
+  token: string;
+  complemento: OrcamentoComplementoFiscalPublico;
+  onAtualizado: (next: OrcamentoComplementoFiscalPublico, mensagem: string) => void;
+}) {
+  const [ie, setIe] = useState('');
+  const [finalidade, setFinalidade] = useState('');
+  const [emailXml, setEmailXml] = useState(complemento.sugestao_email ?? '');
+  const [pending, setPending] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+  const [oculto, setOculto] = useState(false);
+  const [okMsg, setOkMsg] = useState<string | null>(null);
+
+  if (!complemento.precisa || oculto) {
+    return okMsg ? <p className="orc-pub-muted">{okMsg}</p> : null;
+  }
+
+  const salvar = async () => {
+    setPending(true);
+    setErro(null);
+    try {
+      const body: Record<string, string> = {};
+      if (complemento.campos.ie && ie.trim()) body.ie = ie.trim();
+      if (complemento.campos.finalidade && finalidade) body.finalidade = finalidade;
+      if (complemento.campos.email_xml && emailXml.trim()) body.email_xml = emailXml.trim();
+      const res = await api.publicPost<{
+        data: { mensagem: string; complemento_fiscal: OrcamentoComplementoFiscalPublico };
+      }>(`/publico/orcamentos/${token}/complemento-fiscal`, body);
+      setOkMsg(res.data.mensagem);
+      onAtualizado(res.data.complemento_fiscal, res.data.mensagem);
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 429) {
+        setErro('Muitas tentativas. Aguarde alguns segundos e tente novamente.');
+      } else if (e instanceof ApiError) {
+        const detalhe = e.details ? Object.values(e.details).flat().find(Boolean) : undefined;
+        setErro(detalhe || e.message);
+      } else {
+        setErro('Não foi possível salvar os dados.');
+      }
+    } finally {
+      setPending(false);
+    }
+  };
+
+  return (
+    <div className="orc-pub-complemento">
+      <h2>Dados para a nota fiscal</h2>
+      <p className="orc-pub-muted">
+        Para emitirmos a nota depois da produção, confirme só o que ainda falta. Pode pular e
+        informar depois ao comercial.
+      </p>
+      {complemento.campos.ie ? (
+        <div className="form-group">
+          <label htmlFor="orc-pub-ie">Inscrição estadual</label>
+          <input
+            id="orc-pub-ie"
+            value={ie}
+            onChange={(e) => setIe(e.target.value)}
+            placeholder="Número, ISENTO, ou deixe em branco se não houver"
+          />
+        </div>
+      ) : null}
+      {complemento.campos.finalidade ? (
+        <div className="form-group">
+          <label htmlFor="orc-pub-finalidade">Como a mercadoria será usada</label>
+          <select
+            id="orc-pub-finalidade"
+            value={finalidade}
+            onChange={(e) => setFinalidade(e.target.value)}
+          >
+            <option value="">Selecione</option>
+            <option value="REVENDA">Revenda</option>
+            <option value="INDUSTRIALIZACAO">Industrialização / insumo</option>
+            <option value="USO_CONSUMO">Uso e consumo</option>
+          </select>
+        </div>
+      ) : null}
+      {complemento.campos.email_xml ? (
+        <div className="form-group">
+          <label htmlFor="orc-pub-email-xml">E-mail para envio da nota fiscal</label>
+          <input
+            id="orc-pub-email-xml"
+            type="email"
+            value={emailXml}
+            onChange={(e) => setEmailXml(e.target.value)}
+            placeholder="nfe@suaempresa.com.br"
+          />
+        </div>
+      ) : null}
+      {erro ? <p className="form-error">{erro}</p> : null}
+      <div className="btn-row orc-pub-btns">
+        <button type="button" className="btn btn-primary" disabled={pending} onClick={() => void salvar()}>
+          Salvar dados
+        </button>
+        <button
+          type="button"
+          className="btn btn-secondary"
+          disabled={pending}
+          onClick={() => setOculto(true)}
+        >
+          Agora não
+        </button>
+      </div>
+    </div>
+  );
+}
 
 function PixPanel({
   token,
@@ -207,8 +320,17 @@ export function OrcamentoPublicoPage() {
               mensagem: data.mensagem || 'Proposta aceita.',
               statusExibicao: data.status_exibicao ?? data.adiantamento.status_exibicao,
               adiantamento: data.adiantamento,
+              complemento: data.complemento_fiscal ?? null,
             });
             setAdiantamentoLive(data.adiantamento);
+          } else if (data.modo === 'complemento') {
+            setDecidido({
+              status: 'APROVADO',
+              mensagem: data.mensagem || 'Proposta aprovada.',
+              statusExibicao: data.status_exibicao ?? 'APROVADO',
+              complemento: data.complemento_fiscal ?? null,
+            });
+            setProposta(data);
           } else if (isPropostaMultiItem(data)) {
             const mapa = defaultFaixasItens(data);
             setFaixasItens(mapa);
@@ -375,6 +497,7 @@ export function OrcamentoPublicoPage() {
           mensagem: string;
           status_exibicao?: string | null;
           adiantamento?: OrcamentoAdiantamentoPublico | null;
+          complemento_fiscal?: OrcamentoComplementoFiscalPublico | null;
         };
       }>(`/publico/orcamentos/${token}/decidir`, {
         acao: 'APROVAR',
@@ -397,6 +520,7 @@ export function OrcamentoPublicoPage() {
         mensagem: res.data.mensagem,
         statusExibicao: res.data.status_exibicao ?? res.data.adiantamento?.status_exibicao,
         adiantamento: res.data.adiantamento ?? null,
+        complemento: res.data.complemento_fiscal ?? null,
       });
       setAdiantamentoLive(res.data.adiantamento ?? null);
       if (!res.data.adiantamento) {
@@ -510,13 +634,36 @@ export function OrcamentoPublicoPage() {
                     }}
                   />
                 ) : null}
-                {aprovadoFinal ? (
+                {aprovadoFinal && !decidido.complemento?.precisa ? (
                   <p className="orc-pub-muted">Este link não está mais disponível.</p>
                 ) : null}
               </>
-            ) : (
+            ) : decidido.status === 'APROVADO' && decidido.complemento?.precisa ? null : (
               <p className="orc-pub-muted">Este link não está mais disponível.</p>
             )}
+            {decidido.status === 'APROVADO' && token && decidido.complemento?.precisa ? (
+              <ComplementoFiscalPanel
+                token={token}
+                complemento={decidido.complemento}
+                onAtualizado={(next, mensagem) => {
+                  setDecidido((prev) =>
+                    prev
+                      ? {
+                          ...prev,
+                          complemento: next,
+                          mensagem: next.precisa ? prev.mensagem : mensagem,
+                        }
+                      : prev,
+                  );
+                }}
+              />
+            ) : null}
+            {decidido.status === 'APROVADO' &&
+            decidido.complemento &&
+            !decidido.complemento.precisa &&
+            !aguardaPagamento ? (
+              <p className="orc-pub-muted">Dados para a nota fiscal registrados.</p>
+            ) : null}
           </div>
           <footer className="orc-pub-foot">
             <TriggerAttribution variant="print" />

@@ -77,6 +77,10 @@ class AppServiceProvider extends ServiceProvider
             return Limit::perMinute(20)->by($request->ip());
         });
 
+        RateLimiter::for('publico-orc-complemento', function (Request $request) {
+            return Limit::perMinute(20)->by($request->ip());
+        });
+
         RateLimiter::for('publico-orc-simular-pix', function (Request $request) {
             return Limit::perMinute(10)->by($request->ip());
         });

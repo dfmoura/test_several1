@@ -7,6 +7,7 @@ use App\Models\OrcamentoItem;
 use App\Models\OrcamentoLinkAprovacao;
 use App\Models\Parceiro;
 use App\Services\Audit\AuditLogger;
+use App\Services\Cadastros\ParceiroComplementoFiscalAceite;
 use App\Services\Cadastros\ParceiroProntidaoProposta;
 use App\Services\Calendario\DiasUteisService;
 use App\Services\Comercial\Orcamento\OrcamentoFreteEstimadoService;
@@ -39,6 +40,7 @@ class OrcamentoAprovacaoService
         private readonly OrcamentoPropostaWhatsAppService $propostaWhatsApp,
         private readonly DiasUteisService $diasUteis,
         private readonly OrcamentoContatoFicha $contatoFicha,
+        private readonly ParceiroComplementoFiscalAceite $complementoFiscal,
     ) {}
 
     /**
@@ -58,6 +60,13 @@ class OrcamentoAprovacaoService
      *     orcamento_id: int|null,
      *     pendencias: list<string>,
      *     bloqueios: array<string, list<string>>
+     *   },
+     *   parceiro_fiscal: array{
+     *     apto_cadastro: bool,
+     *     apto_emissao_nfe: bool,
+     *     pendencias: list<string>,
+     *     pendencias_emissao: list<string>,
+     *     aviso: string|null
      *   }
      * }
      */
@@ -69,6 +78,7 @@ class OrcamentoAprovacaoService
 
         $parceiroPronto = ParceiroProntidaoProposta::dto($parceiro);
         $orcamentoPronto = OrcamentoProntidaoProposta::dto($orcamento);
+        $parceiroFiscal = $this->complementoFiscal->dtoInterno($parceiro);
 
         if ($parceiro === null) {
             return [
@@ -76,6 +86,7 @@ class OrcamentoAprovacaoService
                 'aviso' => 'Parceiro do orçamento não encontrado.',
                 'parceiro_pronto' => $parceiroPronto,
                 'orcamento_pronto' => $orcamentoPronto,
+                'parceiro_fiscal' => $parceiroFiscal,
             ];
         }
 
@@ -127,6 +138,7 @@ class OrcamentoAprovacaoService
             'aviso' => $aviso,
             'parceiro_pronto' => $parceiroPronto,
             'orcamento_pronto' => $orcamentoPronto,
+            'parceiro_fiscal' => $parceiroFiscal,
         ];
     }
 
@@ -344,6 +356,10 @@ class OrcamentoAprovacaoService
             throw new HttpException(404, 'Proposta não encontrada.');
         }
 
+        if ($orcamento->empresa) {
+            app()->instance('empresa', $orcamento->empresa);
+        }
+
         // Pós-aceite com PIX pendente (fatia completa com sinal).
         if (
             FlexorcSuperficie::emiteSinalNoAceite()
@@ -351,11 +367,16 @@ class OrcamentoAprovacaoService
             && $orcamento->financeiro_status === AdiantamentoService::FIN_AGUARDA_ADIANTAMENTO
             && $link->usado_em !== null
         ) {
-            if ($orcamento->empresa) {
-                app()->instance('empresa', $orcamento->empresa);
-            }
+            return $this->dtoPagamentoPublico($orcamento->fresh(['empresa', 'parceiro', 'adiantamentoTitulo.cobrancas']), $link);
+        }
 
-            return $this->dtoPagamentoPublico($orcamento->fresh(['empresa', 'adiantamentoTitulo.cobrancas']), $link);
+        // Pós-aceite: janela só para complemento fiscal ainda faltante (não reabre a proposta).
+        if (
+            $orcamento->status === Orcamento::STATUS_APROVADO
+            && $link->usado_em !== null
+            && $this->complementoFiscal->dtoPublico($orcamento->parceiro ?? $orcamento->fresh(['parceiro'])->parceiro)['precisa']
+        ) {
+            return $this->dtoComplementoPublico($orcamento->fresh(['empresa', 'parceiro']), $link);
         }
 
         if (
@@ -894,6 +915,50 @@ class OrcamentoAprovacaoService
             'mensagem' => $mensagem,
             'financeiro_status' => $orcamento->financeiro_status,
             'adiantamento' => $adiantamentoOut,
+            'complemento_fiscal' => $this->complementoFiscal->dtoPublico(
+                $orcamento->fresh(['parceiro'])->parceiro
+            ),
+        ];
+    }
+
+    /**
+     * Complemento fiscal pós-aceite. Não altera status do ORC nem reabre a decisão.
+     *
+     * @param  array{ie?: mixed, finalidade?: mixed, email_xml?: mixed}  $data
+     * @return array<string, mixed>
+     */
+    public function complementarFiscalPeloLink(string $token, array $data): array
+    {
+        $link = $this->findLinkOrFail($token);
+        $orcamento = $link->orcamento;
+        if ($orcamento === null || $orcamento->trashed()) {
+            throw new HttpException(404, 'Proposta não encontrada.');
+        }
+
+        if ($orcamento->empresa) {
+            app()->instance('empresa', $orcamento->empresa);
+        }
+
+        if ($orcamento->status !== Orcamento::STATUS_APROVADO || $link->usado_em === null) {
+            throw new HttpException(409, 'O complemento fiscal só fica disponível depois do aceite.');
+        }
+
+        $parceiro = $orcamento->parceiro ?? $orcamento->fresh(['parceiro'])->parceiro;
+        if ($parceiro === null) {
+            throw new HttpException(404, 'Cliente da proposta não encontrado.');
+        }
+        if ((int) $parceiro->empresa_id !== (int) $orcamento->empresa_id) {
+            throw new HttpException(404, 'Cliente da proposta não encontrado.');
+        }
+
+        $dto = $this->complementoFiscal->aplicar($parceiro, $data);
+
+        return [
+            'ok' => true,
+            'complemento_fiscal' => $dto,
+            'mensagem' => $dto['precisa']
+                ? 'Dados recebidos. Se ainda faltar algo, complete abaixo.'
+                : 'Obrigado. Os dados para a nota fiscal foram registrados.',
         ];
     }
 
@@ -1654,6 +1719,41 @@ class OrcamentoAprovacaoService
                 ? 'Pagamento confirmado. Orçamento aprovado.'
                 : 'Proposta aceita. Conclua o pagamento do PIX abaixo — o orçamento fica aguardando pagamento até a confirmação.',
             'status_exibicao' => ($adi['pago'] ?? false) ? 'APROVADO' : 'AGUARDANDO_PAGAMENTO',
+            'complemento_fiscal' => $this->complementoFiscal->dtoPublico($orcamento->parceiro),
+        ];
+    }
+
+    /**
+     * Pós-aceite sem reabrir a proposta: só o cartão de dados para a NF.
+     *
+     * @return array<string, mixed>
+     */
+    private function dtoComplementoPublico(Orcamento $orcamento, OrcamentoLinkAprovacao $link): array
+    {
+        $empresa = $orcamento->empresa;
+
+        return [
+            'modo' => 'complemento',
+            'codigo' => $orcamento->codigo,
+            'versao' => $orcamento->versao,
+            'status' => $orcamento->status,
+            'vencido' => false,
+            'disponivel' => false,
+            'financeiro_status' => $orcamento->financeiro_status,
+            'expira_em' => $link->expira_em?->toIso8601String(),
+            'cliente_nome' => $orcamento->cliente_nome,
+            'empresa' => [
+                'nome_fantasia' => $empresa?->nome_fantasia,
+                'razao_social' => $empresa?->razao_social,
+                'cnpj' => $empresa?->cnpj,
+                'telefone' => $empresa?->telefone,
+                'email' => $empresa?->email,
+                'municipio' => $empresa?->municipio,
+                'uf' => $empresa?->uf,
+            ],
+            'mensagem' => 'Proposta aprovada. Em breve a equipe dará andamento.',
+            'status_exibicao' => Orcamento::STATUS_APROVADO,
+            'complemento_fiscal' => $this->complementoFiscal->dtoPublico($orcamento->parceiro),
         ];
     }
 }

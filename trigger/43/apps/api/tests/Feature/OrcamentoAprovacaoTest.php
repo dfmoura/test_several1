@@ -165,6 +165,8 @@ class OrcamentoAprovacaoTest extends TestCase
         $dest->assertOk();
         $this->assertTrue($dest->json('data.parceiro_pronto.apto'));
         $this->assertSame([], $dest->json('data.parceiro_pronto.pendencias'));
+        $this->assertFalse($dest->json('data.parceiro_fiscal.apto_cadastro'));
+        $this->assertNotEmpty($dest->json('data.parceiro_fiscal.pendencias'));
         $this->assertTrue($dest->json('data.orcamento_pronto.apto'));
         $this->assertSame([], $dest->json('data.orcamento_pronto.pendencias'));
         $this->assertCount(1, $dest->json('data.destinatarios'));
@@ -342,7 +344,10 @@ class OrcamentoAprovacaoTest extends TestCase
         $this->assertSame('Maria Compradora', $orc->aceite_nome_cliente);
 
         $gone = $this->getJson("/api/v1/publico/orcamentos/{$token}");
-        $gone->assertStatus(410);
+        $gone->assertOk();
+        $this->assertSame('complemento', $gone->json('data.modo'));
+        $this->assertTrue($gone->json('data.complemento_fiscal.precisa'));
+        $this->assertArrayNotHasKey('faixas', $gone->json('data'));
 
         $ficha = $this->withHeaders($h)->getJson("/api/v1/orcamentos/{$id}/proposta-comercial");
         $ficha->assertOk();
@@ -1251,5 +1256,106 @@ class OrcamentoAprovacaoTest extends TestCase
         $this->assertArrayNotHasKey('decisao', $salvo[1]);
         $this->assertSame('CALCULADO', $upd->json('data.status'));
         $this->assertNull($upd->json('data.modelos_cliente'));
+    }
+
+    public function test_complemento_fiscal_depois_do_aceite_preenche_so_vazios(): void
+    {
+        Http::fake();
+        $id = $this->criarOrcamento();
+        $h = ['X-Empresa-Id' => (string) $this->empresa->id];
+        $token = $this->withHeaders($h)
+            ->postJson("/api/v1/orcamentos/{$id}/enviar-aprovacao")
+            ->json('data.token');
+
+        $this->postJson("/api/v1/publico/orcamentos/{$token}/complemento-fiscal", [
+            'finalidade' => 'REVENDA',
+            'email_xml' => 'xml@cliente.test',
+        ])->assertStatus(409);
+
+        $ok = $this->postJson("/api/v1/publico/orcamentos/{$token}/decidir", [
+            'acao' => 'APROVAR',
+            'faixa_index' => 0,
+            'nome_cliente' => 'Maria Compradora',
+        ]);
+        $ok->assertOk();
+        $this->assertTrue($ok->json('data.complemento_fiscal.precisa'));
+        $this->assertTrue($ok->json('data.complemento_fiscal.campos.finalidade'));
+        $this->assertTrue($ok->json('data.complemento_fiscal.campos.email_xml'));
+
+        $this->parceiro->refresh();
+        $ieAntes = $this->parceiro->ie;
+        $cnpjAntes = $this->parceiro->cnpj_cpf;
+
+        $salvo = $this->postJson("/api/v1/publico/orcamentos/{$token}/complemento-fiscal", [
+            'ie' => '0623078640033',
+            'finalidade' => 'INDUSTRIALIZACAO',
+            'email_xml' => 'nfe@cliente.test',
+            'cnpj_cpf' => '00000000000000',
+            'ie_status' => 'OK',
+        ]);
+        $salvo->assertOk();
+        $this->assertFalse($salvo->json('data.complemento_fiscal.precisa'));
+
+        $this->parceiro->refresh();
+        $this->assertSame('0623078640033', $this->parceiro->ie);
+        $this->assertSame(1, (int) $this->parceiro->ind_ie_dest);
+        $this->assertSame('NAO_VERIFICADA', $this->parceiro->ie_status);
+        $this->assertSame('INDUSTRIALIZACAO', $this->parceiro->finalidade);
+        $this->assertSame('nfe@cliente.test', $this->parceiro->email_xml);
+        $this->assertSame($cnpjAntes, $this->parceiro->cnpj_cpf);
+        $this->assertSame($ieAntes, null);
+
+        $this->postJson("/api/v1/publico/orcamentos/{$token}/complemento-fiscal", [
+            'finalidade' => 'REVENDA',
+            'email_xml' => 'outro@cliente.test',
+            'ie' => 'ISENTO',
+        ])->assertOk();
+
+        $this->parceiro->refresh();
+        $this->assertSame('INDUSTRIALIZACAO', $this->parceiro->finalidade);
+        $this->assertSame('nfe@cliente.test', $this->parceiro->email_xml);
+        $this->assertSame('0623078640033', $this->parceiro->ie);
+
+        $this->getJson("/api/v1/publico/orcamentos/{$token}")->assertStatus(410);
+
+        $orc = Orcamento::query()->findOrFail($id);
+        $this->assertSame('APROVADO', $orc->status);
+    }
+
+    public function test_aceite_com_cadastro_fiscal_completo_encerra_o_link(): void
+    {
+        $this->parceiro->fill([
+            'ie' => '0623078640033',
+            'ind_ie_dest' => 1,
+            'ie_status' => 'OK',
+            'finalidade' => 'REVENDA',
+            'email_xml' => 'xml@cliente.test',
+            'ibge' => '3106705',
+        ])->save();
+
+        $id = $this->criarOrcamento();
+        $h = ['X-Empresa-Id' => (string) $this->empresa->id];
+        $token = $this->withHeaders($h)
+            ->postJson("/api/v1/orcamentos/{$id}/enviar-aprovacao")
+            ->json('data.token');
+
+        $ok = $this->postJson("/api/v1/publico/orcamentos/{$token}/decidir", [
+            'acao' => 'APROVAR',
+            'faixa_index' => 0,
+            'nome_cliente' => 'Maria Compradora',
+        ]);
+        $ok->assertOk();
+        $this->assertFalse($ok->json('data.complemento_fiscal.precisa'));
+
+        $this->getJson("/api/v1/publico/orcamentos/{$token}")->assertStatus(410);
+    }
+
+    public function test_envio_nao_bloqueia_por_cadastro_fiscal_incompleto(): void
+    {
+        $id = $this->criarOrcamento();
+        $h = ['X-Empresa-Id' => (string) $this->empresa->id];
+        $env = $this->withHeaders($h)->postJson("/api/v1/orcamentos/{$id}/enviar-aprovacao");
+        $env->assertOk();
+        $this->assertNotEmpty($env->json('data.token'));
     }
 }

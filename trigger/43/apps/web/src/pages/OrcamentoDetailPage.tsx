@@ -26,6 +26,7 @@ import {
   type OrcamentoDestinatarioAprovacao,
   type OrcamentoEnvioAprovacao,
   type OrcamentoDocumentoPronto,
+  type OrcamentoParceiroFiscalAviso,
   type OrcamentoParceiroPronto,
   type OrcamentoResult,
 } from '../lib/api';
@@ -168,6 +169,7 @@ export function OrcamentoDetailPage() {
   const [destinatarios, setDestinatarios] = useState<OrcamentoDestinatarioAprovacao[]>([]);
   const [avisoDest, setAvisoDest] = useState<string | null>(null);
   const [parceiroPronto, setParceiroPronto] = useState<OrcamentoParceiroPronto | null>(null);
+  const [parceiroFiscal, setParceiroFiscal] = useState<OrcamentoParceiroFiscalAviso | null>(null);
   const [orcamentoPronto, setOrcamentoPronto] = useState<OrcamentoDocumentoPronto | null>(null);
   const [destSelecionado, setDestSelecionado] = useState<string>('');
   const [itemFichaAba, setItemFichaAba] = useState(0);
@@ -216,12 +218,14 @@ export function OrcamentoDetailPage() {
           aviso: string | null;
           parceiro_pronto: OrcamentoParceiroPronto;
           orcamento_pronto: OrcamentoDocumentoPronto;
+          parceiro_fiscal?: OrcamentoParceiroFiscalAviso;
         };
       }>(`/orcamentos/${orc.id}/destinatarios-aprovacao`);
       setDestinatarios(res.data.destinatarios);
       setAvisoDest(res.data.aviso);
       setParceiroPronto(res.data.parceiro_pronto);
       setOrcamentoPronto(res.data.orcamento_pronto);
+      setParceiroFiscal(res.data.parceiro_fiscal ?? null);
       setPainelEnvio(true);
       const orcOk = res.data.orcamento_pronto.apto;
       const parOk = res.data.parceiro_pronto.apto;
@@ -609,6 +613,42 @@ export function OrcamentoDetailPage() {
             <div className="btn-row" style={{ marginBottom: '1rem' }}>
               <Link to={`/parceiros/${orc.parceiro_id}`} className="btn btn-secondary">
                 Abrir cadastro do cliente
+              </Link>
+            </div>
+
+            <h3 className="orc-section-title">Cadastro fiscal para a NF-e</h3>
+            {parceiroFiscal?.apto_cadastro && parceiroFiscal.apto_emissao_nfe ? (
+              <p className="orc-share-hint">Cadastro fiscal apto para emitir a nota depois da produção.</p>
+            ) : (
+              <>
+                <p className="orc-share-hint">
+                  Não impede o envio. Completar agora evita pendência na hora de faturar.
+                </p>
+                {parceiroFiscal && parceiroFiscal.pendencias.length > 0 ? (
+                  <ul className="orc-share-hint" style={{ margin: '0.5rem 0 0.75rem', paddingLeft: '1.25rem' }}>
+                    {parceiroFiscal.pendencias.map((p) => (
+                      <li key={p}>{p}</li>
+                    ))}
+                  </ul>
+                ) : null}
+                {parceiroFiscal && parceiroFiscal.pendencias_emissao.length > 0 ? (
+                  <ul className="orc-share-hint" style={{ margin: '0.5rem 0 0.75rem', paddingLeft: '1.25rem' }}>
+                    {parceiroFiscal.pendencias_emissao.map((p) => (
+                      <li key={p}>{p}</li>
+                    ))}
+                  </ul>
+                ) : null}
+                {parceiroFiscal?.aviso ? (
+                  <p className="orc-share-hint">{parceiroFiscal.aviso}</p>
+                ) : null}
+              </>
+            )}
+            <div className="btn-row" style={{ marginBottom: '1rem' }}>
+              <Link
+                to={`/parceiros/${orc.parceiro_id}?tab=fiscal`}
+                className="btn btn-secondary"
+              >
+                Abrir aba Fiscal do cliente
               </Link>
             </div>
 
