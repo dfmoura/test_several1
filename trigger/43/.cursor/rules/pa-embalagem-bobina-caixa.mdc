@@ -18,11 +18,11 @@ Norma: `docs/ADR_PA_EMBALAGEM_BOBINA_CAIXA.md`.
 
 ```
 OP CONCLUIDA (ENTRADA_PA flat em etiquetas)
-  → embalar (sugestão do ORC preenchida; humano informa rolos reais e caixas)
-  → bobinas (BOB:) + caixas (CX:)
+  → embalar (sugestão do ORC preenchida; humano informa rolos reais e, no só-etiqueta, as caixas)
+  → bobinas (BOB:) + agrupamento CX: (misto: envio no PED, não aqui)
   → FAT/NF: escolha ROLO|ETIQUETA no faturar (payload) → emitirSeApto;
              qCom = RL (default c/ embalagem) ou UN;
-             volumes = Σ caixas; infAdProd conforme modalidade;
+             volumes = Σ caixas (misto: caixas do PED); infAdProd conforme modalidade;
              FAT.nfe_qtde_modo ainda editável até NF oficial
   → ENT: volumes default = Σ caixas (misto: caixas do PED pronto)
   → SAIDA_VENDA: etiquetas do PA + caixa EMB-CX escolhida (custo médio), no mesmo MOV da NF oficial
@@ -45,7 +45,7 @@ OP CONCLUIDA (ENTRADA_PA flat em etiquetas)
 - Kit: impressão item → modelo → caixa → bobina. Truncar com `+N`, nunca em silêncio.
 - NF-e com N≥2 artes: um `det` por modelo (`ADR_NFE_ITENS_POR_MODELO`); ROLO exige bobina com `modelo_ordem`. Sem FAT/SKU por arte.
 - Caixa de estoque da etiqueta **só** aqui (pós-`CONCLUIDA`) — não no kit da OP / fichas / A buscar.
-- Pedido misto: rolos continuam aqui; caixas do envio no PED (`ADR_ORC_ITEM_REVENDA` emenda 2026-12-22).
+- Pedido misto: só rolos aqui; sem SKU/qtde de caixa de envio. Caixas do envio no PED (`ADR_ORC_ITEM_REVENDA` emenda 2026-12-22).
 
 ## Não faça
 

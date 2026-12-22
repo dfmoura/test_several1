@@ -3134,6 +3134,7 @@ class OrdemProducaoService
                 ? $this->embalagem->toOut($emb->load(['bobinas', 'caixas']))
                 : null;
             $out['pode_embalar'] = $o->status === OrdemProducao::STATUS_CONCLUIDA;
+            $out['pedido_misto'] = $this->embalagem->pedidoMistoDaOp($o);
             $out['pode_desfazer_saida'] = $this->podeDesfazerSaidaKit($o);
             $out['handoff'] = $this->coleta->handoffToOut($o);
             $out['pode_entregar_insumos'] = in_array($o->status, OrdemProducao::STATUSES_ABERTOS, true)

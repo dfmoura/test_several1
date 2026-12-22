@@ -121,7 +121,7 @@ No chão, o pedido misto sai junto: a revenda já está no estoque, a etiqueta s
 | Gesto | Misto |
 |-------|--------|
 | A separar | Volumes + local + QR. Sem SKU de caixa. Item `PRODUZIDO`. Sem MOV. |
-| Embalagem PA | Continua na OP: rolos, `BOB:`/`CX:`, caixas em que os **rolos** foram. `caixas ≤ rolos` permanece. |
+| Embalagem PA | Continua na OP: conferir os **rolos** e imprimir `BOB:`. Sem SKU de caixa e sem quantidade de envio. O agrupamento `CX:` só etiqueta os rolos. |
 | Caixas do pedido | SKU `EMB-CX` + quantidade real do envio (≥ 1). Superfície no PED. Sem menu novo. Sem MOV. |
 | FAT | Trava enquanto faltar essa confirmação. Embalagem PA da etiqueta no misto também trava: o pedido só fecha caixa com os rolos já conferidos. |
 | NF / ENT / peso | Volumes = quantidade do PED. Tara das caixas = essa quantidade × SKU do PED. Tubete continua das bobinas. |

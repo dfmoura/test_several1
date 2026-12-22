@@ -140,12 +140,13 @@ export function PaEmbalagemPanel({ op, canWrite, onChanged, pedidoMisto = false,
 
   const nRolos = Number.parseInt(rolos, 10);
   const nCaixas = Number.parseInt(caixas, 10);
-  const contagemValida =
-    Number.isInteger(nRolos) &&
-    nRolos >= 1 &&
-    Number.isInteger(nCaixas) &&
-    nCaixas >= 1 &&
-    nCaixas <= nRolos;
+  const rolosValidos = Number.isInteger(nRolos) && nRolos >= 1;
+  const contagemValida = pedidoMisto
+    ? rolosValidos
+    : rolosValidos && Number.isInteger(nCaixas) && nCaixas >= 1 && nCaixas <= nRolos;
+  const podeConfirmar = pedidoMisto
+    ? contagemValida
+    : contagemValida && Boolean(caixaSku && caixaSku.id > 0);
 
   const usarSugestao = () => {
     if (!plano) return;
@@ -159,19 +160,28 @@ export function PaEmbalagemPanel({ op, canWrite, onChanged, pedidoMisto = false,
   };
 
   const confirmar = async () => {
-    if (!contagemValida || !caixaSku || caixaSku.id < 1) {
-      setErr('Escolha a caixa do estoque e informe os rolos reais e quantas caixas saíram.');
+    if (!podeConfirmar) {
+      setErr(
+        pedidoMisto
+          ? 'Informe os rolos reais desta ordem.'
+          : 'Escolha a caixa do estoque e informe os rolos reais e quantas caixas saíram.',
+      );
       return;
     }
     setBusy(true);
     setErr(null);
     setMsg(null);
     try {
-      await api.post(`/ordens-producao/${op.id}/embalar`, {
-        qtde_bobinas: nRolos,
-        qtde_caixas: nCaixas,
-        caixa_produto_id: caixaSku.id,
-      });
+      await api.post(
+        `/ordens-producao/${op.id}/embalar`,
+        pedidoMisto
+          ? { qtde_bobinas: nRolos }
+          : {
+              qtde_bobinas: nRolos,
+              qtde_caixas: nCaixas,
+              caixa_produto_id: caixaSku!.id,
+            },
+      );
       setPlano(null);
       setTocado(false);
       setMsg('Embalagem confirmada.');
@@ -192,7 +202,7 @@ export function PaEmbalagemPanel({ op, canWrite, onChanged, pedidoMisto = false,
             Rolos reais depois da rebobinação — um modelo por rolo. A soma dos rolos fica igual às
             etiquetas boas.{' '}
             {pedidoMisto
-              ? 'Neste pedido misto, aqui se conferem os rolos e as caixas em que eles foram. As caixas do envio, com a revenda, se fecham no pedido quando tudo estiver pronto.'
+              ? 'Neste pedido misto, aqui se conferem só os rolos. As caixas do envio, com a etiqueta e a revenda, se fecham no pedido quando tudo estiver pronto.'
               : 'A caixa é escolhida aqui, antes de faturar, com a quantidade que saiu. A nota usa as caixas como volumes e mantém o preço do pedido. Esta confirmação não baixa o estoque: a caixa sai quando a NF-e fica oficial, pelo custo médio.'}
           </p>
         </div>
@@ -219,17 +229,19 @@ export function PaEmbalagemPanel({ op, canWrite, onChanged, pedidoMisto = false,
                 <span>Rolos</span>
                 <strong>{emb.qtde_bobinas}</strong>
               </div>
-              <div>
-                <span>Caixas</span>
-                <strong>{emb.qtde_caixas}</strong>
-              </div>
+              {pedidoMisto ? null : (
+                <div>
+                  <span>Caixas</span>
+                  <strong>{emb.qtde_caixas}</strong>
+                </div>
+              )}
               {emb.tubete ? (
                 <div>
                   <span>Tubete</span>
                   <strong>{emb.tubete}</strong>
                 </div>
               ) : null}
-              {emb.caixa_produto_codigo ? (
+              {!pedidoMisto && emb.caixa_produto_codigo ? (
                 <div>
                   <span>Caixa</span>
                   <strong>
@@ -240,7 +252,9 @@ export function PaEmbalagemPanel({ op, canWrite, onChanged, pedidoMisto = false,
               ) : null}
             </div>
             <p className="muted" style={{ marginTop: 0 }}>
-              {emb.resumo}
+              {pedidoMisto
+                ? `${formatDecimalBr(Number(emb.qtde_etiquetas), 0)} etiquetas · ${emb.qtde_bobinas} ${emb.qtde_bobinas === 1 ? 'rolo' : 'rolos'}${emb.tubete ? ` · tubete ${emb.tubete}` : ''}`
+                : emb.resumo}
             </p>
             {textoModelosResumo(emb.modelos_resumo) ? (
               <p className="muted" style={{ marginTop: 0 }}>
@@ -275,7 +289,7 @@ export function PaEmbalagemPanel({ op, canWrite, onChanged, pedidoMisto = false,
                     Por modelo (1 arte por rolo): {textoModelosResumo(plano.modelos_resumo)}
                   </p>
                 ) : null}
-                {plano.caixa_planejada_no_orcamento && plano.qtde_caixas > 0 ? (
+                {!pedidoMisto && plano.caixa_planejada_no_orcamento && plano.qtde_caixas > 0 ? (
                   <p className="muted" style={{ marginTop: 0 }}>
                     Este pedido ainda traz a estimativa antiga: {plano.qtde_caixas}{' '}
                     {plano.qtde_caixas === 1 ? 'caixa' : 'caixas'}
@@ -304,16 +318,18 @@ export function PaEmbalagemPanel({ op, canWrite, onChanged, pedidoMisto = false,
         {canWrite ? (
           <div style={{ marginTop: '1rem' }}>
             <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>
-              <div className="form-group" style={{ minWidth: 280, flex: '1 1 280px' }}>
-                <InsumoSkuCombobox
-                  slot="caixa"
-                  label="Caixa *"
-                  disabled={busy}
-                  hint="Caixa do estoque (EMB-CX) com saldo."
-                  value={caixaSku}
-                  onChange={setCaixaSku}
-                />
-              </div>
+              {pedidoMisto ? null : (
+                <div className="form-group" style={{ minWidth: 280, flex: '1 1 280px' }}>
+                  <InsumoSkuCombobox
+                    slot="caixa"
+                    label="Caixa *"
+                    disabled={busy}
+                    hint="Caixa do estoque (EMB-CX) com saldo."
+                    value={caixaSku}
+                    onChange={setCaixaSku}
+                  />
+                </div>
+              )}
               <div className="form-group">
                 <label htmlFor="emb-rolos">Rolos reais</label>
                 <input
@@ -327,26 +343,28 @@ export function PaEmbalagemPanel({ op, canWrite, onChanged, pedidoMisto = false,
                   }}
                 />
               </div>
-              <div className="form-group">
-                <label htmlFor="emb-caixas">Caixas</label>
-                <input
-                  id="emb-caixas"
-                  inputMode="numeric"
-                  value={caixas}
-                  disabled={busy}
-                  onChange={(e) => {
-                    setTocado(true);
-                    setCaixas(e.target.value.replace(/[^\d]/g, ''));
-                  }}
-                />
-              </div>
+              {pedidoMisto ? null : (
+                <div className="form-group">
+                  <label htmlFor="emb-caixas">Caixas</label>
+                  <input
+                    id="emb-caixas"
+                    inputMode="numeric"
+                    value={caixas}
+                    disabled={busy}
+                    onChange={(e) => {
+                      setTocado(true);
+                      setCaixas(e.target.value.replace(/[^\d]/g, ''));
+                    }}
+                  />
+                </div>
+              )}
             </div>
             {plano ? (
               <p className="muted" style={{ marginTop: 0 }}>
                 {plano.qtde_bobinas} {plano.qtde_bobinas === 1 ? 'rolo' : 'rolos'} a partir das
                 etiquetas boas.{' '}
                 {pedidoMisto
-                  ? 'A quantidade de caixas é a que os rolos ocuparam nesta ordem. O envio se fecha no pedido.'
+                  ? 'O envio se fecha no pedido, com a revenda.'
                   : 'A quantidade de caixas é a que saiu nesta ordem.'}
               </p>
             ) : null}
@@ -359,7 +377,7 @@ export function PaEmbalagemPanel({ op, canWrite, onChanged, pedidoMisto = false,
               <button
                 type="button"
                 className="btn btn-primary"
-                disabled={busy || !contagemValida || !caixaSku || caixaSku.id < 1}
+                disabled={busy || !podeConfirmar}
                 onClick={() => void confirmar()}
               >
                 {emb ? 'Substituir embalagem' : 'Confirmar embalagem'}

@@ -97,13 +97,15 @@ class PaEmbalagem extends Model
     /**
      * Resumo operacional (UI OP/FAT) — inclui etiquetas.
      */
-    public function resumoTexto(): string
+    public function resumoTexto(bool $incluirCaixas = true): string
     {
         $parts = [
             number_format((float) $this->qtde_etiquetas, 0, ',', '.').' etiquetas',
             $this->qtde_bobinas.' bobina'.($this->qtde_bobinas === 1 ? '' : 's'),
-            $this->qtde_caixas.' caixa'.($this->qtde_caixas === 1 ? '' : 's'),
         ];
+        if ($incluirCaixas) {
+            $parts[] = $this->qtde_caixas.' caixa'.($this->qtde_caixas === 1 ? '' : 's');
+        }
         if ($this->tubete) {
             $parts[] = 'tubete '.$this->tubete;
         }

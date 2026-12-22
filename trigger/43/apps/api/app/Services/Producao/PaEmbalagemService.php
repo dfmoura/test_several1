@@ -111,12 +111,24 @@ class PaEmbalagemService
         $bobinasIn = isset($data['bobinas']) && is_array($data['bobinas']) ? $data['bobinas'] : null;
         $nRolos = isset($data['qtde_bobinas']) ? (int) $data['qtde_bobinas'] : null;
         $nCaixas = isset($data['qtde_caixas']) ? (int) $data['qtde_caixas'] : null;
-        if ($nCaixas === null && $this->capacidadeCaixaDoSnapshot($op) === null) {
-            throw ValidationException::withMessages([
-                'qtde_caixas' => ['Informe quantas caixas saíram.'],
-            ]);
+        $op->loadMissing(['pedido.itens']);
+        $misto = $op->pedido instanceof Pedido
+            && (new PedidoCaixasPedido(new CaixaExpedicao()))->ehMisto($op->pedido);
+        if ($misto) {
+            // Envio do misto nasce no PED. Aqui só conferem os rolos; CX agrupa bobina para etiqueta.
+            $nCaixas = null;
+            $caixaProduto = null;
+            if ($this->capacidadeCaixaDoSnapshot($op) === null) {
+                $nCaixas = 1;
+            }
+        } else {
+            if ($nCaixas === null && $this->capacidadeCaixaDoSnapshot($op) === null) {
+                throw ValidationException::withMessages([
+                    'qtde_caixas' => ['Informe quantas caixas saíram.'],
+                ]);
+            }
+            $caixaProduto = (new CaixaExpedicao())->opcional($empresa, $data['caixa_produto_id'] ?? null);
         }
-        $caixaProduto = (new CaixaExpedicao())->opcional($empresa, $data['caixa_produto_id'] ?? null);
         $medidaCaixa = $caixaProduto !== null
             ? CaixaMedida::rotulo(is_array($caixaProduto->atributos) ? $caixaProduto->atributos : null)
             : null;
@@ -257,16 +269,23 @@ class PaEmbalagemService
             return null;
         }
 
+        $pedido->loadMissing('itens');
+        $misto = (new PedidoCaixasPedido(new CaixaExpedicao()))->ehMisto($pedido);
+        $incluirCaixas = ! $misto;
+
         $imprimiveis = $todos
             ->sortBy('id')
             ->values()
-            ->map(fn (PaEmbalagem $e) => $this->resumoImprimivel($e))
+            ->map(fn (PaEmbalagem $e) => $this->resumoImprimivel($e, $incluirCaixas))
             ->all();
 
         if ($todos->count() === 1) {
             $emb = $todos->first();
             $emb->loadMissing(['bobinas', 'caixas']);
             $out = $this->toOut($emb, false);
+            if ($misto) {
+                $out['resumo'] = $emb->resumoTexto(false);
+            }
             $out['embalagens'] = $imprimiveis;
 
             return $out;
@@ -279,18 +298,30 @@ class PaEmbalagemService
             $etiquetas = bcadd($etiquetas, (string) $e->qtde_etiquetas, PadraoDecimal::SCALE_QTY);
         }
 
+        $resumo = $todos->count().' itens · '
+            .number_format((float) $etiquetas, 0, ',', '.').' etiquetas · '
+            .$bobinas.' bobina'.($bobinas === 1 ? '' : 's');
+        if ($incluirCaixas) {
+            $resumo .= ' · '.$caixas.' caixa'.($caixas === 1 ? '' : 's');
+        }
+
         return [
             'multipla' => true,
             'qtde_etiquetas' => $etiquetas,
             'qtde_bobinas' => $bobinas,
             'qtde_caixas' => $caixas,
-            'resumo' => $todos->count().' itens · '
-                .number_format((float) $etiquetas, 0, ',', '.').' etiquetas · '
-                .$bobinas.' bobina'.($bobinas === 1 ? '' : 's').' · '
-                .$caixas.' caixa'.($caixas === 1 ? '' : 's'),
+            'resumo' => $resumo,
             'pedido_id' => $pedido->id,
             'embalagens' => $imprimiveis,
         ];
+    }
+
+    public function pedidoMistoDaOp(OrdemProducao $op): bool
+    {
+        $op->loadMissing(['pedido.itens']);
+
+        return $op->pedido instanceof Pedido
+            && (new PedidoCaixasPedido(new CaixaExpedicao()))->ehMisto($op->pedido);
     }
 
     /**
@@ -298,12 +329,12 @@ class PaEmbalagemService
      *
      * @return array{id: int, codigo: string, resumo: string, ordem_producao_id: int|null, pedido_item_id: int|null, qtde_bobinas: int, qtde_caixas: int}
      */
-    private function resumoImprimivel(PaEmbalagem $e): array
+    private function resumoImprimivel(PaEmbalagem $e, bool $incluirCaixas = true): array
     {
         return [
             'id' => (int) $e->id,
             'codigo' => (string) $e->codigo,
-            'resumo' => $e->resumoTexto(),
+            'resumo' => $e->resumoTexto($incluirCaixas),
             'ordem_producao_id' => $e->ordem_producao_id !== null ? (int) $e->ordem_producao_id : null,
             'pedido_item_id' => $e->pedido_item_id !== null ? (int) $e->pedido_item_id : null,
             'qtde_bobinas' => (int) $e->qtde_bobinas,

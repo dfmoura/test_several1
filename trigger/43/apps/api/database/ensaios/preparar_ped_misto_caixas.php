@@ -16,7 +16,6 @@ use App\Models\Faturamento;
 use App\Models\NaturezaGerencial;
 use App\Models\Orcamento;
 use App\Models\OrdemProducao;
-use App\Models\PaEmbalagem;
 use App\Models\Parceiro;
 use App\Models\Pedido;
 use App\Models\PedidoItem;
@@ -94,6 +93,20 @@ $paSku = Produto::query()
     ->where('codigo', 'PA-ETQ-001')
     ->where('situacao', 'ATIVO')
     ->first();
+if ($paSku === null) {
+    fwrite(STDERR, "PA-ETQ-001 ausente — rode o cadastro de produtos.\n");
+    exit(1);
+}
+$saldoPa = EstoqueSaldo::query()->firstOrNew([
+    'empresa_id' => $emp->id,
+    'produto_id' => $paSku->id,
+]);
+if (bccomp((string) ($saldoPa->qtde ?? '0'), '2000', PadraoDecimal::SCALE_QTY) < 0) {
+    $saldoPa->qtde = '2000.0000';
+}
+$saldoPa->unidade = $paSku->unidade_interna ?: 'UN';
+$saldoPa->custo_medio = $saldoPa->custo_medio ?: '0.120000';
+$saldoPa->save();
 
 $rev = Produto::query()
     ->where('empresa_id', $emp->id)
@@ -218,7 +231,7 @@ if ($ped === null) {
         'faixa_index' => 0,
         'tolerancia_qtd_pct' => '0',
         'prazo_entrega_dias' => 5,
-        'observacao' => 'Ensaio misto: separar a revenda, depois fechar as caixas do pedido.',
+        'observacao' => 'Ensaio misto: conferir os rolos na OP, separar a revenda, depois fechar as caixas do pedido.',
         'snapshot' => [
             'input' => $orcInput,
             'faixa' => $orcResult['faixas'][0],
@@ -231,7 +244,7 @@ unset($snap['separacao_revenda'], $snap['separacoes_revenda'], $snap[PedidoCaixa
 $ped->status = Pedido::STATUS_EM_PRODUCAO;
 $ped->parceiro_id = $par->id;
 $ped->snapshot = $snap;
-$ped->observacao = 'Ensaio misto: separar a revenda, depois fechar as caixas do pedido.';
+$ped->observacao = 'Ensaio misto: conferir os rolos na OP, separar a revenda, depois fechar as caixas do pedido.';
 $ped->save();
 
 $itemPa = PedidoItem::query()->where('pedido_id', $ped->id)->where('necessidade', PedidoItem::NEC_PRODUCAO)->first();
@@ -316,13 +329,11 @@ if ($op === null) {
 
 $embSvc = app(PaEmbalagemService::class);
 $emb = $embSvc->vigenteDaOp($emp, $op);
-if ($emb === null || $emb->status !== PaEmbalagem::STATUS_CONFIRMADA || (int) $emb->caixa_produto_id !== (int) $caixa->id) {
-    $embSvc->confirmar($emp, $op->fresh(['pedido', 'pedidoItem']), [
-        'caixa_produto_id' => $caixa->id,
-        'qtde_bobinas' => 2,
-        'qtde_caixas' => 1,
-    ]);
-    $emb = $embSvc->vigenteDaOp($emp, $op->fresh());
+if ($emb !== null) {
+    $emb->bobinas()->delete();
+    $emb->caixas()->delete();
+    $emb->delete();
+    $emb = null;
 }
 
 $ped->refresh();
@@ -337,6 +348,7 @@ echo "REV item {$itemRev->id} {$itemRev->status}\n";
 echo "URL /estoque/separacoes/{$itemRev->id}\n";
 echo "Fila /estoque/separacoes\n";
 echo "Caixa {$caixa->codigo} saldo={$saldoCx->fresh()->qtde}\n";
+echo "PA {$paSku->codigo} saldo={$saldoPa->fresh()->qtde}\n";
 echo "Revenda {$rev->codigo} saldo={$saldoRev->fresh()->qtde}\n";
 echo 'Misto='.($caixasPedido->ehMisto($ped->fresh(['itens'])) ? '1' : '0')."\n";
 echo "PED-2026-FECHO01 intocado.\n";

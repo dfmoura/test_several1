@@ -30,7 +30,8 @@ ORC (enviado → APROVADO)
                linhagem Novo/Repetição ecoada do ORC — `ADR_ORC_LINHAGEM_COMERCIAL`)
             ├─ PRODUCAO → OP- (kit → Estoque · A buscar → SAIDA_PRODUCAO
             │                 → fechar na OP: etiquetas boas / refugo / ENTRADA_PA ±tol
-            │                 → rolos reais e caixas alocadas)
+            │                 → rolos reais; só-etiqueta também escolhe a caixa de envio
+            │                 → misto: só rolos na OP; caixas do envio no PED)
             ├─ SERVICO  → OS- (concluir sem ENTRADA_PA)
             └─ REVENDA  → Estoque · A separar (volumes + local + QR; sem OP; sem MOV)
                           · só-REV: caixa na A separar
@@ -93,7 +94,7 @@ Saldo **somente** via `EstoqueSaldoWriter` + MOV. Isolamento `empresa_id`.
 | ORC `LIBERADO` + PED | CTA **Ver pedido `PED-…`** + status do PED |
 | PED detalhe | **Andamento operacional** com códigos ORC → PED → OP/OS → materiais/produção → FAT/ENT; REV aponta para **Estoque · A separar**; misto mostra **Caixas do pedido** depois que as linhas estão prontas |
 | Expedição / ENT | Fila → **preparar** (`/expedicao/pedido/:id`: o que falta + Expedição e entrega) → romaneio + kit (nota / cobrança / BOB-CX). **Não** é preparação de materiais. |
-| OP detalhe | **Ficha da etiqueta**: o que produzir + kit (falta pegar / já saiu / sem estoque) + jornada Pegar → Entregar → Produzir → Devolver sobra → Fechar; um CTA. Baixa só em Retiradas; fechar só em Produção. |
+| OP detalhe | **Ficha da etiqueta**: o que produzir + kit (falta pegar / já saiu / sem estoque) + jornada Pegar → Entregar → Produzir → Devolver sobra → Fechar; um CTA. Baixa só em Retiradas; fechar só em Produção. Depois de concluída: Embalagem PA (rolos; só-etiqueta também escolhe a caixa). Misto: sem caixa de envio na OP. |
 | Estoque · A buscar | Preparação física da OP: títulos do kit + N volumes (local + QR); confirmar = `SAIDA_PRODUCAO` |
 | Estoque · A separar | Preparação física da REV: SKU + N volumes (local + QR); confirmar = snapshot no PED · item `PRODUZIDO` (sem MOV). Só-REV também escolhe a caixa aqui; misto só pega — caixas no PED |
 | Estoque | Card **Entrada e documentos** → OC (NF-e) · ajustes/virada · produtos |

@@ -486,6 +486,10 @@ class EstoqueSaidaVendaService
 
     private function embalagemSemCaixaDeEstoque(Empresa $empresa, Pedido $pedido): bool
     {
+        if ($this->caixasPedido->ehMisto($pedido)) {
+            return false;
+        }
+
         return PaEmbalagem::query()
             ->where('empresa_id', $empresa->id)
             ->where('pedido_id', $pedido->id)

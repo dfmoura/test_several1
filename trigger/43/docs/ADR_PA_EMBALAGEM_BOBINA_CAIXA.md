@@ -90,7 +90,7 @@ tubete / caixa_medida / saida_etiqueta ← snapshot
 - Bloco **Embalagem PA** na OP concluída (sem menu novo / sem gate de implantação nesta fase).
 - Impressão bobinas e caixas (browser print, canal Elgin existente).
 - FAT / Expedição só **ecoam** o confirmado.
-- Pedido **misto** (etiqueta + revenda): esta embalagem continua dona dos **rolos** da OP. As caixas do **envio** nascem no PED pronto (`ADR_ORC_ITEM_REVENDA`, emenda 2026-12-22).
+- Pedido **misto** (etiqueta + revenda): esta embalagem continua dona dos **rolos** da OP. Não se escolhe SKU nem quantidade de caixa de envio aqui. As caixas do **envio** nascem no PED pronto (`ADR_ORC_ITEM_REVENDA`, emenda 2026-12-22).
 
 ---
 
@@ -183,7 +183,7 @@ Domínio: `NfePaQtdeModalidade` (sugerir · resolver · aplicarItem · opcoes). 
 
 ## Emenda 2026-10-16 — caixa de estoque na NF oficial
 
-A escolha da caixa (SKU EMB-CX e quantidade) continua na OP concluída, antes de faturar. Confirmar a embalagem não move saldo e não altera o preço travado do pedido.
+A escolha da caixa (SKU EMB-CX e quantidade) continua na OP concluída, antes de faturar, no pedido **só etiqueta**. No pedido **misto**, essa escolha nasce no PED pronto. Confirmar a embalagem não move saldo e não altera o preço travado do pedido.
 
 Quando a NF-e fica oficial, o mesmo `SAIDA_VENDA` que baixa as etiquetas do produto acabado baixa também essa caixa, pelo escritor único, valorizada pelo custo médio vigente. O cancelamento oficial devolve as caixas junto com o produto acabado. A chave da nota no movimento de estoque fica única por tipo, para a saída e o estorno conviverem.
 

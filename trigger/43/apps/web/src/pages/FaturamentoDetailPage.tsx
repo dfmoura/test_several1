@@ -450,7 +450,8 @@ export function FaturamentoDetailPage() {
                   <FormHelp label="Sobre emissão NF-e">
                     <p>
                       Transporte: modalidade e transportador gravados no faturamento — alimentam
-                      a emissão SEFAZ. Volumes vêm das caixas da embalagem PA.
+                      a emissão SEFAZ. Volumes da NF: só etiqueta = caixas da embalagem PA; só
+                      revenda = caixas da A separar; misto = caixas do pedido.
                     </p>
                     {pesoNaNota(fat) ? (
                       <p>

@@ -172,7 +172,11 @@ export function OrdemProducaoDetailPage() {
                   <div className="form-group__label-row">
                     <h3 style={{ margin: 0 }}>Resultado</h3>
                     <FormHelp label="Sobre o resultado da ordem">
-                      <p>Etiquetas boas no pedido. Rolos e caixas são o passo seguinte.</p>
+                      <p>
+                        {op.pedido_misto
+                          ? 'Etiquetas boas no pedido. O passo seguinte é conferir os rolos. As caixas do envio se fecham no pedido.'
+                          : 'Etiquetas boas no pedido. Rolos e caixas são o passo seguinte.'}
+                      </p>
                     </FormHelp>
                   </div>
                 </div>
@@ -227,10 +231,7 @@ export function OrdemProducaoDetailPage() {
               op={op}
               canWrite={hasPermission('producao.escrever')}
               onChanged={() => void load()}
-              pedidoMisto={Boolean(
-                pedido?.itens.some((i) => i.necessidade === 'PRODUCAO' && i.status !== 'CANCELADO') &&
-                  pedido?.itens.some((i) => i.necessidade === 'REVENDA' && i.status !== 'CANCELADO'),
-              )}
+              pedidoMisto={op.pedido_misto === true}
               pedidoId={pedido?.id ?? op.pedido?.id ?? null}
             />
           ) : null}

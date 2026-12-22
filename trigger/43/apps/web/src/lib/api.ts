@@ -3710,6 +3710,8 @@ export type OrdemProducao = {
   rastreio?: RastreioDocumento;
   embalagem?: PaEmbalagemResumo | null;
   pode_embalar?: boolean;
+  /** Pedido com etiqueta e revenda: caixa de envio no PED, não nesta OP. */
+  pedido_misto?: boolean;
   /** Kit com saída e sem perda — pode devolver 100% (ENTRADA_SOBRA). */
   pode_desfazer_saida?: boolean;
   handoff?: OpInsumosHandoff;

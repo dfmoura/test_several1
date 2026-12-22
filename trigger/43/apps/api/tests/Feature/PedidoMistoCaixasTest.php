@@ -262,6 +262,15 @@ class PedidoMistoCaixasTest extends TestCase
         $ok->assertJsonPath('data.caixas_pedido.confirmada', true);
         $ok->assertJsonPath('data.caixas_pedido.qtde_caixas', 3);
         $ok->assertJsonPath('data.apto_faturar', true);
+        $previewOk = $this->withHeaders($this->h())
+            ->getJson('/api/v1/pedidos/'.$this->pedido->id.'/faturamento-preview');
+        $previewOk->assertOk();
+        $avisosFiscais = $previewOk->json('data.fiscal.avisos') ?? [];
+        $this->assertFalse(
+            collect($avisosFiscais)->contains(
+                fn ($m) => is_string($m) && str_contains($m, 'sem caixa de estoque')
+            )
+        );
 
         $vol = app(PaEmbalagemService::class)->volumesTransportePedido(
             $this->empresa,
@@ -272,6 +281,42 @@ class PedidoMistoCaixasTest extends TestCase
         $linha = app(PedidoCaixasPedido::class)->linha($this->empresa, $this->pedido->fresh(['itens']));
         $this->assertNotNull($linha);
         $this->assertSame(3, $linha['qtde']);
+    }
+
+    public function test_misto_embalagem_pa_confirma_rolos_sem_sku_de_caixa(): void
+    {
+        Sanctum::actingAs($this->user);
+
+        $op = OrdemProducao::query()->where('codigo', 'OP-2026-MIX01')->firstOrFail();
+        PaEmbalagem::query()->where('ordem_producao_id', $op->id)->delete();
+
+        $res = $this->withHeaders($this->h())->postJson('/api/v1/ordens-producao/'.$op->id.'/embalar', [
+            'qtde_bobinas' => 2,
+            'caixa_produto_id' => $this->caixa->id,
+            'qtde_caixas' => 9,
+        ]);
+        $res->assertOk();
+        $this->assertNull($res->json('data.caixa_produto_id'));
+        $this->assertSame(2, $res->json('data.qtde_bobinas'));
+        $this->assertGreaterThanOrEqual(1, (int) $res->json('data.qtde_caixas'));
+        $this->assertLessThanOrEqual(2, (int) $res->json('data.qtde_caixas'));
+
+        $vol = app(PaEmbalagemService::class)->volumesTransportePedido(
+            $this->empresa,
+            $this->pedido->fresh(['itens']),
+        );
+        $this->assertNull($vol['quantidade']);
+
+        $opOut = $this->withHeaders($this->h())->getJson('/api/v1/ordens-producao/'.$op->id);
+        $opOut->assertOk();
+        $opOut->assertJsonPath('data.pedido_misto', true);
+
+        $preview = $this->withHeaders($this->h())
+            ->getJson('/api/v1/pedidos/'.$this->pedido->id.'/faturamento-preview');
+        $preview->assertOk();
+        $resumo = (string) $preview->json('data.embalagem.resumo');
+        $this->assertStringContainsString('etiqueta', $resumo);
+        $this->assertStringNotContainsString('caixa', mb_strtolower($resumo));
     }
 
     public function test_so_revenda_ainda_exige_caixa_na_separacao(): void
