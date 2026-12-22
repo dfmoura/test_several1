@@ -228,4 +228,8 @@ Na banda **Acabamento · rebobinação**, as colunas **Tubete** e **Saída** ent
 
 No bloco **Cliente** da Ficha da OP (`/ficha-chao`), permanece **código — nome**. Telefone, WhatsApp, e-mail e endereço saem desta folha de chão. Contato e endereço continuam nas fichas comerciais (PED, planilha, proposta) e em **Imprimir lista**. Sem campo novo. Sem alterar API, helpers de parte comercial, kit, artes nem motor.
 
+## Emenda 2026-12-21d — conferência da Ficha da OP numa faixa
+
+Na Ficha da OP, data/hora e assinatura passam a uma faixa só, duas colunas. Cada lado abre com a data/hora: esquerda **Data/hora inicial** + **Responsável pela impressão**; direita **Data/hora final** + **Responsável pelo acabamento**. Preenchimento à mão. Sem campo no motor. Sem alterar a assinatura da OC nem o CSS global `.ficha-oc-assinaturas`.
+
 Alterar esta ADR exige decisão explícita (produção + estoque + UX).

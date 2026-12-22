@@ -365,27 +365,29 @@ export function OrdemProducaoFichaChaoSheet({
         )}
       </FichaSection>
 
-      {/* Conferência no papel — espelha Impressão / Acabamento. Sem campo no motor. */}
-      <div className="ficha-oc-assinaturas op-chao-assinaturas" aria-label="Conferência de produção">
-        <div className="ficha-oc-assinatura">
-          <span className="ficha-oc-assinatura-linha" aria-hidden />
-          <strong>Responsável pela impressão</strong>
-          <span>Nome</span>
+      {/* Conferência no papel — cada lado abre com data/hora. Sem campo no motor. */}
+      <div className="op-chao-conferencia" aria-label="Conferência de produção">
+        <div className="op-chao-conferencia-lado">
+          <div className="op-chao-conferencia-tempo">
+            <strong>Data/hora inicial</strong>
+            <span className="op-chao-conferencia-linha" aria-hidden />
+          </div>
+          <div className="op-chao-conferencia-assinatura">
+            <span className="op-chao-conferencia-assinatura-linha" aria-hidden />
+            <strong>Responsável pela impressão</strong>
+            <span>Nome</span>
+          </div>
         </div>
-        <div className="ficha-oc-assinatura">
-          <span className="ficha-oc-assinatura-linha" aria-hidden />
-          <strong>Responsável pelo acabamento</strong>
-          <span>Nome</span>
-        </div>
-      </div>
-      <div className="op-chao-producao-tempo" aria-label="Tempo de produção">
-        <div className="op-chao-producao-tempo-campo">
-          <strong>Data/hora inicial</strong>
-          <span className="op-chao-producao-tempo-linha" aria-hidden />
-        </div>
-        <div className="op-chao-producao-tempo-campo">
-          <strong>Data/hora final</strong>
-          <span className="op-chao-producao-tempo-linha" aria-hidden />
+        <div className="op-chao-conferencia-lado">
+          <div className="op-chao-conferencia-tempo">
+            <strong>Data/hora final</strong>
+            <span className="op-chao-conferencia-linha" aria-hidden />
+          </div>
+          <div className="op-chao-conferencia-assinatura">
+            <span className="op-chao-conferencia-assinatura-linha" aria-hidden />
+            <strong>Responsável pelo acabamento</strong>
+            <span>Nome</span>
+          </div>
         </div>
       </div>
 

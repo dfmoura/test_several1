@@ -11822,36 +11822,58 @@ tr.row-inactive td {
   margin-top: 2mm;
 }
 
-/* Conferência no papel (impressão / acabamento + tempo) — só preenchimento à mão. */
-.ficha-sheet-op-chao .op-chao-assinaturas {
-  margin-top: 3mm;
-  gap: 12mm;
-}
-
-.ficha-sheet-op-chao .op-chao-producao-tempo {
+/* Conferência no papel — mesma linha; cada lado abre com data/hora. Só à mão. */
+.ficha-sheet-op-chao .op-chao-conferencia {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 12mm;
-  margin-top: 2.5mm;
+  margin-top: 3mm;
   break-inside: avoid;
 }
 
-.ficha-sheet-op-chao .op-chao-producao-tempo-campo {
+.ficha-sheet-op-chao .op-chao-conferencia-lado {
+  display: flex;
+  flex-direction: column;
+  gap: 2.2mm;
+  min-width: 0;
+}
+
+.ficha-sheet-op-chao .op-chao-conferencia-tempo {
   display: flex;
   flex-direction: column;
   gap: 0.6mm;
 }
 
-.ficha-sheet-op-chao .op-chao-producao-tempo-campo strong {
+.ficha-sheet-op-chao .op-chao-conferencia-tempo strong,
+.ficha-sheet-op-chao .op-chao-conferencia-assinatura strong {
   font-size: 7pt;
   color: var(--navy-dark);
   letter-spacing: 0.02em;
 }
 
-.ficha-sheet-op-chao .op-chao-producao-tempo-linha {
+.ficha-sheet-op-chao .op-chao-conferencia-linha {
   display: block;
   border-bottom: 0.6pt solid var(--border-strong);
   min-height: 7mm;
+}
+
+.ficha-sheet-op-chao .op-chao-conferencia-assinatura {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6mm;
+  min-height: 16mm;
+  justify-content: flex-end;
+}
+
+.ficha-sheet-op-chao .op-chao-conferencia-assinatura-linha {
+  display: block;
+  border-top: 0.6pt solid var(--border-strong);
+  margin-bottom: 1mm;
+}
+
+.ficha-sheet-op-chao .op-chao-conferencia-assinatura span {
+  font-size: 6.25pt;
+  color: var(--text-muted);
 }
 
 /*
@@ -13549,8 +13571,7 @@ tr.row-inactive td {
 
   body.ficha-print-mode .ficha-sheet-oc .ficha-oc-assinaturas,
   body.ficha-print-mode .ficha-sheet-op .ficha-oc-assinaturas,
-  body.ficha-print-mode .ficha-sheet-op-chao .op-chao-assinaturas,
-  body.ficha-print-mode .ficha-sheet-op-chao .op-chao-producao-tempo {
+  body.ficha-print-mode .ficha-sheet-op-chao .op-chao-conferencia {
     break-inside: avoid;
   }
 
