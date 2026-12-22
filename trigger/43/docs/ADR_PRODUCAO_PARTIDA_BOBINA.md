@@ -318,4 +318,23 @@ Com plano pendente e sobra/refile zerados pela perda, a UI **não** reinventa «
 
 Sem segundo writer · sem mudar prioridade dos baldes.
 
+## Emenda 2026-12-22e — consumo previsto ou real antes de devolver
+
+O plano após a saída continua nascendo com `C_u` = metragem da ordem. Esse valor é **previsão**. Antes de `ENTRADA_SOBRA`, o chão pode **manter o previsto** ou informar os **metros reais** da faixa do papel.
+
+| Decisão | Motivo |
+|---------|--------|
+| **Previsto = padrão** | Happy path intacto: local + Confirmar devolução, sem passo extra |
+| **`POST …/consumo-bobina` sem MOV** | Só recalcula `partida_prevista` via `PartidaBobina` (`metrosUsados`). Saldo só muda no devolver |
+| **`C_u_previsto` permanece** | Previsão original. `C_u_real` é o metro confirmado; o quadro lê o real quando houver |
+| **Alocação N bobinas** | Mesma ordem da saída: a primeira cobre o metro; as seguintes voltam inteiras ou com sobra |
+| **Consumo cobre a bobina (medida exata)** | Status `consumido` — nada a devolver; fecho não trata como Passa pendente |
+| **Partida** | Refile permanece; muda só a sobra de comprimento |
+| **Motivo** | Obrigatório se o real diferir do previsto em mais de 0,05 m |
+| **Perda já apontada** | Bloqueia acerto de consumo — os baldes da perda mandam |
+| **Hidratação** | Plano com `consumo_confirmado` não é reescrito pela necessidade da ordem |
+| **Portas** | OP e A buscar: mesmo motor. Fecho continua só boas/refugo |
+
+Invariantes intactos: um Writer · `ENTRADA_SOBRA` · bobina inteira na saída · isolamento `empresa_id`.
+
 Alterar esta ADR exige decisão explícita (produção + estoque + UX). Sem segundo writer e sem explodir SKU.

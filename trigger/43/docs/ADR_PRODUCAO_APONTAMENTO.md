@@ -117,3 +117,7 @@ fecho por modelo
 Não: menu “Na máquina” · FAT por arte · sobrescrever matriz comercial do item.
 
 A NF-e pode projetar **N `det`** (um por modelo) a partir de `resultado_modelos` / readequação / composição — sem repartir o FAT. Norma: `ADR_NFE_ITENS_POR_MODELO.md`.
+
+## Emenda 2026-12-22e — consumo da bobina antes do fecho
+
+O fecho continua só etiquetas boas e refugo. O metro real da faixa do papel (ou a manutenção do previsto) vive no kit, depois da saída e antes de devolver a sobra. Plano `consumido` (nada a voltar) não bloqueia o fecho. Partida/`Passa` pendente continua bloqueando até devolver. Norma: `ADR_PRODUCAO_PARTIDA_BOBINA.md` emenda 2026-12-22e.

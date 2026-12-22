@@ -248,4 +248,18 @@ Na faixa de conferência da Ficha da OP, o rótulo esquerdo passa a **Data | Hor
 
 A faixa de conferência da Ficha da OP passa a duas grades lado a lado, para escrever à mão. Esquerda **Impressão**: Data, H.início, H.fim, Perda m, Acerto m, Ret. m, Assinatura — perda, acerto e retorno em metros lineares. Direita **Rebobinação**: Data, H.início, H.fim, Rolos, Etiq., Assinatura. Uma linha em branco por grade. Sem campo no motor. Sem alterar a assinatura da OC, o rodapé nem as artes. As emendas 2026-12-22 e 2026-12-22c cedem neste desenho.
 
+## Emenda 2026-12-22e — consumo previsto ou real no kit (Já saiu)
+
+Depois de **Confirmar saída** e antes de **Fechar a ordem**, o kit da bobina (papel / acabamento) mostra o consumo previsto. No mesmo bloco, sem cartão novo:
+
+| Superfície | Decisão |
+|------------|---------|
+| **Padrão** | Previsto. Local + **Confirmar devolução** como hoje |
+| **Acerto** | **Manter o previsto** ou **Metros reais** da faixa do papel → recalcula o quadro e «O que volta». Sem MOV |
+| **Quem** | `producao.escrever` ou `estoque.escrever`. Devolver continua `estoque.escrever` |
+| **A buscar** | Mesmo motor no overlay Devolver |
+| **Fecho** | Sem grade de material. Norma: `ADR_PRODUCAO_PARTIDA_BOBINA.md` emenda 2026-12-22e |
+
+**Proibido:** segundo writer; consumo no fecho; MOV ao acertar o metro; layout novo de cartão.
+
 Alterar esta ADR exige decisão explícita (produção + estoque + UX).

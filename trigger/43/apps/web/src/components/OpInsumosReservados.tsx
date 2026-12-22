@@ -2,6 +2,7 @@ import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { LocalSaldoCampo } from './LocalSaldoCampo';
 import { OpEscolhaOverlay } from './OpEscolhaOverlay';
+import { OpConsumoBobina } from './OpConsumoBobina';
 import { OpRetornoBobinas } from './OpRetornoBobinas';
 import { PartidaDivisaoQuadro } from './PartidaDivisaoQuadro';
 import { SeparacaoVolumesOverlay } from './SeparacaoVolumesOverlay';
@@ -61,13 +62,19 @@ import {
   opKitNome,
   parseQtdeDigitada,
 } from '../lib/producaoUi';
-import { bobinasRetornoPendentes, passaRetornoDoPlanoM2 } from '../lib/partidaUi';
+import {
+  bobinasRetornoPendentes,
+  metrosConsumoDoPlano,
+  passaRetornoDoPlanoM2,
+  planosConsumoNoChao,
+} from '../lib/partidaUi';
 type VolumeLinha = { lote_id: number; qtde: string };
 
 type Props = {
   op: OrdemProducao;
   podeEstoque: boolean;
   canWrite: boolean;
+  podeProducao?: boolean;
   onOp: (data: OrdemProducao) => void;
 };
 
@@ -447,7 +454,7 @@ function materiaisDoKit(linhas: OrdemProducaoMaterial[] | undefined): OrdemProdu
   return (linhas ?? []).filter((m) => !opComponenteForaDoKit(m.componente));
 }
 
-export function OpInsumosReservados({ op, podeEstoque, canWrite, onOp }: Props) {
+export function OpInsumosReservados({ op, podeEstoque, canWrite, podeProducao = false, onOp }: Props) {
   const materiais = useMemo(() => materiaisDoKit(op.materiais), [op.materiais]);
   const grupos = useMemo(() => agrupar(materiais), [materiais]);
   const apontados = useMemo(() => {
@@ -1476,11 +1483,22 @@ export function OpInsumosReservados({ op, podeEstoque, canWrite, onOp }: Props) 
                         />
                       ))}
 
+                    {estado === 'ja_saiu' && metragem && aberta ? (
+                      <OpConsumoBobina
+                        op={op}
+                        material={m}
+                        podeAcertar={canWrite || podeProducao}
+                        busy={busy}
+                        onBusy={setBusy}
+                        onOp={onOp}
+                        onErr={setErr}
+                      />
+                    ) : null}
+
                     {estado === 'ja_saiu' && metragem
                       ? (() => {
-                          const pend = (m.partida_prevista ?? []).filter(
-                            (p) =>
-                              p.status === 'pendente' && (p.L_n || p.refile || p.sobra),
+                          const pend = planosConsumoNoChao(m.partida_prevista).filter(
+                            (p) => p.L_n || p.refile || p.sobra || p.C_u_real || p.C_u_previsto,
                           );
                           if (pend.length === 0) return null;
                           const toPreview = (p: (typeof pend)[number]) => ({
@@ -1488,7 +1506,7 @@ export function OpInsumosReservados({ op, podeEstoque, canWrite, onOp }: Props) 
                             L_p: String(p.L_p ?? ''),
                             C_p: String(p.C_p ?? ''),
                             L_n: String(p.L_n ?? ''),
-                            C_u: String(p.C_u_previsto ?? ''),
+                            C_u: metrosConsumoDoPlano(p),
                             area_consumida: p.area_consumida,
                             area_retorno: p.area_retorno,
                             refile: p.refile,

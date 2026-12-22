@@ -162,6 +162,26 @@ class OrdemProducaoController extends Controller
         ]);
     }
 
+    public function consumoBobina(Request $request, OrdemProducao $ordemProducao): JsonResponse
+    {
+        $user = $request->user();
+        if (! $user->can('producao.escrever') && ! $user->can('estoque.escrever')) {
+            abort(403);
+        }
+        $this->assertEmpresa($ordemProducao);
+
+        $data = $request->validate([
+            'material_id' => ['required', 'integer'],
+            'origem' => ['required', 'string', 'in:previsto,real'],
+            'metros' => array_merge(['nullable', 'required_if:origem,real'], PadraoDecimal::rules(PadraoDecimal::SCALE_DIM, true)),
+            'motivo' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        return response()->json([
+            'data' => $this->service->confirmarConsumoBobina($this->empresa(), $ordemProducao, $data),
+        ]);
+    }
+
     public function previewRetirada(Request $request, OrdemProducao $ordemProducao): JsonResponse
     {
         $this->authorizeRead($request);

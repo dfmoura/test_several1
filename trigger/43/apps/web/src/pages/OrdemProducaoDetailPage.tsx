@@ -159,6 +159,7 @@ export function OrdemProducaoDetailPage() {
             op={op}
             podeEstoque={hasPermission('estoque.ler')}
             canWrite={hasPermission('estoque.escrever')}
+            podeProducao={hasPermission('producao.escrever')}
             onOp={setOp}
           />
 

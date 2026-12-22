@@ -45,10 +45,12 @@ import {
   opKitNome,
   parseQtdeDigitada,
 } from '../lib/producaoUi';
+import { OpConsumoBobina } from './OpConsumoBobina';
 import { PartidaDivisaoQuadro } from './PartidaDivisaoQuadro';
 import { rotuloLocal, type LocalSaldo } from './LocalSaldoCampo';
 import {
   bobinasRetornoPendentes,
+  metrosConsumoDoPlano,
   chaveLocalRetorno,
   enderecoLocalRetorno,
   resumoVolumeGerado,
@@ -679,6 +681,15 @@ export function OpEscolhaOverlay({
                       ? `${bobinasVolta.length} bobinas a devolver (refile e sobra são volumes separados — local em cada uma).`
                       : 'Volumes ainda fora da prateleira nesta OP — só o que ainda serve.'}
                   </p>
+                  <OpConsumoBobina
+                    op={op}
+                    material={material}
+                    podeAcertar={podeDevolver}
+                    busy={busy}
+                    onBusy={setBusy}
+                    onOp={onOp}
+                    onErr={setErr}
+                  />
                   {bobinasVolta.length > 0 ? (
                     <div className="table-wrap op-escolha__table-wrap">
                       {(() => {
@@ -694,7 +705,7 @@ export function OpEscolhaOverlay({
                               L_p: String(p.L_p ?? ''),
                               C_p: String(p.C_p ?? ''),
                               L_n: String(p.L_n ?? ''),
-                              C_u: String(p.C_u_previsto ?? ''),
+                              C_u: metrosConsumoDoPlano(p),
                               area_consumida: p.area_consumida,
                               area_retorno: p.area_retorno,
                               refile: p.refile,

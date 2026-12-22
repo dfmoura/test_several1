@@ -597,7 +597,7 @@ final class PartidaBobina
             'L_p' => (string) ($plano['L_p'] ?? ''),
             'C_p' => (string) ($plano['C_p'] ?? ''),
             'L_n' => (string) ($plano['L_n'] ?? ''),
-            'C_u' => (string) ($plano['C_u'] ?? $plano['C_u_previsto'] ?? ''),
+            'C_u' => (string) ($plano['C_u_real'] ?? $plano['C_u'] ?? $plano['C_u_previsto'] ?? ''),
             'refile' => $plano['refile'] ?? null,
             'sobra' => $plano['sobra'] ?? null,
             'area_consumida' => isset($plano['area_consumida']) ? (string) $plano['area_consumida'] : null,

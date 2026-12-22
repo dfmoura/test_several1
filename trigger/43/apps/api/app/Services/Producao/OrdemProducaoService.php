@@ -1273,7 +1273,7 @@ class OrdemProducaoService
                 continue;
             }
             $st = (string) ($plano['status'] ?? '');
-            if (! in_array($st, ['pendente', 'devolvido'], true)) {
+            if (! in_array($st, ['pendente', 'devolvido', 'consumido'], true)) {
                 continue;
             }
             $temPlano = true;
@@ -1637,6 +1637,160 @@ class OrdemProducaoService
                 $op->insumos_recebidos_nome = null;
                 $op->save();
             }
+
+            return $op;
+        });
+
+        return $this->show($op->fresh());
+    }
+
+    /**
+     * Acerta o consumo da bobina (previsto ou metro real) antes de devolver.
+     * Sem MOV — só recalcula partida_prevista. ADR_PRODUCAO_PARTIDA_BOBINA emenda 2026-12-22e.
+     *
+     * @param  array{material_id?: int, origem?: string, metros?: mixed, motivo?: string}  $data
+     * @return array<string, mixed>
+     */
+    public function confirmarConsumoBobina(Empresa $empresa, OrdemProducao $op, array $data): array
+    {
+        if ($op->empresa_id !== $empresa->id) {
+            abort(404);
+        }
+        if (! in_array($op->status, OrdemProducao::STATUSES_ABERTOS, true)) {
+            throw ValidationException::withMessages([
+                'status' => ['Só é possível acertar o consumo com a OP aberta ou em andamento.'],
+            ]);
+        }
+
+        $materialId = isset($data['material_id']) ? (int) $data['material_id'] : 0;
+        $origem = strtolower(trim((string) ($data['origem'] ?? 'previsto')));
+        $motivo = trim((string) ($data['motivo'] ?? ''));
+        if ($materialId <= 0) {
+            throw ValidationException::withMessages([
+                'material_id' => ['Informe o material da bobina.'],
+            ]);
+        }
+        if (! in_array($origem, ['previsto', 'real'], true)) {
+            throw ValidationException::withMessages([
+                'origem' => ['Informe origem previsto ou real.'],
+            ]);
+        }
+
+        $op = DB::transaction(function () use ($empresa, $op, $materialId, $origem, $motivo, $data) {
+            $op = OrdemProducao::query()->lockForUpdate()->findOrFail($op->id);
+            if ($op->empresa_id !== $empresa->id) {
+                abort(404);
+            }
+            if (! in_array($op->status, OrdemProducao::STATUSES_ABERTOS, true)) {
+                throw ValidationException::withMessages([
+                    'status' => ['Só é possível acertar o consumo com a OP aberta ou em andamento.'],
+                ]);
+            }
+
+            $mat = OrdemProducaoMaterial::query()
+                ->with('produto')
+                ->where('ordem_producao_id', $op->id)
+                ->where('id', $materialId)
+                ->lockForUpdate()
+                ->first();
+            if (! $mat || ! $mat->produto) {
+                throw ValidationException::withMessages([
+                    'material_id' => ['Material não pertence a esta OP.'],
+                ]);
+            }
+            if (! $this->coleta->produtoPermitePartida($mat->produto)) {
+                throw ValidationException::withMessages([
+                    'material_id' => ['Consumo em metros vale para bobina de papel ou acabamento.'],
+                ]);
+            }
+            if (bccomp((string) $mat->qtde_requisitada, '0', PadraoDecimal::SCALE_QTY) <= 0) {
+                throw ValidationException::withMessages([
+                    'material_id' => ['Confirme a saída da bobina antes de acertar o consumo.'],
+                ]);
+            }
+            if (bccomp((string) ($mat->qtde_avaria ?? '0'), '0', PadraoDecimal::SCALE_QTY) > 0) {
+                throw ValidationException::withMessages([
+                    'material_id' => ['Há perda apontada neste material. Resolva a perda antes de acertar o consumo.'],
+                ]);
+            }
+
+            $this->garantirPartidaPrevistaHidratada($empresa, $op, $mat);
+            $mat->refresh();
+
+            $atuais = is_array($mat->partida_prevista) ? $mat->partida_prevista : [];
+            foreach ($atuais as $plano) {
+                $st = (string) ($plano['status'] ?? '');
+                if (in_array($st, ['devolvido', 'usou_tudo'], true)) {
+                    throw ValidationException::withMessages([
+                        'partida_prevista' => ['A sobra desta bobina já voltou ao estoque. O consumo não pode mais ser acertado.'],
+                    ]);
+                }
+                if (is_array($plano['avaria_aplicada'] ?? null)
+                    && bccomp((string) ($plano['avaria_aplicada']['qtde'] ?? '0'), '0', PadraoDecimal::SCALE_QTY) > 0) {
+                    throw ValidationException::withMessages([
+                        'material_id' => ['Há perda apontada neste material. Resolva a perda antes de acertar o consumo.'],
+                    ]);
+                }
+            }
+
+            $volumes = $this->volumesSaidaAindaFora($empresa, $op, $mat);
+            if ($volumes === []) {
+                throw ValidationException::withMessages([
+                    'material_id' => ['Não há volume desta bobina ainda fora da prateleira.'],
+                ]);
+            }
+
+            $necessidade = PadraoDecimal::roundHalfUp((string) $mat->qtde_planejada, PadraoDecimal::SCALE_QTY);
+            if (bccomp($necessidade, '0', PadraoDecimal::SCALE_QTY) <= 0) {
+                $necessidade = PadraoDecimal::roundHalfUp((string) $mat->qtde_requisitada, PadraoDecimal::SCALE_QTY);
+            }
+
+            $resumo = $this->resumoConsumoBobina($empresa, $op, $mat, $volumes, $necessidade);
+            if ($resumo === null) {
+                throw ValidationException::withMessages([
+                    'material_id' => ['Não foi possível ler a metragem da bobina nesta ordem.'],
+                ]);
+            }
+
+            $metrosAlvo = $resumo['metros_previsto'];
+            if ($origem === 'real') {
+                $metrosAlvo = PadraoDecimal::parseStrict((string) ($data['metros'] ?? ''), PadraoDecimal::SCALE_DIM);
+                if ($metrosAlvo === null || bccomp($metrosAlvo, '0', PadraoDecimal::SCALE_DIM) < 0) {
+                    throw ValidationException::withMessages([
+                        'metros' => ['Informe os metros reais da faixa do papel.'],
+                    ]);
+                }
+                if (bccomp($metrosAlvo, $resumo['metros_teto'], PadraoDecimal::SCALE_DIM) > 0) {
+                    throw ValidationException::withMessages([
+                        'metros' => ['Os metros reais não podem passar do comprimento das bobinas que saíram ('.$resumo['metros_teto'].' m).'],
+                    ]);
+                }
+                $delta = bccomp($metrosAlvo, $resumo['metros_previsto'], PadraoDecimal::SCALE_DIM) >= 0
+                    ? bcsub($metrosAlvo, $resumo['metros_previsto'], PadraoDecimal::SCALE_DIM + 2)
+                    : bcsub($resumo['metros_previsto'], $metrosAlvo, PadraoDecimal::SCALE_DIM + 2);
+                if (bccomp($delta, '0.05', PadraoDecimal::SCALE_DIM) > 0 && mb_strlen($motivo) < 3) {
+                    throw ValidationException::withMessages([
+                        'motivo' => ['Informe o motivo do consumo diferente do previsto (mínimo 3 caracteres).'],
+                    ]);
+                }
+            }
+
+            $historico = array_values(array_filter(
+                $atuais,
+                static fn (array $p): bool => in_array((string) ($p['status'] ?? ''), ['devolvido', 'usou_tudo'], true)
+            ));
+            $novos = $this->planosConsumoConfirmado(
+                $empresa,
+                $op,
+                $mat->produto,
+                $volumes,
+                $necessidade,
+                $metrosAlvo,
+                $origem,
+                $motivo,
+            );
+            $mat->partida_prevista = array_values(array_merge($historico, $novos));
+            $mat->save();
 
             return $op;
         });
@@ -3132,6 +3286,7 @@ class OrdemProducaoService
                     ],
                     is_array($m->avaria_lotes) ? $m->avaria_lotes : []
                 )),
+                'consumo_bobina' => $this->consumoBobinaToOut($empresa, $o, $m),
                 'partida_prevista' => array_values(array_map(
                     static function (array $row): array {
                         $bobinas = PartidaBobina::bobinasRetorno($row);
@@ -3146,6 +3301,9 @@ class OrdemProducaoService
                             'L_n' => isset($row['L_n']) ? (string) $row['L_n'] : null,
                             'C_n' => isset($row['C_n']) ? (string) $row['C_n'] : null,
                             'C_u_previsto' => isset($row['C_u_previsto']) ? (string) $row['C_u_previsto'] : null,
+                            'C_u_real' => isset($row['C_u_real']) ? (string) $row['C_u_real'] : null,
+                            'consumo_confirmado' => (bool) ($row['consumo_confirmado'] ?? false),
+                            'consumo_origem' => isset($row['consumo_origem']) ? (string) $row['consumo_origem'] : null,
                             'area_pai' => isset($row['area_pai']) ? (string) $row['area_pai'] : null,
                             'area_consumida' => isset($row['area_consumida']) ? (string) $row['area_consumida'] : null,
                             'area_retorno' => PartidaBobina::areaRetorno($row),
@@ -3355,7 +3513,8 @@ class OrdemProducaoService
         OrdemProducao $op,
         Produto $produto,
         array $volumes,
-        string $necessidadeM2,
+        string         $necessidadeM2,
+        ?string $metrosUsadosTotal = null,
     ): array {
         if (! $this->coleta->produtoPermitePartida($produto) || $volumes === []) {
             return [];
@@ -3376,7 +3535,9 @@ class OrdemProducaoService
             return [];
         }
 
-        $restante = (string) $metrosNeed;
+        $restante = $metrosUsadosTotal !== null && $metrosUsadosTotal !== ''
+            ? PadraoDecimal::roundHalfUp($metrosUsadosTotal, PadraoDecimal::SCALE_DIM)
+            : (string) $metrosNeed;
         $planos = [];
         foreach ($volumes as $row) {
             $loteId = (int) ($row['lote_id'] ?? 0);
@@ -3775,6 +3936,365 @@ class OrdemProducaoService
     }
 
     /**
+     * Volumes da SAIDA ainda fora (líquido SAIDA − ENTRADA_SOBRA), na ordem da baixa.
+     *
+     * @return list<array{lote_id: int, qtde: string}>
+     */
+    private function volumesSaidaAindaFora(Empresa $empresa, OrdemProducao $op, OrdemProducaoMaterial $mat): array
+    {
+        if (! $mat->produto_id) {
+            return [];
+        }
+        $agg = [];
+        $itens = EstoqueMovimentoItem::query()
+            ->where('produto_id', $mat->produto_id)
+            ->whereHas('movimento', function ($q) use ($empresa, $op) {
+                $q->where('empresa_id', $empresa->id)
+                    ->where('ordem_producao_id', $op->id)
+                    ->whereIn('tipo', [
+                        EstoqueMovimento::TIPO_SAIDA_PRODUCAO,
+                        EstoqueMovimento::TIPO_ENTRADA_SOBRA,
+                    ]);
+            })
+            ->with('movimento:id,tipo')
+            ->orderBy('id')
+            ->get(['id', 'movimento_id', 'lote_id', 'qtde']);
+        foreach ($itens as $item) {
+            $lid = (int) ($item->lote_id ?? 0);
+            if ($lid <= 0) {
+                continue;
+            }
+            $q = PadraoDecimal::roundHalfUp((string) $item->qtde, PadraoDecimal::SCALE_QTY);
+            $tipo = (string) ($item->movimento?->tipo ?? '');
+            if ($tipo === EstoqueMovimento::TIPO_SAIDA_PRODUCAO) {
+                $agg[$lid] = isset($agg[$lid])
+                    ? PadraoDecimal::roundHalfUp(bcadd($agg[$lid], $q, PadraoDecimal::SCALE_QTY + 4), PadraoDecimal::SCALE_QTY)
+                    : $q;
+            } elseif ($tipo === EstoqueMovimento::TIPO_ENTRADA_SOBRA) {
+                $atual = $agg[$lid] ?? '0.0000';
+                $agg[$lid] = PadraoDecimal::roundHalfUp(
+                    bcsub($atual, $q, PadraoDecimal::SCALE_QTY + 4),
+                    PadraoDecimal::SCALE_QTY
+                );
+            }
+        }
+        foreach (is_array($mat->partida_prevista) ? $mat->partida_prevista : [] as $plano) {
+            if (($plano['status'] ?? '') !== 'devolvido') {
+                continue;
+            }
+            $pai = (int) ($plano['lote_pai_id'] ?? 0);
+            if ($pai > 0) {
+                unset($agg[$pai]);
+            }
+        }
+        $out = [];
+        foreach ($agg as $lid => $q) {
+            if (bccomp($q, '0', PadraoDecimal::SCALE_QTY) <= 0) {
+                continue;
+            }
+            $out[] = ['lote_id' => (int) $lid, 'qtde' => $q];
+        }
+
+        return $out;
+    }
+
+    /**
+     * @param  list<array{lote_id: int, qtde: string}>  $volumes
+     * @return array{metros_previsto: string, metros_teto: string, metros_efetivo: string, origem: ?string, confirmado: bool}|null
+     */
+    private function resumoConsumoBobina(
+        Empresa $empresa,
+        OrdemProducao $op,
+        OrdemProducaoMaterial $mat,
+        array $volumes,
+        string $necessidadeM2,
+    ): ?array {
+        if (! $mat->produto) {
+            return null;
+        }
+        $op->loadMissing('pedidoItem:id,especificacao');
+        $larguraPapel = self::larguraMmEspecificacao($op->pedidoItem?->especificacao);
+        if ($larguraPapel === null || $larguraPapel === '') {
+            return null;
+        }
+        $metrosNeed = $this->metrosNecessidadePartida($op, $mat->produto, $larguraPapel, $necessidadeM2);
+        if ($metrosNeed === null) {
+            return null;
+        }
+        $teto = '0.00';
+        foreach ($volumes as $row) {
+            $lote = EstoqueLote::query()
+                ->where('empresa_id', $empresa->id)
+                ->where('id', (int) $row['lote_id'])
+                ->first();
+            if (! $lote) {
+                continue;
+            }
+            $cP = $lote->comprimento_m;
+            if ($cP === null || $cP === '' || bccomp((string) $cP, '0', 4) <= 0) {
+                $cP = $this->comprimentoReconstituidoDoVolume($lote, $mat->produto, $row['qtde']);
+            }
+            if ($cP === null) {
+                continue;
+            }
+            $teto = PadraoDecimal::roundHalfUp(
+                bcadd($teto, (string) $cP, PadraoDecimal::SCALE_DIM + 4),
+                PadraoDecimal::SCALE_DIM
+            );
+        }
+        $previsto = bccomp($metrosNeed, $teto, PadraoDecimal::SCALE_DIM) <= 0 ? $metrosNeed : $teto;
+        $planos = is_array($mat->partida_prevista) ? $mat->partida_prevista : [];
+        $somaPrev = '0.00';
+        $somaReal = '0.00';
+        $nPlanos = 0;
+        $temReal = false;
+        $confirmado = false;
+        $origem = null;
+        foreach ($planos as $p) {
+            $st = (string) ($p['status'] ?? '');
+            if (! in_array($st, ['pendente', 'consumido'], true)) {
+                continue;
+            }
+            $nPlanos++;
+            $somaPrev = PadraoDecimal::roundHalfUp(
+                bcadd($somaPrev, (string) ($p['C_u_previsto'] ?? '0'), PadraoDecimal::SCALE_DIM + 4),
+                PadraoDecimal::SCALE_DIM
+            );
+            if (isset($p['C_u_real']) && $p['C_u_real'] !== null && $p['C_u_real'] !== '') {
+                $temReal = true;
+                $somaReal = PadraoDecimal::roundHalfUp(
+                    bcadd($somaReal, (string) $p['C_u_real'], PadraoDecimal::SCALE_DIM + 4),
+                    PadraoDecimal::SCALE_DIM
+                );
+            }
+            if (! empty($p['consumo_confirmado'])) {
+                $confirmado = true;
+                $origem = isset($p['consumo_origem']) ? (string) $p['consumo_origem'] : $origem;
+            }
+        }
+        // Só soma o plano quando cada volume fora tem linha (após acerto). Antes disso, Precisa da ordem.
+        if ($confirmado && $nPlanos > 0 && $nPlanos === count($volumes)) {
+            $previsto = $somaPrev;
+        }
+
+        return [
+            'metros_previsto' => $previsto,
+            'metros_teto' => $teto,
+            'metros_efetivo' => $temReal ? $somaReal : $previsto,
+            'origem' => $origem,
+            'confirmado' => $confirmado,
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    private function consumoBobinaToOut(Empresa $empresa, OrdemProducao $op, OrdemProducaoMaterial $m): ?array
+    {
+        if (! $m->produto || ! $this->coleta->produtoPermitePartida($m->produto)) {
+            return null;
+        }
+        if (bccomp((string) $m->qtde_requisitada, '0', PadraoDecimal::SCALE_QTY) <= 0) {
+            return null;
+        }
+        $necessidade = PadraoDecimal::roundHalfUp((string) $m->qtde_planejada, PadraoDecimal::SCALE_QTY);
+        if (bccomp($necessidade, '0', PadraoDecimal::SCALE_QTY) <= 0) {
+            $necessidade = PadraoDecimal::roundHalfUp((string) $m->qtde_requisitada, PadraoDecimal::SCALE_QTY);
+        }
+        $volumes = $this->volumesSaidaAindaFora($empresa, $op, $m);
+        if ($volumes === []) {
+            $planos = is_array($m->partida_prevista) ? $m->partida_prevista : [];
+            $confirmado = false;
+            $origem = null;
+            foreach ($planos as $p) {
+                if (! empty($p['consumo_confirmado'])) {
+                    $confirmado = true;
+                    $origem = isset($p['consumo_origem']) ? (string) $p['consumo_origem'] : $origem;
+                }
+            }
+
+            return [
+                'aplica' => true,
+                'metros_previsto' => null,
+                'metros_teto' => null,
+                'metros_efetivo' => null,
+                'origem' => $origem,
+                'confirmado' => $confirmado,
+                'pode_acertar' => false,
+            ];
+        }
+        $resumo = $this->resumoConsumoBobina($empresa, $op, $m, $volumes, $necessidade);
+        if ($resumo === null) {
+            return null;
+        }
+        $pode = true;
+        if (bccomp((string) ($m->qtde_avaria ?? '0'), '0', PadraoDecimal::SCALE_QTY) > 0) {
+            $pode = false;
+        }
+        foreach (is_array($m->partida_prevista) ? $m->partida_prevista : [] as $p) {
+            if (in_array((string) ($p['status'] ?? ''), ['devolvido', 'usou_tudo'], true)) {
+                $pode = false;
+            }
+        }
+
+        return [
+            'aplica' => true,
+            'metros_previsto' => $resumo['metros_previsto'],
+            'metros_teto' => $resumo['metros_teto'],
+            'metros_efetivo' => $resumo['metros_efetivo'],
+            'origem' => $resumo['origem'],
+            'confirmado' => $resumo['confirmado'],
+            'pode_acertar' => $pode,
+        ];
+    }
+
+    /**
+     * Recalcula planos com o metro confirmado. Sem MOV.
+     *
+     * @param  list<array{lote_id: int, qtde: string}>  $volumes
+     * @return list<array<string, mixed>>
+     */
+    private function planosConsumoConfirmado(
+        Empresa $empresa,
+        OrdemProducao $op,
+        Produto $produto,
+        array $volumes,
+        string $necessidadeM2,
+        string $metrosAlvo,
+        string $origem,
+        string $motivo,
+    ): array {
+        $op->loadMissing('pedidoItem:id,especificacao');
+        $larguraPapel = self::larguraMmEspecificacao($op->pedidoItem?->especificacao);
+        $metrosNeed = $larguraPapel
+            ? $this->metrosNecessidadePartida($op, $produto, $larguraPapel, $necessidadeM2)
+            : null;
+        if ($larguraPapel === null || $larguraPapel === '' || $metrosNeed === null) {
+            throw ValidationException::withMessages([
+                'material_id' => ['Não foi possível ler a metragem da bobina nesta ordem.'],
+            ]);
+        }
+
+        $previstos = [];
+        foreach ($this->planosPartidaDosVolumes($empresa, $op, $produto, $volumes, $necessidadeM2) as $planoPrev) {
+            $previstos[(int) ($planoPrev['lote_pai_id'] ?? 0)] = $planoPrev;
+        }
+
+        $restante = PadraoDecimal::roundHalfUp($metrosAlvo, PadraoDecimal::SCALE_DIM);
+        $out = [];
+        foreach ($volumes as $row) {
+            $loteId = (int) $row['lote_id'];
+            $lote = EstoqueLote::query()
+                ->where('empresa_id', $empresa->id)
+                ->where('produto_id', $produto->id)
+                ->where('id', $loteId)
+                ->first();
+            if (! $lote) {
+                continue;
+            }
+            $cP = $lote->comprimento_m;
+            if ($cP === null || $cP === '' || bccomp((string) $cP, '0', 4) <= 0) {
+                $cP = $this->comprimentoReconstituidoDoVolume($lote, $produto, $row['qtde']);
+            }
+            if ($cP === null) {
+                continue;
+            }
+            $cP = PadraoDecimal::roundHalfUp((string) $cP, PadraoDecimal::SCALE_DIM);
+            if (bccomp($restante, '0', PadraoDecimal::SCALE_DIM) <= 0) {
+                $cU = '0.00';
+            } else {
+                $cU = bccomp($cP, $restante, PadraoDecimal::SCALE_DIM) <= 0 ? $cP : $restante;
+                $restante = PadraoDecimal::roundHalfUp(
+                    bcsub($restante, $cU, PadraoDecimal::SCALE_DIM + 4),
+                    PadraoDecimal::SCALE_DIM
+                );
+            }
+
+            $planoGeo = null;
+            if (PartidaBobina::ehMaisLarga($lote->largura_mm, $larguraPapel)) {
+                $planoGeo = PartidaBobina::planejar(
+                    $lote->largura_mm,
+                    $cP,
+                    $larguraPapel,
+                    $metrosNeed,
+                    $loteId,
+                    $cU,
+                );
+            } elseif (PartidaBobina::cabeNaLargura($lote->largura_mm, $larguraPapel, PartidaBobina::MODO_EXATO)) {
+                $planoGeo = PartidaBobina::planejarSobraComprimento(
+                    $lote->largura_mm,
+                    $cP,
+                    $larguraPapel,
+                    $metrosNeed,
+                    $loteId,
+                    $cU,
+                );
+            }
+
+            $previstoCu = isset($previstos[$loteId]['C_u_previsto'])
+                ? (string) $previstos[$loteId]['C_u_previsto']
+                : $cU;
+
+            if (is_array($planoGeo) && ($planoGeo['aplica'] ?? false) === true) {
+                $persist = PartidaBobina::paraPersistencia($planoGeo);
+                $persist['C_u_previsto'] = $previstoCu;
+                $persist['C_u_real'] = (string) $planoGeo['C_u'];
+                $persist['consumo_confirmado'] = true;
+                $persist['consumo_origem'] = $origem;
+                if ($motivo !== '') {
+                    $persist['consumo_motivo'] = $motivo;
+                }
+                $out[] = $persist;
+
+                continue;
+            }
+
+            $areaCons = '0.0000';
+            if (bccomp($cU, '0', PadraoDecimal::SCALE_DIM) > 0) {
+                $geoCons = VolumeGeometria::fechar($larguraPapel, $cU, null, 'M2');
+                if ($geoCons['status'] === VolumeGeometria::STATUS_FECHADO && $geoCons['qtde'] !== null) {
+                    $areaCons = PadraoDecimal::roundHalfUp((string) $geoCons['qtde'], PadraoDecimal::SCALE_QTY);
+                }
+            }
+            $geoPai = VolumeGeometria::fechar((string) $lote->largura_mm, $cP, null, 'M2');
+            $areaPai = ($geoPai['status'] === VolumeGeometria::STATUS_FECHADO && $geoPai['qtde'] !== null)
+                ? PadraoDecimal::roundHalfUp((string) $geoPai['qtde'], PadraoDecimal::SCALE_QTY)
+                : $row['qtde'];
+            $consumido = [
+                'tipo' => PartidaBobina::ehMaisLarga($lote->largura_mm, $larguraPapel)
+                    ? PartidaBobina::TIPO_PARTIDA
+                    : PartidaBobina::TIPO_SOBRA_COMPRIMENTO,
+                'lote_pai_id' => $loteId,
+                'L_p' => PadraoDecimal::roundHalfUp((string) $lote->largura_mm, PadraoDecimal::SCALE_DIM),
+                'C_p' => $cP,
+                'L_n' => $larguraPapel,
+                'C_n' => $metrosNeed,
+                'C_u_previsto' => $previstoCu,
+                'C_u_real' => $cU,
+                'area_pai' => $areaPai,
+                'area_consumida' => $areaCons,
+                'refile' => null,
+                'sobra' => null,
+                'status' => 'consumido',
+                'consumo_confirmado' => true,
+                'consumo_origem' => $origem,
+            ];
+            if ($motivo !== '') {
+                $consumido['consumo_motivo'] = $motivo;
+            }
+            $out[] = $consumido;
+        }
+
+        if (bccomp($restante, '0.05', PadraoDecimal::SCALE_DIM) > 0) {
+            throw ValidationException::withMessages([
+                'metros' => ['Os metros reais não cabem nas bobinas que saíram.'],
+            ]);
+        }
+
+        return $out;
+    }
+
+    /**
      * OPs que saíram sem plano «Passa»: reconstitui partida_prevista a partir da SAIDA.
      * Só grava se ainda não houver plano pendente coerente (não reabre o que já foi devolvido).
      */
@@ -3791,6 +4311,12 @@ class OrdemProducaoService
         }
         $this->corrigirPlanejadaSeMetragemVazada($mat, $op);
         $atuais = is_array($mat->partida_prevista) ? $mat->partida_prevista : [];
+        foreach ($atuais as $planoConf) {
+            if (! empty($planoConf['consumo_confirmado'])
+                || ($planoConf['status'] ?? '') === 'consumido') {
+                return;
+            }
+        }
         $pendentes = array_values(array_filter(
             $atuais,
             static fn (array $p): bool => ($p['status'] ?? '') === 'pendente'
@@ -3936,7 +4462,7 @@ class OrdemProducaoService
             static function (array $p): bool {
                 $st = (string) ($p['status'] ?? '');
 
-                return in_array($st, ['devolvido', 'usou_tudo'], true);
+                return in_array($st, ['devolvido', 'usou_tudo', 'consumido'], true);
             }
         ));
 

@@ -3571,6 +3571,9 @@ export type OrdemProducaoMaterial = {
     L_n?: string | null;
     C_n?: string | null;
     C_u_previsto?: string | null;
+    C_u_real?: string | null;
+    consumo_confirmado?: boolean;
+    consumo_origem?: 'previsto' | 'real' | string | null;
     area_pai?: string | null;
     area_consumida?: string | null;
     area_retorno?: string | null;
@@ -3599,6 +3602,16 @@ export type OrdemProducaoMaterial = {
       endereco_id?: number | null;
     }>;
   }>;
+  /** Bobina já saída: previsto × teto × efetivo. Acerto sem MOV. */
+  consumo_bobina?: {
+    aplica: boolean;
+    metros_previsto: string | null;
+    metros_teto: string | null;
+    metros_efetivo: string | null;
+    origem: string | null;
+    confirmado: boolean;
+    pode_acertar: boolean;
+  } | null;
   qtde_consumida: string;
   qtde_retorno: string;
   qtde_perda: string;

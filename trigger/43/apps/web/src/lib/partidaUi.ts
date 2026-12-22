@@ -15,6 +15,23 @@ export type BobinaRetornoUi = {
   lote_id?: number | null;
 };
 
+/** Metro efetivo do plano: real confirmado, senão o previsto. */
+export function metrosConsumoDoPlano(p: {
+  C_u_real?: string | null;
+  C_u_previsto?: string | null;
+}): string {
+  const real = (p.C_u_real ?? '').trim();
+  if (real !== '') return real;
+  return String(p.C_u_previsto ?? '');
+}
+
+/** Plano ainda no chão (Passa pendente ou bobina já consumida por inteiro). */
+export function planosConsumoNoChao<T extends { status?: string }>(
+  planos: T[] | null | undefined,
+): T[] {
+  return (planos ?? []).filter((p) => p.status === 'pendente' || p.status === 'consumido');
+}
+
 /** Chave estável pai+tipo — mesma no preview Passa e no plano oficial (locais do devolver). */
 export function chaveLocalRetorno(lotePaiId: number, tipo: string): string {
   const t = tipo.trim().toLowerCase() === 'refile' ? 'refile' : 'sobra';
