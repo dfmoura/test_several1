@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\DocumentoEntrada;
 use App\Models\FinanceiroConta;
 use App\Models\FinanceiroMovimento;
+use App\Models\FinanceiroNatureza;
 use App\Models\NfseTomada;
 use App\Models\Titulo;
 use App\Services\Auditoria\AuditoriaService;
@@ -38,8 +39,26 @@ class FinanceiroController extends Controller
             'grupo' => ['required', 'string', 'in:RECEITA,DESPESA,TRANSFERENCIA'],
         ]);
         $n = $this->fin->criarNatureza($data['nome'], $data['grupo']);
+        $this->auditoria->registrar('financeiro.natureza_criar', $request->user(), 'financeiro_natureza', $n->id, after: $this->fin->naturezaOut($n), request: $request);
 
-        return response()->json(['natureza' => $n], 201);
+        return response()->json(['natureza' => $this->fin->naturezaOut($n)], 201);
+    }
+
+    public function atualizarNatureza(Request $request, int $id): JsonResponse
+    {
+        $natureza = FinanceiroNatureza::query()->where('id', $id)->first();
+        if (! $natureza) {
+            return response()->json(['message' => 'Natureza não encontrada.'], 404);
+        }
+        $data = $request->validate([
+            'nome' => ['sometimes', 'string', 'max:80'],
+            'ativo' => ['sometimes', 'boolean'],
+        ]);
+        $before = $this->fin->naturezaOut($natureza);
+        $n = $this->fin->atualizarNatureza($natureza, $data);
+        $this->auditoria->registrar('financeiro.natureza_atualizar', $request->user(), 'financeiro_natureza', $n->id, before: $before, after: $this->fin->naturezaOut($n), request: $request);
+
+        return response()->json(['natureza' => $this->fin->naturezaOut($n)]);
     }
 
     public function titulos(Request $request): JsonResponse

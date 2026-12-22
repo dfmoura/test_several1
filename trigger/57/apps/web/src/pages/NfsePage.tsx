@@ -14,7 +14,7 @@ type Nota = {
   status: string
 }
 
-type Natureza = { id: number; nome: string; grupo: string; codigo: string }
+type Natureza = { id: number; nome: string; grupo: string; codigo: string; ativo?: boolean }
 
 const LISTA_PAGE_SIZE = 10
 type ListaSortKey = 'codigo' | 'prestador' | 'emissao' | 'valor' | 'status'
@@ -258,7 +258,7 @@ export function NfsePage({ user }: { user?: User | null }) {
       api<{ naturezas: Natureza[] }>('/api/v1/financeiro/naturezas'),
     ])
     setNotas(n.notas)
-    const desp = nat.naturezas.filter((x) => x.grupo === 'DESPESA')
+    const desp = nat.naturezas.filter((x) => x.grupo === 'DESPESA' && x.ativo !== false)
     setNaturezas(desp)
     const serv = desp.find((x) => x.codigo === 'DESP-SERV')
     if (!naturezaId && serv) setNaturezaId(String(serv.id))

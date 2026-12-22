@@ -18,7 +18,7 @@ type Titulo = {
   baixa_origem?: string | null
 }
 
-type Natureza = { id: number; codigo: string; nome: string; grupo: string }
+type Natureza = { id: number; codigo: string; nome: string; grupo: string; ativo?: boolean; sistema?: boolean }
 type Conta = { id: number; nome: string; banco?: string | null; origem: string; saldo: string }
 type InterEmpresa = {
   configurado: boolean
@@ -66,7 +66,13 @@ type Resultado = {
   fluxo: { previsto_receber: string; previsto_pagar: string; previsto_liquido: string; realizado_conciliado: string }
 }
 
-const TABS = ['Receber', 'Pagar', 'Bancos', 'Conferir extrato', 'Resultado']
+const TABS = ['Receber', 'Pagar', 'Bancos', 'Conferir extrato', 'Resultado', 'Naturezas']
+
+const GRUPOS_NAT: Array<[string, string]> = [
+  ['RECEITA', 'Receita'],
+  ['DESPESA', 'Despesa'],
+  ['TRANSFERENCIA', 'Transferência'],
+]
 
 const DIA_PAGE_SIZE = 6
 const CONC_PAGE_SIZE = 10
@@ -127,7 +133,6 @@ function vinculoTexto(m: Mov) {
     .map((v) => [v.codigo, v.parceiro].filter(Boolean).join(' · '))
     .filter(Boolean)
   if (ligados.length > 0) return ligados.join(', ')
-  if (m.natureza) return m.natureza
   if (m.status === 'PENDENTE' && (m.sugestoes?.length ?? 0) > 0) {
     const s = m.sugestoes![0]
     return `Sugestão: ${s.parceiro || s.codigo}`
@@ -135,12 +140,74 @@ function vinculoTexto(m: Mov) {
   return '—'
 }
 
-function naturezaGerencial(m: Mov) {
+/** Tipo do lançamento: natureza própria ou a do título vinculado. */
+function tipoTexto(m: Mov) {
   if (m.natureza) return m.natureza
   const doTitulo = (m.vinculos ?? []).map((v) => v.natureza).find(Boolean)
   if (doTitulo) return doTitulo
-  if ((m.vinculos ?? []).length > 0) return 'Conta vinculada'
-  return 'Sem tipo'
+  if (m.status === 'CONCILIADO' && (m.vinculos ?? []).length > 0) return 'Conta vinculada'
+  if (m.status === 'CONCILIADO' || m.status === 'IGNORADO') return 'Sem tipo'
+  return '—'
+}
+
+function naturezaGerencial(m: Mov) {
+  const tipo = tipoTexto(m)
+  return tipo === '—' ? 'Sem tipo' : tipo
+}
+
+function naturezasAtivas(ns: Natureza[]) {
+  return ns.filter((n) => n.ativo !== false)
+}
+
+function labelGrupoNat(grupo: string) {
+  return GRUPOS_NAT.find(([g]) => g === grupo)?.[1] ?? grupo
+}
+
+function NaturezaSelect({
+  naturezas,
+  value,
+  onChange,
+  grupos,
+  required,
+  className,
+  ariaLabel,
+  title,
+  emptyLabel,
+}: {
+  naturezas: Natureza[]
+  value: string
+  onChange: (valor: string) => void
+  grupos?: string[]
+  required?: boolean
+  className?: string
+  ariaLabel?: string
+  title?: string
+  emptyLabel?: string
+}) {
+  const ativas = naturezasAtivas(naturezas).filter((n) => !grupos || grupos.includes(n.grupo))
+  return (
+    <select
+      className={className}
+      aria-label={ariaLabel}
+      title={title}
+      required={required}
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+    >
+      {emptyLabel != null ? <option value="">{emptyLabel}</option> : null}
+      {GRUPOS_NAT.filter(([g]) => ativas.some((n) => n.grupo === g)).map(([g, label]) => (
+        <optgroup key={g} label={label}>
+          {ativas
+            .filter((n) => n.grupo === g)
+            .map((n) => (
+              <option key={n.id} value={n.id}>
+                {n.nome}
+              </option>
+            ))}
+        </optgroup>
+      ))}
+    </select>
+  )
 }
 
 function totaisMov(rows: Mov[]) {
@@ -193,6 +260,14 @@ function IconPlus() {
   return (
     <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden>
       <path fill="currentColor" d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z" />
+    </svg>
+  )
+}
+
+function IconEditar() {
+  return (
+    <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden>
+      <path fill="currentColor" d="M4 17.2V20h2.8L17.9 8.9l-2.8-2.8L4 17.2zM20.7 6.1a1 1 0 0 0 0-1.4L19.3 3.3a1 1 0 0 0-1.4 0l-1.1 1.1 2.8 2.8 1.1-1.1z" />
     </svg>
   )
 }
@@ -409,6 +484,105 @@ function AcaoIcone({
   )
 }
 
+function FragmentNaturezaGrupo({
+  grupo,
+  label,
+  itens,
+  escreve,
+  busy,
+  editNatId,
+  editNatNome,
+  colunas,
+  onEdit,
+  onCancel,
+  onNome,
+  onSalvar,
+  onAlternar,
+}: {
+  grupo: string
+  label: string
+  itens: Natureza[]
+  escreve: boolean
+  busy: boolean
+  editNatId: number | null
+  editNatNome: string
+  colunas: number
+  onEdit: (n: Natureza) => void
+  onCancel: () => void
+  onNome: (valor: string) => void
+  onSalvar: (id: number) => void
+  onAlternar: (n: Natureza) => void
+}) {
+  return (
+    <>
+      <tr className="fin-dia">
+        <td colSpan={colunas}>
+          <strong>{label}</strong>
+          <span>{itens.length} tipo(s)</span>
+        </td>
+      </tr>
+      {itens.map((n) => {
+        const editando = editNatId === n.id
+        const ativa = n.ativo !== false
+        return (
+          <tr key={n.id}>
+            <td className="mono">{n.codigo}</td>
+            <td>
+              {editando ? (
+                <input
+                  value={editNatNome}
+                  onChange={(e) => onNome(e.target.value)}
+                  maxLength={80}
+                  aria-label={`Nome de ${n.codigo}`}
+                />
+              ) : (
+                n.nome
+              )}
+            </td>
+            <td>
+              <StatusIcone label={label} tone={tomGrupo(grupo)} />
+            </td>
+            <td>
+              <StatusIcone label={ativa ? 'Ativa' : 'Inativa'} tone={ativa ? 'ok' : 'muted'} />
+              {n.sistema ? <span className="muted"> · sistema</span> : null}
+            </td>
+            {escreve ? (
+              <td className="nf-col-acoes">
+                {editando ? (
+                  <>
+                    <AcaoIcone label="Salvar nome" tone="primary" disabled={busy || !editNatNome.trim()} onClick={() => onSalvar(n.id)}>
+                      <IconConfirmar />
+                    </AcaoIcone>
+                    <AcaoIcone label="Cancelar edição" disabled={busy} onClick={onCancel}>
+                      <IconIgnorar />
+                    </AcaoIcone>
+                  </>
+                ) : (
+                  <>
+                    <AcaoIcone label="Renomear" disabled={busy} onClick={() => onEdit(n)}>
+                      <IconEditar />
+                    </AcaoIcone>
+                    {!n.sistema ? (
+                      <AcaoIcone
+                        label={ativa ? 'Desativar' : 'Reativar'}
+                        tone={ativa ? 'danger' : 'primary'}
+                        disabled={busy}
+                        onClick={() => onAlternar(n)}
+                      >
+                        {ativa ? <IconIgnorar /> : <IconConfirmar />}
+                      </AcaoIcone>
+                    ) : null}
+                  </>
+                )}
+              </td>
+            ) : null}
+          </tr>
+        )
+      })}
+    </>
+  )
+}
+
 function FragmentDia({
   grupo,
   escreve,
@@ -439,7 +613,7 @@ function FragmentDia({
   return (
     <>
       <tr className="fin-dia">
-        <td colSpan={7}>
+        <td colSpan={8}>
           <strong>{dataBr(grupo.dia)}</strong>
           <span>
             {grupo.totais.qtd} lançamento(s) · entrou {reais(grupo.totais.entrou)} · saiu {reais(grupo.totais.saiu)} · líquido{' '}
@@ -464,6 +638,9 @@ function FragmentDia({
             <td className="num fin-saiu">{valor < 0 ? reais(Math.abs(valor)) : '—'}</td>
             <td>
               <StatusIcone label={situacaoMov(m.status)} tone={tomSituacao(m.status)} />
+            </td>
+            <td className="nf-cell-clip" title={tipoTexto(m)}>
+              {tipoTexto(m)}
             </td>
             <td className="nf-cell-clip" title={vinculoTexto(m)}>
               {vinculoTexto(m)}
@@ -499,23 +676,18 @@ function FragmentDia({
                       <IconConfirmar />
                     </AcaoIcone>
                   ) : null}
-                  <select
+                  <NaturezaSelect
                     className="fin-conf-tipo"
-                    aria-label="Tipo deste lançamento"
+                    ariaLabel="Tipo deste lançamento"
                     title={
                       naturezas.find((n) => String(n.id) === String(naturezaMov[m.id] ?? ''))?.nome ||
                       'Tipo deste lançamento'
                     }
+                    naturezas={naturezas}
                     value={naturezaMov[m.id] ?? ''}
-                    onChange={(e) => onNatureza(m.id, e.target.value)}
-                  >
-                    <option value="">Tipo</option>
-                    {naturezas.map((n) => (
-                      <option key={n.id} value={n.id}>
-                        {n.nome}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(valor) => onNatureza(m.id, valor)}
+                    emptyLabel="Tipo"
+                  />
                   <AcaoIcone
                     label="Classificar"
                     disabled={busy || !naturezaMov[m.id]}
@@ -591,6 +763,10 @@ export function FinanceiroPage({ user }: { user?: User | null }) {
   const [contaNome, setContaNome] = useState('')
   const [contaOrigem, setContaOrigem] = useState('OFX')
   const [contaId, setContaId] = useState('')
+  const [novaNatNome, setNovaNatNome] = useState('')
+  const [novaNatGrupo, setNovaNatGrupo] = useState('DESPESA')
+  const [editNatId, setEditNatId] = useState<number | null>(null)
+  const [editNatNome, setEditNatNome] = useState('')
   const [de, setDe] = useState(() => new Date().toISOString().slice(0, 8) + '01')
   const [ate, setAte] = useState(() => new Date().toISOString().slice(0, 10))
 
@@ -609,7 +785,12 @@ export function FinanceiroPage({ user }: { user?: User | null }) {
     setInter(c.inter ?? null)
     setMovs(m.movimentos)
     setNfes(nf.documentos)
-    if (!naturezaId && n.naturezas[0]) setNaturezaId(String(n.naturezas[0].id))
+    const grupoAvulso = tipoAvulso === 'RECEBER' ? 'RECEITA' : 'DESPESA'
+    const natAvulso = naturezasAtivas(n.naturezas).filter((item) => item.grupo === grupoAvulso)
+    if (!naturezaId && natAvulso[0]) setNaturezaId(String(natAvulso[0].id))
+    else if (naturezaId && !natAvulso.some((item) => String(item.id) === naturezaId) && natAvulso[0]) {
+      setNaturezaId(String(natAvulso[0].id))
+    }
     const contaInter = c.contas.find((item) => item.origem === 'INTER')
     if (!contaId && (contaInter || c.contas[0])) setContaId(String((contaInter ?? c.contas[0]).id))
   }
@@ -617,6 +798,13 @@ export function FinanceiroPage({ user }: { user?: User | null }) {
   useEffect(() => {
     refresh().catch((err) => setError(err instanceof Error ? err.message : 'Erro'))
   }, [])
+
+  useEffect(() => {
+    const grupo = tipoAvulso === 'RECEBER' ? 'RECEITA' : 'DESPESA'
+    const lista = naturezasAtivas(naturezas).filter((n) => n.grupo === grupo)
+    if (lista.length === 0) return
+    if (!lista.some((n) => String(n.id) === naturezaId)) setNaturezaId(String(lista[0].id))
+  }, [tipoAvulso, naturezas, naturezaId])
 
   async function baixar(id: number) {
     setBusy(true)
@@ -652,6 +840,62 @@ export function FinanceiroPage({ user }: { user?: User | null }) {
       await refresh()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Falha ao lançar')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function criarNatureza(e: FormEvent) {
+    e.preventDefault()
+    setBusy(true)
+    setError(null)
+    try {
+      await api('/api/v1/financeiro/naturezas', {
+        method: 'POST',
+        body: JSON.stringify({ nome: novaNatNome, grupo: novaNatGrupo }),
+      })
+      setNovaNatNome('')
+      setMsg('Natureza incluída.')
+      await refresh()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Não foi possível incluir a natureza')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function salvarNatureza(id: number) {
+    setBusy(true)
+    setError(null)
+    try {
+      await api(`/api/v1/financeiro/naturezas/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ nome: editNatNome }),
+      })
+      setEditNatId(null)
+      setEditNatNome('')
+      setMsg('Natureza atualizada.')
+      await refresh()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Não foi possível atualizar a natureza')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function alternarNatureza(n: Natureza) {
+    if (n.sistema) return
+    setBusy(true)
+    setError(null)
+    try {
+      await api(`/api/v1/financeiro/naturezas/${n.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ ativo: n.ativo === false }),
+      })
+      setMsg(n.ativo === false ? 'Natureza reativada.' : 'Natureza desativada. O histórico permanece.')
+      await refresh()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Não foi possível alterar a natureza')
     } finally {
       setBusy(false)
     }
@@ -738,14 +982,20 @@ export function FinanceiroPage({ user }: { user?: User | null }) {
     setBusy(true)
     setError(null)
     try {
+      // Tipo escolhido no seletor tem prioridade; sem escolha, o backend herda do título.
       await api(`/api/v1/financeiro/movimentos/${movId}/conciliar`, {
         method: 'POST',
         body: JSON.stringify({
           titulo_ids: tituloId ? [tituloId] : [],
-          natureza_id: tituloId ? null : natureza,
+          natureza_id: natureza > 0 ? natureza : null,
         }),
       })
       setMsg(tituloId ? 'Lançamento conferido com a conta.' : 'Lançamento classificado.')
+      setNaturezaMov((prev) => {
+        const next = { ...prev }
+        delete next[movId]
+        return next
+      })
       await refresh()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Não foi possível conferir este lançamento')
@@ -1040,13 +1290,13 @@ export function FinanceiroPage({ user }: { user?: User | null }) {
                 </label>
                 <label>
                   Natureza
-                  <select value={naturezaId} onChange={(e) => setNaturezaId(e.target.value)} required>
-                    {naturezas.map((n) => (
-                      <option key={n.id} value={n.id}>
-                        {n.nome}
-                      </option>
-                    ))}
-                  </select>
+                  <NaturezaSelect
+                    naturezas={naturezas}
+                    value={naturezaId}
+                    onChange={setNaturezaId}
+                    grupos={tipoAvulso === 'RECEBER' ? ['RECEITA'] : ['DESPESA']}
+                    required
+                  />
                 </label>
                 <label>
                   Valor
@@ -1522,6 +1772,7 @@ export function FinanceiroPage({ user }: { user?: User | null }) {
                         <th className="num">Entrou</th>
                         <th className="num">Saiu</th>
                         <th>Situação</th>
+                        <th>Tipo</th>
                         <th>Vínculo</th>
                         <th className="nf-col-acoes">Ações</th>
                       </tr>
@@ -1604,7 +1855,9 @@ export function FinanceiroPage({ user }: { user?: User | null }) {
                           </td>
                           <td>{m.conta || '—'}</td>
                           <td className={`num${Number(m.valor) < 0 ? ' fin-saiu' : ' fin-entrou'}`}>{reais(m.valor)}</td>
-                          <td>{m.natureza || naturezaGerencial(m)}</td>
+                          <td className="nf-cell-clip" title={tipoTexto(m)}>
+                            {tipoTexto(m)}
+                          </td>
                           <td className="nf-cell-clip" title={vinculoTexto(m)}>
                             {vinculoTexto(m)}
                           </td>
@@ -1748,7 +2001,7 @@ export function FinanceiroPage({ user }: { user?: User | null }) {
               titulo="Resultado"
               onToggle={() => setAjuda((v) => (v === 'resultado' ? null : 'resultado'))}
             >
-              <span className="muted">Receitas e despesas vêm das contas baixadas no período. O previsto considera o que ainda está em aberto. O conciliado soma o extrato já conferido.</span>
+              <span className="muted">Leitura dedutiva: receitas, depois despesas, depois o resultado. O Tipo vem do extrato quando houver vínculo; senão, da conta baixada. Transferências não entram no resultado.</span>
             </HintAjuda>
           </div>
           <div className="fin-filtros fin-form-linha">
@@ -1792,43 +2045,141 @@ export function FinanceiroPage({ user }: { user?: User | null }) {
                   <strong>{reais(resultado.fluxo.realizado_conciliado)}</strong>
                 </div>
               </div>
-              <div className="nf-lista-scroll">
-                <table className="itens nf-lista-table">
-                  <thead>
-                    <tr>
-                      <th>Natureza</th>
-                      <th>Grupo</th>
-                      <th className="num">Valor</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {resultado.por_natureza.length === 0 ? (
-                      <tr>
-                        <td colSpan={3} className="muted">
-                          Nenhuma baixa neste período.
-                        </td>
-                      </tr>
-                    ) : (
-                      resultado.por_natureza.map((r) => (
-                        <tr key={r.natureza}>
-                          <td>{r.natureza}</td>
-                          <td>
-                            <StatusIcone
-                              label={r.grupo === 'RECEITA' ? 'Receita' : r.grupo === 'DESPESA' ? 'Despesa' : r.grupo === 'TRANSFERENCIA' ? 'Transferência' : r.grupo}
-                              tone={tomGrupo(r.grupo)}
-                            />
-                          </td>
-                          <td className="num">{reais(r.valor)}</td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
+              {resultado.por_natureza.length === 0 ? (
+                <p className="muted">Nenhuma baixa neste período.</p>
+              ) : (
+                <div className="fin-dre">
+                  {(['RECEITA', 'DESPESA'] as const).map((grupo) => {
+                    const itens = resultado.por_natureza.filter((r) => r.grupo === grupo)
+                    const total = grupo === 'RECEITA' ? resultado.receitas : resultado.despesas
+                    return (
+                      <div key={grupo} className="fin-dre-bloco">
+                        <h3>
+                          <StatusIcone label={labelGrupoNat(grupo)} tone={tomGrupo(grupo)} />
+                        </h3>
+                        <table className="itens nf-lista-table">
+                          <thead>
+                            <tr>
+                              <th>Tipo</th>
+                              <th className="num">Valor</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {itens.length === 0 ? (
+                              <tr>
+                                <td colSpan={2} className="muted">
+                                  Nenhum lançamento neste grupo.
+                                </td>
+                              </tr>
+                            ) : (
+                              itens.map((r) => (
+                                <tr key={`${r.grupo}|${r.natureza}`}>
+                                  <td>{r.natureza}</td>
+                                  <td className="num">{reais(r.valor)}</td>
+                                </tr>
+                              ))
+                            )}
+                            <tr className="fin-dre-total">
+                              <td>Total de {grupo === 'RECEITA' ? 'receitas' : 'despesas'}</td>
+                              <td className="num">{reais(total)}</td>
+                            </tr>
+                          </tbody>
+                        </table>
+                      </div>
+                    )
+                  })}
+                  <div className="fin-dre-resultado">
+                    <span>Resultado</span>
+                    <strong>{reais(resultado.resultado)}</strong>
+                  </div>
+                </div>
+              )}
             </>
           ) : (
             <p className="muted">Escolha o período e atualize.</p>
           )}
+        </section>
+      )}
+
+      {tab === 'Naturezas' && (
+        <section className="panel fin-bloco">
+          <div className="fin-conferir-head">
+            <h2>Naturezas</h2>
+            <HintAjuda
+              id="fin-ajuda-naturezas"
+              aberto={ajuda === 'naturezas'}
+              titulo="Naturezas"
+              onToggle={() => setAjuda((v) => (v === 'naturezas' ? null : 'naturezas'))}
+            >
+              <span className="muted">
+                Cadastro em dois níveis: grupo (Receita, Despesa, Transferência) e tipo. Títulos e o extrato continuam usando o tipo. Natureza de sistema não se desativa. Desativar só tira dos selects novos; o histórico permanece.
+              </span>
+            </HintAjuda>
+          </div>
+          {escreve ? (
+            <form className="fin-filtros fin-form-linha" onSubmit={criarNatureza}>
+              <label>
+                Nome
+                <input value={novaNatNome} onChange={(e) => setNovaNatNome(e.target.value)} required maxLength={80} />
+              </label>
+              <label>
+                Grupo
+                <select value={novaNatGrupo} onChange={(e) => setNovaNatGrupo(e.target.value)}>
+                  {GRUPOS_NAT.map(([g, label]) => (
+                    <option key={g} value={g}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <AcaoIcone label="Incluir natureza" tone="primary" type="submit" disabled={busy}>
+                <IconPlus />
+              </AcaoIcone>
+            </form>
+          ) : null}
+          <div className="nf-lista-scroll">
+            <table className="itens nf-lista-table">
+              <thead>
+                <tr>
+                  <th>Código</th>
+                  <th>Tipo</th>
+                  <th>Grupo</th>
+                  <th>Situação</th>
+                  {escreve ? <th className="nf-col-acoes">Ações</th> : null}
+                </tr>
+              </thead>
+              <tbody>
+                {GRUPOS_NAT.map(([grupo, label]) => {
+                  const itens = naturezas.filter((n) => n.grupo === grupo)
+                  if (itens.length === 0) return null
+                  return (
+                    <FragmentNaturezaGrupo
+                      key={grupo}
+                      grupo={grupo}
+                      label={label}
+                      itens={itens}
+                      escreve={escreve}
+                      busy={busy}
+                      editNatId={editNatId}
+                      editNatNome={editNatNome}
+                      colunas={escreve ? 5 : 4}
+                      onEdit={(n) => {
+                        setEditNatId(n.id)
+                        setEditNatNome(n.nome)
+                      }}
+                      onCancel={() => {
+                        setEditNatId(null)
+                        setEditNatNome('')
+                      }}
+                      onNome={setEditNatNome}
+                      onSalvar={(id) => void salvarNatureza(id)}
+                      onAlternar={(n) => void alternarNatureza(n)}
+                    />
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
         </section>
       )}
     </div>

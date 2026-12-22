@@ -239,6 +239,7 @@ Route::prefix('v1')->group(function (): void {
 
         Route::get('/financeiro/naturezas', [FinanceiroController::class, 'naturezas'])->middleware('perm:financeiro.ler,entradas.ler');
         Route::post('/financeiro/naturezas', [FinanceiroController::class, 'criarNatureza'])->middleware('perm:financeiro.escrever');
+        Route::patch('/financeiro/naturezas/{id}', [FinanceiroController::class, 'atualizarNatureza'])->whereNumber('id')->middleware('perm:financeiro.escrever');
         Route::get('/financeiro/titulos', [FinanceiroController::class, 'titulos'])->middleware('perm:financeiro.ler');
         Route::post('/financeiro/titulos', [FinanceiroController::class, 'criarTitulo'])->middleware('perm:financeiro.escrever');
         Route::post('/financeiro/titulos/{id}/cancelar', [FinanceiroController::class, 'cancelarTitulo'])->whereNumber('id')->middleware('perm:financeiro.escrever');

@@ -102,14 +102,13 @@ class EstoqueController extends Controller
     public function volumes(Request $request): JsonResponse
     {
         $produtoId = $request->query('produto_id');
+        $livrePicking = filter_var($request->query('livre_picking'), FILTER_VALIDATE_BOOLEAN);
         $q = EstoqueVolume::query()
             ->with([
                 'produto:id,codigo,descricao,unidade_interna,modelo_id',
                 'produto.modelo:id,codigo,nome',
                 'modelo:id,codigo,nome',
-            ])
-            ->orderByDesc('id')
-            ->limit(200);
+            ]);
         if ($produtoId !== null && $produtoId !== '') {
             $q->where('produto_id', (int) $produtoId);
         }
@@ -117,12 +116,17 @@ class EstoqueController extends Controller
             $q->where('status', (string) $request->query('status'));
         }
         // Picking de venda: oculta rolos já vinculados (unique venda_item_volumes).
-        if (filter_var($request->query('livre_picking'), FILTER_VALIDATE_BOOLEAN)) {
+        if ($livrePicking) {
             $q->whereNotExists(function ($sub) {
                 $sub->selectRaw('1')
                     ->from('venda_item_volumes')
                     ->whereColumn('venda_item_volumes.estoque_volume_id', 'estoque_volumes.id');
             });
+            // FIFO e sem teto curto: o select da venda precisa ver todos os rolos livres
+            // (um limit(200) por id desc escondia modelos mais antigos com saldo real).
+            $q->orderBy('id')->limit(5000);
+        } else {
+            $q->orderByDesc('id')->limit(200);
         }
 
         $volumes = $q->get()->map(function (EstoqueVolume $v) {

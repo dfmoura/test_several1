@@ -30,33 +30,96 @@ final class FinanceiroService
     /** @return list<array<string, mixed>> */
     public function naturezas(): array
     {
-        return FinanceiroNatureza::query()->orderBy('grupo')->orderBy('nome')->get()->map(fn (FinanceiroNatureza $n) => [
+        return FinanceiroNatureza::query()->orderBy('grupo')->orderBy('nome')->get()
+            ->map(fn (FinanceiroNatureza $n) => $this->naturezaOut($n))
+            ->all();
+    }
+
+    /** @return array<string, mixed> */
+    public function naturezaOut(FinanceiroNatureza $n): array
+    {
+        return [
             'id' => $n->id,
             'codigo' => $n->codigo,
             'nome' => $n->nome,
             'grupo' => $n->grupo,
             'ativo' => (bool) $n->ativo,
             'sistema' => (bool) $n->sistema,
-        ])->all();
+        ];
     }
 
     public function criarNatureza(string $nome, string $grupo): FinanceiroNatureza
+    {
+        $nome = $this->normalizarNomeNatureza($nome);
+        if (! in_array($grupo, ['RECEITA', 'DESPESA', 'TRANSFERENCIA'], true)) {
+            throw ValidationException::withMessages(['grupo' => 'Grupo inválido.']);
+        }
+        $this->garantirNomeNaturezaUnico($nome, $grupo);
+
+        return FinanceiroNatureza::query()->create([
+            'codigo' => CodigoSequencia::next('fin_natureza', 'NAT-', 4, fn () => CodigoSequencia::maxSufixo('financeiro_naturezas')),
+            'nome' => $nome,
+            'grupo' => $grupo,
+            'ativo' => true,
+            'sistema' => false,
+        ]);
+    }
+
+    /**
+     * @param  array{nome?: string, ativo?: bool}  $data
+     */
+    public function atualizarNatureza(FinanceiroNatureza $natureza, array $data): FinanceiroNatureza
+    {
+        if (array_key_exists('nome', $data)) {
+            $nome = $this->normalizarNomeNatureza((string) $data['nome']);
+            $this->garantirNomeNaturezaUnico($nome, (string) $natureza->grupo, (int) $natureza->id);
+            $natureza->nome = $nome;
+        }
+        if (array_key_exists('ativo', $data)) {
+            $ativo = (bool) $data['ativo'];
+            if (! $ativo && $natureza->sistema) {
+                throw ValidationException::withMessages(['ativo' => 'Natureza de sistema permanece ativa.']);
+            }
+            $natureza->ativo = $ativo;
+        }
+        $natureza->save();
+
+        return $natureza->fresh();
+    }
+
+    private function normalizarNomeNatureza(string $nome): string
     {
         $nome = trim($nome);
         if ($nome === '') {
             throw ValidationException::withMessages(['nome' => 'Informe o nome da natureza.']);
         }
-        if (! in_array($grupo, ['RECEITA', 'DESPESA', 'TRANSFERENCIA'], true)) {
-            throw ValidationException::withMessages(['grupo' => 'Grupo inválido.']);
+
+        return mb_substr($nome, 0, 80);
+    }
+
+    private function garantirNomeNaturezaUnico(string $nome, string $grupo, ?int $excetoId = null): void
+    {
+        $q = FinanceiroNatureza::query()
+            ->where('grupo', $grupo)
+            ->whereRaw('LOWER(nome) = ?', [mb_strtolower($nome)]);
+        if ($excetoId) {
+            $q->where('id', '!=', $excetoId);
+        }
+        if ($q->exists()) {
+            throw ValidationException::withMessages(['nome' => 'Já existe natureza com este nome neste grupo.']);
+        }
+    }
+
+    private function naturezaAtivaOrFail(?int $naturezaId, string $campo = 'natureza_id'): FinanceiroNatureza
+    {
+        $natureza = $naturezaId
+            ? FinanceiroNatureza::query()->where('id', $naturezaId)->where('ativo', true)->first()
+            : null;
+        if (! $natureza) {
+            throw ValidationException::withMessages([$campo => 'Natureza inválida.']);
         }
 
-        return FinanceiroNatureza::query()->create([
-            'codigo' => CodigoSequencia::next('fin_natureza', 'NAT-', 4, fn () => CodigoSequencia::maxSufixo('financeiro_naturezas')),
-            'nome' => mb_substr($nome, 0, 80),
-            'grupo' => $grupo,
-            'ativo' => true,
-            'sistema' => false,
-        ]);
+        return $natureza;
     }
 
     /**
@@ -620,6 +683,7 @@ final class FinanceiroService
 
         return DB::transaction(function () use ($mov, $tituloIds, $user, $naturezaId) {
             $mov = FinanceiroMovimento::query()->where('id', $mov->id)->lockForUpdate()->firstOrFail();
+            $naturezaDoTitulo = null;
             foreach ($tituloIds as $id) {
                 $titulo = Titulo::query()->where('id', $id)->lockForUpdate()->first();
                 if (! $titulo || $titulo->status === 'CANCELADO') {
@@ -636,9 +700,16 @@ final class FinanceiroService
                     'valor' => $titulo->valor,
                     'baixou_titulo' => $baixou,
                 ]);
+                if ($naturezaDoTitulo === null && $titulo->natureza_id) {
+                    $naturezaDoTitulo = (int) $titulo->natureza_id;
+                }
             }
+            // Tipo explícito na classificação, ou herda do título vinculado (visível no extrato).
             if ($naturezaId) {
+                $this->naturezaAtivaOrFail($naturezaId);
                 $mov->natureza_id = $naturezaId;
+            } elseif ($naturezaDoTitulo && ! $mov->natureza_id) {
+                $mov->natureza_id = $naturezaDoTitulo;
             }
             $mov->status = 'CONCILIADO';
             $mov->save();
@@ -682,9 +753,7 @@ final class FinanceiroService
                 $titulo->save();
             }
 
-            if ($vinculos->isEmpty()) {
-                $mov->natureza_id = null;
-            }
+            $mov->natureza_id = null;
             $mov->status = 'PENDENTE';
             $mov->save();
 
@@ -718,7 +787,7 @@ final class FinanceiroService
     public function resultado(string $de, string $ate): array
     {
         $baixas = Titulo::query()
-            ->with('natureza')
+            ->with(['natureza', 'conciliacoes.movimento.natureza'])
             ->where('status', 'BAIXADO')
             ->whereBetween('baixado_em', [$de.' 00:00:00', $ate.' 23:59:59'])
             ->get();
@@ -726,20 +795,78 @@ final class FinanceiroService
         $porNatureza = [];
         $receitas = '0.00';
         $despesas = '0.00';
+        // Baixas sem vínculo no extrato: usadas para não contar de novo a classificação avulsa equivalente.
+        $baixasOrfas = [];
+
         foreach ($baixas as $t) {
-            $grupo = $t->natureza?->grupo ?? ($t->tipo === 'PAGAR' ? 'DESPESA' : 'RECEITA');
+            // Tipo do extrato (movimento) prevalece sobre a natureza cadastral do título.
+            $naturezaMov = $t->conciliacoes
+                ->map(fn (FinanceiroConciliacao $c) => $c->movimento?->natureza)
+                ->first(fn ($n) => $n !== null);
+            $natureza = $naturezaMov ?? $t->natureza;
+            $grupo = $natureza?->grupo ?? ($t->tipo === 'PAGAR' ? 'DESPESA' : 'RECEITA');
             if ($grupo === 'TRANSFERENCIA') {
                 continue;
             }
-            $nome = $t->natureza?->nome ?? ($t->tipo === 'PAGAR' ? 'Sem natureza' : 'Receita de venda');
-            $porNatureza[$nome] ??= ['natureza' => $nome, 'grupo' => $grupo, 'valor' => '0.00'];
-            $porNatureza[$nome]['valor'] = bcadd($porNatureza[$nome]['valor'], (string) $t->valor, 2);
-            if ($grupo === 'RECEITA' || $t->tipo === 'RECEBER') {
+            $nome = $natureza?->nome ?? ($t->tipo === 'PAGAR' ? 'Sem tipo' : 'Receita de venda');
+            $chave = $grupo.'|'.$nome;
+            $porNatureza[$chave] ??= ['natureza' => $nome, 'grupo' => $grupo, 'valor' => '0.00'];
+            $porNatureza[$chave]['valor'] = bcadd($porNatureza[$chave]['valor'], (string) $t->valor, 2);
+            if ($grupo === 'RECEITA') {
                 $receitas = bcadd($receitas, (string) $t->valor, 2);
             } else {
                 $despesas = bcadd($despesas, (string) $t->valor, 2);
             }
+            if ($t->conciliacoes->isEmpty() && $t->natureza_id) {
+                $chaveOrfa = (int) $t->natureza_id.'|'.number_format((float) $t->valor, 2, '.', '');
+                $baixasOrfas[$chaveOrfa] = ($baixasOrfas[$chaveOrfa] ?? 0) + 1;
+            }
         }
+
+        // Classificações do extrato sem título (tarifa, pix avulso, etc.) entram pelo Tipo do movimento.
+        $classificados = FinanceiroMovimento::query()
+            ->with('natureza')
+            ->where('status', 'CONCILIADO')
+            ->whereBetween('data', [$de, $ate])
+            ->whereDoesntHave('conciliacoes')
+            ->whereNotNull('natureza_id')
+            ->get();
+
+        foreach ($classificados as $m) {
+            $natureza = $m->natureza;
+            $grupo = $natureza?->grupo ?? (bccomp((string) $m->valor, '0', 2) >= 0 ? 'RECEITA' : 'DESPESA');
+            if ($grupo === 'TRANSFERENCIA' || ! $natureza) {
+                continue;
+            }
+            $valor = ltrim((string) $m->valor, '-');
+            $chaveOrfa = (int) $m->natureza_id.'|'.number_format((float) $valor, 2, '.', '');
+            if (($baixasOrfas[$chaveOrfa] ?? 0) > 0) {
+                $baixasOrfas[$chaveOrfa]--;
+
+                continue;
+            }
+            $nome = $natureza->nome;
+            $chave = $grupo.'|'.$nome;
+            $porNatureza[$chave] ??= ['natureza' => $nome, 'grupo' => $grupo, 'valor' => '0.00'];
+            $porNatureza[$chave]['valor'] = bcadd($porNatureza[$chave]['valor'], $valor, 2);
+            if ($grupo === 'RECEITA') {
+                $receitas = bcadd($receitas, $valor, 2);
+            } else {
+                $despesas = bcadd($despesas, $valor, 2);
+            }
+        }
+
+        $lista = array_values($porNatureza);
+        usort($lista, function (array $a, array $b): int {
+            $ordem = ['RECEITA' => 0, 'DESPESA' => 1, 'TRANSFERENCIA' => 2];
+            $ga = $ordem[$a['grupo']] ?? 9;
+            $gb = $ordem[$b['grupo']] ?? 9;
+            if ($ga !== $gb) {
+                return $ga <=> $gb;
+            }
+
+            return bccomp($b['valor'], $a['valor'], 2);
+        });
 
         $previstoReceber = (string) Titulo::query()->where('tipo', 'RECEBER')->where('status', 'ABERTO')->whereBetween('vencimento', [$de, $ate])->sum('valor');
         $previstoPagar = (string) Titulo::query()->where('tipo', 'PAGAR')->where('status', 'ABERTO')->whereBetween('vencimento', [$de, $ate])->sum('valor');
@@ -753,7 +880,7 @@ final class FinanceiroService
             'receitas' => $receitas,
             'despesas' => $despesas,
             'resultado' => bcsub($receitas, $despesas, 2),
-            'por_natureza' => array_values($porNatureza),
+            'por_natureza' => $lista,
             'fluxo' => [
                 'previsto_receber' => number_format((float) $previstoReceber, 2, '.', ''),
                 'previsto_pagar' => number_format((float) $previstoPagar, 2, '.', ''),

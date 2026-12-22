@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { ClienteCombobox } from '../components/ClienteCombobox'
 import { COBRANCA_PRAZO_OPERADOR } from '../components/CobrancaPrazoNota'
@@ -224,6 +224,41 @@ function rotuloSkuItem(it: {
 }): string {
   const parts = [it.produto_codigo, it.modelo_nome?.trim() || null, it.descricao].filter(Boolean)
   return parts.join(' — ')
+}
+
+function IconRemover() {
+  return (
+    <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden>
+      <path fill="currentColor" d="M6.4 5 5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 12 19 6.4 17.6 5 12 10.6z" />
+    </svg>
+  )
+}
+
+function AcaoIcone({
+  label,
+  onClick,
+  disabled,
+  tone = 'default',
+  children,
+}: {
+  label: string
+  onClick?: () => void
+  disabled?: boolean
+  tone?: 'default' | 'primary' | 'danger'
+  children: ReactNode
+}) {
+  return (
+    <button
+      type="button"
+      className={`nf-icon-btn${tone === 'primary' ? ' is-primary' : ''}${tone === 'danger' ? ' is-danger' : ''}`}
+      title={label}
+      aria-label={label}
+      disabled={disabled}
+      onClick={onClick}
+    >
+      {children}
+    </button>
+  )
 }
 
 /** Alinha ao backend temFreteTerceiros: "0.00" NÃO conta como frete escolhido. */
@@ -666,6 +701,10 @@ export function VendasPage() {
 
   function setItem(i: number, patch: Partial<ItemForm>) {
     setItens((prev) => prev.map((row, idx) => (idx === i ? { ...row, ...patch } : row)))
+  }
+
+  function removerItem(i: number) {
+    setItens((prev) => (prev.length <= 1 ? prev : prev.filter((_, idx) => idx !== i)))
   }
 
   const resumoForm = useMemo(() => {
@@ -1295,6 +1334,16 @@ export function VendasPage() {
                       onChange={(e) => setItem(i, { preco_unitario: e.target.value })}
                     />
                   </label>
+                  <div className="vendas-item-acoes">
+                    <AcaoIcone
+                      label={itens.length <= 1 ? 'A venda precisa de ao menos um item' : 'Remover item'}
+                      tone="danger"
+                      disabled={busy || itens.length <= 1}
+                      onClick={() => removerItem(i)}
+                    >
+                      <IconRemover />
+                    </AcaoIcone>
+                  </div>
                 </div>
 
                 {it.modo === 'ETIQUETAS' ? (
