@@ -262,4 +262,8 @@ Depois de **Confirmar saída** e antes de **Fechar a ordem**, o kit da bobina (p
 
 **Proibido:** segundo writer; consumo no fecho; MOV ao acertar o metro; layout novo de cartão.
 
+## Emenda 2026-12-22f — impressão da Ficha da OP: pé na folha 1
+
+Na impressão A4 paisagem da Ficha da OP, conteúdo operacional, conferência e pé (**Cadastrado / Última edição** + **Uso interno · Powered by TRIGGER**) fecham a folha 1, com o pé no fundo. A área útil é 198 mm; `min-height` igual a isso empurrava o pé sozinho para a página seguinte. Print: compactar só esta ficha, `min-height` com folga, pé inseparável da conferência. Artes continuam na página seguinte, sem esse rodapé e sem caixa de 198 mm cravada. Preview em cartões A4 permanece. Sem `position: fixed`. Sem alterar outras fichas, motor ou o `RegistroMetaStrip` global. A emenda 2026-12-22b cede neste ponto da impressão.
+
 Alterar esta ADR exige decisão explícita (produção + estoque + UX).

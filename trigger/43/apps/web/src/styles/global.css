@@ -11833,6 +11833,8 @@ tr.row-inactive td {
   margin-top: auto;
   break-inside: avoid;
   page-break-inside: avoid;
+  break-before: avoid;
+  page-break-before: avoid;
 }
 
 .ficha-sheet-op-chao .op-chao-folha-pe .ficha-autoria {
@@ -13605,13 +13607,75 @@ tr.row-inactive td {
     padding: 0;
   }
 
+  /*
+   * Print: área útil A4 paisagem = 198 mm. min-height igual a isso + pé
+   * com break-inside:avoid gerava página só com o rodapé. Folga + compactação.
+   */
   body.ficha-print-mode .ficha-sheet-op-chao .op-chao-folha {
-    min-height: 198mm;
+    min-height: 193mm;
+  }
+
+  body.ficha-print-mode .ficha-sheet-op-chao .ficha-masthead {
+    padding-bottom: 1.2mm;
+  }
+
+  body.ficha-print-mode .ficha-sheet-op-chao .ficha-logo {
+    height: 22px;
+  }
+
+  body.ficha-print-mode .ficha-sheet-op-chao .ficha-title-block {
+    margin-top: 1.2mm;
+    padding-bottom: 1mm;
+  }
+
+  body.ficha-print-mode .ficha-sheet-op-chao .ficha-party {
+    margin-top: 1.2mm;
+    margin-bottom: 1mm;
+    padding: 1mm 1.4mm;
+  }
+
+  body.ficha-print-mode .ficha-sheet-op-chao .op-chao-kv {
+    margin-bottom: 0.8mm;
+  }
+
+  body.ficha-print-mode .ficha-sheet-op-chao .ficha-section {
+    margin-top: 1.1mm;
+  }
+
+  body.ficha-print-mode .ficha-sheet-op-chao .ficha-section h3 {
+    margin-bottom: 0.6mm;
+  }
+
+  body.ficha-print-mode .ficha-sheet-op-chao .op-chao-hint {
+    margin-bottom: 0.6mm;
+  }
+
+  body.ficha-print-mode .ficha-sheet-op-chao .op-chao-table th,
+  body.ficha-print-mode .ficha-sheet-op-chao .op-chao-table td {
+    padding-top: 0.35mm;
+    padding-bottom: 0.35mm;
+  }
+
+  body.ficha-print-mode .ficha-sheet-op-chao .op-chao-conferencia {
+    margin-top: 1.6mm;
+    break-after: avoid;
+    page-break-after: avoid;
   }
 
   body.ficha-print-mode .ficha-sheet-op-chao .op-chao-folha-pe {
     break-inside: avoid;
     page-break-inside: avoid;
+    break-before: avoid;
+    page-break-before: avoid;
+  }
+
+  body.ficha-print-mode .ficha-sheet-op-chao .op-chao-folha-pe .ficha-autoria {
+    margin-top: 1.4mm;
+  }
+
+  body.ficha-print-mode .ficha-sheet-op-chao .op-chao-folha-pe .ficha-footer {
+    margin-top: 1.2mm;
+    padding-top: 1mm;
   }
 
   body.ficha-print-mode .ficha-sheet.ficha-sheet-produtos-gerencial {
@@ -13663,23 +13727,24 @@ tr.row-inactive td {
     break-inside: avoid;
   }
 
-  /* Artes dos modelos: nova página após a folha operacional. */
+  /* Artes dos modelos: nova página após a folha operacional. Sem 198 mm cravados. */
   body.ficha-print-mode .ficha-sheet-op-chao .op-chao-artes-pagina {
     break-before: page;
     page-break-before: always;
     margin-top: 0;
     padding-top: 0;
     border-top: 0;
-    height: 198mm;
-    min-height: 198mm;
+    height: 192mm;
+    min-height: 192mm;
   }
 
+  body.ficha-print-mode .ficha-sheet-op-chao .op-chao-artes-pagina--solo,
   body.ficha-print-mode .ficha-sheet-op-chao .op-chao-artes-pagina--grade {
-    height: 198mm;
+    height: 192mm;
   }
 
   body.ficha-print-mode .ficha-sheet-op-chao .op-chao-artes-solo-frame {
-    max-height: 175mm;
+    max-height: 170mm;
   }
 
   body.ficha-print-mode .ficha-sheet-op-chao .op-chao-artes-media,
