@@ -196,6 +196,75 @@ function TabelaAcabamento({ linhas }: { linhas: PedidoPlanilhaProducaoModeloLinh
   );
 }
 
+type ConferenciaColuna = {
+  key: string;
+  label: string;
+  className: string;
+};
+
+/** Grade de chão para preencher à mão — sem campo no motor. */
+function TabelaConferencia({
+  caption,
+  colunas,
+  variante,
+}: {
+  caption: string;
+  colunas: ConferenciaColuna[];
+  variante: 'impressao' | 'rebob';
+}) {
+  return (
+    <div className="op-chao-conferencia-bloco">
+      <p className="op-chao-conferencia-cap">{caption}</p>
+      <table
+        className={`ficha-table op-chao-table op-chao-table--conferencia${
+          variante === 'rebob' ? ' op-chao-table--conferencia-rebob' : ''
+        }`}
+      >
+        <colgroup>
+          {colunas.map((coluna) => (
+            <col key={coluna.key} className={coluna.className} />
+          ))}
+        </colgroup>
+        <thead>
+          <tr>
+            {colunas.map((coluna) => (
+              <th key={coluna.key} scope="col">
+                {coluna.label}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            {colunas.map((coluna) => (
+              <td key={coluna.key}>&nbsp;</td>
+            ))}
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+const CONFERENCIA_IMPRESSAO: ConferenciaColuna[] = [
+  { key: 'data', label: 'Data', className: 'op-chao-conf-data' },
+  { key: 'inicio', label: 'H.início', className: 'op-chao-conf-hora' },
+  { key: 'fim', label: 'H.fim', className: 'op-chao-conf-hora' },
+  { key: 'perda', label: 'Perda m', className: 'op-chao-conf-metro' },
+  { key: 'acerto', label: 'Acerto m', className: 'op-chao-conf-metro' },
+  { key: 'retorno', label: 'Ret. m', className: 'op-chao-conf-metro' },
+  { key: 'assinatura', label: 'Assinatura', className: 'op-chao-conf-ass' },
+];
+
+const CONFERENCIA_REBOBINACAO: ConferenciaColuna[] = [
+  { key: 'data', label: 'Data', className: 'op-chao-conf-data' },
+  { key: 'inicio', label: 'H.início', className: 'op-chao-conf-hora' },
+  { key: 'fim', label: 'H.fim', className: 'op-chao-conf-hora' },
+  { key: 'rolos', label: 'Rolos', className: 'op-chao-conf-qtd' },
+  { key: 'etiq', label: 'Etiq.', className: 'op-chao-conf-qtd' },
+  { key: 'assinatura', label: 'Assinatura', className: 'op-chao-conf-ass' },
+];
+
 /** Caminhada na prateleira — volume a volume; bobina em m + m². Sem coluna QR. */
 function TabelaRetirada({ linhas }: { linhas: OpFichaChaoRetiradaLinha[] }) {
   return (
@@ -366,22 +435,18 @@ export function OrdemProducaoFichaChaoSheet({
           )}
         </FichaSection>
 
-        {/* Conferência no papel — uma linha por lado; legendas embaixo. Sem campo no motor. */}
+        {/* Conferência no papel — grades para escrever à mão. Sem campo no motor. */}
         <div className="op-chao-conferencia" aria-label="Conferência de produção">
-          <div className="op-chao-conferencia-lado">
-            <span className="op-chao-conferencia-linha" aria-hidden />
-            <div className="op-chao-conferencia-legendas">
-              <strong>Data | Hora Início Fim</strong>
-              <strong>Responsável pela impressão</strong>
-            </div>
-          </div>
-          <div className="op-chao-conferencia-lado">
-            <span className="op-chao-conferencia-linha" aria-hidden />
-            <div className="op-chao-conferencia-legendas">
-              <strong>Data | Hora Início Fim</strong>
-              <strong>Responsável pela rebobinação</strong>
-            </div>
-          </div>
+          <TabelaConferencia
+            caption="Impressão · perda, acerto e retorno em metros lineares"
+            colunas={CONFERENCIA_IMPRESSAO}
+            variante="impressao"
+          />
+          <TabelaConferencia
+            caption="Rebobinação"
+            colunas={CONFERENCIA_REBOBINACAO}
+            variante="rebob"
+          />
         </div>
 
         <div className="op-chao-folha-pe">

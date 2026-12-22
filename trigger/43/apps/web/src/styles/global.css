@@ -11877,44 +11877,74 @@ tr.row-inactive td {
   }
 }
 
-/* Conferência no papel — uma linha por lado; Data | Hora Início Fim à esquerda, responsável à direita. */
+/* Conferência no papel — duas grades lado a lado, uma linha para escrever à mão. */
 .ficha-sheet-op-chao .op-chao-conferencia {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12mm;
+  grid-template-columns: 1.28fr 0.72fr;
+  gap: 4mm;
   margin-top: 3mm;
   break-inside: avoid;
 }
 
-.ficha-sheet-op-chao .op-chao-conferencia-lado {
-  display: flex;
-  flex-direction: column;
-  gap: 1mm;
+.ficha-sheet-op-chao .op-chao-conferencia-bloco {
   min-width: 0;
 }
 
-.ficha-sheet-op-chao .op-chao-conferencia-linha {
-  display: block;
-  border-bottom: 0.6pt solid var(--border-strong);
-  min-height: 12mm;
-}
-
-.ficha-sheet-op-chao .op-chao-conferencia-legendas {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 4mm;
-}
-
-.ficha-sheet-op-chao .op-chao-conferencia-legendas strong {
-  font-size: 7pt;
-  color: var(--navy-dark);
-  letter-spacing: 0.02em;
+.ficha-sheet-op-chao .op-chao-conferencia-cap {
+  margin: 0 0 1mm;
+  font-size: 6pt;
   font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--navy-dark);
 }
 
-.ficha-sheet-op-chao .op-chao-conferencia-legendas strong:last-child {
-  text-align: right;
+.ficha-sheet-op-chao .op-chao-table--conferencia {
+  table-layout: fixed;
+}
+
+.ficha-sheet-op-chao .op-chao-table--conferencia th {
+  text-align: center;
+  white-space: nowrap;
+  padding: 0.6mm 0.5mm;
+}
+
+.ficha-sheet-op-chao .op-chao-table--conferencia td {
+  height: 9.5mm;
+  padding: 0.6mm 0.5mm;
+  background: #fff;
+}
+
+.ficha-sheet-op-chao .op-chao-conf-data {
+  width: 13%;
+}
+
+.ficha-sheet-op-chao .op-chao-conf-hora {
+  width: 11%;
+}
+
+.ficha-sheet-op-chao .op-chao-conf-metro,
+.ficha-sheet-op-chao .op-chao-conf-qtd {
+  width: 12%;
+}
+
+.ficha-sheet-op-chao .op-chao-table--conferencia .op-chao-conf-ass {
+  width: 29%;
+}
+
+.ficha-sheet-op-chao .op-chao-table--conferencia-rebob .op-chao-conf-data {
+  width: 16%;
+}
+
+.ficha-sheet-op-chao .op-chao-table--conferencia-rebob .op-chao-conf-hora {
+  width: 13%;
+}
+
+.ficha-sheet-op-chao .op-chao-table--conferencia-rebob .op-chao-conf-qtd {
+  width: 14%;
+}
+
+.ficha-sheet-op-chao .op-chao-table--conferencia-rebob .op-chao-conf-ass {
+  width: 30%;
 }
 
 /*

@@ -244,4 +244,8 @@ Na Ficha da OP, **Cadastrado / Última edição** e **Uso interno · Powered by 
 
 Na faixa de conferência da Ficha da OP, o rótulo esquerdo passa a **Data | Hora Início Fim** nos dois lados. À direita, **Responsável pela impressão** permanece; **Responsável pelo acabamento** passa a **Responsável pela rebobinação**. Continua uma linha por lado, preenchimento à mão, sem campo no motor. Sem alterar a assinatura da OC nem o layout da folha. A emenda 2026-12-22 cede neste vocabulário.
 
+## Emenda 2026-12-22d — grades de conferência na Ficha da OP
+
+A faixa de conferência da Ficha da OP passa a duas grades lado a lado, para escrever à mão. Esquerda **Impressão**: Data, H.início, H.fim, Perda m, Acerto m, Ret. m, Assinatura — perda, acerto e retorno em metros lineares. Direita **Rebobinação**: Data, H.início, H.fim, Rolos, Etiq., Assinatura. Uma linha em branco por grade. Sem campo no motor. Sem alterar a assinatura da OC, o rodapé nem as artes. As emendas 2026-12-22 e 2026-12-22c cedem neste desenho.
+
 Alterar esta ADR exige decisão explícita (produção + estoque + UX).

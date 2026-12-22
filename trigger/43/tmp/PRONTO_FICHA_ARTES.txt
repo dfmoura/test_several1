@@ -1,4 +1,4 @@
-SPA: buildado (artes + saída + totais + tubete/saída no acabamento + Cliente só código/nome + conferência Data | Hora Início Fim + rebobinação + rodapé da folha 1)
+SPA: buildado (artes + saída + totais + tubete/saída no acabamento + Cliente só código/nome + grades de conferência + rodapé da folha 1)
 stage: .web-docker-context atualizado
 ensaio: database/ensaios/preparar_op_ficha_artes.php
 pronto: make pronto-ficha-chao
@@ -8,14 +8,17 @@ No HOST (Docker socket):
   make pronto-ficha-chao
 
 Login: admin@retaetiquetas.com.br / Admin@123
-Ficha: link impresso pelo script (…/ordens-producao/{id}/ficha-chao)
+Ficha: http://localhost:8043/ordens-producao/36/ficha-chao
+OP:    http://localhost:8043/ordens-producao/36
 
 Roteiro:
   Folha 1 = operacional + conferência + rodapé no pé da página
   Cliente: código — nome (sem telefone, WhatsApp, e-mail nem endereço)
   Impressão: metragem/M² por modelo (250/25 · 150/15 · 100/10) + Totais 500 / 50
   Acabamento: Tubete 3" e Saída Esquerda no fim de cada modelo
-  Conferência: uma linha por lado; embaixo Data | Hora Início Fim à esquerda e responsável à direita (impressão / rebobinação)
+  Conferência: duas grades lado a lado, uma linha em branco à mão
+    Impressão: Data · H.início · H.fim · Perda m · Acerto m · Ret. m · Assinatura
+    Rebobinação: Data · H.início · H.fim · Rolos · Etiq. · Assinatura
   Rodapé: Cadastrado / Última edição + Uso interno · Powered by TRIGGER no pé da folha 1
   Folha 2 = 3 artes em grade 2×2 (4º vazio)
   Cada imagem = nome do modelo + saída da bobina (ensaio = Esquerda)
