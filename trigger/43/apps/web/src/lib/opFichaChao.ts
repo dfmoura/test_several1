@@ -14,6 +14,7 @@ import type {
 import { formatoLabel } from '../components/FacaShapeIcon';
 import { formatDate, formatDecimalBr } from './format';
 import { descricaoFromPedidoSpec } from './orcamentoPropostaItens';
+import { etiquetasPorModeloDoItem, rateioFechado } from './pedidoFichaContrato';
 import {
   linhasComerciaisPlanilha,
   linhasProducaoPlanilhaPorModelo,
@@ -119,15 +120,69 @@ export function linhasIdentidadeChao(
   return linhasComerciaisPlanilha(pedido, [item], (it) => visualPlanilhaOf(pedido, it));
 }
 
+function somaPositiva(valores: Array<number | null | undefined>): number | null {
+  let soma = 0;
+  let algum = false;
+  for (const v of valores) {
+    if (v == null || !Number.isFinite(v) || v <= 0) continue;
+    soma += v;
+    algum = true;
+  }
+  return algum ? soma : null;
+}
+
+/**
+ * Rateio de leitura da faixa pelos mesmos pesos dos Rolos (etiquetas do modelo).
+ * Fecha no último; não recalcula R1/R2.
+ */
+function ratearFaixaPorModelo(
+  total: number | null,
+  pesos: number[],
+): Array<number | null> {
+  if (total == null || !(total > 0) || pesos.length === 0) {
+    return pesos.map(() => null);
+  }
+  return rateioFechado(total, pesos, 2);
+}
+
 /**
  * Parâmetros de máquina / produção — 1 linha por modelo.
- * Setup de faixa repete; rolos rateados (mesmo grão da planilha PED).
+ * Setup de faixa (largura, colunas, faca, saída) repete.
+ * Metragem linear e M² = fatia da faixa pelo peso de etiquetas do modelo.
+ * Planilha PED permanece com o total da faixa repetido.
  */
 export function linhasProducaoChao(
   pedido: Pedido,
   item: PedidoItem,
 ): PedidoPlanilhaProducaoModeloLinha[] {
-  return linhasProducaoPlanilhaPorModelo(pedido, [item], (it) => visualPlanilhaOf(pedido, it));
+  const linhas = linhasProducaoPlanilhaPorModelo(pedido, [item], (it) =>
+    visualPlanilhaOf(pedido, it),
+  );
+  if (linhas.length === 0) return linhas;
+
+  const pesos = etiquetasPorModeloDoItem(pedido, item).map((a) => a.etiquetas);
+  if (pesos.length !== linhas.length) return linhas;
+
+  const metragem = linhas[0]?.metragemLinear ?? null;
+  const m2 = linhas[0]?.m2 ?? null;
+  const metragens = ratearFaixaPorModelo(metragem, pesos);
+  const m2s = ratearFaixaPorModelo(m2, pesos);
+
+  return linhas.map((ln, i) => ({
+    ...ln,
+    metragemLinear: metragens[i] ?? null,
+    m2: m2s[i] ?? null,
+  }));
+}
+
+/** Totais da tabela Impressão — soma das fatias (fecha na faixa). */
+export function totaisImpressaoChao(
+  linhas: PedidoPlanilhaProducaoModeloLinha[],
+): { metragemLinear: number | null; m2: number | null } {
+  return {
+    metragemLinear: somaPositiva(linhas.map((ln) => ln.metragemLinear)),
+    m2: somaPositiva(linhas.map((ln) => ln.m2)),
+  };
 }
 
 /** Situação na retirada impressa — perda ≠ volume bom a levar. */
@@ -273,7 +328,8 @@ export function opFichaChaoMeta(): {
     titulo: 'Ficha da OP',
     docLabel: 'Impressão · rebobinação · retirada · A4 paisagem',
     secaoImpressao: 'Impressão · máquina',
-    hintImpressao: 'Largura do papel = largura × colunas de produção · 1 linha por modelo',
+    hintImpressao:
+      'Largura do papel = largura × colunas de produção · 1 linha por modelo · metragem e M² rateados · totais da faixa',
     secaoAcabamento: 'Acabamento · rebobinação',
     secaoRetirada: 'Retirada · prateleira',
     hintRetirada:

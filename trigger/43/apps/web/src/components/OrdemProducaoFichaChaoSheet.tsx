@@ -19,6 +19,7 @@ import {
   linhasRetiradaChao,
   opFichaChaoMeta,
   saidaCodigoChao,
+  totaisImpressaoChao,
   type OpFichaChaoRetiradaLinha,
 } from '../lib/opFichaChao';
 import { textoMaquinaFlexo } from '../lib/opFichaFlexo';
@@ -97,6 +98,7 @@ function TabelaIdentidade({ linhas }: { linhas: PedidoPlanilhaComercialLinha[] }
 }
 
 function TabelaImpressao({ linhas }: { linhas: PedidoPlanilhaProducaoModeloLinha[] }) {
+  const totais = totaisImpressaoChao(linhas);
   return (
     <table className="ficha-table op-chao-table op-chao-table--impressao">
       <thead>
@@ -145,6 +147,16 @@ function TabelaImpressao({ linhas }: { linhas: PedidoPlanilhaProducaoModeloLinha
           </tr>
         ))}
       </tbody>
+      {linhas.length > 0 ? (
+        <tfoot>
+          <tr className="op-chao-foot-totais">
+            <td colSpan={5}>Totais</td>
+            <td className="ficha-td-num">{fmtQtd(totais.metragemLinear)}</td>
+            <td className="ficha-td-num">{fmtQtd(totais.m2)}</td>
+            <td colSpan={7} aria-hidden="true" />
+          </tr>
+        </tfoot>
+      ) : null}
     </table>
   );
 }

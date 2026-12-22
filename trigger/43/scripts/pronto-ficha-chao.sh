@@ -53,6 +53,11 @@ if ! grep -Rql 'op-chao-artes-saida' apps/web/dist/assets/*.js 2>/dev/null; then
 else
   echo "Bundle: saída nas legendas das artes presente"
 fi
+if ! grep -Rql 'op-chao-foot-totais' apps/web/dist/assets/*.js 2>/dev/null; then
+  echo "AVISO: marcador de totais da impressão não encontrado no dist — confira o build." >&2
+else
+  echo "Bundle: totais de metragem/M² presentes"
+fi
 
 make doctor
 
@@ -68,9 +73,10 @@ Pronto 100% — Ficha da OP + artes dos modelos
 Roteiro (Ctrl+Shift+R)
   1. Abrir a Ficha (link acima)
   2. Folha 1: Identidade → Impressão → Acabamento → Retirada → assinaturas → tempo → rodapé
-  3. Folha 2: grade 2×2 com 3 artes (Maçã · Abacate · Limão) — 4º quadrante vazio
-  4. Em cada imagem: nome do modelo + saída da bobina (ensaio = Esquerda)
-  5. Imprimir (A4 paisagem) e conferir page-break após o rodapé
-  6. Opcional: OP com 1 arte só → página única centrada (sem esticar), também com a saída
+  3. Impressão: Metragem linear e M² por modelo (ensaio: 250/25 · 150/15 · 100/10) + Totais 500 / 50
+  4. Folha 2: grade 2×2 com 3 artes (Maçã · Abacate · Limão) — 4º quadrante vazio
+  5. Em cada imagem: nome do modelo + saída da bobina (ensaio = Esquerda)
+  6. Imprimir (A4 paisagem) e conferir page-break após o rodapé
+  7. Opcional: OP com 1 arte só → página única centrada (sem esticar), também com a saída
 
 EOF

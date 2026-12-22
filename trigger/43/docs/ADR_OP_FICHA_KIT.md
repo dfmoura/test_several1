@@ -216,4 +216,8 @@ Caixa deixa de nascer como linha de `materiais[]` e some da superfície do kit (
 
 **Proibido:** hide só na tela; apagar MOV/linhas já baixadas; segundo escritor.
 
+## Emenda 2026-12-21 — metragem e M² por modelo na Ficha da OP
+
+Na tabela **Impressão · máquina** da Ficha da OP (`/ficha-chao`), **Metragem linear** e **M²** passam a ser a fatia da faixa por modelo. Pesos = etiquetas de cada modelo (mesmo rateio dos Rolos). `rateioFechado` fecha no último; o `tfoot` **Totais** soma as fatias e devolve a faixa. Setup (largura do papel, colunas, faca, saída) continua repetindo. Sem recalcular R1/R2. Sem alterar a planilha PED, o kit, a coleta nem a coluna M² da Retirada (área do volume).
+
 Alterar esta ADR exige decisão explícita (produção + estoque + UX).

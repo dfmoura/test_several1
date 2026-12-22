@@ -11787,6 +11787,20 @@ tr.row-inactive td {
   white-space: nowrap;
 }
 
+.ficha-sheet-op-chao .op-chao-table--impressao tfoot .op-chao-foot-totais td {
+  font-weight: 700;
+  border-top: 0.35mm solid var(--border-strong, #c8c0c8);
+  padding-top: 0.7mm;
+  vertical-align: middle;
+}
+
+.ficha-sheet-op-chao .op-chao-table--impressao tfoot .op-chao-foot-totais td:first-child {
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-align: left;
+  white-space: nowrap;
+}
+
 .ficha-sheet-op-chao .op-chao-saida .saida-etiqueta-badge--dense {
   gap: 0.2rem;
   padding: 0.05rem 0.22rem 0.05rem 0.05rem;
