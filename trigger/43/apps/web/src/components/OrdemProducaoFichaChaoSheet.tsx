@@ -1,16 +1,12 @@
 import { useMemo } from 'react';
 import { RegistroMetaStrip } from './RegistroMetaStrip';
 import { TriggerAttribution } from './TriggerAttribution';
-import {
-  identidadeParteComercial,
-  metaLinhasParteComercial,
-} from './OrcPubParteComercial';
+import { identidadeParteComercial } from './OrcPubParteComercial';
 import { FichaKv, FichaSection } from './ProducaoFichaBlocks';
 import { SaidaEtiquetaBadge } from './SaidaEtiquetaBadge';
 import type { OrdemProducao, Pedido } from '../lib/api';
 import { BRAND } from '../lib/brand';
 import { formatDecimalBr } from '../lib/format';
-import { formatEnderecoParceiro } from '../lib/pedidoConfirmacao';
 import {
   artesModelosChao,
   itemPedidoDaOp,
@@ -36,6 +32,7 @@ import { OpFichaChaoArtesPaginas } from './OpFichaChaoArtesPaginas';
  * Ficha da OP (satélite /ficha-chao) — impressão, acabamento e retirada (A4 paisagem).
  * Satélite da ficha flexo. Confirmar saída só na tela A buscar.
  * Produção: 1 linha por modelo. Retirada: volume a volume (bobina em m + m²).
+ * Cliente: código + nome. Contato e endereço ficam nas fichas comerciais.
  */
 export type OrdemProducaoFichaChaoSheetProps = {
   ordem: OrdemProducao;
@@ -281,13 +278,6 @@ export function OrdemProducaoFichaChaoSheet({
   const clienteLead = clienteCodigo
     ? `${clienteCodigo} — ${cliente.display}`
     : cliente.display;
-  const clienteMeta = [
-    ...metaLinhasParteComercial(parceiro, { showCodigo: false, showDocumento: false }),
-    formatEnderecoParceiro(pedido?.parceiro) ?? '',
-  ]
-    .map((s) => s.trim())
-    .filter(Boolean)
-    .join(' · ');
   const produto =
     (o.pedido_item?.descricao ?? item?.descricao ?? '').trim() || 'Ordem de produção';
   const qtdePlanejada = formatDecimalBr(Number(o.qtde_planejada), 0);
@@ -327,7 +317,6 @@ export function OrdemProducaoFichaChaoSheet({
       <section className="ficha-party">
         <h3>Cliente</h3>
         <p className="ficha-party-lead">{clienteLead}</p>
-        <p className="ficha-party-meta">{clienteMeta || '—'}</p>
       </section>
 
       <div className="ficha-kv-strip op-chao-kv">

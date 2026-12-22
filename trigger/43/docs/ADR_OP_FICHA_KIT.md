@@ -224,4 +224,8 @@ Na tabela **Impressão · máquina** da Ficha da OP (`/ficha-chao`), **Metragem 
 
 Na banda **Acabamento · rebobinação**, as colunas **Tubete** e **Saída** entram no fim (depois de m/rolo). Eco do mesmo dado da Impressão (`tubete` + `SaidaEtiquetaBadge` denso). A Impressão mantém as duas colunas. Sem campo novo. Sem alterar planilha PED, kit, artes nem motor. A emenda 2026-10-29 (não repetir tubete/saída na rebobinação) cede neste ponto: o acabamento lê o próprio bloco.
 
+## Emenda 2026-12-21c — Cliente na Ficha da OP sem contato nem endereço
+
+No bloco **Cliente** da Ficha da OP (`/ficha-chao`), permanece **código — nome**. Telefone, WhatsApp, e-mail e endereço saem desta folha de chão. Contato e endereço continuam nas fichas comerciais (PED, planilha, proposta) e em **Imprimir lista**. Sem campo novo. Sem alterar API, helpers de parte comercial, kit, artes nem motor.
+
 Alterar esta ADR exige decisão explícita (produção + estoque + UX).
