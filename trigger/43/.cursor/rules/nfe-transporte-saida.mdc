@@ -17,7 +17,7 @@ Norma: `docs/ADR_NFE_TRANSPORTE_SAIDA.md`.
 
 ```
 ORC modo_entrega (+ CIF/FOB + PAR em Terceiros) → FAT (mod_frete + transportador_id) → FocusPayloadBuilder
-volumes = PaEmbalagem.caixas · ENT só ecoa
+volumes = caixas da OP (só etiqueta) · A separar (só REV) · PED pronto (misto) · ENT só ecoa
 ```
 
 ## Faça
@@ -25,7 +25,7 @@ volumes = PaEmbalagem.caixas · ENT só ecoa
 - Defaults: `RETIRAR`→9 (ou 4 = veículo próprio do destinatário) · `ENTREGA_PROPRIA`→0 sem PAR · `ENTREGA_TERCEIROS`→ snapshot ORC ou 0/1 + PAR obrigatório na emissão.
 - Pré-preencher FAT com `mod_frete` / `transportador_id` do snapshot quando presentes.
 - Transportador = PAR `papel_transportadora` (mesmo da OC/Caixa DF-e).
-- Volumes: caixas da embalagem PA (`quantidade` + `CAIXA`). Peso em kg no `vol`: líquido = m² travado × 160 g/m² (ou `gramatura_expedicao_g_m2`); bruto soma tubete e caixa. Revenda só com `peso_kg` do SKU.
+- Volumes: só etiqueta = caixas da embalagem PA; só revenda = caixas da A separar; misto = caixas do PED (`quantidade` + `CAIXA`). Peso em kg no `vol`: líquido = m² travado × 160 g/m² (ou `gramatura_expedicao_g_m2`); bruto soma tubete e caixa. Misto: tara das caixas = SKU do PED. Revenda só com `peso_kg` do SKU.
 
 ## Não faça
 

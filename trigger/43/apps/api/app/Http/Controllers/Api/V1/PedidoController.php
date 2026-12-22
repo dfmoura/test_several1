@@ -7,6 +7,7 @@ use App\Models\Empresa;
 use App\Models\Pedido;
 use App\Models\PedidoItem;
 use App\Services\Comercial\PedidoService;
+use App\Services\Estoque\PedidoCaixasPedido;
 use App\Services\Producao\OrdemProducaoService;
 use App\Services\Producao\OrdemServicoService;
 use App\Services\Producao\RastreioInsumosService;
@@ -21,6 +22,7 @@ class PedidoController extends Controller
         private readonly OrdemProducaoService $ops,
         private readonly OrdemServicoService $oss,
         private readonly RastreioInsumosService $rastreio,
+        private readonly PedidoCaixasPedido $caixasPedido,
     ) {}
 
     public function index(Request $request): JsonResponse
@@ -100,8 +102,8 @@ class PedidoController extends Controller
 
         $data = $request->validate([
             'pedido_item_id' => ['required', 'integer'],
-            'caixa_produto_id' => ['required', 'integer', 'min:1'],
-            'qtde_caixas' => ['required', 'integer', 'min:1', 'max:9999'],
+            'caixa_produto_id' => ['nullable', 'integer', 'min:1'],
+            'qtde_caixas' => ['nullable', 'integer', 'min:1', 'max:9999'],
         ]);
 
         $item = PedidoItem::query()
@@ -115,10 +117,33 @@ class PedidoController extends Controller
                 $pedido,
                 $item,
                 [],
-                (int) $data['caixa_produto_id'],
-                (int) $data['qtde_caixas'],
+                isset($data['caixa_produto_id']) ? (int) $data['caixa_produto_id'] : null,
+                isset($data['qtde_caixas']) ? (int) $data['qtde_caixas'] : null,
             ),
         ]);
+    }
+
+    public function confirmarCaixasPedido(Request $request, Pedido $pedido): JsonResponse
+    {
+        $this->authorizeCaixasPedidoWrite($request);
+        $this->assertEmpresa($pedido);
+
+        $data = $request->validate([
+            'caixa_produto_id' => ['required', 'integer', 'min:1'],
+            'qtde_caixas' => ['required', 'integer', 'min:1', 'max:9999'],
+        ]);
+
+        $this->caixasPedido->confirmar(
+            $this->empresa(),
+            $pedido,
+            (int) $data['caixa_produto_id'],
+            (int) $data['qtde_caixas'],
+        );
+
+        $dataOut = $this->pedidos->show($pedido->fresh());
+        $dataOut['rastreio'] = $this->rastreio->paraPedido($this->empresa(), $pedido);
+
+        return response()->json(['data' => $dataOut]);
     }
 
     public function atualizarPedidoCliente(Request $request, Pedido $pedido): JsonResponse
@@ -169,6 +194,14 @@ class PedidoController extends Controller
     private function authorizeWrite(Request $request): void
     {
         if (! $request->user()->can('producao.escrever')) {
+            abort(403);
+        }
+    }
+
+    private function authorizeCaixasPedidoWrite(Request $request): void
+    {
+        $user = $request->user();
+        if (! $user?->can('producao.escrever') && ! $user?->can('estoque.escrever')) {
             abort(403);
         }
     }

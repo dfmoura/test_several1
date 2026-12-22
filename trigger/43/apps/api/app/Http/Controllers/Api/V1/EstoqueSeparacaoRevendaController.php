@@ -56,8 +56,8 @@ class EstoqueSeparacaoRevendaController extends Controller
             'volumes' => ['nullable', 'array'],
             'volumes.*.lote_id' => ['required', 'integer'],
             'volumes.*.qtde' => array_merge(['required'], PadraoDecimal::rules(PadraoDecimal::SCALE_QTY, true)),
-            'caixa_produto_id' => ['required', 'integer', 'min:1'],
-            'qtde_caixas' => ['required', 'integer', 'min:1', 'max:9999'],
+            'caixa_produto_id' => ['nullable', 'integer', 'min:1'],
+            'qtde_caixas' => ['nullable', 'integer', 'min:1', 'max:9999'],
         ]);
 
         return response()->json([
@@ -65,8 +65,8 @@ class EstoqueSeparacaoRevendaController extends Controller
                 $this->empresa(),
                 $pedidoItem,
                 is_array($data['volumes'] ?? null) ? $data['volumes'] : [],
-                (int) $data['caixa_produto_id'],
-                (int) $data['qtde_caixas'],
+                isset($data['caixa_produto_id']) ? (int) $data['caixa_produto_id'] : null,
+                isset($data['qtde_caixas']) ? (int) $data['qtde_caixas'] : null,
             ),
         ]);
     }

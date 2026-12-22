@@ -162,7 +162,9 @@ export function EstoqueSeparacaoChaoPage() {
   };
 
   const nCaixas = Number.parseInt(caixas, 10);
-  const caixaPronta = Boolean(caixaSku && caixaSku.id > 0 && Number.isInteger(nCaixas) && nCaixas >= 1);
+  const misto = Boolean(detalhe?.pedido_misto);
+  const caixaPronta =
+    misto || Boolean(caixaSku && caixaSku.id > 0 && Number.isInteger(nCaixas) && nCaixas >= 1);
 
   const payloadCaixa = () => ({
     caixa_produto_id: caixaSku?.id,
@@ -181,10 +183,20 @@ export function EstoqueSeparacaoChaoPage() {
       }));
       const res = await api.post<{ data: EstoqueSeparacaoDetalhe }>(
         `/estoque/separacoes/${id}/confirmar`,
-        detalhe.produto?.controla_lote ? { volumes, ...payloadCaixa() } : payloadCaixa(),
+        detalhe.produto?.controla_lote
+          ? misto
+            ? { volumes }
+            : { volumes, ...payloadCaixa() }
+          : misto
+            ? {}
+            : payloadCaixa(),
       );
       setDetalhe(res.data);
-      setMsg('Separação confirmada. A caixa sai na NF-e oficial.');
+      setMsg(
+        misto
+          ? 'Separação confirmada. As caixas do envio se fecham no pedido, quando tudo estiver pronto.'
+          : 'Separação confirmada. A caixa sai na NF-e oficial.',
+      );
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Não foi possível confirmar.');
     } finally {
@@ -380,7 +392,20 @@ export function EstoqueSeparacaoChaoPage() {
                   </div>
                 ) : null}
 
-                {detalhe.pode_confirmar || detalhe.pode_informar_caixa ? (
+                {misto && (detalhe.pode_confirmar || detalhe.status === 'PRODUZIDO') ? (
+                  <p className="muted" style={{ marginTop: '1rem' }}>
+                    Pedido com etiqueta e revenda: aqui só se pega o volume. As caixas do envio se
+                    confirmam no pedido, cobrindo o pedido inteiro.
+                    {detalhe.pedido_id ? (
+                      <>
+                        {' '}
+                        <Link to={`/pedidos/${detalhe.pedido_id}`}>Abrir o pedido</Link>
+                      </>
+                    ) : null}
+                  </p>
+                ) : null}
+
+                {!misto && (detalhe.pode_confirmar || detalhe.pode_informar_caixa) ? (
                   <div style={{ marginTop: '1rem' }}>
                     <p className="muted" style={{ marginTop: 0 }}>
                       A caixa é escolhida aqui, antes de faturar, com a quantidade que saiu.
@@ -410,7 +435,7 @@ export function EstoqueSeparacaoChaoPage() {
                       </div>
                     </div>
                   </div>
-                ) : detalhe.separacao?.caixa_produto_codigo ? (
+                ) : !misto && detalhe.separacao?.caixa_produto_codigo ? (
                   <p className="muted" style={{ marginBottom: 0 }}>
                     Caixa {detalhe.separacao.caixa_produto_codigo}
                     {detalhe.separacao.qtde_caixas

@@ -102,6 +102,9 @@ final class CaixaExpedicao
     public function linhas(Empresa $empresa, Pedido $pedido): array
     {
         $pedido->loadMissing('itens');
+        if ((new PedidoCaixasPedido($this))->ehMisto($pedido)) {
+            return [];
+        }
         $out = [];
         foreach ($pedido->itens as $item) {
             if (! $item instanceof PedidoItem || ! $this->linhaExigeCaixa($item)) {
@@ -132,6 +135,9 @@ final class CaixaExpedicao
     public function bloqueios(Empresa $empresa, Pedido $pedido): array
     {
         $pedido->loadMissing('itens');
+        if ((new PedidoCaixasPedido($this))->ehMisto($pedido)) {
+            return [];
+        }
         $msgs = [];
         foreach ($pedido->itens as $item) {
             if (! $item instanceof PedidoItem || ! $this->linhaExigeCaixa($item)) {
@@ -160,6 +166,9 @@ final class CaixaExpedicao
     public function avisos(Empresa $empresa, Pedido $pedido): array
     {
         $pedido->loadMissing('itens');
+        if ((new PedidoCaixasPedido($this))->ehMisto($pedido)) {
+            return [];
+        }
         $msgs = [];
         foreach ($this->linhas($empresa, $pedido) as $linha) {
             $item = $pedido->itens->first(

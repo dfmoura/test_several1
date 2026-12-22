@@ -8,6 +8,7 @@ use App\Models\Pedido;
 use App\Models\PedidoItem;
 use App\Models\Produto;
 use App\Services\Estoque\CaixaExpedicao;
+use App\Services\Estoque\PedidoCaixasPedido;
 use App\Support\CaixaMedida;
 use App\Support\InsumoEscolhaRelacao;
 use App\Support\PadraoDecimal;
@@ -49,12 +50,15 @@ final class NfePesoExpedicao
     public function doPedido(Empresa $empresa, Pedido $pedido, iterable $embalagens): array
     {
         $pedido->loadMissing('itens');
-        $revenda = (new CaixaExpedicao())->linhas($empresa, $pedido);
-        $produtos = $this->produtos($empresa, $pedido, $embalagens, $revenda);
+        $caixasPedido = new PedidoCaixasPedido(new CaixaExpedicao());
+        $misto = $caixasPedido->ehMisto($pedido);
+        $linhaMisto = $caixasPedido->linha($empresa, $pedido);
+        $revenda = $misto ? [] : (new CaixaExpedicao())->linhas($empresa, $pedido);
+        $produtos = $this->produtos($empresa, $pedido, $embalagens, $revenda, $linhaMisto);
 
         return $this->calcular(
             $this->linhas($pedido, $produtos),
-            $this->embalagens($pedido, $embalagens, $produtos, $revenda),
+            $this->embalagens($pedido, $embalagens, $produtos, $revenda, $linhaMisto, $misto),
         );
     }
 
@@ -95,7 +99,7 @@ final class NfePesoExpedicao
      * @param  list<array{pedido_item_id: int, produto_id: int, qtde: int}>  $revenda
      * @return Collection<int, Produto>
      */
-    private function produtos(Empresa $empresa, Pedido $pedido, iterable $embalagens, array $revenda = []): Collection
+    private function produtos(Empresa $empresa, Pedido $pedido, iterable $embalagens, array $revenda = [], ?array $linhaMisto = null): Collection
     {
         $ids = [];
         foreach ($pedido->itens as $item) {
@@ -119,6 +123,9 @@ final class NfePesoExpedicao
             if ((int) $linha['produto_id'] > 0) {
                 $ids[] = (int) $linha['produto_id'];
             }
+        }
+        if (is_array($linhaMisto) && (int) ($linhaMisto['produto_id'] ?? 0) > 0) {
+            $ids[] = (int) $linhaMisto['produto_id'];
         }
         if ($ids === []) {
             return new Collection;
@@ -214,7 +221,7 @@ final class NfePesoExpedicao
      * @param  list<array{pedido_item_id: int, produto_id: int, qtde: int}>  $revenda
      * @return list<array<string, mixed>>
      */
-    private function embalagens(Pedido $pedido, iterable $embalagens, Collection $produtos, array $revenda = []): array
+    private function embalagens(Pedido $pedido, iterable $embalagens, Collection $produtos, array $revenda = [], ?array $linhaMisto = null, bool $misto = false): array
     {
         $out = [];
         foreach ($embalagens as $emb) {
@@ -236,7 +243,7 @@ final class NfePesoExpedicao
 
             $out[] = [
                 'qtde_bobinas' => (int) $emb->qtde_bobinas,
-                'qtde_caixas' => (int) $emb->qtde_caixas,
+                'qtde_caixas' => $misto ? 0 : (int) $emb->qtde_caixas,
                 'tubete' => (string) ($emb->tubete ?: ($espec['tubete'] ?? '')),
                 'peso_tubete_kg' => $this->atributo($tubete, ProdutoAtributos::PESO_KG),
                 'diametro_pol' => $this->textoAtributo($tubete, 'diametro_pol'),
@@ -258,6 +265,27 @@ final class NfePesoExpedicao
             $out[] = [
                 'qtde_bobinas' => 0,
                 'qtde_caixas' => (int) $linha['qtde'],
+                'tubete' => '',
+                'peso_tubete_kg' => null,
+                'diametro_pol' => null,
+                'espessura_mm' => null,
+                'comprimento_mm' => null,
+                'largura_bobina_mm' => null,
+                'peso_caixa_kg' => $this->atributo($caixa instanceof Produto ? $caixa : null, ProdutoAtributos::PESO_KG),
+                'caixa_comp_mm' => $medida[CaixaMedida::COMP] ?? null,
+                'caixa_larg_mm' => $medida[CaixaMedida::LARG] ?? null,
+                'caixa_alt_mm' => $medida[CaixaMedida::ALT] ?? null,
+            ];
+        }
+
+        if (is_array($linhaMisto)) {
+            $caixa = $produtos->get((int) $linhaMisto['produto_id']);
+            $medida = $caixa instanceof Produto
+                ? CaixaMedida::fromAtributos(is_array($caixa->atributos) ? $caixa->atributos : null)
+                : null;
+            $out[] = [
+                'qtde_bobinas' => 0,
+                'qtde_caixas' => (int) $linhaMisto['qtde'],
                 'tubete' => '',
                 'peso_tubete_kg' => null,
                 'diametro_pol' => null,

@@ -17,6 +17,7 @@ import { api, type FaturamentoPreview, type Parceiro, type Pedido } from '../lib
 import { ExpedicaoPedidoPanel } from '../components/ExpedicaoPedidoPanel';
 import { ComissaoPedidoPanel } from '../components/ComissaoPedidoPanel';
 import { PedidoItensContrato } from '../components/PedidoItensContrato';
+import { PedidoCaixasPanel } from '../components/PedidoCaixasPanel';
 import { useAuth } from '../lib/auth';
 import { onAbrirFichaClick } from '../lib/fichaNav';
 import { formatCurrency, formatDate, formatDecimalBr, formatUnitPrice } from '../lib/format';
@@ -637,6 +638,12 @@ export function PedidoDetailPage() {
             onAbrirOrdem={(itemId, necessidade) => void abrirOrdem(itemId, necessidade)}
           />
 
+          <PedidoCaixasPanel
+            pedido={pedido}
+            canWrite={hasPermission('producao.escrever') || hasPermission('estoque.escrever')}
+            onChanged={() => void load()}
+          />
+
           {preview ? (
             <div className="card" style={{ marginBottom: '1rem' }}>
               <div className="card-body">
@@ -754,15 +761,29 @@ export function PedidoDetailPage() {
                 ) : (
                   <>
                     <div className="detail-meta">
+                      {(preview.itens?.length ?? 0) > 1 ? (
+                        <div>
+                          <span>Itens</span>
+                          <strong>
+                            {preview.itens!.map((linha) => (
+                              <span key={linha.pedido_item_id} style={{ display: 'block' }}>
+                                {formatDecimalBr(linha.qtde, 0)} {linha.unidade} · {linha.descricao} ·{' '}
+                                {formatCurrency(linha.valor)}
+                              </span>
+                            ))}
+                          </strong>
+                        </div>
+                      ) : (
+                        <div>
+                          <span>Quantidade × unitário</span>
+                          <strong>
+                            {formatDecimalBr(preview.qtde_faturavel, 0)} ×{' '}
+                            {formatUnitPrice(preview.preco_unitario)}
+                          </strong>
+                        </div>
+                      )}
                       <div>
-                        <span>Quantidade × unitário</span>
-                        <strong>
-                          {formatDecimalBr(preview.qtde_faturavel, 0)} ×{' '}
-                          {formatUnitPrice(preview.preco_unitario)}
-                        </strong>
-                      </div>
-                      <div>
-                        <span>Etiquetas</span>
+                        <span>{(preview.itens?.length ?? 0) > 1 ? 'Itens' : 'Etiquetas'}</span>
                         <strong>{formatCurrency(preview.valor_itens)}</strong>
                       </div>
                       {preview.valor_matriz && Number(preview.valor_matriz) > 0 ? (
@@ -893,7 +914,10 @@ export function PedidoDetailPage() {
                         </div>
                         {preview.embalagem ? (
                           <p className="form-hint" style={{ marginBottom: 0 }}>
-                            Embalagem: {preview.embalagem.resumo}. Volumes na NF = caixas.
+                            Embalagem: {preview.embalagem.resumo}.{' '}
+                            {pedido.caixas_pedido?.misto
+                              ? 'Volumes na NF = caixas do pedido.'
+                              : 'Volumes na NF = caixas.'}
                           </p>
                         ) : (
                           <p className="form-hint" style={{ marginBottom: 0 }}>

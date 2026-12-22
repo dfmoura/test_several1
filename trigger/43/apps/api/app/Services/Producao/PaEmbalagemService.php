@@ -14,6 +14,7 @@ use App\Models\PedidoItem;
 use App\Models\Produto;
 use App\Services\Codigo\CodigoGenerator;
 use App\Services\Estoque\CaixaExpedicao;
+use App\Services\Estoque\PedidoCaixasPedido;
 use App\Services\Fiscal\NfePesoExpedicao;
 use App\Services\Fiscal\NfeVolumeNumeracao;
 use App\Support\CaixaMedida;
@@ -878,12 +879,21 @@ class PaEmbalagemService
      */
     public function volumesTransportePedido(Empresa $empresa, Pedido $pedido): array
     {
+        $pedido->loadMissing('itens');
         $confirmadas = $this->confirmadasDoPedido($empresa, $pedido);
+        $caixasPedido = new PedidoCaixasPedido(new CaixaExpedicao());
+        $misto = $caixasPedido->ehMisto($pedido);
         $caixasRev = 0;
-        foreach ((new CaixaExpedicao())->linhas($empresa, $pedido) as $linha) {
-            $caixasRev += (int) $linha['qtde'];
+        if ($misto) {
+            $linhaMisto = $caixasPedido->linha($empresa, $pedido);
+            $caixas = $linhaMisto !== null ? (int) $linhaMisto['qtde'] : 0;
+            $caixasRev = $caixas;
+        } else {
+            foreach ((new CaixaExpedicao())->linhas($empresa, $pedido) as $linha) {
+                $caixasRev += (int) $linha['qtde'];
+            }
+            $caixas = (int) $confirmadas->sum('qtde_caixas') + $caixasRev;
         }
-        $caixas = (int) $confirmadas->sum('qtde_caixas') + $caixasRev;
         $peso = (new NfePesoExpedicao())->doPedido($empresa, $pedido, $confirmadas);
 
         return [

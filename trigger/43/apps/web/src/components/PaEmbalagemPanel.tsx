@@ -41,13 +41,15 @@ type Props = {
   op: OrdemProducao;
   canWrite: boolean;
   onChanged: () => void;
+  pedidoMisto?: boolean;
+  pedidoId?: number | null;
 };
 
 /**
  * Embalagem física do PA (rolo → caixa) — ADR_PA_EMBALAGEM_BOBINA_CAIXA.
  * Só na OP concluída; não altera estoque. A sugestão do orçamento vem preenchida.
  */
-export function PaEmbalagemPanel({ op, canWrite, onChanged }: Props) {
+export function PaEmbalagemPanel({ op, canWrite, onChanged, pedidoMisto = false, pedidoId = null }: Props) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
@@ -187,10 +189,11 @@ export function PaEmbalagemPanel({ op, canWrite, onChanged }: Props) {
         <div className="form-section">
           <h3>Embalagem PA</h3>
           <p className="muted" style={{ marginTop: 0 }}>
-            Rolos reais depois da rebobinação — um modelo por rolo. A caixa é escolhida aqui, antes
-            de faturar, com a quantidade que saiu. A soma dos rolos fica igual às etiquetas boas. A
-            nota usa as caixas como volumes e mantém o preço do pedido. Esta confirmação não baixa
-            o estoque: a caixa sai quando a NF-e fica oficial, pelo custo médio.
+            Rolos reais depois da rebobinação — um modelo por rolo. A soma dos rolos fica igual às
+            etiquetas boas.{' '}
+            {pedidoMisto
+              ? 'Neste pedido misto, aqui se conferem os rolos e as caixas em que eles foram. As caixas do envio, com a revenda, se fecham no pedido quando tudo estiver pronto.'
+              : 'A caixa é escolhida aqui, antes de faturar, com a quantidade que saiu. A nota usa as caixas como volumes e mantém o preço do pedido. Esta confirmação não baixa o estoque: a caixa sai quando a NF-e fica oficial, pelo custo médio.'}
           </p>
         </div>
 
@@ -251,6 +254,11 @@ export function PaEmbalagemPanel({ op, canWrite, onChanged }: Props) {
               >
                 Imprimir etiquetas BOB/CX
               </Link>
+              {pedidoMisto && pedidoId ? (
+                <Link to={`/pedidos/${pedidoId}`} className="btn btn-secondary">
+                  Caixas do pedido
+                </Link>
+              ) : null}
             </div>
           </>
         ) : (
@@ -336,7 +344,10 @@ export function PaEmbalagemPanel({ op, canWrite, onChanged }: Props) {
             {plano ? (
               <p className="muted" style={{ marginTop: 0 }}>
                 {plano.qtde_bobinas} {plano.qtde_bobinas === 1 ? 'rolo' : 'rolos'} a partir das
-                etiquetas boas. A quantidade de caixas é a que saiu nesta ordem.
+                etiquetas boas.{' '}
+                {pedidoMisto
+                  ? 'A quantidade de caixas é a que os rolos ocuparam nesta ordem. O envio se fecha no pedido.'
+                  : 'A quantidade de caixas é a que saiu nesta ordem.'}
               </p>
             ) : null}
             {plano && emb ? (

@@ -22,7 +22,14 @@ type Props = {
  */
 export function PedidoAndamentoOperacional({ pedido }: Props) {
   const orc = pedido.orcamento;
-  const item = pedido.itens[0] ?? null;
+  const itensAtivos = (pedido.itens ?? []).filter((i) => i.status !== 'CANCELADO');
+  const item =
+    itensAtivos.find((i) => i.necessidade === 'PRODUCAO') ??
+    itensAtivos.find((i) => i.necessidade === 'SERVICO') ??
+    itensAtivos[0] ??
+    null;
+  const temRevenda = itensAtivos.some((i) => i.necessidade === 'REVENDA');
+  const misto = temRevenda && itensAtivos.some((i) => i.necessidade === 'PRODUCAO');
   const opAtiva =
     pedido.ordens_producao?.find((o) => o.status !== 'CANCELADA') ??
     pedido.ordens_producao?.[0] ??
@@ -41,7 +48,7 @@ export function PedidoAndamentoOperacional({ pedido }: Props) {
   );
 
   let ordemHint = 'Aguardando abertura';
-  if (item?.necessidade === 'REVENDA') {
+  if (item?.necessidade === 'REVENDA' && !misto) {
     ordemHint = 'Revenda — sem OP/OS';
   } else if (ordem) {
     ordemHint = '';
@@ -53,7 +60,7 @@ export function PedidoAndamentoOperacional({ pedido }: Props) {
   let matLabel = '—';
   if (isOs) {
     matLabel = 'OS — sem kit de material';
-  } else if (item?.necessidade === 'REVENDA') {
+  } else if (item?.necessidade === 'REVENDA' && !misto) {
     matLabel = 'Revenda — separação sem OP';
   } else if (!opAtiva) {
     matLabel = 'Aguardando ordem';
@@ -148,10 +155,14 @@ export function PedidoAndamentoOperacional({ pedido }: Props) {
               ) : (
                 <span className="muted">
                   {pedido.status === 'PRODUZIDO'
-                    ? 'Pronto para faturar'
-                    : item?.necessidade === 'REVENDA'
-                      ? 'Após a separação'
-                      : 'Aguardando produção'}
+                    ? pedido.apto_faturar === false && misto
+                      ? 'Falta fechar as caixas do pedido'
+                      : 'Pronto para faturar'
+                    : misto
+                      ? 'Após produzir, separar e fechar as caixas'
+                      : item?.necessidade === 'REVENDA'
+                        ? 'Após a separação'
+                        : 'Aguardando produção'}
                 </span>
               )}
             </div>

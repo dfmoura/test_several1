@@ -51,7 +51,7 @@ OP CONCLUIDA (ENTRADA_PA intacta)
 | **Saldo PA continua flat** | Writer único; Σ bobinas = `qtde_boa`; sem segundo escritor |
 | **Pós-conclusão** (não no `concluir`) | Não quebra testes/fluxo atual; embalagem é passo explícito |
 | **Sugestão do snapshot** | ORC já calculou; real confirmado no chão |
-| **FAT sem hard-block** | Legado e jobs sem caixa seguem; UI recomenda embalar |
+| **FAT sem hard-block** | Só etiqueta: legado e jobs sem caixa seguem; UI recomenda embalar. **Misto:** FAT exige embalagem PA de cada OP e as caixas do PED |
 | **NF: qCom = etiquetas** | Preço e fiscal de mercadoria; caixas em transporte + texto |
 | **ENT: volumes = caixas** | Romaneio logístico; sem MOV |
 | **QR `BOB:` / `CX:`** | Distintos de `VOL:` (MP) e `END:` (vão); mesma mídia Elgin 50×40 |
@@ -90,6 +90,7 @@ tubete / caixa_medida / saida_etiqueta ← snapshot
 - Bloco **Embalagem PA** na OP concluída (sem menu novo / sem gate de implantação nesta fase).
 - Impressão bobinas e caixas (browser print, canal Elgin existente).
 - FAT / Expedição só **ecoam** o confirmado.
+- Pedido **misto** (etiqueta + revenda): esta embalagem continua dona dos **rolos** da OP. As caixas do **envio** nascem no PED pronto (`ADR_ORC_ITEM_REVENDA`, emenda 2026-12-22).
 
 ---
 
@@ -167,10 +168,10 @@ Há casos pequenos (amostra, sem rebobinar) que emitem **por etiqueta** (`UN`).
 | Camada | Sempre | Só no documento NF |
 |--------|--------|--------------------|
 | ORC / PED / FAT / TIT / COM | etiquetas | — |
-| `SAIDA_VENDA` | etiquetas do PA + caixa EMB-CX escolhida (custo médio) | — |
+| `SAIDA_VENDA` | etiquetas do PA + caixa EMB-CX (só etiqueta: desta embalagem; misto: do PED) | — |
 | `qCom` / `uCom` | — | **RL** (default c/ embalagem) ou **UN** |
 | `infAdProd` | — | no modo RL: total UN + med/material/cores/modelo + comp; no modo UN: BOB + mesma spec + comp |
-| Volumes | caixas | intacto |
+| Volumes | caixas da OP (só etiqueta) ou do PED (misto) | intacto |
 
 Campo `faturamentos.nfe_qtde_modo` = `ROLO` | `ETIQUETA`.  
 Default no faturar: `ROLO` se houver embalagem com bobinas; senão `ETIQUETA`.  

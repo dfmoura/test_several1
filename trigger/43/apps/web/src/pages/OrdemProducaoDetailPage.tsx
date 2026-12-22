@@ -227,6 +227,11 @@ export function OrdemProducaoDetailPage() {
               op={op}
               canWrite={hasPermission('producao.escrever')}
               onChanged={() => void load()}
+              pedidoMisto={Boolean(
+                pedido?.itens.some((i) => i.necessidade === 'PRODUCAO' && i.status !== 'CANCELADO') &&
+                  pedido?.itens.some((i) => i.necessidade === 'REVENDA' && i.status !== 'CANCELADO'),
+              )}
+              pedidoId={pedido?.id ?? op.pedido?.id ?? null}
             />
           ) : null}
 

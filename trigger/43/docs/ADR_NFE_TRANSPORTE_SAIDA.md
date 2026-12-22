@@ -41,7 +41,7 @@ A condição comercial (CIF/FOB + transportadora) **nasce no ORC** quando o modo
 
 ### Volumes
 
-Fonte da quantidade: `PaEmbalagem.qtde_caixas` → `volumes[].quantidade` + `especie: CAIXA`.  
+Fonte da quantidade: só etiqueta = `PaEmbalagem.qtde_caixas`; só revenda = caixas da A separar; **misto** = `snapshot.caixas_expedicao_pedido` (`ADR_ORC_ITEM_REVENDA` emenda 2026-12-22). Sempre `volumes[].quantidade` + `especie: CAIXA`.
 Marca = nome fantasia do emitente. Numeração = faixa das caixas (`nVol`, até 60).  
 **Não** inventar placa, ANTT nem CUB.
 

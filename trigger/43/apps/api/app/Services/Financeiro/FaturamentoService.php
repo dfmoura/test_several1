@@ -51,6 +51,7 @@ class FaturamentoService
         private readonly FiscalSaidaTransporte $transporte,
         private readonly NfePaQtdeModalidade $nfeQtde,
         private readonly CaixaExpedicao $caixas,
+        private readonly \App\Services\Estoque\PedidoCaixasPedido $caixasPedido,
     ) {}
 
     /**
@@ -802,7 +803,10 @@ class FaturamentoService
         if ($podeEscolherNfeQtde && ! $embResumo) {
             $avisos[] = 'Sem embalagem PA confirmada na OP: a NF sai por etiqueta (UN), sem quantidade em bobinas (ROLO) e sem observação detalhada de med/modelo/composição. Embalar na OP antes de faturar se quiser ROLO e obs. das bobinas.';
         } elseif ($embResumo) {
-            $avisos[] = 'Embalagem: '.$embResumo['resumo'].' (volumes = caixas; escolha ROLO ou ETIQUETA na quantidade da NF).';
+            $mistoCaixas = $emp instanceof Empresa && $this->caixasPedido->ehMisto($pedido);
+            $avisos[] = $mistoCaixas
+                ? 'Embalagem: '.$embResumo['resumo'].' (rolos da etiqueta). Volumes da NF = caixas do pedido, escolha ROLO ou ETIQUETA na quantidade da NF.'
+                : 'Embalagem: '.$embResumo['resumo'].' (volumes = caixas; escolha ROLO ou ETIQUETA na quantidade da NF).';
             if ($emp) {
                 foreach ($this->embalagem->confirmadasDoPedido($emp, $pedido) as $embPa) {
                     if ($this->nfeQtde->bobinasHeterogeneas($embPa)) {
@@ -818,7 +822,11 @@ class FaturamentoService
                 $avisos[] = $transpPreview['aviso'];
             }
             $bloqueios = array_merge($bloqueios, $this->caixas->bloqueios($emp, $pedido));
+            $bloqueios = array_merge($bloqueios, $this->caixasPedido->bloqueios($emp, $pedido));
             foreach ($this->caixas->avisos($emp, $pedido) as $avisoCaixa) {
+                $avisos[] = $avisoCaixa;
+            }
+            foreach ($this->caixasPedido->avisos($emp, $pedido) as $avisoCaixa) {
                 $avisos[] = $avisoCaixa;
             }
         }

@@ -12,6 +12,7 @@ use App\Models\Produto;
 use App\Services\Codigo\CodigoGenerator;
 use App\Services\Calendario\DiasUteisService;
 use App\Services\Estoque\CaixaExpedicao;
+use App\Services\Estoque\PedidoCaixasPedido;
 use App\Services\Financeiro\AdiantamentoService;
 use App\Services\Fiscal\EmissaoFiscalService;
 use App\Support\CatalogoServicoSaida;
@@ -35,6 +36,7 @@ class PedidoService
         private readonly DiasUteisService $diasUteis,
         private readonly OrcamentoContatoFicha $contatoFicha,
         private readonly CaixaExpedicao $caixas,
+        private readonly PedidoCaixasPedido $caixasPedido,
         private readonly EmissaoFiscalService $emissao,
         private readonly FamiliaFiscalPaResolver $familiaFiscalPa,
     ) {}
@@ -152,8 +154,8 @@ class PedidoService
         Pedido $pedido,
         PedidoItem $item,
         array $volumesMarcados,
-        int $caixaProdutoId,
-        int $qtdeCaixas,
+        ?int $caixaProdutoId = null,
+        ?int $qtdeCaixas = null,
     ): array
     {
         if ($pedido->empresa_id !== $empresa->id || $item->pedido_id !== $pedido->id) {
@@ -178,9 +180,13 @@ class PedidoService
             ]);
         }
 
-        $caixa = $this->caixaDaRevenda($empresa, $caixaProdutoId, $qtdeCaixas);
+        $misto = $this->caixasPedido->ehMisto($pedido);
+        $caixa = null;
+        if (! $misto) {
+            $caixa = $this->caixaDaRevenda($empresa, (int) $caixaProdutoId, (int) $qtdeCaixas);
+        }
 
-        return DB::transaction(function () use ($pedido, $item, $volumesMarcados, $caixa, $qtdeCaixas) {
+        return DB::transaction(function () use ($pedido, $item, $volumesMarcados, $caixa, $qtdeCaixas, $misto) {
             $qtde = PadraoDecimal::roundHalfUp((string) $item->qtde_pedida, PadraoDecimal::SCALE_QTY);
             if (bccomp($qtde, '0', PadraoDecimal::SCALE_QTY) <= 0) {
                 throw ValidationException::withMessages([
@@ -207,9 +213,11 @@ class PedidoService
                 'qtde' => $qtde,
                 'em' => now()->toIso8601String(),
                 'volumes' => array_values($volumesMarcados),
-                'caixa_produto_id' => $caixa->id,
-                'qtde_caixas' => $qtdeCaixas,
             ];
+            if (! $misto && $caixa instanceof Produto) {
+                $registro['caixa_produto_id'] = $caixa->id;
+                $registro['qtde_caixas'] = $qtdeCaixas;
+            }
             $snap['separacao_revenda'] = $registro;
             $porItem = is_array($snap['separacoes_revenda'] ?? null) ? $snap['separacoes_revenda'] : [];
             $porItem[(string) $item->id] = $registro;
@@ -253,6 +261,11 @@ class PedidoService
         if ($item->necessidade !== PedidoItem::NEC_REVENDA) {
             throw ValidationException::withMessages([
                 'pedido_item_id' => ['Só item de revenda leva caixa nesta separação.'],
+            ]);
+        }
+        if ($this->caixasPedido->ehMisto($pedido)) {
+            throw ValidationException::withMessages([
+                'pedido' => ['Pedido misto: as caixas do envio se confirmam no pedido, depois que tudo estiver pronto.'],
             ]);
         }
         if ($item->status !== PedidoItem::STATUS_PRODUZIDO) {
@@ -619,6 +632,15 @@ class PedidoService
             $out['valor_desconto'] = DescontoDocumento::doPedido($p);
             $out['pode_editar_pedido_cliente'] = $this->podeEditarPedidoCliente($p);
             $out['pode_editar_desconto'] = $this->podeEditarDesconto($p);
+            $empCaixa = $p->relationLoaded('empresa') && $p->empresa
+                ? $p->empresa
+                : Empresa::query()->find($p->empresa_id);
+            $out['caixas_pedido'] = $empCaixa instanceof Empresa
+                ? $this->caixasPedido->toOut($empCaixa, $p)
+                : null;
+            if ($out['apto_faturar'] && $empCaixa instanceof Empresa && $this->caixasPedido->ehMisto($p)) {
+                $out['apto_faturar'] = $this->caixasPedido->bloqueios($empCaixa, $p) === [];
+            }
             $out['criado_por'] = Pedido::userStampFrom($p->criador);
             $out['atualizado_por'] = Pedido::userStampFrom($p->atualizador);
             $out['empresa'] = $this->empresaComercialOut($p);

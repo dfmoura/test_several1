@@ -25,6 +25,7 @@ class EstoqueSeparacaoRevendaService
         private readonly PedidoService $pedidos,
         private readonly EstoqueVolumeService $volumes,
         private readonly CaixaExpedicao $caixas,
+        private readonly PedidoCaixasPedido $caixasPedido,
     ) {}
 
     /**
@@ -106,8 +107,8 @@ class EstoqueSeparacaoRevendaService
         Empresa $empresa,
         PedidoItem $item,
         array $volumes,
-        int $caixaProdutoId,
-        int $qtdeCaixas,
+        ?int $caixaProdutoId,
+        ?int $qtdeCaixas,
     ): array {
         $item = $this->itemDaEmpresa($empresa, $item);
         $pedido = $item->pedido;
@@ -251,7 +252,9 @@ class EstoqueSeparacaoRevendaService
         $pode = $item->status === PedidoItem::STATUS_PENDENTE
             && $pedido
             && in_array($pedido->status, Pedido::STATUSES_ABRE_ORDEM, true);
-        $podeCaixa = $item->status === PedidoItem::STATUS_PRODUZIDO
+        $misto = $pedido instanceof Pedido && $this->caixasPedido->ehMisto($pedido);
+        $podeCaixa = ! $misto
+            && $item->status === PedidoItem::STATUS_PRODUZIDO
             && $pedido
             && $pedido->status !== Pedido::STATUS_CANCELADO
             && ! $this->caixas->notaOficial($empresa, (int) $pedido->id);
@@ -271,6 +274,8 @@ class EstoqueSeparacaoRevendaService
             'status' => $item->status,
             'pode_confirmar' => $pode,
             'pode_informar_caixa' => $podeCaixa,
+            'pedido_misto' => $misto,
+            'caixas_no_pedido' => $misto,
             'produto' => $produto ? [
                 'id' => $produto->id,
                 'codigo' => $produto->codigo,

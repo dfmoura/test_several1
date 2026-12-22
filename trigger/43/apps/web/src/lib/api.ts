@@ -2861,6 +2861,18 @@ export type Pedido = {
     qtde_executada: string | null;
   }>;
   snapshot?: Record<string, unknown> | null;
+  /** Pedido misto: caixas do envio no PED pronto. Null se não for misto. */
+  caixas_pedido?: {
+    misto: boolean;
+    pode_confirmar: boolean;
+    faltas: string[];
+    confirmada: boolean;
+    caixa_produto_id: number | null;
+    caixa_produto_codigo: string | null;
+    caixa_produto_descricao: string | null;
+    qtde_caixas: number | null;
+    em: string | null;
+  } | null;
   apto_faturar?: boolean;
   faturamento?: {
     id: number;
@@ -3816,6 +3828,8 @@ export type EstoqueSeparacaoDetalhe = {
   status: string;
   pode_confirmar: boolean;
   pode_informar_caixa: boolean;
+  pedido_misto?: boolean;
+  caixas_no_pedido?: boolean;
   produto: {
     id: number;
     codigo: string;

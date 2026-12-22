@@ -27,7 +27,9 @@ Revenda é **posição do ORC**, não quarto `tipo_operacao`. Cabeçalho permane
 
 ```
 só REV:   ORC → PED LIBERADO → Estoque · A separar → PRODUZIDO → FAT → ENT
-misto:    linhas PRODUCAO → OP → A buscar; linhas REVENDA → A separar
+misto:    linhas PRODUCAO → OP → A buscar → Embalagem PA (rolos);
+          linhas REVENDA → A separar (só pegar o volume);
+          PED pronto → caixas do pedido (uma vez) → FAT → ENT
           PED PRODUZIDO só quando todas as linhas prontas
 ```
 
@@ -62,7 +64,8 @@ QR = leitura (scan marca; humano confirma) — mesmo contrato de `ADR_PRODUCAO_C
 - Só-REV: zero chrome de fábrica (sem faca/escada de artes). A cotação é comercial: produto, quantidade e unitário na mesma linha.
 - PED: CTA **Separar no estoque** / **Ficha de separação** → `/estoque/separacoes/:pedidoItem`; sem OP/OS.  
 - Chão: Estoque · **A separar** — cabeçalho da ficha do item (valores) e formulário de faixa do orçamento para acrescentar ou remover volumes já conhecidos (e ler QR). Sem busca no estoque. Sem debitar.
-- Na mesma confirmação: SKU `EMB-CX` ativo da EMP e quantidade de caixas (≥ 1). Sem os dois, a separação não confirma e o faturamento não abre. Linha já separada ainda pode registrar a caixa até a NF-e oficial. A baixa da caixa é o mesmo `SAIDA_VENDA` da nota, pelo custo médio. Volumes da NF somam essa quantidade com as caixas da etiqueta. Sem OP, sem bobina e sem herdar a caixa do PA.
+- Só-REV, na mesma confirmação: SKU `EMB-CX` ativo da EMP e quantidade de caixas (≥ 1). Sem os dois, a separação não confirma e o faturamento não abre. Linha já separada ainda pode registrar a caixa até a NF-e oficial. A baixa da caixa é o mesmo `SAIDA_VENDA` da nota, pelo custo médio. Sem OP e sem bobina.
+- Misto (etiqueta + revenda no mesmo PED): A separar só pega e confere o volume. A caixa do envio não nasce nesta porta. Norma: emenda 2026-12-22 abaixo.
 
 ## Emenda 2026-12-21 — N produtos de revenda no mesmo ORC
 
@@ -103,4 +106,27 @@ No misto, Composição e Guia espelham as guias do formulário/detalhe: seletor 
 
 ## Emenda 2026-10-19 — caixa antes de faturar
 
-A revenda sai em caixa, como a etiqueta. A escolha (SKU `EMB-CX` + quantidade) nasce em **A separar**, no snapshot `separacoes_revenda`, e trava o faturamento enquanto faltar. Não reutiliza `pa_embalagens` nem bobina. Confirmar não move saldo. A NF-e oficial baixa a caixa no mesmo `SAIDA_VENDA`. Volumes da nota somam etiqueta e revenda. Embalagem de etiqueta sem SKU, já confirmada, segue só com aviso.
+A revenda sai em caixa, como a etiqueta. No pedido **só-REV**, a escolha (SKU `EMB-CX` + quantidade) nasce em **A separar**, no snapshot `separacoes_revenda`, e trava o faturamento enquanto faltar. Não reutiliza `pa_embalagens` nem bobina. Confirmar não move saldo. A NF-e oficial baixa a caixa no mesmo `SAIDA_VENDA`. Embalagem de etiqueta sem SKU, já confirmada, segue só com aviso.
+
+## Emenda 2026-12-22 — pedido misto: caixas do pedido pronto
+
+No chão, o pedido misto sai junto: a revenda já está no estoque, a etiqueta sai da OP, e as caixas cobrem o **pedido inteiro**. Somar caixa da OP com caixa da A separar conta volume a mais quando a revenda entra na caixa da etiqueta, e impede o total real quando a revenda pede caixa extra.
+
+| Caso | Dono das caixas do envio | Volumes da NF / baixa `EMB-CX` |
+|------|--------------------------|--------------------------------|
+| Só etiqueta | Embalagem PA de cada OP | Σ `pa_embalagens.qtde_caixas` |
+| Só revenda | A separar, por linha | Σ `separacoes_revenda` |
+| Misto | **PED**, depois que todas as linhas estão prontas | Só `snapshot.caixas_expedicao_pedido` |
+
+| Gesto | Misto |
+|-------|--------|
+| A separar | Volumes + local + QR. Sem SKU de caixa. Item `PRODUZIDO`. Sem MOV. |
+| Embalagem PA | Continua na OP: rolos, `BOB:`/`CX:`, caixas em que os **rolos** foram. `caixas ≤ rolos` permanece. |
+| Caixas do pedido | SKU `EMB-CX` + quantidade real do envio (≥ 1). Superfície no PED. Sem menu novo. Sem MOV. |
+| FAT | Trava enquanto faltar essa confirmação. Embalagem PA da etiqueta no misto também trava: o pedido só fecha caixa com os rolos já conferidos. |
+| NF / ENT / peso | Volumes = quantidade do PED. Tara das caixas = essa quantidade × SKU do PED. Tubete continua das bobinas. |
+| Legado | Misto já faturado no modelo antigo (soma) permanece. Misto ainda sem NF passa a confirmar no PED. |
+
+Quem confirma: `producao.escrever` ou `estoque.escrever`. Editável até a NF-e oficial.
+
+**Proibido nesta emenda:** OP de revenda; fundir A separar com A buscar ou expedição; gravar revenda em `pa_embalagens`; segundo escritor; somar de novo as caixas da OP e da A separar no misto confirmado.

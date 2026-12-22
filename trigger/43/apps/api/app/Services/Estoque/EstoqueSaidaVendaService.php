@@ -35,6 +35,7 @@ class EstoqueSaidaVendaService
         private readonly EstoqueCongelamento $congelamento,
         private readonly CodigoGenerator $codigos,
         private readonly CaixaExpedicao $caixas,
+        private readonly PedidoCaixasPedido $caixasPedido,
     ) {}
 
     /**
@@ -343,8 +344,13 @@ class EstoqueSaidaVendaService
             ->orderBy('id')
             ->get(['id', 'ordem_producao_id', 'pedido_item_id', 'caixa_produto_id', 'qtde_caixas']);
 
-        $revenda = $this->caixas->linhas($empresa, $pedido);
-        if ($embalagens->isEmpty() && $revenda === []) {
+        $misto = $this->caixasPedido->ehMisto($pedido);
+        $linhaMisto = $misto ? $this->caixasPedido->linha($empresa, $pedido) : null;
+        $revenda = $misto ? [] : $this->caixas->linhas($empresa, $pedido);
+        if ($misto) {
+            $embalagens = collect();
+        }
+        if ($embalagens->isEmpty() && $revenda === [] && $linhaMisto === null) {
             return [];
         }
 
@@ -395,6 +401,20 @@ class EstoqueSaidaVendaService
                     PadraoDecimal::SCALE_QTY
                 );
             }
+        }
+
+        if ($linhaMisto !== null) {
+            $pid = (int) $linhaMisto['produto_id'];
+            $qtde = PadraoDecimal::roundHalfUp((string) $linhaMisto['qtde'], PadraoDecimal::SCALE_QTY);
+            $acc[$pid] = [
+                'qtde' => isset($acc[$pid])
+                    ? PadraoDecimal::roundHalfUp(
+                        bcadd($acc[$pid]['qtde'], $qtde, PadraoDecimal::SCALE_QTY + 4),
+                        PadraoDecimal::SCALE_QTY
+                    )
+                    : $qtde,
+                'pedido_item_id' => $acc[$pid]['pedido_item_id'] ?? null,
+            ];
         }
 
         if ($acc === []) {
