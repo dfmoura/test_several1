@@ -11822,7 +11822,7 @@ tr.row-inactive td {
   margin-top: 2mm;
 }
 
-/* Conferência no papel — mesma linha; cada lado abre com data/hora. Só à mão. */
+/* Conferência no papel — uma linha por lado; Data/hora à esquerda, responsável à direita. */
 .ficha-sheet-op-chao .op-chao-conferencia {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -11834,46 +11834,32 @@ tr.row-inactive td {
 .ficha-sheet-op-chao .op-chao-conferencia-lado {
   display: flex;
   flex-direction: column;
-  gap: 2.2mm;
+  gap: 1mm;
   min-width: 0;
-}
-
-.ficha-sheet-op-chao .op-chao-conferencia-tempo {
-  display: flex;
-  flex-direction: column;
-  gap: 0.6mm;
-}
-
-.ficha-sheet-op-chao .op-chao-conferencia-tempo strong,
-.ficha-sheet-op-chao .op-chao-conferencia-assinatura strong {
-  font-size: 7pt;
-  color: var(--navy-dark);
-  letter-spacing: 0.02em;
 }
 
 .ficha-sheet-op-chao .op-chao-conferencia-linha {
   display: block;
   border-bottom: 0.6pt solid var(--border-strong);
-  min-height: 7mm;
+  min-height: 12mm;
 }
 
-.ficha-sheet-op-chao .op-chao-conferencia-assinatura {
+.ficha-sheet-op-chao .op-chao-conferencia-legendas {
   display: flex;
-  flex-direction: column;
-  gap: 0.6mm;
-  min-height: 16mm;
-  justify-content: flex-end;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 4mm;
 }
 
-.ficha-sheet-op-chao .op-chao-conferencia-assinatura-linha {
-  display: block;
-  border-top: 0.6pt solid var(--border-strong);
-  margin-bottom: 1mm;
+.ficha-sheet-op-chao .op-chao-conferencia-legendas strong {
+  font-size: 7pt;
+  color: var(--navy-dark);
+  letter-spacing: 0.02em;
+  font-weight: 700;
 }
 
-.ficha-sheet-op-chao .op-chao-conferencia-assinatura span {
-  font-size: 6.25pt;
-  color: var(--text-muted);
+.ficha-sheet-op-chao .op-chao-conferencia-legendas strong:last-child {
+  text-align: right;
 }
 
 /*

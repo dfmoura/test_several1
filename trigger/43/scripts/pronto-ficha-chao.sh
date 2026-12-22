@@ -68,10 +68,10 @@ if grep -q 'ficha-party-meta' apps/web/src/components/OrdemProducaoFichaChaoShee
 else
   echo "Fonte: Cliente da Ficha da OP só com código e nome"
 fi
-if ! grep -Rql 'op-chao-conferencia' apps/web/dist/assets/*.js 2>/dev/null; then
-  echo "AVISO: marcador da conferência (data/hora + assinatura) não encontrado no dist — confira o build." >&2
+if ! grep -Rql 'op-chao-conferencia-legendas' apps/web/dist/assets/*.js 2>/dev/null; then
+  echo "AVISO: marcador da conferência em linha única não encontrado no dist — confira o build." >&2
 else
-  echo "Bundle: conferência numa faixa (data/hora + assinatura) presente"
+  echo "Bundle: conferência em linha única (Data/hora + responsável) presente"
 fi
 
 make doctor
@@ -88,7 +88,7 @@ Pronto 100% — Ficha da OP + artes dos modelos
 Roteiro (Ctrl+Shift+R)
   1. Abrir a Ficha (link acima)
   2. Folha 1: Cliente (código — nome, sem telefone/WhatsApp/e-mail/endereço) → Identidade → Impressão → Acabamento → Retirada → conferência → rodapé
-  2b. Conferência numa faixa: esquerda Data/hora inicial + Responsável pela impressão; direita Data/hora final + Responsável pelo acabamento
+  2b. Conferência: uma linha por lado; embaixo, Data/hora à esquerda e o responsável à direita (impressão / acabamento)
   3. Impressão: Metragem linear e M² por modelo (ensaio: 250/25 · 150/15 · 100/10) + Totais 500 / 50
   4. Acabamento: no fim, Tubete 3" e Saída Esquerda em cada modelo
   5. Folha 2: grade 2×2 com 3 artes (Maçã · Abacate · Limão) — 4º quadrante vazio

@@ -365,28 +365,20 @@ export function OrdemProducaoFichaChaoSheet({
         )}
       </FichaSection>
 
-      {/* Conferência no papel — cada lado abre com data/hora. Sem campo no motor. */}
+      {/* Conferência no papel — uma linha por lado; legendas embaixo. Sem campo no motor. */}
       <div className="op-chao-conferencia" aria-label="Conferência de produção">
         <div className="op-chao-conferencia-lado">
-          <div className="op-chao-conferencia-tempo">
-            <strong>Data/hora inicial</strong>
-            <span className="op-chao-conferencia-linha" aria-hidden />
-          </div>
-          <div className="op-chao-conferencia-assinatura">
-            <span className="op-chao-conferencia-assinatura-linha" aria-hidden />
+          <span className="op-chao-conferencia-linha" aria-hidden />
+          <div className="op-chao-conferencia-legendas">
+            <strong>Data/hora</strong>
             <strong>Responsável pela impressão</strong>
-            <span>Nome</span>
           </div>
         </div>
         <div className="op-chao-conferencia-lado">
-          <div className="op-chao-conferencia-tempo">
-            <strong>Data/hora final</strong>
-            <span className="op-chao-conferencia-linha" aria-hidden />
-          </div>
-          <div className="op-chao-conferencia-assinatura">
-            <span className="op-chao-conferencia-assinatura-linha" aria-hidden />
+          <span className="op-chao-conferencia-linha" aria-hidden />
+          <div className="op-chao-conferencia-legendas">
+            <strong>Data/hora</strong>
             <strong>Responsável pelo acabamento</strong>
-            <span>Nome</span>
           </div>
         </div>
       </div>
