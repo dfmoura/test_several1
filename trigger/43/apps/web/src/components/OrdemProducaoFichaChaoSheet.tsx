@@ -18,6 +18,7 @@ import {
   linhasProducaoChao,
   linhasRetiradaChao,
   opFichaChaoMeta,
+  saidaCodigoChao,
   type OpFichaChaoRetiradaLinha,
 } from '../lib/opFichaChao';
 import { textoMaquinaFlexo } from '../lib/opFichaFlexo';
@@ -248,6 +249,7 @@ export function OrdemProducaoFichaChaoSheet({
   );
   const retirada = useMemo(() => linhasRetiradaChao(o), [o]);
   const artes = useMemo(() => artesModelosChao(pedido, item), [pedido, item]);
+  const saidaCodigo = useMemo(() => saidaCodigoChao(pedido, item), [pedido, item]);
   const spec = pedido && item ? specOperacional(pedido, item) : {};
   const maquina = textoMaquinaFlexo(spec);
   const pedCodigo = o.pedido?.codigo ?? pedido?.codigo ?? '—';
@@ -398,7 +400,7 @@ export function OrdemProducaoFichaChaoSheet({
       </footer>
 
       {/* Página seguinte: artes dos modelos (só se houver arquivo). Folha operacional intacta. */}
-      <OpFichaChaoArtesPaginas artes={artes} />
+      <OpFichaChaoArtesPaginas artes={artes} saidaCodigo={saidaCodigo} />
     </article>
   );
 }

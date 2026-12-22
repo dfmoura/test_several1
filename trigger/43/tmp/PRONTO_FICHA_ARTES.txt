@@ -1,4 +1,4 @@
-SPA: buildado (op-chao-artes-pagina no dist)
+SPA: buildado (op-chao-artes-pagina + op-chao-artes-saida no dist)
 stage: .web-docker-context atualizado
 ensaio: database/ensaios/preparar_op_ficha_artes.php
 pronto: make pronto-ficha-chao
@@ -13,4 +13,5 @@ Ficha: link impresso pelo script (…/ordens-producao/{id}/ficha-chao)
 Roteiro:
   Folha 1 = operacional + assinaturas
   Folha 2 = 3 artes em grade 2×2 (4º vazio)
+  Cada imagem = nome do modelo + saída da bobina (ensaio = Esquerda)
   Ctrl+Shift+R antes de abrir

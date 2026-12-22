@@ -11899,6 +11899,17 @@ tr.row-inactive td {
   visibility: hidden;
 }
 
+.ficha-sheet-op-chao .op-chao-artes-legenda {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 1.2mm 2.2mm;
+  flex: 0 0 auto;
+  max-width: 100%;
+  min-width: 0;
+}
+
 .ficha-sheet-op-chao .op-chao-artes-nome {
   margin: 0;
   font-size: 7pt;
@@ -11907,6 +11918,23 @@ tr.row-inactive td {
   text-align: center;
   color: var(--text, #1a1a1a);
   flex: 0 0 auto;
+}
+
+.ficha-sheet-op-chao .op-chao-artes-saida.saida-etiqueta-badge--dense {
+  gap: 0.2rem;
+  padding: 0.05rem 0.22rem 0.05rem 0.05rem;
+  max-width: 100%;
+}
+
+.ficha-sheet-op-chao .op-chao-artes-saida.saida-etiqueta-badge--dense .saida-etiqueta-badge__img {
+  width: 4.2mm;
+  height: 4.6mm;
+  border-radius: 1px;
+}
+
+.ficha-sheet-op-chao .op-chao-artes-saida.saida-etiqueta-badge--dense .saida-etiqueta-badge__text {
+  font-size: 6pt;
+  line-height: 1.1;
 }
 
 .ficha-sheet-op-chao .op-chao-artes-frame {
@@ -13524,7 +13552,9 @@ tr.row-inactive td {
   }
 
   body.ficha-print-mode .ficha-sheet-op-chao .op-chao-artes-media,
-  body.ficha-print-mode .ficha-sheet-op-chao .op-chao-artes-svg-host > svg {
+  body.ficha-print-mode .ficha-sheet-op-chao .op-chao-artes-svg-host > svg,
+  body.ficha-print-mode .ficha-sheet-op-chao .op-chao-artes-saida.saida-etiqueta-badge--dense,
+  body.ficha-print-mode .ficha-sheet-op-chao .op-chao-artes-saida .saida-etiqueta-badge__img {
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }

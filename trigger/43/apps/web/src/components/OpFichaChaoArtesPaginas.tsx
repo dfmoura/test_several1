@@ -5,11 +5,14 @@ import {
   type ResolvedArte,
 } from '../lib/arteModeloResolve';
 import type { OpFichaChaoArteLinha } from '../lib/opFichaChao';
+import { isSaidaEtiqueta, type SaidaEtiquetaCodigo } from '../lib/saidaEtiqueta';
+import { SaidaEtiquetaBadge } from './SaidaEtiquetaBadge';
 
 /**
  * Páginas de arte após a folha operacional da Ficha da OP.
  * 1 arte → página única, proporcional e centralizada.
  * 2+ → grade 2×2 (até 4 por página); sem arte → não renderiza.
+ * Cada imagem ecoa a saída da bobina do item (mesmo badge da folha operacional).
  */
 
 type ResolvedSlot = {
@@ -73,19 +76,42 @@ function ArteVisual({
   );
 }
 
+function ArteLegenda({
+  nome,
+  saidaCodigo,
+}: {
+  nome: string;
+  saidaCodigo: SaidaEtiquetaCodigo | null;
+}) {
+  return (
+    <div className="op-chao-artes-legenda">
+      <p className="op-chao-artes-nome">{nome}</p>
+      {saidaCodigo && isSaidaEtiqueta(saidaCodigo) ? (
+        <SaidaEtiquetaBadge
+          code={saidaCodigo}
+          variant="dense"
+          className="op-chao-artes-saida"
+        />
+      ) : null}
+    </div>
+  );
+}
+
 function ArteCell({
   slot,
   loaded,
+  saidaCodigo,
 }: {
   slot: ResolvedSlot | null;
   loaded: boolean;
+  saidaCodigo: SaidaEtiquetaCodigo | null;
 }) {
   if (!slot) {
     return <div className="op-chao-artes-cell op-chao-artes-cell--vazio" aria-hidden />;
   }
   return (
     <div className="op-chao-artes-cell">
-      <p className="op-chao-artes-nome">{slot.nome}</p>
+      <ArteLegenda nome={slot.nome} saidaCodigo={saidaCodigo} />
       <div className="op-chao-artes-frame">
         {!loaded ? null : slot.resolved ? (
           <ArteVisual resolved={slot.resolved} nome={slot.nome} className="op-chao-artes-media" />
@@ -97,7 +123,13 @@ function ArteCell({
   );
 }
 
-export function OpFichaChaoArtesPaginas({ artes }: { artes: OpFichaChaoArteLinha[] }) {
+export function OpFichaChaoArtesPaginas({
+  artes,
+  saidaCodigo = null,
+}: {
+  artes: OpFichaChaoArteLinha[];
+  saidaCodigo?: SaidaEtiquetaCodigo | null;
+}) {
   const [slots, setSlots] = useState<ResolvedSlot[]>([]);
   const signature = useMemo(
     () => artes.map((a) => `${a.key}|${a.arteUrl}`).join('\n'),
@@ -165,7 +197,7 @@ export function OpFichaChaoArtesPaginas({ artes }: { artes: OpFichaChaoArteLinha
         className="op-chao-artes-pagina op-chao-artes-pagina--solo"
         aria-label={`Arte do modelo ${slot.nome}`}
       >
-        <p className="op-chao-artes-nome">{slot.nome}</p>
+        <ArteLegenda nome={slot.nome} saidaCodigo={saidaCodigo} />
         <div className="op-chao-artes-solo-frame">{renderMedia(slot)}</div>
       </section>
     );
@@ -193,6 +225,7 @@ export function OpFichaChaoArtesPaginas({ artes }: { artes: OpFichaChaoArteLinha
                 key={slot?.key ?? `vazio-${pageIndex}-${i}`}
                 slot={slot}
                 loaded={loaded}
+                saidaCodigo={saidaCodigo}
               />
             ))}
           </section>

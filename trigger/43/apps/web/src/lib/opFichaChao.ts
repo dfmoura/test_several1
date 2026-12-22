@@ -34,7 +34,11 @@ import {
 } from './producaoPick';
 import { modelosDoSnap, snapInput, specOperacional } from './producaoFicha';
 import { opKitEstado, opKitNome, opKitOnde } from './producaoUi';
-import { saidaEtiquetaLabelCurto } from './saidaEtiqueta';
+import {
+  isSaidaEtiqueta,
+  saidaEtiquetaLabelCurto,
+  type SaidaEtiquetaCodigo,
+} from './saidaEtiqueta';
 
 /** Arte visual do modelo para a página seguinte da Ficha da OP (só as que têm arquivo). */
 export type OpFichaChaoArteLinha = {
@@ -64,6 +68,20 @@ export function artesModelosChao(
       nome: m.nome,
       arteUrl: (m.arte_url ?? '').trim(),
     }));
+}
+
+/**
+ * Saída da bobina do item da OP — enum canônico, spec operacional.
+ * Vale para todos os modelos da mesma OP (campo do item, não da arte).
+ */
+export function saidaCodigoChao(
+  pedido: Pedido | null | undefined,
+  item: PedidoItem | null | undefined,
+): SaidaEtiquetaCodigo | null {
+  if (!pedido || !item) return null;
+  const spec = specOperacional(pedido, item);
+  const raw = String(spec.saida_etiqueta ?? '').trim();
+  return isSaidaEtiqueta(raw) ? raw : null;
 }
 
 export function itemPedidoDaOp(
