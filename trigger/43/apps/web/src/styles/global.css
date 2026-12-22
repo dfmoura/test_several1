@@ -11822,6 +11822,23 @@ tr.row-inactive td {
   margin-top: 2mm;
 }
 
+/* Folha 1 = página A4 paisagem; autoria + uso interno fecham o pé. Artes ficam fora. */
+.ficha-sheet-op-chao .op-chao-folha {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(210mm - 11mm);
+}
+
+.ficha-sheet-op-chao .op-chao-folha-pe {
+  margin-top: auto;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+.ficha-sheet-op-chao .op-chao-folha-pe .ficha-autoria {
+  margin-top: 3mm;
+}
+
 /* Conferência no papel — uma linha por lado; Data/hora à esquerda, responsável à direita. */
 .ficha-sheet-op-chao .op-chao-conferencia {
   display: grid;
@@ -13510,6 +13527,15 @@ tr.row-inactive td {
     width: auto;
     max-width: none;
     padding: 0;
+  }
+
+  body.ficha-print-mode .ficha-sheet-op-chao .op-chao-folha {
+    min-height: 198mm;
+  }
+
+  body.ficha-print-mode .ficha-sheet-op-chao .op-chao-folha-pe {
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
 
   body.ficha-print-mode .ficha-sheet.ficha-sheet-produtos-gerencial {

@@ -236,4 +236,8 @@ Na Ficha da OP, data/hora e assinatura passam a uma faixa só, duas colunas. Cad
 
 A faixa de conferência fica com **uma linha por lado**. Embaixo da linha, à esquerda **Data/hora** e à direita o responsável (**impressão** / **acabamento**). Sem empilhar data e assinatura. Sem campo no motor. Sem alterar a assinatura da OC. A emenda 2026-12-21d cede neste desenho.
 
+## Emenda 2026-12-22b — rodapé da folha operacional da Ficha da OP
+
+Na Ficha da OP, **Cadastrado / Última edição** e **Uso interno · Powered by TRIGGER** formam o pé da folha 1. A folha operacional usa `min-height` da A4 paisagem; o pé desce com `margin-top: auto`. Sem `position: fixed`. Sem altura fixa. Artes continuam na página seguinte, sem repetir esse rodapé. Sem alterar outras fichas nem o `RegistroMetaStrip` global.
+
 Alterar esta ADR exige decisão explícita (produção + estoque + UX).

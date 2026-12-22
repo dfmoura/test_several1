@@ -287,122 +287,126 @@ export function OrdemProducaoFichaChaoSheet({
       className="ficha-sheet ped-ficha ficha-sheet-op-chao ficha-sheet-op-chao--unificada"
       aria-label={`${meta.titulo} da ordem ${o.codigo}`}
     >
-      <header className="ficha-masthead">
-        <div className="ficha-masthead-brand">
-          <img src={BRAND.licensee.logo} alt={BRAND.licensee.logoAlt} className="ficha-logo" />
-          <div>
-            <strong className="ficha-org">{empresaNome}</strong>
-            <span className="ficha-doc-label">{meta.docLabel}</span>
+      <div className="op-chao-folha">
+        <header className="ficha-masthead">
+          <div className="ficha-masthead-brand">
+            <img src={BRAND.licensee.logo} alt={BRAND.licensee.logoAlt} className="ficha-logo" />
+            <div>
+              <strong className="ficha-org">{empresaNome}</strong>
+              <span className="ficha-doc-label">{meta.docLabel}</span>
+            </div>
+          </div>
+          <div className="ficha-masthead-id">
+            <span className="ficha-doc-code">{o.codigo}</span>
+            <span className="ficha-doc-when">{formatDateTimeBr(emitidoEm)}</span>
+          </div>
+        </header>
+
+        <div className="ficha-title-block">
+          <div className="ficha-title-main">
+            <h2 className="ficha-razao">{meta.titulo}</h2>
+          </div>
+          <div className="ficha-title-meta">
+            <span className={`ficha-chip ${opChipClass(o.status)}`.trim()}>
+              {opStatusLabel(o.status)}
+            </span>
+            {maquina ? <span className="ficha-chip ficha-op-maquina">{maquina}</span> : null}
+            <span className="ficha-chip ficha-chip-muted">{pedCodigo}</span>
           </div>
         </div>
-        <div className="ficha-masthead-id">
-          <span className="ficha-doc-code">{o.codigo}</span>
-          <span className="ficha-doc-when">{formatDateTimeBr(emitidoEm)}</span>
+
+        <section className="ficha-party">
+          <h3>Cliente</h3>
+          <p className="ficha-party-lead">{clienteLead}</p>
+        </section>
+
+        <div className="ficha-kv-strip op-chao-kv">
+          <FichaKv label="Pedido" value={pedCodigo} />
+          <FichaKv label="Qtde planejada" value={qtdePlanejada} />
+          <FichaKv label="Produto" value={produto} />
         </div>
-      </header>
 
-      <div className="ficha-title-block">
-        <div className="ficha-title-main">
-          <h2 className="ficha-razao">{meta.titulo}</h2>
-        </div>
-        <div className="ficha-title-meta">
-          <span className={`ficha-chip ${opChipClass(o.status)}`.trim()}>
-            {opStatusLabel(o.status)}
-          </span>
-          {maquina ? <span className="ficha-chip ficha-op-maquina">{maquina}</span> : null}
-          <span className="ficha-chip ficha-chip-muted">{pedCodigo}</span>
-        </div>
-      </div>
+        <FichaSection title="Identidade do item">
+          {identidade.length === 0 ? (
+            <p className="ficha-empty">
+              Sem especificação do item do pedido para montar a identidade.
+            </p>
+          ) : (
+            <TabelaIdentidade linhas={identidade} />
+          )}
+        </FichaSection>
 
-      <section className="ficha-party">
-        <h3>Cliente</h3>
-        <p className="ficha-party-lead">{clienteLead}</p>
-      </section>
+        <FichaSection title={meta.secaoImpressao}>
+          <p className="op-chao-hint">{meta.hintImpressao}</p>
+          {producao.length === 0 ? (
+            <p className="ficha-empty">
+              Sem especificação do item do pedido para montar os parâmetros de chão.
+            </p>
+          ) : (
+            <TabelaImpressao linhas={producao} />
+          )}
+        </FichaSection>
 
-      <div className="ficha-kv-strip op-chao-kv">
-        <FichaKv label="Pedido" value={pedCodigo} />
-        <FichaKv label="Qtde planejada" value={qtdePlanejada} />
-        <FichaKv label="Produto" value={produto} />
-      </div>
+        <FichaSection title={meta.secaoAcabamento}>
+          {producao.length === 0 ? (
+            <p className="ficha-empty">
+              Sem especificação do item do pedido para montar a rebobinação.
+            </p>
+          ) : (
+            <TabelaAcabamento linhas={producao} />
+          )}
+        </FichaSection>
 
-      <FichaSection title="Identidade do item">
-        {identidade.length === 0 ? (
-          <p className="ficha-empty">
-            Sem especificação do item do pedido para montar a identidade.
-          </p>
-        ) : (
-          <TabelaIdentidade linhas={identidade} />
-        )}
-      </FichaSection>
+        <FichaSection title={meta.secaoRetirada}>
+          <p className="op-chao-hint">{meta.hintRetirada}</p>
+          {retirada.length === 0 ? (
+            <p className="ficha-empty">Sem kit nesta ordem — nada a buscar na prateleira.</p>
+          ) : (
+            <TabelaRetirada linhas={retirada} />
+          )}
+        </FichaSection>
 
-      <FichaSection title={meta.secaoImpressao}>
-        <p className="op-chao-hint">{meta.hintImpressao}</p>
-        {producao.length === 0 ? (
-          <p className="ficha-empty">
-            Sem especificação do item do pedido para montar os parâmetros de chão.
-          </p>
-        ) : (
-          <TabelaImpressao linhas={producao} />
-        )}
-      </FichaSection>
-
-      <FichaSection title={meta.secaoAcabamento}>
-        {producao.length === 0 ? (
-          <p className="ficha-empty">
-            Sem especificação do item do pedido para montar a rebobinação.
-          </p>
-        ) : (
-          <TabelaAcabamento linhas={producao} />
-        )}
-      </FichaSection>
-
-      <FichaSection title={meta.secaoRetirada}>
-        <p className="op-chao-hint">{meta.hintRetirada}</p>
-        {retirada.length === 0 ? (
-          <p className="ficha-empty">Sem kit nesta ordem — nada a buscar na prateleira.</p>
-        ) : (
-          <TabelaRetirada linhas={retirada} />
-        )}
-      </FichaSection>
-
-      {/* Conferência no papel — uma linha por lado; legendas embaixo. Sem campo no motor. */}
-      <div className="op-chao-conferencia" aria-label="Conferência de produção">
-        <div className="op-chao-conferencia-lado">
-          <span className="op-chao-conferencia-linha" aria-hidden />
-          <div className="op-chao-conferencia-legendas">
-            <strong>Data/hora</strong>
-            <strong>Responsável pela impressão</strong>
+        {/* Conferência no papel — uma linha por lado; legendas embaixo. Sem campo no motor. */}
+        <div className="op-chao-conferencia" aria-label="Conferência de produção">
+          <div className="op-chao-conferencia-lado">
+            <span className="op-chao-conferencia-linha" aria-hidden />
+            <div className="op-chao-conferencia-legendas">
+              <strong>Data/hora</strong>
+              <strong>Responsável pela impressão</strong>
+            </div>
+          </div>
+          <div className="op-chao-conferencia-lado">
+            <span className="op-chao-conferencia-linha" aria-hidden />
+            <div className="op-chao-conferencia-legendas">
+              <strong>Data/hora</strong>
+              <strong>Responsável pelo acabamento</strong>
+            </div>
           </div>
         </div>
-        <div className="op-chao-conferencia-lado">
-          <span className="op-chao-conferencia-linha" aria-hidden />
-          <div className="op-chao-conferencia-legendas">
-            <strong>Data/hora</strong>
-            <strong>Responsável pelo acabamento</strong>
-          </div>
+
+        <div className="op-chao-folha-pe">
+          <RegistroMetaStrip
+            registro={{
+              criado_por: o.criado_por,
+              atualizado_por: o.atualizado_por ?? o.criado_por,
+              created_at: o.created_at,
+              updated_at: o.updated_at ?? o.created_at,
+            }}
+            className="ficha-autoria"
+          />
+
+          <footer className="ficha-footer">
+            <span>
+              Uso interno · {o.codigo} · ficha da OP · emitido por {emitidoPor}
+            </span>
+            <TriggerAttribution
+              variant="print"
+              className="ficha-powered"
+              logoClassName="ficha-trigger"
+            />
+          </footer>
         </div>
       </div>
-
-      <RegistroMetaStrip
-        registro={{
-          criado_por: o.criado_por,
-          atualizado_por: o.atualizado_por ?? o.criado_por,
-          created_at: o.created_at,
-          updated_at: o.updated_at ?? o.created_at,
-        }}
-        className="ficha-autoria"
-      />
-
-      <footer className="ficha-footer">
-        <span>
-          Uso interno · {o.codigo} · ficha da OP · emitido por {emitidoPor}
-        </span>
-        <TriggerAttribution
-          variant="print"
-          className="ficha-powered"
-          logoClassName="ficha-trigger"
-        />
-      </footer>
 
       {/* Página seguinte: artes dos modelos (só se houver arquivo). Folha operacional intacta. */}
       <OpFichaChaoArtesPaginas artes={artes} saidaCodigo={saidaCodigo} />

@@ -73,6 +73,11 @@ if ! grep -Rql 'op-chao-conferencia-legendas' apps/web/dist/assets/*.js 2>/dev/n
 else
   echo "Bundle: conferência em linha única (Data/hora + responsável) presente"
 fi
+if ! grep -Rql 'op-chao-folha-pe' apps/web/dist/assets/*.js 2>/dev/null; then
+  echo "AVISO: marcador do rodapé da folha 1 não encontrado no dist — confira o build." >&2
+else
+  echo "Bundle: rodapé da folha 1 (autoria + uso interno) presente"
+fi
 
 make doctor
 
@@ -89,11 +94,12 @@ Roteiro (Ctrl+Shift+R)
   1. Abrir a Ficha (link acima)
   2. Folha 1: Cliente (código — nome, sem telefone/WhatsApp/e-mail/endereço) → Identidade → Impressão → Acabamento → Retirada → conferência → rodapé
   2b. Conferência: uma linha por lado; embaixo, Data/hora à esquerda e o responsável à direita (impressão / acabamento)
+  2c. Rodapé da folha 1: Cadastrado / Última edição + Uso interno · Powered by TRIGGER no pé da página; artes só na folha seguinte
   3. Impressão: Metragem linear e M² por modelo (ensaio: 250/25 · 150/15 · 100/10) + Totais 500 / 50
   4. Acabamento: no fim, Tubete 3" e Saída Esquerda em cada modelo
   5. Folha 2: grade 2×2 com 3 artes (Maçã · Abacate · Limão) — 4º quadrante vazio
   6. Em cada imagem: nome do modelo + saída da bobina (ensaio = Esquerda)
-  7. Imprimir (A4 paisagem) e conferir page-break após o rodapé
+  7. Imprimir (A4 paisagem): rodapé no pé da folha 1; page-break; artes na página seguinte
   8. Opcional: OP com 1 arte só → página única centrada (sem esticar), também com a saída
   9. Opcional: Imprimir lista e Ficha do pedido ainda mostram contato e endereço
 
