@@ -240,4 +240,8 @@ A faixa de conferência fica com **uma linha por lado**. Embaixo da linha, à es
 
 Na Ficha da OP, **Cadastrado / Última edição** e **Uso interno · Powered by TRIGGER** formam o pé da folha 1. A folha operacional usa `min-height` da A4 paisagem; o pé desce com `margin-top: auto`. No preview, folha 1 e cada página de artes são cartões A4 separados. Sem `position: fixed`. Sem altura fixa no conteúdo. Artes continuam na página seguinte, sem repetir esse rodapé. Sem alterar outras fichas nem o `RegistroMetaStrip` global.
 
+## Emenda 2026-12-22c — rótulos da conferência na Ficha da OP
+
+Na faixa de conferência da Ficha da OP, o rótulo esquerdo passa a **Data | Hora Início Fim** nos dois lados. À direita, **Responsável pela impressão** permanece; **Responsável pelo acabamento** passa a **Responsável pela rebobinação**. Continua uma linha por lado, preenchimento à mão, sem campo no motor. Sem alterar a assinatura da OC nem o layout da folha. A emenda 2026-12-22 cede neste vocabulário.
+
 Alterar esta ADR exige decisão explícita (produção + estoque + UX).

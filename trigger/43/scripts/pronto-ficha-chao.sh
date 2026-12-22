@@ -71,7 +71,17 @@ fi
 if ! grep -Rql 'op-chao-conferencia-legendas' apps/web/dist/assets/*.js 2>/dev/null; then
   echo "AVISO: marcador da conferência em linha única não encontrado no dist — confira o build." >&2
 else
-  echo "Bundle: conferência em linha única (Data/hora + responsável) presente"
+  echo "Bundle: conferência em linha única presente"
+fi
+if ! grep -Rql 'Data | Hora Início Fim' apps/web/dist/assets/*.js 2>/dev/null; then
+  echo "AVISO: rótulo Data | Hora Início Fim não encontrado no dist — confira o build." >&2
+else
+  echo "Bundle: conferência com Data | Hora Início Fim presente"
+fi
+if ! grep -Rql 'Responsável pela rebobinação' apps/web/dist/assets/*.js 2>/dev/null; then
+  echo "AVISO: rótulo Responsável pela rebobinação não encontrado no dist — confira o build." >&2
+else
+  echo "Bundle: Responsável pela rebobinação presente"
 fi
 if ! grep -Rql 'op-chao-folha-pe' apps/web/dist/assets/*.js 2>/dev/null; then
   echo "AVISO: marcador do rodapé da folha 1 não encontrado no dist — confira o build." >&2
@@ -93,7 +103,7 @@ Pronto 100% — Ficha da OP + artes dos modelos
 Roteiro (Ctrl+Shift+R)
   1. Abrir a Ficha (link acima)
   2. Folha 1: Cliente (código — nome, sem telefone/WhatsApp/e-mail/endereço) → Identidade → Impressão → Acabamento → Retirada → conferência → rodapé
-  2b. Conferência: uma linha por lado; embaixo, Data/hora à esquerda e o responsável à direita (impressão / acabamento)
+  2b. Conferência: uma linha por lado; embaixo, Data | Hora Início Fim à esquerda e o responsável à direita (impressão / rebobinação)
   2c. Rodapé da folha 1: Cadastrado / Última edição + Uso interno · Powered by TRIGGER no pé da página; artes só na folha seguinte
   3. Impressão: Metragem linear e M² por modelo (ensaio: 250/25 · 150/15 · 100/10) + Totais 500 / 50
   4. Acabamento: no fim, Tubete 3" e Saída Esquerda em cada modelo

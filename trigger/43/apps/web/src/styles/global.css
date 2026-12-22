@@ -11877,7 +11877,7 @@ tr.row-inactive td {
   }
 }
 
-/* Conferência no papel — uma linha por lado; Data/hora à esquerda, responsável à direita. */
+/* Conferência no papel — uma linha por lado; Data | Hora Início Fim à esquerda, responsável à direita. */
 .ficha-sheet-op-chao .op-chao-conferencia {
   display: grid;
   grid-template-columns: 1fr 1fr;

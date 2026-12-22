@@ -371,15 +371,15 @@ export function OrdemProducaoFichaChaoSheet({
           <div className="op-chao-conferencia-lado">
             <span className="op-chao-conferencia-linha" aria-hidden />
             <div className="op-chao-conferencia-legendas">
-              <strong>Data/hora</strong>
+              <strong>Data | Hora Início Fim</strong>
               <strong>Responsável pela impressão</strong>
             </div>
           </div>
           <div className="op-chao-conferencia-lado">
             <span className="op-chao-conferencia-linha" aria-hidden />
             <div className="op-chao-conferencia-legendas">
-              <strong>Data/hora</strong>
-              <strong>Responsável pelo acabamento</strong>
+              <strong>Data | Hora Início Fim</strong>
+              <strong>Responsável pela rebobinação</strong>
             </div>
           </div>
         </div>
