@@ -11839,6 +11839,44 @@ tr.row-inactive td {
   margin-top: 3mm;
 }
 
+/*
+ * Preview: cada folha é uma A4. Sem isto, o rodapé cola na conferência
+ * e as artes sobem na mesma folha branca — deixa de ser pé de página.
+ */
+@media screen {
+  .ficha-sheet.ficha-sheet-op-chao {
+    background: transparent;
+    box-shadow: none;
+    padding: 0;
+  }
+
+  .ficha-sheet-op-chao .op-chao-folha,
+  .ficha-sheet-op-chao .op-chao-artes-pagina {
+    background: #fff;
+    box-shadow: var(--shadow-lg);
+    box-sizing: border-box;
+    width: 100%;
+    padding: 6mm 7mm 5mm;
+  }
+
+  .ficha-sheet-op-chao .op-chao-folha {
+    min-height: 210mm;
+  }
+
+  .ficha-sheet-op-chao .op-chao-artes-pagina {
+    min-height: 210mm;
+    height: 210mm;
+    margin-top: 8mm;
+    padding-top: 6mm;
+    border-top: 0;
+  }
+
+  .ficha-sheet-op-chao .op-chao-artes-pagina--solo,
+  .ficha-sheet-op-chao .op-chao-artes-pagina--grade {
+    height: 210mm;
+  }
+}
+
 /* Conferência no papel — uma linha por lado; Data/hora à esquerda, responsável à direita. */
 .ficha-sheet-op-chao .op-chao-conferencia {
   display: grid;
@@ -11920,6 +11958,14 @@ tr.row-inactive td {
   grid-template-rows: 1fr 1fr;
   gap: 3mm;
   height: 180mm;
+}
+
+@media screen {
+  .ficha-sheet-op-chao .op-chao-artes-pagina--solo,
+  .ficha-sheet-op-chao .op-chao-artes-pagina--grade {
+    height: 210mm;
+    min-height: 210mm;
+  }
 }
 
 .ficha-sheet-op-chao .op-chao-artes-cell {

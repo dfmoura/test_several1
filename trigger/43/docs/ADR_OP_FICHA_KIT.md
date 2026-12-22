@@ -238,6 +238,6 @@ A faixa de conferência fica com **uma linha por lado**. Embaixo da linha, à es
 
 ## Emenda 2026-12-22b — rodapé da folha operacional da Ficha da OP
 
-Na Ficha da OP, **Cadastrado / Última edição** e **Uso interno · Powered by TRIGGER** formam o pé da folha 1. A folha operacional usa `min-height` da A4 paisagem; o pé desce com `margin-top: auto`. Sem `position: fixed`. Sem altura fixa. Artes continuam na página seguinte, sem repetir esse rodapé. Sem alterar outras fichas nem o `RegistroMetaStrip` global.
+Na Ficha da OP, **Cadastrado / Última edição** e **Uso interno · Powered by TRIGGER** formam o pé da folha 1. A folha operacional usa `min-height` da A4 paisagem; o pé desce com `margin-top: auto`. No preview, folha 1 e cada página de artes são cartões A4 separados. Sem `position: fixed`. Sem altura fixa no conteúdo. Artes continuam na página seguinte, sem repetir esse rodapé. Sem alterar outras fichas nem o `RegistroMetaStrip` global.
 
 Alterar esta ADR exige decisão explícita (produção + estoque + UX).
