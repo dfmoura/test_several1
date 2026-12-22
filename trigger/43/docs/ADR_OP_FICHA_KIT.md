@@ -220,4 +220,8 @@ Caixa deixa de nascer como linha de `materiais[]` e some da superfície do kit (
 
 Na tabela **Impressão · máquina** da Ficha da OP (`/ficha-chao`), **Metragem linear** e **M²** passam a ser a fatia da faixa por modelo. Pesos = etiquetas de cada modelo (mesmo rateio dos Rolos). `rateioFechado` fecha no último; o `tfoot` **Totais** soma as fatias e devolve a faixa. Setup (largura do papel, colunas, faca, saída) continua repetindo. Sem recalcular R1/R2. Sem alterar a planilha PED, o kit, a coleta nem a coluna M² da Retirada (área do volume).
 
+## Emenda 2026-12-21b — tubete e saída no Acabamento da Ficha da OP
+
+Na banda **Acabamento · rebobinação**, as colunas **Tubete** e **Saída** entram no fim (depois de m/rolo). Eco do mesmo dado da Impressão (`tubete` + `SaidaEtiquetaBadge` denso). A Impressão mantém as duas colunas. Sem campo novo. Sem alterar planilha PED, kit, artes nem motor. A emenda 2026-10-29 (não repetir tubete/saída na rebobinação) cede neste ponto: o acabamento lê o próprio bloco.
+
 Alterar esta ADR exige decisão explícita (produção + estoque + UX).

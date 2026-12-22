@@ -11992,7 +11992,7 @@ tr.row-inactive td {
   color: var(--text-muted, #5a6570);
 }
 
-/* Banda de rebobinação enxuta (só exclusivos) — não estica a página. */
+/* Banda de rebobinação enxuta — não estica a página. Tubete/saída no fim. */
 .ficha-sheet-op-chao--unificada .op-chao-table--acabamento {
   width: auto;
   max-width: 100%;
@@ -12001,6 +12001,14 @@ tr.row-inactive td {
 .ficha-sheet-op-chao--unificada .op-chao-table--acabamento th,
 .ficha-sheet-op-chao--unificada .op-chao-table--acabamento td {
   min-width: 28mm;
+}
+
+.ficha-sheet-op-chao--unificada .op-chao-table--acabamento .op-chao-acab-tubete {
+  min-width: 16mm;
+}
+
+.ficha-sheet-op-chao--unificada .op-chao-table--acabamento .op-chao-acab-saida {
+  min-width: 22mm;
 }
 
 /* Retirada · prateleira — Local/Volume âncoras da caminhada. */

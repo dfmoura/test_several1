@@ -58,6 +58,11 @@ if ! grep -Rql 'op-chao-foot-totais' apps/web/dist/assets/*.js 2>/dev/null; then
 else
   echo "Bundle: totais de metragem/M² presentes"
 fi
+if ! grep -Rql 'op-chao-acab-saida' apps/web/dist/assets/*.js 2>/dev/null; then
+  echo "AVISO: marcador de tubete/saída no acabamento não encontrado no dist — confira o build." >&2
+else
+  echo "Bundle: tubete e saída no acabamento presentes"
+fi
 
 make doctor
 
@@ -74,9 +79,10 @@ Roteiro (Ctrl+Shift+R)
   1. Abrir a Ficha (link acima)
   2. Folha 1: Identidade → Impressão → Acabamento → Retirada → assinaturas → tempo → rodapé
   3. Impressão: Metragem linear e M² por modelo (ensaio: 250/25 · 150/15 · 100/10) + Totais 500 / 50
-  4. Folha 2: grade 2×2 com 3 artes (Maçã · Abacate · Limão) — 4º quadrante vazio
-  5. Em cada imagem: nome do modelo + saída da bobina (ensaio = Esquerda)
-  6. Imprimir (A4 paisagem) e conferir page-break após o rodapé
-  7. Opcional: OP com 1 arte só → página única centrada (sem esticar), também com a saída
+  4. Acabamento: no fim, Tubete 3" e Saída Esquerda em cada modelo
+  5. Folha 2: grade 2×2 com 3 artes (Maçã · Abacate · Limão) — 4º quadrante vazio
+  6. Em cada imagem: nome do modelo + saída da bobina (ensaio = Esquerda)
+  7. Imprimir (A4 paisagem) e conferir page-break após o rodapé
+  8. Opcional: OP com 1 arte só → página única centrada (sem esticar), também com a saída
 
 EOF

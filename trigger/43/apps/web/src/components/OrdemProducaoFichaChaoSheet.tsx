@@ -161,7 +161,7 @@ function TabelaImpressao({ linhas }: { linhas: PedidoPlanilhaProducaoModeloLinha
   );
 }
 
-/** Só exclusivos de rebobinação — metragem/acabamento/tubete/saída ficam na impressão. */
+/** Rebobinação + tubete/saída no fim — o acabamento lê o próprio bloco. */
 function TabelaAcabamento({ linhas }: { linhas: PedidoPlanilhaProducaoModeloLinha[] }) {
   return (
     <table className="ficha-table op-chao-table op-chao-table--acabamento">
@@ -172,6 +172,8 @@ function TabelaAcabamento({ linhas }: { linhas: PedidoPlanilhaProducaoModeloLinh
           <th className="ficha-td-num">Qdade etiquetas p/ rolo</th>
           <th className="ficha-td-num">Qdade de rolos</th>
           <th className="ficha-td-num">Qdade metros / rolo</th>
+          <th className="op-chao-acab-tubete">Tubete</th>
+          <th className="op-chao-acab-saida">Saída</th>
         </tr>
       </thead>
       <tbody>
@@ -182,6 +184,14 @@ function TabelaAcabamento({ linhas }: { linhas: PedidoPlanilhaProducaoModeloLinh
             <td className="ficha-td-num">{fmtQtd(ln.etiqPorRolo)}</td>
             <td className="ficha-td-num">{fmtQtd(ln.rolos)}</td>
             <td className="ficha-td-num">{fmtQtd(ln.metrosPorRolo)}</td>
+            <td className="op-chao-acab-tubete">{dashCell(ln.tubete)}</td>
+            <td className="op-chao-saida op-chao-acab-saida">
+              {ln.saidaCodigo && isSaidaEtiqueta(ln.saidaCodigo) ? (
+                <SaidaEtiquetaBadge code={ln.saidaCodigo} variant="dense" />
+              ) : (
+                '—'
+              )}
+            </td>
           </tr>
         ))}
       </tbody>

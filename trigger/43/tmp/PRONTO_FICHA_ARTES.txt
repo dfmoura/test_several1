@@ -1,4 +1,4 @@
-SPA: buildado (op-chao-artes-pagina + op-chao-artes-saida + op-chao-foot-totais no dist)
+SPA: buildado (artes + saída + totais + tubete/saída no acabamento)
 stage: .web-docker-context atualizado
 ensaio: database/ensaios/preparar_op_ficha_artes.php
 pronto: make pronto-ficha-chao
@@ -13,6 +13,7 @@ Ficha: link impresso pelo script (…/ordens-producao/{id}/ficha-chao)
 Roteiro:
   Folha 1 = operacional + assinaturas
   Impressão: metragem/M² por modelo (250/25 · 150/15 · 100/10) + Totais 500 / 50
+  Acabamento: Tubete 3" e Saída Esquerda no fim de cada modelo
   Folha 2 = 3 artes em grade 2×2 (4º vazio)
   Cada imagem = nome do modelo + saída da bobina (ensaio = Esquerda)
   Ctrl+Shift+R antes de abrir
