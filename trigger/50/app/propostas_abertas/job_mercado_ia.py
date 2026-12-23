@@ -2,8 +2,9 @@
 
 Reutiliza ``analise_preco.executar_busca_mercado`` (mesma rotina do botão
 no detalhe de Propostas abertas). Processa apenas itens que ainda **não**
-têm análise IA com status ``ok``. Cadência conservadora entre itens.
-Falha em um item não interrompe a fila. Mutex com jobs CNPJ e QSA.
+têm análise IA com status ``ok``. Fila pelo prazo PNCP mais curto.
+Cadência conservadora entre itens. Falha em um item não interrompe a fila.
+Mutex com jobs CNPJ e QSA.
 """
 
 from __future__ import annotations
@@ -20,6 +21,10 @@ from app.propostas_abertas.service import listar_itens_materiais_propostas_abert
 
 _lock = threading.Lock()
 _cancel = False
+_thread: threading.Thread | None = None
+
+# Teto absoluto por execução (Lightsail). O orçamento real da noite é MAX_SEC.
+_LIMITE_SEGURANCA = 500
 
 status: dict[str, Any] = {
     "running": False,
@@ -56,10 +61,11 @@ def status_publico() -> dict[str, Any]:
 
 def orcamento_job_mercado_ia() -> dict[str, Any]:
     lim = max(0, int(getattr(app_config, "MERCADO_IA_JOB_LIMIT", 0) or 0))
+    teto = max(0.0, float(getattr(app_config, "MERCADO_IA_JOB_MAX_SEC", 0) or 0))
     return {
         "habilitado": lim > 0,
         "limit": lim,
-        "max_sec": max(0.0, float(getattr(app_config, "MERCADO_IA_JOB_MAX_SEC", 0) or 0)),
+        "max_sec": teto,
         "intervalo_sec": max(
             0.0, float(getattr(app_config, "MERCADO_IA_LOTE_INTERVALO_SEC", 0) or 0)
         ),
@@ -67,6 +73,8 @@ def orcamento_job_mercado_ia() -> dict[str, Any]:
             1,
             int(getattr(app_config, "MERCADO_IA_JOB_MANUAL_DEFAULT_LIMIT", 20) or 20),
         ),
+        # Com teto de tempo, a noite drena a fila até MAX_SEC (LIMIT só liga a fase).
+        "modo_noturno": "tempo" if lim > 0 and teto > 0 else ("lote" if lim > 0 else "off"),
     }
 
 
@@ -81,46 +89,25 @@ def pedir_cancelamento() -> dict[str, Any]:
         return {"ok": True, "mensagem": "Cancelamento solicitado"}
 
 
-def iniciar_e_executar(
-    *,
-    limit: int | None = None,
-    max_sec: float | None = None,
-) -> dict[str, Any]:
-    """Processa Materiais abertos sem análise ok (síncrono; Lightsail)."""
+def _jobs_irmaos_ocupados() -> str | None:
+    from app.enriquecimento import job as job_cnpj
+    from app.enriquecimento import job_qsa
+
+    if job_cnpj.status.get("running"):
+        return "Job de CNPJ pendentes em andamento — aguarde antes da fase 4 mercado IA."
+    if job_qsa.status.get("running"):
+        return "Job QSA→CNPJ em andamento — aguarde antes da fase 4 mercado IA."
+    return None
+
+
+def _reservar_execucao(*, intervalo: float) -> None:
     global _cancel
-
-    intervalo = max(
-        0.0, float(getattr(app_config, "MERCADO_IA_LOTE_INTERVALO_SEC", 2) or 0)
-    )
-    lim = (
-        int(limit)
-        if limit is not None
-        else max(
-            1,
-            int(getattr(app_config, "MERCADO_IA_JOB_MANUAL_DEFAULT_LIMIT", 20) or 20),
-        )
-    )
-    lim = max(0, min(lim, 500))
-    teto = (
-        float(max_sec)
-        if max_sec is not None
-        else float(getattr(app_config, "MERCADO_IA_JOB_MAX_SEC", 0) or 0)
-    )
-
     with _lock:
         if status.get("running"):
             raise RuntimeError("Já existe uma busca de preços de mercado em andamento")
-        from app.enriquecimento import job as job_cnpj
-        from app.enriquecimento import job_qsa
-
-        if job_cnpj.status.get("running"):
-            raise RuntimeError(
-                "Job de CNPJ pendentes em andamento — aguarde antes da fase 4 mercado IA."
-            )
-        if job_qsa.status.get("running"):
-            raise RuntimeError(
-                "Job QSA→CNPJ em andamento — aguarde antes da fase 4 mercado IA."
-            )
+        ocupado = _jobs_irmaos_ocupados()
+        if ocupado:
+            raise RuntimeError(ocupado)
         _cancel = False
         status.update(
             running=True,
@@ -139,6 +126,24 @@ def iniciar_e_executar(
             resultado=None,
         )
 
+
+def _liberar_execucao() -> None:
+    global _cancel
+    status["running"] = False
+    status["fase"] = "idle"
+    status["atual"] = None
+    status["atualizado_em"] = _now_iso()
+    _cancel = False
+
+
+def _executar_fila(*, limit: int, max_sec: float) -> dict[str, Any]:
+    """Corpo do job. Exige status.running já reservado."""
+    intervalo = max(
+        0.0, float(getattr(app_config, "MERCADO_IA_LOTE_INTERVALO_SEC", 2) or 0)
+    )
+    lim = max(0, min(int(limit), _LIMITE_SEGURANCA))
+    teto = max(0.0, float(max_sec or 0))
+
     try:
         db = dbmod.SessionLocal()
         try:
@@ -151,9 +156,10 @@ def iniciar_e_executar(
 
         status["total"] = len(fila)
         status["fase"] = "buscando"
+        status["intervalo_sec"] = intervalo
         _log(
             f"{len(fila)} material(is) sem preço de mercado IA · "
-            f"intervalo {intervalo:g}s entre itens"
+            f"prazo mais curto primeiro · intervalo {intervalo:g}s entre itens"
             + (f" · teto {int(teto)}s" if teto > 0 else "")
         )
 
@@ -167,19 +173,24 @@ def iniciar_e_executar(
                 "total": 0,
                 "ok_count": 0,
                 "erros": 0,
+                "processados": 0,
                 "pulado": False,
+                "motivo_parada": "fila_vazia",
             }
             status["resultado"] = result
             status["fase"] = "concluido"
             return result
 
         iniciado = time.monotonic()
+        motivo = "lote"
         for idx, item in enumerate(fila):
             if _cancel:
                 status["cancelado"] = True
+                motivo = "cancelado"
                 _log("Job interrompido a pedido do usuário.")
                 break
             if teto > 0 and (time.monotonic() - iniciado) >= teto:
+                motivo = "tempo"
                 _log(f"Teto de tempo ({int(teto)}s) atingido — encerrando lote.")
                 break
 
@@ -218,6 +229,8 @@ def iniciar_e_executar(
 
             if idx < len(fila) - 1 and not _cancel:
                 time.sleep(intervalo)
+        else:
+            motivo = "lote"
 
         result = {
             "ok": not status.get("cancelado"),
@@ -227,6 +240,7 @@ def iniciar_e_executar(
             "ok_count": status.get("ok"),
             "erros": status.get("erros"),
             "pulado": False,
+            "motivo_parada": motivo,
             "mensagem": (
                 "Cancelado pelo usuário"
                 if status.get("cancelado")
@@ -238,20 +252,102 @@ def iniciar_e_executar(
         _log(result["mensagem"])
         return result
     except Exception as exc:  # noqa: BLE001
-        result = {"ok": False, "erro": str(exc), "pulado": False}
+        result = {
+            "ok": False,
+            "erro": str(exc),
+            "pulado": False,
+            "motivo_parada": "erro",
+            "total": status.get("total") or 0,
+            "ok_count": status.get("ok") or 0,
+            "erros": status.get("erros") or 0,
+        }
         status["resultado"] = result
         _log(f"Falha no job: {exc}")
         return result
+
+
+def iniciar_e_executar(
+    *,
+    limit: int | None = None,
+    max_sec: float | None = None,
+) -> dict[str, Any]:
+    """Processa Materiais abertos sem análise ok (síncrono; Lightsail)."""
+    intervalo = max(
+        0.0, float(getattr(app_config, "MERCADO_IA_LOTE_INTERVALO_SEC", 2) or 0)
+    )
+    lim = (
+        int(limit)
+        if limit is not None
+        else max(
+            1,
+            int(getattr(app_config, "MERCADO_IA_JOB_MANUAL_DEFAULT_LIMIT", 20) or 20),
+        )
+    )
+    teto = (
+        float(max_sec)
+        if max_sec is not None
+        else float(getattr(app_config, "MERCADO_IA_JOB_MAX_SEC", 0) or 0)
+    )
+    _reservar_execucao(intervalo=intervalo)
+    try:
+        return _executar_fila(limit=lim, max_sec=teto)
     finally:
-        status["running"] = False
-        status["fase"] = "idle"
-        status["atual"] = None
-        status["atualizado_em"] = _now_iso()
-        _cancel = False
+        _liberar_execucao()
+
+
+def iniciar_em_background(
+    *,
+    limit: int | None = None,
+    max_sec: float | None = None,
+) -> dict[str, Any]:
+    """Dispara o lote em thread — a UI consulta GET /job/mercado-ia."""
+    global _thread
+    intervalo = max(
+        0.0, float(getattr(app_config, "MERCADO_IA_LOTE_INTERVALO_SEC", 2) or 0)
+    )
+    lim = (
+        int(limit)
+        if limit is not None
+        else max(
+            1,
+            int(getattr(app_config, "MERCADO_IA_JOB_MANUAL_DEFAULT_LIMIT", 20) or 20),
+        )
+    )
+    teto = (
+        float(max_sec)
+        if max_sec is not None
+        else float(getattr(app_config, "MERCADO_IA_JOB_MAX_SEC", 0) or 0)
+    )
+    _reservar_execucao(intervalo=intervalo)
+
+    def _rodar() -> None:
+        try:
+            _executar_fila(limit=lim, max_sec=teto)
+        finally:
+            _liberar_execucao()
+
+    worker = threading.Thread(
+        target=_rodar,
+        name="mercado-ia-job",
+        daemon=True,
+    )
+    _thread = worker
+    worker.start()
+    return {
+        "ok": True,
+        "status": "iniciada",
+        "limit": lim,
+        "max_sec": teto,
+        "intervalo_sec": intervalo,
+    }
 
 
 def tentar_mercado_ia_pos_fase3(db: Any = None) -> dict[str, Any]:
-    """Hook fase 4 após fase 3 — nunca levanta; LIMIT=0 = desligado."""
+    """Hook fase 4 após fase 3 — nunca levanta; LIMIT=0 = desligado.
+
+    Com MAX_SEC > 0 a noite usa o tempo orçado (fila por prazo).
+    Sem teto de tempo, cai no lote de LIMIT itens.
+    """
     _ = db
     lim = max(0, int(getattr(app_config, "MERCADO_IA_JOB_LIMIT", 0) or 0))
     if lim <= 0:
@@ -265,10 +361,8 @@ def tentar_mercado_ia_pos_fase3(db: Any = None) -> dict[str, Any]:
         }
     teto = float(getattr(app_config, "MERCADO_IA_JOB_MAX_SEC", 0) or 0)
     try:
-        from app.enriquecimento import job as job_cnpj
-        from app.enriquecimento import job_qsa
-
-        if job_cnpj.status.get("running") or job_qsa.status.get("running"):
+        ocupado = _jobs_irmaos_ocupados()
+        if ocupado:
             return {
                 "ok": True,
                 "pulado": True,
@@ -277,7 +371,10 @@ def tentar_mercado_ia_pos_fase3(db: Any = None) -> dict[str, Any]:
                 "ok_count": 0,
                 "erros": 0,
             }
-        result = iniciar_e_executar(limit=lim, max_sec=teto or None)
+        if teto > 0:
+            result = iniciar_e_executar(limit=_LIMITE_SEGURANCA, max_sec=teto)
+        else:
+            result = iniciar_e_executar(limit=lim, max_sec=None)
         return {**result, "pulado": bool(result.get("pulado"))}
     except RuntimeError as exc:
         return {

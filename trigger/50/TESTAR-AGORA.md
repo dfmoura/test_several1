@@ -6,10 +6,10 @@ Checklist único após filtro **Filtrar por**, **Evolução por porte** (granula
 |---|---|---|
 | URL | http://localhost:8097/ | https://licitacoes.osbrasiluberlandia.org/ |
 | Login | `admin` / `admin123` | admin de **produção** |
-| Cache | **Ctrl+F5** · `osb50-140` | **Ctrl+F5** · `osb50-140` |
+| Cache | **Ctrl+F5** · `osb50-142` | **Ctrl+F5** · `osb50-142` |
 | Health | `/api/health` → `status: ok` + `coleta_scheduler.thread_viva: true` | idem |
 
-**Status (pré-teste):** local e nuvem · assets `osb50-140` · Evolução · Atualizar da API (Compras.gov) · CNPJs vencedores (porte canônico + coluna) · QSA=20 · IA=10.
+**Status (pré-teste):** local e nuvem · assets `osb50-142` · Evolução · Atualizar da API (Compras.gov) · CNPJs vencedores (porte canônico + coluna) · QSA=20 · IA fase 4 (LIMIT liga · noite até MAX_SEC).
 
 ---
 
@@ -85,12 +85,12 @@ Em **Compras.gov**, **Início**, **Consolidado** e **CNPJs vencedores**:
 | 1 | Coleta 07 | Sim · 01:00 BRT | UI **Coleta** → agendamento ativo, próximo alvo; health `coleta-sched` |
 | 2 | Enriquecimento CNPJ | Sim · pós-coleta | UI **Enriquecimento** → resumo / pendentes |
 | 3 | QSA → CNPJ | Sim · lote **20** | UI Enriquecimento (fila QSA) ou após próxima coleta |
-| 4 | Mercado / análise preços IA | Sim · lote **10** | Propostas abertas · análise manual também OK |
+| 4 | Mercado / análise preços IA | Sim · drena até **900s** · prazo mais curto primeiro | Propostas abertas · lote admin + análise manual |
 
 **Agora (sem esperar a madrugada):**
 1. **Coleta** → agendamento: ativo, 01:00, `disparador.thread_viva`, cadeia noturna fase2/3/4.
 2. **Enriquecimento** → resumo carrega; QSA/pendentes manual se quiser smoke.
-3. **Propostas abertas** → item Material → análise de preço IA (provedor ativo).
+3. **Propostas abertas** → faixa do lote IA (admin, fila global) · item Material → análise de preço IA (provedor ativo).
 
 **Tick manual (admin, opcional):** `POST /api/coleta/agendamento/tick?forcar=true` — só se souber o impacto (HTTP longo).
 
@@ -115,20 +115,20 @@ Em **Compras.gov**, **Início**, **Consolidado** e **CNPJs vencedores**:
 ## 7) Sinais de sucesso
 
 - Health 200 nos dois ambientes com scheduler vivo
-- Ctrl+F5 mostra `osb50-140` (DevTools → Network / source)
+- Ctrl+F5 mostra `osb50-142` no local e na nuvem (DevTools → Network / source)
 - Sem tela em branco / sem 500 nas APIs de período e evolução
 - Filtrar por default Encerramento
 - Evolução: defaults mês (ano) / quadrimestre (tudo) + toggle funcional
 - Compras.gov detalhe: **Atualizar da API** só em visão filial
 - CNPJs vencedores: porte canônico + coluna; sem Status cache no filtro
 - Coleta agendada para amanhã 01:00 BRT
-- QSA limit 20 e mercado IA limit 10 no `.env` (local e nuvem)
+- QSA limit 20 e mercado IA LIMIT>0 + MAX_SEC 900 no `.env` (local e nuvem)
 
 ## 8) Se algo falhar
 
 | Sintoma | Ação |
 |---------|------|
-| UI antiga | Ctrl+F5; se precisar `./scripts/deploy-cloud.sh` |
+| UI antiga | Ctrl+F5 até aparecer `osb50-142` |
 | `thread_viva: false` | Aguardar ~30s (auto-cura no health) ou `docker compose restart app` |
 | Health 502 | Logs: `docker compose logs --tail=80 app` |
 | IA erro Fernet | Reexecutar análise; provedor deve testar OK em Operação/config IA |

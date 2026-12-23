@@ -219,9 +219,12 @@ def _enriquecer_apos_coleta(
         orc_merc = orcamento_job_mercado_ia()
         if not orc_merc.get("habilitado"):
             return
+        if orc_merc.get("modo_noturno") == "tempo":
+            detalhe_fase4 = f"drena até {int(orc_merc.get('max_sec') or 0)}s"
+        else:
+            detalhe_fase4 = f"lote {orc_merc.get('limit')}"
         on_log(
-            f"Fase 4 mercado IA (lote {orc_merc.get('limit')}, "
-            f"máx. {int(orc_merc.get('max_sec') or 0)}s)…"
+            f"Fase 4 mercado IA (prazo mais curto primeiro, {detalhe_fase4})…"
         )
         merc = tentar_mercado_ia_pos_fase3(db)
         if merc.get("pulado") and merc.get("motivo_parada") == "pulado":

@@ -6452,10 +6452,18 @@
           ? ` · restam ${ultPc.pendentes_restantes}`
           : "");
     }
+    const fase4 = body.cadeia_noturna?.fase4_mercado_ia || {};
+    const fase4Txt = fase4.habilitado
+      ? ` · fase 4 IA: ${
+          fase4.modo_noturno === "tempo"
+            ? `drena até ${Math.round(fase4.max_sec || 0)}s`
+            : `lote ${fase4.limit || 0}`
+        }`
+      : " · fase 4 IA: desligada";
     $("ag-meta").textContent =
       `${rotuloStatusAgendamento(body)} · Disparador: ${modo} · ` +
       `${ultimo} · ${prox} · fuso ${body.timezone || "America/Sao_Paulo"} · ` +
-      `${orcTxt} · ${ultPcTxt}`;
+      `${orcTxt} · ${ultPcTxt}${fase4Txt}`;
   }
 
   async function loadColetaExecucoes() {
@@ -8358,6 +8366,8 @@
   let propItemAtualId = null;
   let propMercadoBusy = false;
   let propMercadoPrompt = "";
+  let propJobMercadoPoll = null;
+  let propJobMercadoViuRodando = false;
 
   function propFilialIdAtual(me = state.me) {
     const id =
@@ -8734,6 +8744,90 @@
     renderPropostasResumo(resumo.res.ok ? resumo.body : null);
     syncPropostasPager();
     renderPropostasTabela();
+    await loadPropostasJobMercado();
+  }
+
+  function pararPollPropostasJobMercado() {
+    if (propJobMercadoPoll) {
+      clearInterval(propJobMercadoPoll);
+      propJobMercadoPoll = null;
+    }
+  }
+
+  function renderPropostasJobMercado(body) {
+    const box = $("prop-job-mercado");
+    const meta = $("prop-job-mercado-status");
+    const btn = $("btn-prop-job-mercado");
+    const btnCancel = $("btn-prop-job-mercado-cancelar");
+    if (!box || !meta) return;
+    if (!propEhAdmin()) {
+      box.hidden = true;
+      pararPollPropostasJobMercado();
+      return;
+    }
+    box.hidden = false;
+    const orc = body?.orcamento || {};
+    const pend = body?.pendentes;
+    const pendTxt =
+      pend == null
+        ? "pendentes —"
+        : `${Number(pend).toLocaleString("pt-BR")} Material(is) sem IA OK na fila global`;
+    const autoTxt = orc.habilitado
+      ? orc.modo_noturno === "tempo"
+        ? `noite: drena até ${Math.round(orc.max_sec || 0)}s`
+        : `noite: lote ${orc.limit || 0}`
+      : "noite: desligada";
+    if (body?.running) {
+      const atual = body.atual?.descricao || body.atual?.item_id || "…";
+      meta.textContent =
+        `Lote IA em andamento · ${body.processados || 0}/${body.total || "?"} · ` +
+        `${atual} · ${pendTxt}`;
+      if (btn) btn.disabled = true;
+      if (btnCancel) btnCancel.hidden = false;
+      return;
+    }
+    if (btnCancel) btnCancel.hidden = true;
+    if (btn) btn.disabled = false;
+    const r = body?.resultado;
+    if (r && typeof r.total === "number") {
+      meta.textContent =
+        `${pendTxt} · ${autoTxt} · último lote: ${r.ok_count || 0} ok / ` +
+        `${r.erros || 0} erro(s) de ${r.processados || r.total || 0}` +
+        (r.motivo_parada ? ` · ${r.motivo_parada}` : "");
+      return;
+    }
+    meta.textContent = `${pendTxt} · ${autoTxt} · prazo mais curto primeiro`;
+  }
+
+  async function loadPropostasJobMercado() {
+    if (!propEhAdmin() || !isVisaoFilial()) {
+      renderPropostasJobMercado(null);
+      return null;
+    }
+    const { res, body } = await api("/api/propostas-abertas/job/mercado-ia");
+    if (!res.ok) {
+      const meta = $("prop-job-mercado-status");
+      const box = $("prop-job-mercado");
+      if (box) box.hidden = false;
+      if (meta) meta.textContent = body?.detail || "Fila IA indisponível.";
+      return null;
+    }
+    renderPropostasJobMercado(body);
+    if (body.running) {
+      propJobMercadoViuRodando = true;
+      if (!propJobMercadoPoll) {
+        propJobMercadoPoll = setInterval(() => {
+          loadPropostasJobMercado().catch(() => {});
+        }, 2500);
+      }
+    } else {
+      pararPollPropostasJobMercado();
+      if (propJobMercadoViuRodando) {
+        propJobMercadoViuRodando = false;
+        loadPropostas();
+      }
+    }
+    return body;
   }
 
   function propDl(pairs) {
@@ -9155,6 +9249,34 @@
   });
   $("btn-prop-buscar-mercado")?.addEventListener("click", () => {
     buscarPrecoMercadoIa();
+  });
+  $("btn-prop-job-mercado")?.addEventListener("click", async () => {
+    if (!propEhAdmin()) return;
+    const btn = $("btn-prop-job-mercado");
+    if (btn) btn.disabled = true;
+    try {
+      const { res, body } = await api("/api/propostas-abertas/job/mercado-ia", {
+        method: "POST",
+      });
+      if (!res.ok) {
+        flashUnidade(body?.detail || "Falha ao iniciar o lote IA.");
+        if (btn) btn.disabled = false;
+        return;
+      }
+      flashUnidade("Lote IA iniciado · prazo mais curto primeiro.");
+      propJobMercadoViuRodando = true;
+      await loadPropostasJobMercado();
+    } catch (err) {
+      flashUnidade(err.message || "Falha ao iniciar o lote IA.");
+      if (btn) btn.disabled = false;
+    }
+  });
+  $("btn-prop-job-mercado-cancelar")?.addEventListener("click", async () => {
+    const { res, body } = await api("/api/propostas-abertas/job/mercado-ia/cancelar", {
+      method: "POST",
+    });
+    flashUnidade(body?.mensagem || (res.ok ? "Cancelamento solicitado." : "Falha ao cancelar."));
+    await loadPropostasJobMercado();
   });
 
   const ICONE_ACAO_PATH = {

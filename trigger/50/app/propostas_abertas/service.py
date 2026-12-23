@@ -570,14 +570,11 @@ def listar_itens_materiais_propostas_abertas(
     )
     if not abertas:
         return []
-    ids = [c.id for c, _ in abertas]
-    stmt = (
-        select(ItemContratacao)
-        .where(
-            ItemContratacao.contratacao_id.in_(ids),
-            ItemContratacao.material_ou_servico == "M",
-        )
-        .order_by(ItemContratacao.id.asc())
+    prazo_por_contratacao = {c.id: dt for c, dt in abertas}
+    ids = list(prazo_por_contratacao)
+    stmt = select(ItemContratacao).where(
+        ItemContratacao.contratacao_id.in_(ids),
+        ItemContratacao.material_ou_servico == "M",
     )
     if somente_sem_analise_ok:
         ok_por_item_id = exists().where(
@@ -593,14 +590,24 @@ def listar_itens_materiais_propostas_abertas(
             PropostaAnalisePreco.status == "ok",
         )
         stmt = stmt.where(~ok_por_item_id, ~ok_por_id_compra_item)
+    itens = list(db.scalars(stmt))
+    # Mesma prioridade da tela: prazo mais curto primeiro; id só desempata.
+    itens.sort(
+        key=lambda item: (
+            prazo_por_contratacao.get(item.contratacao_id) or datetime.max,
+            item.id,
+        )
+    )
     fila: list[dict[str, Any]] = []
-    for item in db.scalars(stmt):
+    for item in itens:
         desc = (item.descricao_resumida or item.descricao_detalhada or "").strip()
+        prazo = prazo_por_contratacao.get(item.contratacao_id)
         fila.append(
             {
                 "item_id": item.id,
                 "id_compra_item": item.id_compra_item,
                 "descricao": desc[:120] if desc else None,
+                "encerramento_iso": prazo.isoformat(timespec="seconds") if prazo else None,
             }
         )
     return fila

@@ -83,5 +83,5 @@ echo
 echo "Deploy concluído."
 echo "  URL:     https://${DOMAIN}/"
 echo "  Health:  https://${DOMAIN}/api/health"
-echo "  Cache:   Ctrl+F5 (osb50-140)"
+echo "  Cache:   Ctrl+F5 (osb50-142)"
 echo "  Roteiro: TESTAR-AGORA.md"

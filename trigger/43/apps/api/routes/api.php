@@ -209,6 +209,8 @@ Route::prefix('v1')->group(function () {
         Route::post('/parceiros/import/xml/commit', [ParceiroImportController::class, 'xmlCommit']);
         Route::get('/parceiros/{parceiro}', [ParceiroController::class, 'show']);
         Route::put('/parceiros/{parceiro}', [ParceiroController::class, 'update']);
+        Route::get('/parceiros/{parceiro}/exclusao-preflight', [ParceiroController::class, 'exclusaoPreflight']);
+        Route::delete('/parceiros/{parceiro}', [ParceiroController::class, 'destroy']);
         Route::post('/parceiros/{parceiro}/posicao-distancia', [ParceiroController::class, 'atualizarPosicaoDistancia']);
 
         Route::get('/produtos', [ProdutoController::class, 'index']);

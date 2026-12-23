@@ -192,12 +192,13 @@ def detalhe_item(
 
 @router.get("/job/mercado-ia")
 def get_job_mercado_ia(
+    db: Session = Depends(get_db),
     _: Usuario = Depends(require_admin),
 ) -> dict[str, Any]:
     return {
         **job_mercado_ia.status_publico(),
         "orcamento": job_mercado_ia.orcamento_job_mercado_ia(),
-        "pendentes": None,
+        "pendentes": svc.contar_materiais_pendentes_mercado_ia(db),
     }
 
 
@@ -211,12 +212,14 @@ def post_job_mercado_ia(
     orc = job_mercado_ia.orcamento_job_mercado_ia()
     lim = int(limit) if limit is not None else int(orc["manual_default_limit"])
     try:
-        result = job_mercado_ia.iniciar_e_executar(limit=lim)
+        inicio = job_mercado_ia.iniciar_em_background(
+            limit=lim,
+            max_sec=float(orc.get("max_sec") or 0) or None,
+        )
         return {
-            "ok": True,
-            **result,
-            "status": job_mercado_ia.status_publico(),
-            "pendentes_restantes": svc.contar_materiais_pendentes_mercado_ia(db),
+            **inicio,
+            "status_job": job_mercado_ia.status_publico(),
+            "pendentes": svc.contar_materiais_pendentes_mercado_ia(db),
         }
     except RuntimeError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc

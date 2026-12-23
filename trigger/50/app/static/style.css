@@ -3354,6 +3354,35 @@ button.link-vencedor:hover {
 }
 
 /* ========== Propostas abertas (visão filial · sem IA) ========== */
+.prop-job-mercado {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem 1rem;
+  margin-top: 0.65rem;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-sm);
+  background: var(--surface-sunk);
+}
+
+.prop-job-mercado[hidden] {
+  display: none;
+}
+
+.prop-job-mercado p {
+  margin: 0;
+  flex: 1 1 16rem;
+  font-size: 0.85rem;
+}
+
+.prop-job-mercado-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
 .prop-resumo {
   margin-top: 0.65rem;
   padding-top: 0.65rem;

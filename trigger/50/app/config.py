@@ -196,7 +196,8 @@ QSA_CNPJ_JOB_MANUAL_DEFAULT_LIMIT = int(
 )
 
 # Fase 4 mercado IA (após fase 3). 0 = desliga o hook automático.
-# Manual: botão no detalhe do item (admin) ou POST /job/mercado-ia.
+# Com MAX_SEC > 0 a noite drena a fila até o teto de tempo (LIMIT só habilita).
+# Sem teto de tempo, LIMIT é o tamanho do lote. Manual: UI / POST /job/mercado-ia.
 MERCADO_IA_JOB_LIMIT = int(os.environ.get("MERCADO_IA_JOB_LIMIT", "0"))
 MERCADO_IA_JOB_MAX_SEC = float(os.environ.get("MERCADO_IA_JOB_MAX_SEC", "900"))
 MERCADO_IA_LOTE_INTERVALO_SEC = float(

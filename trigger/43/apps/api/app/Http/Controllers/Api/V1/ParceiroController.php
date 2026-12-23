@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Models\Parceiro;
+use App\Services\Cadastros\ParceiroExclusaoService;
 use App\Services\Cadastros\ParceiroPosicaoDistanciaService;
 use App\Services\Cadastros\ParceiroService;
 use App\Services\Financeiro\AdiantamentoService;
@@ -19,6 +20,7 @@ class ParceiroController extends Controller
         private readonly ParceiroService $parceiroService,
         private readonly ParceiroPosicaoDistanciaService $posicaoDistanciaService,
         private readonly AdiantamentoService $adiantamentoService,
+        private readonly ParceiroExclusaoService $exclusaoService,
     ) {}
 
     public function index(Request $request): JsonResponse
@@ -149,6 +151,29 @@ class ParceiroController extends Controller
         $parceiro = $this->adiantamentoService->anexarPoliticaComercial(app('empresa'), collect([$parceiro]))->first();
 
         return response()->json(['data' => $parceiro]);
+    }
+
+    public function exclusaoPreflight(Request $request, Parceiro $parceiro): JsonResponse
+    {
+        $this->authorizeWrite($request);
+        $this->assertEmpresa($parceiro);
+
+        return response()->json(['data' => $this->exclusaoService->avaliar($parceiro)]);
+    }
+
+    public function destroy(Request $request, Parceiro $parceiro): JsonResponse
+    {
+        $this->authorizeWrite($request);
+        $this->assertEmpresa($parceiro);
+
+        $this->exclusaoService->excluir($parceiro);
+
+        return response()->json([
+            'ok' => true,
+            'id' => $parceiro->id,
+            'codigo' => $parceiro->codigo,
+            'message' => 'Parceiro excluído. O código permanece reservado.',
+        ]);
     }
 
     /**

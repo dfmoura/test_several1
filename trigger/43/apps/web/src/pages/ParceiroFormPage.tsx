@@ -44,6 +44,12 @@ import {
 } from '../lib/parceiroFiscal';
 import { useTableSort } from '../lib/useTableSort';
 
+type ExclusaoPreflight = {
+  pode_excluir: boolean;
+  bloqueios: string[];
+  mensagem: string;
+};
+
 const PAPEIS = [
   { key: 'papel_cliente', label: 'Cliente' },
   { key: 'papel_fornecedor', label: 'Fornecedor' },
@@ -814,6 +820,8 @@ export function ParceiroFormPage() {
   const [departamentos, setDepartamentos] = useState<Departamento[]>([]);
   const [loading, setLoading] = useState(!isNew);
   const [saving, setSaving] = useState(false);
+  const [exclusao, setExclusao] = useState<ExclusaoPreflight | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [consulting, setConsulting] = useState<
     'cnpj' | 'cep' | 'geo' | `cep-ee:${string}` | `geo-ee:${string}` | null
   >(null);
@@ -873,6 +881,32 @@ export function ParceiroFormPage() {
       }
     })();
   }, [id, isNew]);
+
+  // Preflight de exclusão (espelho Produto): só em edição com permissão de escrita.
+  useEffect(() => {
+    setExclusao(null);
+    if (isNew || !id || !canWrite) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const res = await api.get<{ data: ExclusaoPreflight }>(
+          `/parceiros/${id}/exclusao-preflight`,
+        );
+        if (!cancelled) setExclusao(res.data);
+      } catch {
+        if (!cancelled) {
+          setExclusao({
+            pode_excluir: false,
+            bloqueios: [],
+            mensagem: 'Não foi possível verificar se o parceiro pode ser excluído.',
+          });
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [id, isNew, canWrite]);
 
   useEffect(() => {
     if (tab !== 'Financeiro' || bancos.length > 0 || bancosLoading) return;
@@ -1419,6 +1453,40 @@ export function ParceiroFormPage() {
     }
   };
 
+  const handleExcluir = async () => {
+    if (isNew || !id || !canWrite || deleting || saving || !exclusao?.pode_excluir) return;
+    if (
+      !window.confirm(
+        `Excluir o parceiro ${form.codigo ?? ''} — ${form.razao_social}?\n\n` +
+          'Ele sai das listas e das buscas, e o CNPJ/CPF fica livre para um novo cadastro. ' +
+          'O código permanece reservado.',
+      )
+    ) {
+      return;
+    }
+
+    setDeleting(true);
+    setError('');
+    setMessage('');
+    try {
+      // A API reavalia os vínculos na própria transação da exclusão.
+      await api.delete(`/parceiros/${id}`);
+      navigate('/parceiros', { replace: true });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Erro ao excluir.');
+      try {
+        const pre = await api.get<{ data: ExclusaoPreflight }>(
+          `/parceiros/${id}/exclusao-preflight`,
+        );
+        setExclusao(pre.data);
+      } catch {
+        // O erro da exclusão já está visível.
+      }
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   const handleSave = async () => {
     if (!canWrite && !canCredito && !canBancario) return;
     loadTokenRef.current += 1;
@@ -1595,6 +1663,17 @@ export function ParceiroFormPage() {
                 Imprimir ficha
               </a>
             )}
+            {!isNew && id && canWrite ? (
+              <button
+                type="button"
+                className="btn btn-danger"
+                disabled={deleting || saving || !exclusao?.pode_excluir}
+                onClick={() => void handleExcluir()}
+                title={exclusao?.mensagem ?? 'Verificando se o parceiro pode ser excluído…'}
+              >
+                {deleting ? 'Excluindo…' : exclusao ? 'Excluir' : 'Verificando…'}
+              </button>
+            ) : null}
             <VoltarLink fallback="/parceiros" />
           </>
         }
@@ -2983,7 +3062,7 @@ export function ParceiroFormPage() {
               <button
                 type="button"
                 className="btn btn-primary"
-                disabled={saving || consulting !== null}
+                disabled={saving || deleting || consulting !== null}
                 onClick={handleSave}
               >
                 {saving ? 'Salvando…' : isNew ? 'Criar parceiro' : 'Salvar alterações'}
@@ -2994,6 +3073,20 @@ export function ParceiroFormPage() {
               </p>
             )}
           </div>
+
+          {!isNew && canWrite && exclusao && !exclusao.pode_excluir ? (
+            <p className="form-hint" role="status" style={{ marginTop: '1rem' }}>
+              {exclusao.bloqueios.length > 0 ? (
+                <>
+                  Exclusão indisponível — parceiro com vínculos: {exclusao.bloqueios.join('; ')}.
+                  Para tirar do dia a dia, use a situação <strong>Inativo</strong>; o histórico é
+                  preservado.
+                </>
+              ) : (
+                exclusao.mensagem
+              )}
+            </p>
+          ) : null}
         </div>
       </div>
     </>
