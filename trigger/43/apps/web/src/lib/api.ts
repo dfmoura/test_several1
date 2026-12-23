@@ -3417,6 +3417,8 @@ export type EntregaPreview = {
   unidade?: string | null;
   descricao?: string | null;
   volumes_sugeridos?: number;
+  volumes_eco?: boolean;
+  volumes_origem?: 'PEDIDO' | 'EMBALAGEM' | 'REVENDA' | 'ESTIMATIVA' | 'PADRAO';
   embalagem?: PaEmbalagemResumo | null;
   transportadora_sugerida_id?: number | null;
   faturamento?: {

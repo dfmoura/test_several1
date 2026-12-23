@@ -9,6 +9,8 @@ use App\Models\DocumentoFiscalSaida;
 use App\Models\Faturamento;
 use App\Models\NaturezaGerencial;
 use App\Models\Orcamento;
+use App\Models\OrdemProducao;
+use App\Models\PaEmbalagem;
 use App\Models\Parceiro;
 use App\Models\Pedido;
 use App\Models\PedidoItem;
@@ -285,6 +287,8 @@ class EntregaPedidoTest extends TestCase
         $this->assertSame('RETIRAR', $prev->json('data.modo'));
         $this->assertSame('BALCAO', $prev->json('data.tipo_saida_sugerido'));
         $this->assertSame('expedir', $prev->json('data.acao'));
+        $this->assertFalse($prev->json('data.volumes_eco'));
+        $this->assertSame('PADRAO', $prev->json('data.volumes_origem'));
 
         $exp = $this->withHeaders($this->h())->postJson("/api/v1/pedidos/{$ped->id}/expedir", [
             'volumes' => 2,
@@ -553,5 +557,55 @@ class EntregaPedidoTest extends TestCase
         $this->withHeaders($this->h())
             ->postJson("/api/v1/pedidos/{$ped->id}/expedir", ['volumes' => 1])
             ->assertCreated();
+    }
+
+    public function test_volumes_ecoam_caixas_confirmadas_e_recusam_outra_quantidade(): void
+    {
+        $ped = $this->criarPedidoProduzido(['modo' => 'RETIRAR']);
+        $item = $ped->itens->first();
+        $this->assertNotNull($item);
+
+        $op = OrdemProducao::query()->create([
+            'empresa_id' => $this->empresa->id,
+            'codigo' => 'OP-2026-ENTCX',
+            'pedido_id' => $ped->id,
+            'pedido_item_id' => $item->id,
+            'status' => OrdemProducao::STATUS_CONCLUIDA,
+            'qtde_planejada' => '10000.0000',
+            'qtde_boa' => '10000.0000',
+            'qtde_refugo' => '0.0000',
+            'concluida_em' => now(),
+        ]);
+        PaEmbalagem::query()->create([
+            'empresa_id' => $this->empresa->id,
+            'codigo' => 'EMBPA-2026-ENTCX',
+            'pedido_id' => $ped->id,
+            'pedido_item_id' => $item->id,
+            'ordem_producao_id' => $op->id,
+            'status' => PaEmbalagem::STATUS_CONFIRMADA,
+            'qtde_etiquetas' => '10000.0000',
+            'qtde_bobinas' => 10,
+            'qtde_caixas' => 2,
+            'origem' => PaEmbalagem::ORIGEM_MANUAL,
+            'confirmada_em' => now(),
+        ]);
+        $ped = $this->faturar($ped->fresh(['itens']));
+
+        Sanctum::actingAs($this->expedicao);
+        $prev = $this->withHeaders($this->h())->getJson("/api/v1/pedidos/{$ped->id}/entrega-preview");
+        $prev->assertOk();
+        $this->assertTrue($prev->json('data.volumes_eco'));
+        $this->assertSame(2, $prev->json('data.volumes_sugeridos'));
+        $this->assertSame('EMBALAGEM', $prev->json('data.volumes_origem'));
+
+        $this->withHeaders($this->h())
+            ->postJson("/api/v1/pedidos/{$ped->id}/expedir", ['volumes' => 3])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['volumes']);
+
+        $ok = $this->withHeaders($this->h())
+            ->postJson("/api/v1/pedidos/{$ped->id}/expedir", ['volumes' => 2]);
+        $ok->assertCreated();
+        $this->assertSame(2, $ok->json('data.volumes'));
     }
 }

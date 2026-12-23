@@ -916,8 +916,8 @@ export function PedidoDetailPage() {
                           <p className="form-hint" style={{ marginBottom: 0 }}>
                             Embalagem: {preview.embalagem.resumo}.{' '}
                             {pedido.caixas_pedido?.misto
-                              ? 'Volumes na NF = caixas do pedido.'
-                              : 'Volumes na NF = caixas.'}
+                              ? 'Volumes na NF = caixas já confirmadas no pedido.'
+                              : 'Volumes na NF = caixas já confirmadas.'}
                           </p>
                         ) : (
                           <p className="form-hint" style={{ marginBottom: 0 }}>

@@ -24,7 +24,7 @@ OP CONCLUIDA (ENTRADA_PA flat em etiquetas)
              qCom = RL (default c/ embalagem) ou UN;
              volumes = Σ caixas (misto: caixas do PED); infAdProd conforme modalidade;
              FAT.nfe_qtde_modo ainda editável até NF oficial
-  → ENT: volumes default = Σ caixas (misto: caixas do PED pronto)
+  → ENT: volumes ecoam Σ caixas já confirmadas (misto: caixas do PED pronto); sem caixa confirmada, conferência manual
   → SAIDA_VENDA: etiquetas do PA + caixa EMB-CX escolhida (custo médio), no mesmo MOV da NF oficial
              misto: a caixa do envio é a do PED, não a soma OP + A separar
   → TIT / COM: sempre etiquetas

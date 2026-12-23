@@ -18,7 +18,7 @@ O estudo distingue os eixos. Confirmar entrega **não** quita título. Receber *
 
 ```
 PED FATURADO (FAT + TIT/COB; NF prévia ou autorizada)
-  → fila de expedição (humano confere volumes)
+  → fila de expedição (humano confere volumes; com caixa já confirmada, o romaneio só ecoa a quantidade)
   → ENT-  (1 vigente por PED nesta fase)
        ├─ modo RETIRAR  → tipo BALCAO  → AGUARDA_RETIRADA  → confirma no balcão
        └─ modo ENTREGAR → FROTA | TRANSPORTADORA | OUTRO

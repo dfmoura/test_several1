@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, type OrdemProducao, type PaEmbalagemResumo } from '../lib/api';
 import { formatDecimalBr } from '../lib/format';
+import { FormHelp } from './FormHelp';
 import { InsumoSkuCombobox, type InsumoSkuOpcao } from './InsumoSkuCombobox';
 
 type ModeloResumo = {
@@ -197,13 +198,26 @@ export function PaEmbalagemPanel({ op, canWrite, onChanged, pedidoMisto = false,
     <div className="card" style={{ marginTop: '1rem' }}>
       <div className="card-body">
         <div className="form-section">
-          <h3>Embalagem PA</h3>
+          <div className="form-group__label-row">
+            <h3 style={{ margin: 0 }}>Embalagem PA</h3>
+            <FormHelp label="Sobre a embalagem do produto acabado">
+              <p>
+                A nota usa as caixas como volumes e mantém o preço do pedido. Esta confirmação não
+                baixa o estoque: a caixa sai quando a NF-e fica oficial, pelo custo médio.
+              </p>
+              <p>
+                {pedidoMisto
+                  ? 'No pedido misto, o faturamento e a expedição usam as caixas confirmadas no pedido.'
+                  : 'No pedido só de etiqueta, o faturamento e a expedição repetem a caixa e a quantidade confirmadas aqui.'}
+              </p>
+            </FormHelp>
+          </div>
           <p className="muted" style={{ marginTop: 0 }}>
-            Rolos reais depois da rebobinação — um modelo por rolo. A soma dos rolos fica igual às
+            Conferir os rolos reais depois da rebobinação — um modelo por rolo. A soma fica igual às
             etiquetas boas.{' '}
             {pedidoMisto
-              ? 'Neste pedido misto, aqui se conferem só os rolos. As caixas do envio, com a etiqueta e a revenda, se fecham no pedido quando tudo estiver pronto.'
-              : 'A caixa é escolhida aqui, antes de faturar, com a quantidade que saiu. A nota usa as caixas como volumes e mantém o preço do pedido. Esta confirmação não baixa o estoque: a caixa sai quando a NF-e fica oficial, pelo custo médio.'}
+              ? 'Neste pedido misto, aqui entram só os rolos. As caixas do envio, com a etiqueta e a revenda, se fecham no pedido quando tudo estiver pronto.'
+              : 'A caixa do envio também se escolhe aqui, com a quantidade que saiu. Depois, a nota e a expedição só repetem essa escolha.'}
           </p>
         </div>
 
@@ -256,6 +270,11 @@ export function PaEmbalagemPanel({ op, canWrite, onChanged, pedidoMisto = false,
                 ? `${formatDecimalBr(Number(emb.qtde_etiquetas), 0)} etiquetas · ${emb.qtde_bobinas} ${emb.qtde_bobinas === 1 ? 'rolo' : 'rolos'}${emb.tubete ? ` · tubete ${emb.tubete}` : ''}`
                 : emb.resumo}
             </p>
+            <p className="muted" style={{ marginTop: 0 }}>
+              {pedidoMisto
+                ? 'Os rolos desta ordem já estão conferidos. As caixas do envio seguem no pedido.'
+                : 'A nota e a expedição usam estas caixas.'}
+            </p>
             {textoModelosResumo(emb.modelos_resumo) ? (
               <p className="muted" style={{ marginTop: 0 }}>
                 Por modelo: {textoModelosResumo(emb.modelos_resumo)}
@@ -297,7 +316,7 @@ export function PaEmbalagemPanel({ op, canWrite, onChanged, pedidoMisto = false,
                     você escolher abaixo.
                   </p>
                 ) : null}
-                {plano.encaixe?.texto ? (
+                {!pedidoMisto && plano.encaixe?.texto ? (
                   <p
                     className="muted"
                     style={{
@@ -305,7 +324,7 @@ export function PaEmbalagemPanel({ op, canWrite, onChanged, pedidoMisto = false,
                       color: plano.encaixe.status === 'nao_cabe' ? '#9b2c2c' : undefined,
                     }}
                   >
-                    {plano.encaixe.texto}
+                    {plano.encaixe.texto} A caixa do envio é a que você escolher abaixo.
                   </p>
                 ) : null}
               </div>
@@ -324,7 +343,7 @@ export function PaEmbalagemPanel({ op, canWrite, onChanged, pedidoMisto = false,
                     slot="caixa"
                     label="Caixa *"
                     disabled={busy}
-                    hint="Caixa do estoque (EMB-CX) com saldo."
+                    hint="Caixa do estoque (EMB-CX) com saldo. É a caixa que sai neste pedido."
                     value={caixaSku}
                     onChange={setCaixaSku}
                   />
@@ -345,7 +364,7 @@ export function PaEmbalagemPanel({ op, canWrite, onChanged, pedidoMisto = false,
               </div>
               {pedidoMisto ? null : (
                 <div className="form-group">
-                  <label htmlFor="emb-caixas">Caixas</label>
+                  <label htmlFor="emb-caixas">Caixas do envio</label>
                   <input
                     id="emb-caixas"
                     inputMode="numeric"
@@ -365,7 +384,7 @@ export function PaEmbalagemPanel({ op, canWrite, onChanged, pedidoMisto = false,
                 etiquetas boas.{' '}
                 {pedidoMisto
                   ? 'O envio se fecha no pedido, com a revenda.'
-                  : 'A quantidade de caixas é a que saiu nesta ordem.'}
+                  : 'A quantidade de caixas do envio é a que saiu nesta ordem.'}
               </p>
             ) : null}
             {plano && emb ? (

@@ -52,6 +52,17 @@ export function ExpedicaoPedidoPanel({
 
   const canWrite = hasPermission('expedicao.escrever');
   const visivel = ['FATURADO', 'EM_ENTREGA', 'ENTREGUE', 'ENCERRADO'].includes(pedidoStatus);
+  const volumesEco = preview?.volumes_eco === true;
+  const volumesHint =
+    preview?.volumes_origem === 'PEDIDO'
+      ? 'Caixas já confirmadas no pedido.'
+      : preview?.volumes_origem === 'REVENDA'
+        ? 'Caixas já confirmadas na separação.'
+        : preview?.volumes_origem === 'EMBALAGEM'
+          ? 'Caixas já confirmadas na ordem de produção.'
+          : preview?.volumes_origem === 'ESTIMATIVA'
+            ? 'Estimativa do pedido. Confira a quantidade que sai.'
+            : 'Confira a quantidade que sai.';
 
   const load = async () => {
     if (!visivel) {
@@ -260,13 +271,18 @@ export function ExpedicaoPedidoPanel({
         {canWrite && preview.apto ? (
           <form onSubmit={(e) => void expedir(e)} style={{ marginTop: '1rem' }}>
             <div className="btn-row" style={{ alignItems: 'flex-end', flexWrap: 'wrap' }}>
-              <div className="form-group" style={{ minWidth: 100 }}>
-                <label>Volumes</label>
+              <div className="form-group" style={{ minWidth: 140 }}>
+                <label htmlFor="exp-volumes">Volumes</label>
                 <input
+                  id="exp-volumes"
                   value={volumes}
                   onChange={(e) => setVolumes(e.target.value)}
                   inputMode="numeric"
+                  readOnly={volumesEco}
                 />
+                <p className="form-hint" style={{ marginBottom: 0 }}>
+                  {volumesHint}
+                </p>
               </div>
               {preview.modo === 'ENTREGAR' ? (
                 <>

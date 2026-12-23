@@ -10,9 +10,12 @@ use App\Models\ParametroEmpresa;
 use App\Models\Parceiro;
 use App\Models\ParceiroEnderecoEntrega;
 use App\Models\Pedido;
+use App\Models\PedidoItem;
 use App\Models\Titulo;
 use App\Services\Codigo\CodigoGenerator;
 use App\Services\Comercial\Orcamento\OrcamentoFreteEstimadoService;
+use App\Services\Estoque\CaixaExpedicao;
+use App\Services\Estoque\PedidoCaixasPedido;
 use App\Services\Fiscal\FiscalHubResolver;
 use App\Services\Producao\PaEmbalagemService;
 use App\Support\PadraoDecimal;
@@ -208,12 +211,18 @@ class EntregaService
             ]);
         }
 
+        $decisao = $this->volumesDecisao($empresa, $pedido);
         $volumes = array_key_exists('volumes', $data)
             ? (int) $data['volumes']
-            : $this->volumesSugeridos($empresa, $pedido);
+            : $decisao['quantidade'];
         if ($volumes < 1 || $volumes > 999) {
             throw ValidationException::withMessages([
                 'volumes' => ['Volumes deve ser entre 1 e 999.'],
+            ]);
+        }
+        if ($decisao['eco'] && $volumes !== $decisao['quantidade']) {
+            throw ValidationException::withMessages([
+                'volumes' => ['Os volumes já estão nas caixas confirmadas do envio.'],
             ]);
         }
 
@@ -540,7 +549,7 @@ class EntregaService
         $destino = $this->destinoDoPedido($empresa, $pedido, $modo);
         $titulos = $this->titulosAbertosPedido($pedido);
         $emb = $this->embalagem->resumoPedido($empresa, $pedido);
-        $volumesSugeridos = $this->volumesSugeridos($empresa, $pedido);
+        $volumes = $this->volumesDecisao($empresa, $pedido);
 
         return [
             'pedido' => [
@@ -559,7 +568,9 @@ class EntregaService
             'qtde' => $item ? (string) $item->qtde_faturavel : '0',
             'unidade' => $item?->unidade,
             'descricao' => $item?->descricao,
-            'volumes_sugeridos' => $volumesSugeridos,
+            'volumes_sugeridos' => $volumes['quantidade'],
+            'volumes_eco' => $volumes['eco'],
+            'volumes_origem' => $volumes['origem'],
             'embalagem' => $emb,
             'faturamento' => $fat ? [
                 'id' => $fat->id,
@@ -580,18 +591,57 @@ class EntregaService
         ];
     }
 
-    private function volumesSugeridos(Empresa $empresa, Pedido $pedido): int
+    /**
+     * Quantidade do romaneio. Com caixa já confirmada, a expedição só ecoa.
+     *
+     * @return array{quantidade: int, eco: bool, origem: 'PEDIDO'|'EMBALAGEM'|'REVENDA'|'ESTIMATIVA'|'PADRAO'}
+     */
+    private function volumesDecisao(Empresa $empresa, Pedido $pedido): array
     {
         $vol = $this->embalagem->volumesTransportePedido($empresa, $pedido);
         if ($vol && ($vol['quantidade'] ?? 0) >= 1) {
-            return (int) $vol['quantidade'];
+            return [
+                'quantidade' => (int) $vol['quantidade'],
+                'eco' => true,
+                'origem' => $this->origemVolumesConfirmados($pedido),
+            ];
         }
 
         $snap = is_array($pedido->snapshot) ? $pedido->snapshot : [];
         $faixa = is_array($snap['faixa'] ?? null) ? $snap['faixa'] : [];
         $caixas = (int) ($faixa['qtde_caixas'] ?? 0);
+        if ($caixas >= 1) {
+            return [
+                'quantidade' => $caixas,
+                'eco' => false,
+                'origem' => 'ESTIMATIVA',
+            ];
+        }
 
-        return $caixas >= 1 ? $caixas : 1;
+        return [
+            'quantidade' => 1,
+            'eco' => false,
+            'origem' => 'PADRAO',
+        ];
+    }
+
+    /**
+     * @return 'PEDIDO'|'EMBALAGEM'|'REVENDA'
+     */
+    private function origemVolumesConfirmados(Pedido $pedido): string
+    {
+        $pedido->loadMissing('itens');
+        if ((new PedidoCaixasPedido(new CaixaExpedicao()))->ehMisto($pedido)) {
+            return 'PEDIDO';
+        }
+
+        $temPa = $pedido->itens->contains(
+            fn ($item) => $item instanceof PedidoItem
+                && $item->necessidade === PedidoItem::NEC_PRODUCAO
+                && $item->status !== PedidoItem::STATUS_CANCELADO
+        );
+
+        return $temPa ? 'EMBALAGEM' : 'REVENDA';
     }
 
     /**
@@ -608,7 +658,7 @@ class EntregaService
             $avisos[] = 'Entrega por transporte: registrar a saída e confirmar quando o cliente receber. Não é TMS.';
         }
         if ($emb) {
-            $avisos[] = 'Embalagem PA: '.$emb['resumo'].' — volumes sugeridos = caixas.';
+            $avisos[] = 'Embalagem PA: '.$emb['resumo'].' — volumes = caixas já confirmadas.';
         }
         if ($titulos !== []) {
             $cond = $fat?->condicao_pagamento ? ' ('.$fat->condicao_pagamento.')' : '';

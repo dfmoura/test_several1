@@ -216,3 +216,9 @@ Quando a NF-e expandir um job em N `det` (um por arte), cada linha usa só as bo
 ## Emenda 2026-12-17 — caixa só na embalagem PA
 
 A caixa de expedição **não** é item do kit da OP (`SAIDA_PRODUCAO`). O ORC continua estimando `qtde_caixas` / medida no snapshot; a escolha canônica do SKU `EMB-CX` e da quantidade real permanece neste ADR (pós-`CONCLUIDA`). Kit/fichas/A buscar tratam `CAIXA` como fora do kit (`ADR_OP_FICHA_KIT`). Dedup na NF oficial (unidades já baixadas como componente CAIXA) permanece para OPs legadas.
+
+## Emenda 2026-12-22 — a OP confirma; FAT e expedição ecoam
+
+O bloco **Embalagem PA** permanece na ordem concluída. No pedido só de etiqueta, a caixa do envio continua aqui. No misto, continuam só os rolos.
+
+Faturamento e expedição **não** escolhem de novo o SKU nem a quantidade das caixas já confirmadas. A expedição ecoa essa quantidade (`volumes_eco`). Sem caixa confirmada, o romaneio ainda aceita a conferência manual (legado, estimativa ou padrão).
