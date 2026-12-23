@@ -423,6 +423,8 @@ Route::prefix('v1')->group(function () {
         Route::post('/orcamentos/{orcamento}/duplicar', [OrcamentoController::class, 'duplicar']);
         Route::post('/orcamentos/{orcamento}/enviar-aprovacao', [OrcamentoAprovacaoController::class, 'enviar']);
         Route::get('/orcamentos/{orcamento}/destinatarios-aprovacao', [OrcamentoAprovacaoController::class, 'destinatarios']);
+        Route::post('/orcamentos/{orcamento}/completar-cadastro-cliente', [OrcamentoAprovacaoController::class, 'completarCadastro']);
+        Route::post('/orcamentos/{orcamento}/reabrir-preparacao', [OrcamentoAprovacaoController::class, 'reabrirPreparacao']);
         Route::get('/orcamentos/{orcamento}/proposta-comercial', [OrcamentoAprovacaoController::class, 'propostaComercial'])->withTrashed();
 
         // BL-044 — PED / OP / OS

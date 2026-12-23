@@ -49,7 +49,7 @@ type Props = {
 
 function displayName(p: ParceiroVinculo): string {
   const name = (p.nome_fantasia?.trim() || p.razao_social || '').trim();
-  return p.is_prospect ? `${name} (prospect)` : name;
+  return p.is_prospect ? `${name} (cliente novo)` : name;
 }
 
 function optionMeta(p: ParceiroVinculo): string | null {
@@ -59,7 +59,7 @@ function optionMeta(p: ParceiroVinculo): string | null {
     parts.push(p.uf ? `${p.municipio}/${p.uf}` : p.municipio);
   }
   if (p.is_prospect && !p.cnpj_cpf) {
-    parts.push('prospect');
+    parts.push('cliente novo');
   }
   return parts.length ? parts.join(' · ') : null;
 }

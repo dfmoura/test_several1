@@ -7,12 +7,15 @@ import {
   ApiError,
   api,
   type OrcamentoAdiantamentoPublico,
+  type CepConsulta,
+  type CnpjConsulta,
+  type OrcamentoCadastroAceite,
   type OrcamentoComplementoFiscalPublico,
   type OrcamentoPropostaPublica,
 } from '../lib/api';
 import { BRAND } from '../lib/brand';
 import { contarDecisoesModelos, type AcaoModeloCliente } from '../lib/modeloDecisao';
-import { formatCurrency } from '../lib/format';
+import { formatCepInput, formatCnpjCpf, formatCurrency, onlyDigits } from '../lib/format';
 import { descontoAplicadoNoTotal } from '../lib/orcamentoForm';
 import {
   defaultFaixasItens,
@@ -29,6 +32,175 @@ type Decidido = {
   adiantamento?: OrcamentoAdiantamentoPublico | null;
   complemento?: OrcamentoComplementoFiscalPublico | null;
 } | null;
+
+function CadastroAceiteFields({
+  cadastro,
+  pending,
+  onChange,
+  onErro,
+}: {
+  cadastro: OrcamentoCadastroAceite;
+  pending: boolean;
+  onChange: (next: OrcamentoCadastroAceite) => void;
+  onErro: (msg: string | null) => void;
+}) {
+  const set = (patch: Partial<OrcamentoCadastroAceite>) => onChange({ ...cadastro, ...patch, precisa: true });
+
+  const consultarCnpj = async () => {
+    const digits = onlyDigits(cadastro.cnpj_cpf ?? '');
+    if (digits.length !== 14) {
+      onErro('Informe o CNPJ com 14 dígitos para consultar.');
+      return;
+    }
+    onErro(null);
+    try {
+      const res = await api.publicGet<{ data: CnpjConsulta }>(`/publico/consulta/cnpj/${digits}`);
+      const d = res.data;
+      set({
+        tipo_pessoa: 'PJ',
+        razao_social: d.razao_social || cadastro.razao_social,
+        cep: d.cep ? onlyDigits(d.cep).slice(0, 8) : cadastro.cep,
+        logradouro: d.logradouro || cadastro.logradouro,
+        numero: d.numero || cadastro.numero,
+        complemento: d.complemento || cadastro.complemento,
+        bairro: d.bairro || cadastro.bairro,
+        municipio: d.municipio || cadastro.municipio,
+        uf: d.uf ? d.uf.toUpperCase().slice(0, 2) : cadastro.uf,
+      });
+    } catch (e) {
+      onErro(e instanceof ApiError ? e.message : 'Consulta indisponível. Preencha os dados manualmente.');
+    }
+  };
+
+  const consultarCep = async () => {
+    const digits = onlyDigits(cadastro.cep ?? '');
+    if (digits.length !== 8) {
+      onErro('Informe o CEP com 8 dígitos.');
+      return;
+    }
+    onErro(null);
+    try {
+      const res = await api.publicGet<{ data: CepConsulta }>(`/publico/consulta/cep/${digits}`);
+      const d = res.data;
+      set({
+        logradouro: d.logradouro || cadastro.logradouro,
+        bairro: d.bairro || cadastro.bairro,
+        municipio: d.localidade || cadastro.municipio,
+        uf: d.uf ? d.uf.toUpperCase().slice(0, 2) : cadastro.uf,
+      });
+    } catch (e) {
+      onErro(e instanceof ApiError ? e.message : 'CEP não encontrado. Preencha o endereço.');
+    }
+  };
+
+  const doc = onlyDigits(cadastro.cnpj_cpf ?? '');
+
+  return (
+    <div className="orc-pub-complemento">
+      <h3>Dados para aprovar</h3>
+      <p className="orc-pub-muted">
+        Para confirmar o pedido, informe CNPJ ou CPF e o endereço. A nota fiscal pode ser
+        completada depois.
+      </p>
+      <div className="form-group">
+        <label htmlFor="orc-pub-doc">CNPJ ou CPF</label>
+        <div className="input-action">
+          <input
+            id="orc-pub-doc"
+            inputMode="numeric"
+            value={formatCnpjCpf(doc)}
+            disabled={pending}
+            onChange={(e) => set({ cnpj_cpf: onlyDigits(e.target.value).slice(0, 14) })}
+          />
+          {doc.length === 14 ? (
+            <button type="button" className="btn btn-secondary btn-sm" disabled={pending} onClick={() => void consultarCnpj()}>
+              Consultar
+            </button>
+          ) : null}
+        </div>
+      </div>
+      <div className="form-group">
+        <label htmlFor="orc-pub-razao">Razão social ou nome</label>
+        <input
+          id="orc-pub-razao"
+          value={cadastro.razao_social ?? ''}
+          disabled={pending}
+          onChange={(e) => set({ razao_social: e.target.value })}
+        />
+      </div>
+      <div className="form-group">
+        <label htmlFor="orc-pub-cep">CEP</label>
+        <div className="input-action">
+          <input
+            id="orc-pub-cep"
+            inputMode="numeric"
+            value={formatCepInput(cadastro.cep ?? '')}
+            disabled={pending}
+            onChange={(e) => set({ cep: onlyDigits(e.target.value).slice(0, 8) })}
+          />
+          <button type="button" className="btn btn-secondary btn-sm" disabled={pending} onClick={() => void consultarCep()}>
+            Buscar
+          </button>
+        </div>
+      </div>
+      <div className="form-group">
+        <label htmlFor="orc-pub-logradouro">Logradouro</label>
+        <input
+          id="orc-pub-logradouro"
+          value={cadastro.logradouro ?? ''}
+          disabled={pending}
+          onChange={(e) => set({ logradouro: e.target.value })}
+        />
+      </div>
+      <div className="form-group">
+        <label htmlFor="orc-pub-numero">Número</label>
+        <input
+          id="orc-pub-numero"
+          value={cadastro.numero ?? ''}
+          disabled={pending}
+          onChange={(e) => set({ numero: e.target.value })}
+        />
+      </div>
+      <div className="form-group">
+        <label htmlFor="orc-pub-complemento">Complemento</label>
+        <input
+          id="orc-pub-complemento"
+          value={cadastro.complemento ?? ''}
+          disabled={pending}
+          onChange={(e) => set({ complemento: e.target.value })}
+        />
+      </div>
+      <div className="form-group">
+        <label htmlFor="orc-pub-bairro">Bairro</label>
+        <input
+          id="orc-pub-bairro"
+          value={cadastro.bairro ?? ''}
+          disabled={pending}
+          onChange={(e) => set({ bairro: e.target.value })}
+        />
+      </div>
+      <div className="form-group">
+        <label htmlFor="orc-pub-cidade">Cidade</label>
+        <input
+          id="orc-pub-cidade"
+          value={cadastro.municipio ?? ''}
+          disabled={pending}
+          onChange={(e) => set({ municipio: e.target.value })}
+        />
+      </div>
+      <div className="form-group">
+        <label htmlFor="orc-pub-uf">UF</label>
+        <input
+          id="orc-pub-uf"
+          value={cadastro.uf ?? ''}
+          maxLength={2}
+          disabled={pending}
+          onChange={(e) => set({ uf: e.target.value.toUpperCase().slice(0, 2) })}
+        />
+      </div>
+    </div>
+  );
+}
 
 function ComplementoFiscalPanel({
   token,
@@ -289,6 +461,7 @@ export function OrcamentoPublicoPage() {
   const [faixasItens, setFaixasItens] = useState<Record<number, number>>({});
   const [nome, setNome] = useState('');
   const [motivo, setMotivo] = useState('');
+  const [cadastro, setCadastro] = useState<OrcamentoCadastroAceite>({ precisa: false });
   const [pending, setPending] = useState(false);
   const [modeloDecidindo, setModeloDecidindo] = useState<{
     itemOrdem: number;
@@ -314,6 +487,9 @@ export function OrcamentoPublicoPage() {
         if (!cancelled) {
           const data = res.data;
           setProposta(data);
+          if (data.cadastro_aceite?.precisa) {
+            setCadastro({ ...data.cadastro_aceite });
+          }
           if (data.modo === 'pagamento' && data.adiantamento) {
             setDecidido({
               status: 'APROVADO',
@@ -488,6 +664,25 @@ export function OrcamentoPublicoPage() {
       setErro('Informe seu nome para confirmar o aceite.');
       return;
     }
+    if (proposta.cadastro_aceite?.precisa) {
+      const doc = onlyDigits(cadastro.cnpj_cpf ?? '');
+      if (doc.length !== 11 && doc.length !== 14) {
+        setErro('Informe o CNPJ ou o CPF para aprovar.');
+        return;
+      }
+      if (
+        !cadastro.razao_social?.trim() ||
+        onlyDigits(cadastro.cep ?? '').length !== 8 ||
+        !cadastro.logradouro?.trim() ||
+        !cadastro.numero?.trim() ||
+        !cadastro.bairro?.trim() ||
+        !cadastro.municipio?.trim() ||
+        (cadastro.uf ?? '').trim().length !== 2
+      ) {
+        setErro('Complete o endereço para aprovar.');
+        return;
+      }
+    }
     setPending(true);
     setErro(null);
     try {
@@ -514,6 +709,22 @@ export function OrcamentoPublicoPage() {
           : {}),
         nome_cliente: nome.trim(),
         motivo: motivo.trim() || null,
+        ...(proposta.cadastro_aceite?.precisa
+          ? {
+              cadastro: {
+                tipo_pessoa: onlyDigits(cadastro.cnpj_cpf ?? '').length === 11 ? 'PF' : 'PJ',
+                cnpj_cpf: onlyDigits(cadastro.cnpj_cpf ?? ''),
+                razao_social: cadastro.razao_social?.trim(),
+                cep: onlyDigits(cadastro.cep ?? ''),
+                logradouro: cadastro.logradouro?.trim(),
+                numero: cadastro.numero?.trim(),
+                complemento: cadastro.complemento?.trim() || null,
+                bairro: cadastro.bairro?.trim(),
+                municipio: cadastro.municipio?.trim(),
+                uf: (cadastro.uf ?? '').trim().toUpperCase(),
+              },
+            }
+          : {}),
       });
       setDecidido({
         status: 'APROVADO',
@@ -755,6 +966,14 @@ export function OrcamentoPublicoPage() {
                   </li>
                 </ul>
               </div>
+            ) : null}
+            {proposta.cadastro_aceite?.precisa ? (
+              <CadastroAceiteFields
+                cadastro={cadastro}
+                pending={pending}
+                onChange={setCadastro}
+                onErro={setErro}
+              />
             ) : null}
             <div className="form-group">
               <label htmlFor="orc-pub-nome">Seu nome (obrigatório para aprovar)</label>

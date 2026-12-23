@@ -59,4 +59,45 @@ class OrcamentoAprovacaoController extends Controller
             'data' => $this->aprovacao->propostaComercialInterna($orcamento),
         ]);
     }
+
+    public function completarCadastro(Request $request, Orcamento $orcamento): JsonResponse
+    {
+        if (! $request->user()->can('orcamento.escrever') || ! $request->user()->can('parceiro.escrever')) {
+            abort(403);
+        }
+        if ($orcamento->empresa_id !== app('empresa')->id) {
+            abort(404);
+        }
+
+        $data = $request->validate([
+            'tipo_pessoa' => ['nullable', 'string', 'in:PJ,PF'],
+            'cnpj_cpf' => ['required', 'string', 'max:18'],
+            'razao_social' => ['required', 'string', 'max:255'],
+            'cep' => ['required', 'string', 'max:10'],
+            'logradouro' => ['required', 'string', 'max:255'],
+            'numero' => ['required', 'string', 'max:32'],
+            'complemento' => ['nullable', 'string', 'max:255'],
+            'bairro' => ['required', 'string', 'max:255'],
+            'municipio' => ['required', 'string', 'max:120'],
+            'uf' => ['required', 'string', 'size:2'],
+        ]);
+
+        return response()->json([
+            'data' => $this->aprovacao->completarCadastroCliente($orcamento, $data),
+        ]);
+    }
+
+    public function reabrirPreparacao(Request $request, Orcamento $orcamento): JsonResponse
+    {
+        if (! $request->user()->can('orcamento.escrever')) {
+            abort(403);
+        }
+        if ($orcamento->empresa_id !== app('empresa')->id) {
+            abort(404);
+        }
+
+        return response()->json([
+            'data' => $this->aprovacao->reabrirPreparacao($orcamento),
+        ]);
+    }
 }

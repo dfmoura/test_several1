@@ -210,7 +210,7 @@ export function ParceiroFichaSheet({
           <span className={`ficha-chip situacao-${(p.situacao ?? '').toLowerCase()}`}>
             {situacaoLabel(p.situacao)}
           </span>
-          {p.is_prospect ? <span className="ficha-chip ficha-chip-muted">Prospect</span> : null}
+          {p.is_prospect ? <span className="ficha-chip ficha-chip-muted">Cliente novo</span> : null}
           <span className="ficha-chip ficha-chip-muted">{tipoPessoaLabel(p.tipo_pessoa)}</span>
           {papeis.map((papel) => (
             <span key={papel} className="ficha-chip ficha-chip-papel">

@@ -85,6 +85,12 @@ class PedidoService
             ]);
         }
 
+        if ((bool) ($orcamento->parceiro?->is_prospect)) {
+            throw ValidationException::withMessages([
+                'parceiro_id' => ['Pedido exige o cadastro do cliente concluído. O cliente novo ainda não informou CNPJ ou CPF e o endereço.'],
+            ]);
+        }
+
         $existente = Pedido::query()
             ->where('empresa_id', $orcamento->empresa_id)
             ->where('orcamento_id', $orcamento->id)

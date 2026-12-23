@@ -1,6 +1,6 @@
 # ADR — Link público de aprovação do orçamento (ORC)
 
-**Status:** Aceito · **Data:** 2026-08-09 · emenda 2026-12-21 (complemento fiscal pós-aceite)  
+**Status:** Aceito · **Data:** 2026-08-09 · emenda 2026-12-21 (complemento fiscal pós-aceite) · emenda 2026-12-23 (envio a prospect + cadastro no aceite)  
 **Norma:** `../32/APROVACAO_ORCAMENTO_CLIENTE.txt` · `../32/GERACAO_ORCAMENTO.txt` §6/§9 · protótipo `../33`  
 **Escopo:** envio → link → aceite/recusa. **Fora:** WhatsApp API, PED, crédito, aceite manual gerente.
 
@@ -16,9 +16,11 @@ O 39 já persiste ORC em `RASCUNHO`/`CALCULADO` (editáveis). Falta o gatilho fo
 | **Base URL configurável** `ORCAMENTO_PUBLIC_BASE_URL` | Local/ensaio: tunnel `flexorc`; **homolog/prod:** `https://flexoerp001.triggerti.com` (`ADR_HOST_INSTALACAO_FLEXOERP001`). |
 | **Tabela `orcamento_links_aprovacao`** (1:1) | Token longo, validade, visualizações, `ativo`/`usado_em` — sem expor `id` sequencial. |
 | **Destinatário = contato oficial autorizado** | Estudo §1.4 / §3.4: sem senha no link; identificação = canal + token. Proibido número/e-mail avulso no envio. Flag `parceiro_contatos.autorizado_aprovar`. |
-| **Pré-condição: cadastro comercial do cliente** | Antes de gerar o link: identidade (tipo + CNPJ/CPF), endereço base, não-prospect, situação ativa. Motor: `ParceiroProntidaoProposta`. **Não** exige completude fiscal (IE/IBGE/finalidade) — isso fica no gate de NF. Rascunho/cálculo continua livre. |
+| **Pré-condição de envio: cadastro mínimo do prospect ou cadastro comercial do cliente** | Cliente já promovido: identidade (tipo + CNPJ/CPF), endereço base, situação ativa — motor `ParceiroProntidaoProposta::evaluateEnvio`. Prospect: nome, um canal (WhatsApp ou e-mail) e cidade/UF. **Não** exige CNPJ/endereço completo para gerar o link. Rascunho/cálculo continua livre. |
+| **Cadastro comercial no aceite do prospect** | Aprovar exige identidade + endereço base e promove o **mesmo** PAR (`is_prospect=false`, `papel_cliente=true`). Recusar não pede cadastro. Dono: `ParceiroPromocaoAceite`. UF diferente da do orçamento, CNPJ/CPF já usado na EMP ou cadastro incompleto **não** gravam o aceite. |
+| **Completar no painel de envio** | O comercial pode informar CNPJ/CPF e endereço no próprio orçamento (`POST …/completar-cadastro-cliente`) e enviar já como cliente. Mesmo PAR, mesmo código. |
 | **Aviso fiscal interno, sem gate** | No envio, `GET …/destinatarios-aprovacao` também devolve `parceiro_fiscal` (`ParceiroFiscalRules`). UX avisa e aponta a aba Fiscal. **Não** impede gerar o link. |
-| **Complemento do cliente só depois do aceite** | Aceite continua só nome + faixa. Depois, cartão opcional pede finalidade, e-mail da NF e IE se ainda vazios. Motor: `ParceiroComplementoFiscalAceite`. Não reabre a proposta, não altera status do ORC, não marca IE como OK. |
+| **Complemento fiscal do cliente só depois do aceite** | Cliente já completo: aceite com nome + faixa. Cliente novo: nome + faixa + CNPJ/CPF e endereço comercial. Depois, cartão opcional pede finalidade, e-mail da NF e IE se ainda vazios. Motor: `ParceiroComplementoFiscalAceite`. Não reabre a proposta, não altera status do ORC, não marca IE como OK. |
 | **DTO só comercial no público** | Nunca custo, margem, comissão, imposto, gordura (estudo §3 · `ADR_ORC_GORDURA_COMERCIAL`). Página declara **quem** deve decidir. |
 | **Clipboard + texto padrão + deep link do canal** | “Olá, [contato]! …” + botão Abrir WhatsApp/e-mail. E-mail automático: `ADR_ORC_EMAIL_PROPOSTA.md`. WhatsApp ViaZap: `ADR_ORC_WHATSAPP_VIAZAP.md` (fail-soft; clipboard intacto). |
 | **Prévia interna ≠ link do cliente** | “Abrir proposta” no ERP abre `/orcamentos/{id}/proposta` (autenticado, `modo: preview`, sem decidir). Aprovar/recusar só em `/p/{token}`. |
@@ -37,16 +39,26 @@ O 39 já persiste ORC em `RASCUNHO`/`CALCULADO` (editáveis). Falta o gatilho fo
 
 ## Pré-condição de envio (cadastro do cliente)
 
-Gate **duro** em `POST …/enviar-aprovacao` (depois do gate da EMP, antes do link), dono: `ParceiroProntidaoProposta`.
+Gate **duro** em `POST …/enviar-aprovacao` (depois do gate da EMP, antes do link), dono: `ParceiroProntidaoProposta::assertEnvio`.
 
-| Obrigatório | Fora deste gate |
-|-------------|-----------------|
-| Razão social / nome | IE, indIEDest, finalidade, regime |
-| Tipo pessoa + CNPJ/CPF (ou ID estrangeiro) | Código IBGE, e-mail XML |
-| Endereço base (logradouro, número, bairro, município, UF, CEP) | Limite de crédito, contas bancárias |
-| Não prospect · situação ≠ INATIVO/BLOQUEADO | Completude fiscal para NF-e |
+| Situação | Obrigatório no envio | Fora deste gate |
+|----------|----------------------|-----------------|
+| Prospect | Nome · WhatsApp ou e-mail · cidade/UF · situação ativa | CNPJ/CPF, endereço completo, IE, IBGE, finalidade |
+| Cliente | Razão social · tipo + CNPJ/CPF (ou ID estrangeiro) · endereço base · situação ≠ INATIVO/BLOQUEADO | IE, indIEDest, finalidade, regime, IBGE, e-mail XML, crédito |
 
-`GET …/destinatarios-aprovacao` devolve `parceiro_pronto` e `orcamento_pronto` (`{ apto, pendencias, bloqueios }`) para checklist no painel. UX: sem gerar link enquanto qualquer um estiver `apto = false`; links “Editar orçamento” e “Abrir cadastro do cliente”.
+`GET …/destinatarios-aprovacao` devolve `parceiro_pronto` (envio), `cadastro_comercial` (completude para o aceite) e `orcamento_pronto`. UX: gerar link quando o envio estiver apto; se o comercial já tiver os dados, completa no painel sem sair do orçamento.
+
+## Cadastro no aceite (prospect)
+
+`POST …/decidir` com `APROVAR` exige `cadastro` quando `ParceiroProntidaoProposta::precisaCadastroNoAceite`. O DTO público traz `cadastro_aceite` (prefill do próprio PAR; sem dado de outro cadastro). Promoção e aceite na mesma transação, **antes** do PIX. Pedido só nasce depois da promoção (`PedidoService`).
+
+| Bloqueio no aceite | Efeito |
+|--------------------|--------|
+| CNPJ/CPF inválido ou endereço incompleto | 422; link continua ativo |
+| Documento já cadastrado em outro PAR da EMP | 422 genérico; comercial usa **Voltar para preparação**, troca o parceiro e reenvia |
+| UF diferente da UF do cadastro no envio | 422; comercial reabre, recalcula e reenvia |
+
+`POST …/reabrir-preparacao`: só `ENVIADO`/`VISUALIZADO` com parceiro ainda prospect. Invalida o link e volta a `CALCULADO`.
 
 ## Pré-condição de envio (documento)
 
@@ -71,12 +83,13 @@ Rascunho e cálculo continuam livres. Correção = editar + recalcular + salvar.
 ```
 RASCUNHO / CALCULADO  →  "Em preparação"     editável · excluível · cadastro pode estar incompleto
         │
-        ▼  gate EMP + gate cadastro comercial + gate documento + destinatário
+        ▼  gate EMP + gate de envio do parceiro + gate documento + destinatário
         ▼  enviar para aprovação (gera/reusa link)
 ENVIADO / VISUALIZADO →  "Enviado p/ aprovação"  imutável
         │
-        ├─ APROVAR  → APROVADO   (link inativo; pronto para PED futuro)
-        └─ RECUSAR  → REPROVADO  (link inativo; editável → recalcula → reenvia)
+        ├─ APROVAR  → APROVADO   (link inativo; prospect promove o mesmo PAR; pronto para PED)
+        ├─ RECUSAR  → REPROVADO  (link inativo; editável → recalcula → reenvia)
+        └─ VOLTAR À PREPARAÇÃO (só cliente novo) → CALCULADO (link inativo)
 ```
 
 | Status | Editar | Excluir | Link público |
@@ -95,14 +108,16 @@ A ficha do cliente e a prévia autenticada (`GET …/proposta-comercial`) trocam
 
 **Autenticada** (`orcamento.escrever` / `orcamento.ler`):
 
-- `GET  /api/v1/orcamentos/{id}/destinatarios-aprovacao` → contatos elegíveis + `parceiro_pronto` + `orcamento_pronto` + `parceiro_fiscal` (aviso; não bloqueia)
-- `POST /api/v1/orcamentos/{id}/enviar-aprovacao` → `{ parceiro_contato_id }` → `{ url, token, mensagem, canal_url, destinatario, … }` (422 se cadastro comercial **ou** documento incompleto; lembrete não reaplica o gate do documento)
+- `GET  /api/v1/orcamentos/{id}/destinatarios-aprovacao` → contatos elegíveis + `parceiro_pronto` + `cadastro_comercial` + `cadastro_aceite` (prefill do próprio PAR) + `orcamento_pronto` + `parceiro_fiscal` (aviso; não bloqueia)
+- `POST /api/v1/orcamentos/{id}/enviar-aprovacao` → `{ parceiro_contato_id }` → `{ url, token, mensagem, canal_url, destinatario, … }` (422 se envio do parceiro **ou** documento incompleto; lembrete não reaplica o gate do documento)
+- `POST /api/v1/orcamentos/{id}/completar-cadastro-cliente` → promove o PAR do orçamento editável (`orcamento.escrever` e `parceiro.escrever`)
+- `POST /api/v1/orcamentos/{id}/reabrir-preparacao` → prospect ainda aguardando cliente volta a `CALCULADO`
 - `GET  /api/v1/orcamentos/{id}/proposta-comercial` → mesma visão comercial, `modo: preview` / `somente_leitura` (não consome token, sem decidir)
 
 **Pública** (throttle; sem Sanctum):
 
-- `GET  /api/v1/publico/orcamentos/{token}` → proposta + `destinatario.instrucao`. Pós-aceite: `modo: pagamento` (PIX) ou `modo: complemento` (só dados fiscais faltantes; sem faixas)
-- `POST /api/v1/publico/orcamentos/{token}/decidir` → `{ acao: APROVAR|RECUSAR, … }` — aceite **não** exige complemento fiscal
+- `GET  /api/v1/publico/orcamentos/{token}` → proposta + `destinatario.instrucao` + `cadastro_aceite` quando o PAR ainda precisa de documento e endereço. Pós-aceite: `modo: pagamento` (PIX) ou `modo: complemento` (só dados fiscais faltantes; sem faixas)
+- `POST /api/v1/publico/orcamentos/{token}/decidir` → `{ acao: APROVAR|RECUSAR, cadastro?, … }` — aceite **não** exige complemento fiscal (IE/finalidade/e-mail XML). Prospect exige `cadastro` comercial (documento + endereço) no `APROVAR`.
 - `POST /api/v1/publico/orcamentos/{token}/complemento-fiscal` → `{ ie?, finalidade?, email_xml? }` só depois do aceite; só campo vazio da allowlist
 
 ## Consequências

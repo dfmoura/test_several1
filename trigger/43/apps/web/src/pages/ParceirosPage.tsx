@@ -60,7 +60,7 @@ function getPapeis(p: Parceiro): string[] {
 
 function fiscalSortKey(p: Parceiro): string {
   if (p.cadastro_fiscal_completo) return 'Completo';
-  if (p.is_prospect) return 'Prospect';
+  if (p.is_prospect) return 'Cliente novo';
   return 'Incompleto';
 }
 
@@ -199,8 +199,9 @@ export function ParceirosPage() {
             Cadastro único PAR.
             <FormHelp label="Sobre parceiros">
               <p>
-                Cliente, prospect, fornecedor e demais classificações. Um prospect (nome,
-                contato, cidade) já permite orçar; complete o fiscal para emitir NF-e.
+                Cliente, cliente novo, fornecedor e demais classificações. Um cliente novo (nome,
+                contato, cidade) já permite orçar e enviar a proposta; CNPJ e endereço entram
+                no aceite. Complete o fiscal para emitir NF-e.
               </p>
             </FormHelp>
           </span>
@@ -276,7 +277,7 @@ export function ParceirosPage() {
                   ? papel && !q.trim()
                     ? `Nenhum parceiro com classificação ${papelLabel(papel)}.`
                     : 'Nenhum resultado para a busca nesta classificação.'
-                  : 'Nenhum parceiro ainda. Um prospect (nome, contato, cidade) já permite orçar.'}
+                  : 'Nenhum parceiro ainda. Um cliente novo (nome, contato, cidade) já permite orçar.'}
               </p>
               {canWrite && !papel && !q.trim() ? (
                 <Link to="/parceiros/novo" className="btn btn-primary">
@@ -337,7 +338,7 @@ export function ParceirosPage() {
                         {p.cadastro_fiscal_completo
                           ? 'Completo'
                           : p.is_prospect
-                            ? 'Prospect'
+                            ? 'Cliente novo'
                             : 'Incompleto'}
                       </td>
                       <td>

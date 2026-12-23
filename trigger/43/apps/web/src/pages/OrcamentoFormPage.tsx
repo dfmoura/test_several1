@@ -936,7 +936,7 @@ export function OrcamentoFormPage() {
     }
     if (form.parceiro_id === '') {
       return parceiroModo === 'prospect'
-        ? 'Crie o prospect (ou reutilize um cadastro parecido) antes de calcular.'
+        ? 'Crie o cliente novo (ou reutilize um cadastro parecido) antes de calcular.'
         : 'Selecione o parceiro cadastrado (texto livre de cliente é proibido).';
     }
     if (
@@ -1203,7 +1203,7 @@ export function OrcamentoFormPage() {
                   disabled={!canWrite}
                   onClick={() => setParceiroModo('prospect')}
                 >
-                  Novo prospect
+                  Cliente novo
                 </button>
               </div>
             </div>
@@ -1219,7 +1219,7 @@ export function OrcamentoFormPage() {
                   required
                   disabled={!canWrite}
                   placeholder="Nome, código, CNPJ, cidade ou WhatsApp…"
-                  emptyMessage="Nenhum parceiro orçável encontrado. Ajuste o termo ou use Novo prospect."
+                  emptyMessage="Nenhum parceiro orçável encontrado. Ajuste o termo ou use Cliente novo."
                 />
                 <div className="form-group">
                   <div className="form-group__label-row">

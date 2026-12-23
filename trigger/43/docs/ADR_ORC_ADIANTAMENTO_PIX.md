@@ -33,7 +33,7 @@ O link de aprovação (ADR_ORC_LINK_APROVACAO) registra o aceite comercial. O si
 
 | Perfil / override | Critério | Aceite |
 |-------------------|----------|--------|
-| `NOVO` | Sem PED não-cancelado | Sinal **só** se a condição do ORC declara `% sinal`/`entrada`/`adiant.`; senão `LIBERADO` (cobrança no FAT) |
+| `NOVO` | Sem PED não-cancelado | Sinal **só** se a condição do ORC declara `% sinal`/`entrada`/`adiant.`; senão `LIBERADO` (cobrança no FAT). **Prospect no envio:** condição precisa declarar sinal **ou** ser à vista / antecipado — prazo (DDL) bloqueia o link. |
 | `RECORRENTE_PENDENTE` | TIT RECEBER vencido em aberto | Exige sinal (PIX); % = condição ou param EMP |
 | `RECORRENTE_LIMPO` | Já teve PED e sem TIT vencido | `LIBERADO` + PED; cobrança no FAT conforme condição |
 | Override EMP | `orc.adiantamento_obrigatorio` | Sempre exige; % = condição ou param EMP |

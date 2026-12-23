@@ -225,7 +225,7 @@ export function ProspectRapidoPanel({
     if (disabled) return;
     const nome = form.nome.trim();
     if (!nome) {
-      setErro('Informe o nome do prospect.');
+      setErro('Informe o nome do cliente.');
       return;
     }
     if (!form.whatsapp.trim() && !form.email.trim()) {
@@ -269,7 +269,7 @@ export function ProspectRapidoPanel({
         setCandidatos(list);
         setErro(e.message);
       } else {
-        setErro(e instanceof ApiError ? e.message : 'Falha ao criar prospect');
+        setErro(e instanceof ApiError ? e.message : 'Não foi possível criar o cliente novo.');
       }
     } finally {
       setPending(false);
@@ -282,10 +282,11 @@ export function ProspectRapidoPanel({
     <div className={`prospect-rapido${embedded ? ' prospect-rapido--embedded' : ''}`}>
       <div className="prospect-rapido-head">
         <div>
-          <strong>{embedded ? 'Cadastro mínimo do prospect' : 'Novo prospect (cadastro mínimo)'}</strong>
+          <strong>{embedded ? 'Cadastro mínimo do cliente novo' : 'Cliente novo (cadastro mínimo)'}</strong>
           <p className="form-hint" style={{ margin: '0.25rem 0 0' }}>
             Nome + (WhatsApp ou e-mail) + cidade/UF (~30s). CNPJ consulta razão e endereço; CEP
-            também busca o endereço. Cadastro fiscal completo só na conversão em pedido.
+            também busca o endereço. Se CNPJ e endereço já estiverem completos, o cadastro nasce
+            como cliente. Senão, o cliente informa esses dados ao aprovar.
           </p>
         </div>
         {!embedded ? (
@@ -474,7 +475,7 @@ export function ProspectRapidoPanel({
                   </strong>
                   <span className="muted">
                     {' '}
-                    · {[c.is_prospect ? 'prospect' : null, c.papel_cliente ? 'cliente' : null]
+                    · {[c.is_prospect ? 'cliente novo' : null, c.papel_cliente ? 'cliente' : null]
                       .filter(Boolean)
                       .join(', ') || 'parceiro'}
                     {c.municipio ? ` · ${c.municipio}/${c.uf ?? ''}` : ''}
@@ -518,7 +519,7 @@ export function ProspectRapidoPanel({
             disabled={busy}
             onClick={() => void criar(false)}
           >
-            {pending ? 'Salvando…' : 'Criar prospect e usar no ORC'}
+            {pending ? 'Salvando…' : 'Criar e usar no orçamento'}
           </button>
         </div>
       )}

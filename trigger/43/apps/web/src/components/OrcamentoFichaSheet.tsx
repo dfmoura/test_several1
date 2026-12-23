@@ -738,7 +738,7 @@ export function OrcamentoFichaSheet({
             <span className="ficha-chip ficha-chip-muted">{itens.length} itens</span>
           ) : null}
           {orc.parceiro?.is_prospect ? (
-            <span className="ficha-chip ficha-chip-muted">Prospect</span>
+            <span className="ficha-chip ficha-chip-muted">Cliente novo</span>
           ) : null}
           {!multi && (facaNovaChip || facasChip.length > 1) ? (
             <span className="ficha-chip ficha-chip-muted">

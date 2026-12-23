@@ -8,6 +8,7 @@ use App\Models\OrcamentoLinkAprovacao;
 use App\Models\Parceiro;
 use App\Services\Audit\AuditLogger;
 use App\Services\Cadastros\ParceiroComplementoFiscalAceite;
+use App\Services\Cadastros\ParceiroPromocaoAceite;
 use App\Services\Cadastros\ParceiroProntidaoProposta;
 use App\Services\Calendario\DiasUteisService;
 use App\Services\Comercial\Orcamento\OrcamentoFreteEstimadoService;
@@ -41,6 +42,7 @@ class OrcamentoAprovacaoService
         private readonly DiasUteisService $diasUteis,
         private readonly OrcamentoContatoFicha $contatoFicha,
         private readonly ParceiroComplementoFiscalAceite $complementoFiscal,
+        private readonly ParceiroPromocaoAceite $promocaoAceite,
     ) {}
 
     /**
@@ -50,6 +52,12 @@ class OrcamentoAprovacaoService
      *   destinatarios: list<array<string, mixed>>,
      *   aviso: string|null,
      *   parceiro_pronto: array{
+     *     apto: bool,
+     *     parceiro_id: int|null,
+     *     pendencias: list<string>,
+     *     bloqueios: array<string, list<string>>
+     *   },
+     *   cadastro_comercial: array{
      *     apto: bool,
      *     parceiro_id: int|null,
      *     pendencias: list<string>,
@@ -67,7 +75,8 @@ class OrcamentoAprovacaoService
      *     pendencias: list<string>,
      *     pendencias_emissao: list<string>,
      *     aviso: string|null
-     *   }
+     *   },
+     *   cadastro_aceite: array<string, mixed>
      * }
      */
     public function listarDestinatarios(Orcamento $orcamento): array
@@ -76,17 +85,21 @@ class OrcamentoAprovacaoService
             ->with(['contatos' => fn ($q) => $q->orderByDesc('autorizado_aprovar')->orderByDesc('principal')->orderBy('ordem')->orderBy('id')])
             ->find($orcamento->parceiro_id);
 
-        $parceiroPronto = ParceiroProntidaoProposta::dto($parceiro);
+        $parceiroPronto = ParceiroProntidaoProposta::dtoEnvio($parceiro);
+        $cadastroComercial = ParceiroProntidaoProposta::dto($parceiro);
         $orcamentoPronto = OrcamentoProntidaoProposta::dto($orcamento);
         $parceiroFiscal = $this->complementoFiscal->dtoInterno($parceiro);
+        $cadastroAceite = $this->promocaoAceite->dtoPublico($parceiro);
 
         if ($parceiro === null) {
             return [
                 'destinatarios' => [],
                 'aviso' => 'Parceiro do orçamento não encontrado.',
                 'parceiro_pronto' => $parceiroPronto,
+                'cadastro_comercial' => $cadastroComercial,
                 'orcamento_pronto' => $orcamentoPronto,
                 'parceiro_fiscal' => $parceiroFiscal,
+                'cadastro_aceite' => $cadastroAceite,
             ];
         }
 
@@ -137,9 +150,81 @@ class OrcamentoAprovacaoService
             'destinatarios' => $destinatarios,
             'aviso' => $aviso,
             'parceiro_pronto' => $parceiroPronto,
+            'cadastro_comercial' => $cadastroComercial,
             'orcamento_pronto' => $orcamentoPronto,
             'parceiro_fiscal' => $parceiroFiscal,
+            'cadastro_aceite' => $cadastroAceite,
         ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    public function completarCadastroCliente(Orcamento $orcamento, array $data): array
+    {
+        $parceiro = $this->promocaoAceite->completarPeloComercial($orcamento, $data);
+
+        return [
+            'parceiro' => $parceiro,
+            'destinatarios' => $this->listarDestinatarios($orcamento->fresh()),
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function reabrirPreparacao(Orcamento $orcamento): array
+    {
+        $orcamento->loadMissing('parceiro');
+        if (! $orcamento->aguardandoCliente()) {
+            throw ValidationException::withMessages([
+                'status' => ['Só é possível voltar à preparação enquanto a proposta aguarda o cliente.'],
+            ]);
+        }
+        if (! (bool) ($orcamento->parceiro?->is_prospect)) {
+            throw ValidationException::withMessages([
+                'parceiro' => ['Voltar à preparação neste ponto vale só para proposta enviada a cliente novo.'],
+            ]);
+        }
+
+        DB::transaction(function () use ($orcamento) {
+            $locked = Orcamento::query()->whereKey($orcamento->id)->lockForUpdate()->firstOrFail();
+            $locked->loadMissing('parceiro');
+            if (! $locked->aguardandoCliente()) {
+                throw ValidationException::withMessages([
+                    'status' => ['Só é possível voltar à preparação enquanto a proposta aguarda o cliente.'],
+                ]);
+            }
+            if (! (bool) ($locked->parceiro?->is_prospect)) {
+                throw ValidationException::withMessages([
+                    'parceiro' => ['Voltar à preparação neste ponto vale só para proposta enviada a cliente novo.'],
+                ]);
+            }
+
+            $before = ['status' => $locked->status];
+            $link = OrcamentoLinkAprovacao::query()
+                ->where('orcamento_id', $locked->id)
+                ->lockForUpdate()
+                ->first();
+            if ($link) {
+                $link->ativo = false;
+                $link->save();
+            }
+
+            $locked->fill([
+                'status' => Orcamento::STATUS_CALCULADO,
+                'enviado_em' => null,
+                'visualizado_em' => null,
+            ]);
+            $locked->save();
+
+            $this->audit->log('REABRIR_PREPARACAO', 'Orcamento', $locked->id, $before, [
+                'status' => Orcamento::STATUS_CALCULADO,
+            ]);
+        });
+
+        return $this->orcamentoService->show($orcamento->fresh(['parceiro', 'empresa', 'linkAprovacao']));
     }
 
     /**
@@ -181,9 +266,9 @@ class OrcamentoAprovacaoService
             }
         }
 
-        // Cadastro comercial mínimo do cliente (ADR_ORC_LINK_APROVACAO) — antes do link.
+        // Envio: cliente completo ou prospect mínimo (ADR_ORC_LINK_APROVACAO).
         $parceiro = Parceiro::query()->find($orcamento->parceiro_id);
-        ParceiroProntidaoProposta::assertPronto($parceiro);
+        ParceiroProntidaoProposta::assertEnvio($parceiro);
 
         // Documento comercial mínimo — 1º envio / reenvio após recusa. Lembrete não reaplica.
         OrcamentoProntidaoProposta::assertPronto($orcamento);
@@ -456,7 +541,7 @@ class OrcamentoAprovacaoService
     }
 
     /**
-     * @param  array{acao: string, faixa_index?: int, faixas_itens?: list<array{ordem: int, faixa_index: int}>, nome_cliente?: string, motivo?: string|null}  $data
+     * @param  array{acao: string, faixa_index?: int, faixas_itens?: list<array{ordem: int, faixa_index: int}>, nome_cliente?: string, motivo?: string|null, cadastro?: array<string, mixed>}  $data
      * @return array<string, mixed>
      */
     public function decidirPeloLink(string $token, array $data, ?string $ip, ?string $userAgent): array
@@ -822,6 +907,27 @@ class OrcamentoAprovacaoService
     }
 
     /**
+     * Serializa decisão do cliente com “voltar à preparação”.
+     */
+    private function assertLinkAindaAberto(Orcamento $orcamento, OrcamentoLinkAprovacao $link): void
+    {
+        $lockedOrc = Orcamento::query()->whereKey($orcamento->id)->lockForUpdate()->first();
+        $lockedLink = OrcamentoLinkAprovacao::query()->whereKey($link->id)->lockForUpdate()->first();
+        if (
+            $lockedOrc === null
+            || $lockedLink === null
+            || ! $lockedLink->ativo
+            || $lockedLink->usado_em !== null
+            || ! $lockedOrc->aguardandoCliente()
+        ) {
+            throw new HttpException(410, 'Esta proposta não está mais disponível.');
+        }
+
+        $orcamento->refresh();
+        $link->refresh();
+    }
+
+    /**
      * @param  array<string, mixed>  $data
      * @return array<string, mixed>
      */
@@ -845,6 +951,14 @@ class OrcamentoAprovacaoService
 
         $agora = now();
         $adiantamentoOut = null;
+        $orcamento->loadMissing('parceiro');
+        $parceiroAceite = $orcamento->parceiro;
+        $cadastro = is_array($data['cadastro'] ?? null) ? $data['cadastro'] : [];
+        if (ParceiroProntidaoProposta::precisaCadastroNoAceite($parceiroAceite) && $cadastro === []) {
+            throw ValidationException::withMessages([
+                'cadastro' => ['Informe CNPJ ou CPF e o endereço para aprovar esta proposta.'],
+            ]);
+        }
 
         DB::transaction(function () use (
             $orcamento,
@@ -853,11 +967,20 @@ class OrcamentoAprovacaoService
             $faixaIndex,
             $porOrdem,
             $data,
+            $cadastro,
+            $parceiroAceite,
             $ip,
             $userAgent,
             $agora,
             &$adiantamentoOut,
         ) {
+            $this->assertLinkAindaAberto($orcamento, $link);
+
+            if ($parceiroAceite !== null && ParceiroProntidaoProposta::precisaCadastroNoAceite($parceiroAceite)) {
+                $this->promocaoAceite->promoverNoAceite($orcamento, $parceiroAceite, $cadastro);
+                $orcamento->refresh();
+            }
+
             $before = ['status' => $orcamento->status];
             $orcamento->fill([
                 'status' => Orcamento::STATUS_APROVADO,
@@ -977,6 +1100,7 @@ class OrcamentoAprovacaoService
         $agora = now();
 
         DB::transaction(function () use ($orcamento, $link, $motivo, $ip, $userAgent, $agora) {
+            $this->assertLinkAindaAberto($orcamento, $link);
             $before = ['status' => $orcamento->status];
             $orcamento->fill([
                 'status' => Orcamento::STATUS_REPROVADO,
@@ -1209,6 +1333,9 @@ class OrcamentoAprovacaoService
             'modo' => $modo,
             'financeiro_status' => $orcamento->financeiro_status,
             'adiantamento' => null,
+            'cadastro_aceite' => $somenteLeitura
+                ? ['precisa' => false]
+                : $this->promocaoAceite->dtoPublico($orcamento->parceiro),
         ];
 
         if ($multiItem) {

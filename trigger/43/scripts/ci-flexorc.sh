@@ -9,7 +9,7 @@ cd "$ROOT"
 
 COMPOSE=(docker compose -f docker-compose.yml -f docker-compose.local.yml --env-file .env)
 
-FILTER='MultiEmpresaAceiteTest|EmpresaOnboardingTest|AlinharPrimeiroCadastroTest|PromoverContaCanonicaTest|LimparLivroContaTest|EmpresaAtivacaoTest|EmpresaCertificadoA1Test|ImplantacaoAceiteTest|OrcamentoTest|OrcamentoAprovacaoTest|OrcamentoCatalogoTest|FacasMapaTest|AdiantamentoOrcamentoTest|PainelTest|AsaasCheckoutBillingTest|MensalidadeAntecipadaTest|InterBillingMensalidadeTest|BillingCatalogoInstalacaoTest|ConsolePlataformaTest|SessaoAcessoTest|UsuarioCrudTest|ProspectRapidoTest'
+FILTER='MultiEmpresaAceiteTest|EmpresaOnboardingTest|AlinharPrimeiroCadastroTest|PromoverContaCanonicaTest|LimparLivroContaTest|EmpresaAtivacaoTest|EmpresaCertificadoA1Test|ImplantacaoAceiteTest|OrcamentoTest|OrcamentoAprovacaoTest|OrcamentoProspectAceiteTest|OrcamentoCatalogoTest|FacasMapaTest|AdiantamentoOrcamentoTest|PainelTest|AsaasCheckoutBillingTest|MensalidadeAntecipadaTest|InterBillingMensalidadeTest|BillingCatalogoInstalacaoTest|ConsolePlataformaTest|SessaoAcessoTest|UsuarioCrudTest|ProspectRapidoTest|ParceiroProntidaoPropostaTest'
 
 run_in_docker() {
   if docker compose -f docker-compose.yml -f docker-compose.local.yml --env-file .env ps --status running --format '{{.Service}}' 2>/dev/null | grep -qx app; then

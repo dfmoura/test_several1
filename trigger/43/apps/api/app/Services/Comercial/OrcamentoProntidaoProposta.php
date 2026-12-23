@@ -79,6 +79,8 @@ class OrcamentoProntidaoProposta
             ];
         }
 
+        self::aplicarCondicaoProspect($orcamento, $input, $pendencias, $bloqueios);
+
         $headerTipo = TipoOperacaoSaida::fromInput(
             $input['tipo_operacao'] ?? $input['necessidade'] ?? null
         );
@@ -442,6 +444,58 @@ class OrcamentoProntidaoProposta
                 ];
             }
         }
+    }
+
+    /**
+     * Prospect não recebe proposta a prazo. Sinal ou à vista / antecipado.
+     *
+     * @param  array<string, mixed>  $input
+     * @param  list<string>  $pendencias
+     * @param  array<string, list<string>>  $bloqueios
+     */
+    private static function aplicarCondicaoProspect(
+        Orcamento $orcamento,
+        array $input,
+        array &$pendencias,
+        array &$bloqueios,
+    ): void {
+        if (isset($bloqueios['condicao_pagamento'])) {
+            return;
+        }
+
+        $orcamento->loadMissing('parceiro');
+        if (! (bool) ($orcamento->parceiro?->is_prospect)) {
+            return;
+        }
+
+        $condicao = trim((string) ($input['condicao_pagamento'] ?? ''));
+        if ($condicao === '') {
+            return;
+        }
+
+        $parser = new CondicaoPagamentoParser;
+        $sinal = $parser->percentualSinal($condicao);
+        if ($sinal !== null && bccomp($sinal, '0', 2) > 0) {
+            return;
+        }
+
+        $aval = $parser->avaliar($condicao);
+        $parcelas = $aval['parcelas'] ?? [];
+        $somenteAVista = $parcelas !== [];
+        foreach ($parcelas as $parcela) {
+            if ((int) ($parcela['dias'] ?? 0) !== 0) {
+                $somenteAVista = false;
+                break;
+            }
+        }
+        if ($somenteAVista) {
+            return;
+        }
+
+        $pendencias[] = 'Condição de pagamento';
+        $bloqueios['condicao_pagamento'] = [
+            'Proposta para cliente novo exige sinal ou pagamento à vista. Condição a prazo só depois do cadastro completo.',
+        ];
     }
 
     private static function vazio(mixed $value): bool

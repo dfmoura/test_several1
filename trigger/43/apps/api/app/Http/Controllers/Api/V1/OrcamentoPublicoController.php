@@ -64,6 +64,17 @@ class OrcamentoPublicoController extends Controller
             'faixas_itens.*.faixa_index' => ['required_with:faixas_itens', 'integer', 'min:0'],
             'nome_cliente' => ['nullable', 'string', 'max:160'],
             'motivo' => ['nullable', 'string', 'max:2000'],
+            'cadastro' => ['nullable', 'array'],
+            'cadastro.tipo_pessoa' => ['nullable', 'string', 'in:PJ,PF'],
+            'cadastro.cnpj_cpf' => ['nullable', 'string', 'max:18'],
+            'cadastro.razao_social' => ['nullable', 'string', 'max:255'],
+            'cadastro.cep' => ['nullable', 'string', 'max:10'],
+            'cadastro.logradouro' => ['nullable', 'string', 'max:255'],
+            'cadastro.numero' => ['nullable', 'string', 'max:32'],
+            'cadastro.complemento' => ['nullable', 'string', 'max:255'],
+            'cadastro.bairro' => ['nullable', 'string', 'max:255'],
+            'cadastro.municipio' => ['nullable', 'string', 'max:120'],
+            'cadastro.uf' => ['nullable', 'string', 'size:2'],
         ]);
 
         $result = $this->aprovacao->decidirPeloLink(

@@ -1663,7 +1663,7 @@ export function ParceiroFormPage() {
             {isNew ? 'Cadastro comercial único.' : form.razao_social}
             <FormHelp label="Sobre o cadastro de parceiro">
               <p>
-                Cliente, prospect, fornecedor e demais classificações no mesmo PAR.
+                Cliente, cliente novo, fornecedor e demais classificações no mesmo PAR.
                 Complete fiscal, contatos e endereço conforme o uso (orçamento, NF-e,
                 entrega).
               </p>
@@ -1790,7 +1790,7 @@ export function ParceiroFormPage() {
                   </select>
                 </div>
                 <div className="form-group">
-                  <label>Prospect</label>
+                  <label>Cliente novo</label>
                   <label className="checkbox-item" style={{ marginTop: '0.35rem' }}>
                     <input
                       type="checkbox"
@@ -1798,7 +1798,7 @@ export function ParceiroFormPage() {
                       disabled={fieldDisabled('write')}
                       onChange={(e) => update({ is_prospect: e.target.checked })}
                     />
-                    Orçamento sem cadastro fiscal completo
+                    Cliente novo: orça e recebe proposta; CNPJ e endereço no aceite
                   </label>
                 </div>
                 {form.papel_colaborador && (

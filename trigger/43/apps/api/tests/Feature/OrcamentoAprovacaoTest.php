@@ -988,16 +988,21 @@ class OrcamentoAprovacaoTest extends TestCase
         $fail->assertJsonValidationErrors(['cnpj_cpf', 'logradouro', 'cep']);
     }
 
-    public function test_enviar_bloqueia_prospect(): void
+    public function test_enviar_prospect_completo_ainda_bloqueia_prazo(): void
     {
-        $this->parceiro->update(['is_prospect' => true]);
+        $this->parceiro->update(['is_prospect' => true, 'papel_cliente' => false]);
 
         $id = $this->criarOrcamento();
         $h = ['X-Empresa-Id' => (string) $this->empresa->id];
 
+        $dest = $this->withHeaders($h)->getJson("/api/v1/orcamentos/{$id}/destinatarios-aprovacao");
+        $dest->assertOk();
+        $this->assertTrue($dest->json('data.parceiro_pronto.apto'));
+        $this->assertFalse($dest->json('data.cadastro_comercial.apto'));
+
         $fail = $this->withHeaders($h)->postJson("/api/v1/orcamentos/{$id}/enviar-aprovacao");
         $fail->assertStatus(422);
-        $fail->assertJsonValidationErrors(['is_prospect']);
+        $fail->assertJsonValidationErrors(['condicao_pagamento']);
     }
 
     public function test_enviar_bloqueia_se_proposta_sem_condicao_pagamento(): void

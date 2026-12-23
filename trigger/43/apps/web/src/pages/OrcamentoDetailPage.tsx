@@ -28,6 +28,7 @@ import {
   ApiError,
   api,
   type Orcamento,
+  type OrcamentoCadastroAceite,
   type OrcamentoDestinatarioAprovacao,
   type OrcamentoEnvioAprovacao,
   type OrcamentoDocumentoPronto,
@@ -35,6 +36,7 @@ import {
   type OrcamentoParceiroPronto,
   type OrcamentoResult,
 } from '../lib/api';
+import { OrcamentoCompletarCadastroPanel } from '../components/OrcamentoCompletarCadastroPanel';
 import { useAuth } from '../lib/auth';
 import { onAbrirFichaClick } from '../lib/fichaNav';
 import {
@@ -163,6 +165,7 @@ export function OrcamentoDetailPage() {
   const navigate = useNavigate();
   const { hasPermission, produtoFlexorc } = useAuth();
   const canWrite = hasPermission('orcamento.escrever');
+  const canCompletarCadastro = canWrite && hasPermission('parceiro.escrever');
 
   const [orc, setOrc] = useState<Orcamento | null>(null);
   const [loading, setLoading] = useState(true);
@@ -174,6 +177,8 @@ export function OrcamentoDetailPage() {
   const [destinatarios, setDestinatarios] = useState<OrcamentoDestinatarioAprovacao[]>([]);
   const [avisoDest, setAvisoDest] = useState<string | null>(null);
   const [parceiroPronto, setParceiroPronto] = useState<OrcamentoParceiroPronto | null>(null);
+  const [cadastroComercial, setCadastroComercial] = useState<OrcamentoParceiroPronto | null>(null);
+  const [cadastroAceite, setCadastroAceite] = useState<OrcamentoCadastroAceite | null>(null);
   const [parceiroFiscal, setParceiroFiscal] = useState<OrcamentoParceiroFiscalAviso | null>(null);
   const [orcamentoPronto, setOrcamentoPronto] = useState<OrcamentoDocumentoPronto | null>(null);
   const [destSelecionado, setDestSelecionado] = useState<string>('');
@@ -234,6 +239,8 @@ export function OrcamentoDetailPage() {
           destinatarios: OrcamentoDestinatarioAprovacao[];
           aviso: string | null;
           parceiro_pronto: OrcamentoParceiroPronto;
+          cadastro_comercial?: OrcamentoParceiroPronto;
+          cadastro_aceite?: OrcamentoCadastroAceite;
           orcamento_pronto: OrcamentoDocumentoPronto;
           parceiro_fiscal?: OrcamentoParceiroFiscalAviso;
         };
@@ -241,6 +248,8 @@ export function OrcamentoDetailPage() {
       setDestinatarios(res.data.destinatarios);
       setAvisoDest(res.data.aviso);
       setParceiroPronto(res.data.parceiro_pronto);
+      setCadastroComercial(res.data.cadastro_comercial ?? res.data.parceiro_pronto);
+      setCadastroAceite(res.data.cadastro_aceite ?? null);
       setOrcamentoPronto(res.data.orcamento_pronto);
       setParceiroFiscal(res.data.parceiro_fiscal ?? null);
       setPainelEnvio(true);
@@ -248,7 +257,7 @@ export function OrcamentoDetailPage() {
       const parOk = res.data.parceiro_pronto.apto;
       if (!orcOk && !parOk) {
         setErro(
-          'Complete o orçamento e o cadastro do cliente antes de enviar. Veja a checklist abaixo.',
+          'Complete o orçamento e os dados mínimos do cliente antes de enviar. Veja a checklist abaixo.',
         );
         return;
       }
@@ -258,7 +267,7 @@ export function OrcamentoDetailPage() {
       }
       if (!parOk) {
         setErro(
-          'Complete o cadastro do cliente antes de enviar a proposta. Veja a checklist abaixo.',
+          'Faltam dados mínimos do cliente para enviar a proposta. Veja a checklist abaixo.',
         );
         return;
       }
@@ -314,7 +323,7 @@ export function OrcamentoDetailPage() {
       return;
     }
     if (parceiroPronto && !parceiroPronto.apto) {
-      setErro('Complete o cadastro do cliente antes de enviar a proposta.');
+      setErro('Faltam dados mínimos do cliente para enviar a proposta.');
       return;
     }
     const d = destinatarios.find((x) => destKey(x) === destSelecionado);
@@ -343,6 +352,31 @@ export function OrcamentoDetailPage() {
     } catch (e) {
       const first = e instanceof ApiError ? Object.values(e.details ?? {})[0]?.[0] : null;
       setErro(first || (e instanceof Error ? e.message : 'Falha ao duplicar orçamento'));
+      setPending(false);
+    }
+  };
+
+  const handleReabrirPreparacao = async () => {
+    if (!orc || !canWrite) return;
+    if (
+      !window.confirm(
+        'Voltar esta proposta para preparação? O link atual deixa de valer. Use isto para trocar o cliente ou revisar o preço.',
+      )
+    ) {
+      return;
+    }
+    setPending(true);
+    setErro(null);
+    try {
+      const res = await api.post<{ data: Orcamento }>(`/orcamentos/${orc.id}/reabrir-preparacao`, {});
+      setOrc(res.data);
+      setEnvio(null);
+      setPainelEnvio(false);
+      setCadastroAceite(null);
+    } catch (e) {
+      const first = e instanceof ApiError ? Object.values(e.details ?? {})[0]?.[0] : null;
+      setErro(first || (e instanceof Error ? e.message : 'Não foi possível reabrir a proposta.'));
+    } finally {
       setPending(false);
     }
   };
@@ -539,6 +573,16 @@ export function OrcamentoDetailPage() {
                 {orc.aguardando_cliente ? 'Copiar link (lembrete)' : 'Enviar p/ aprovação'}
               </button>
             ) : null}
+            {canWrite && orc.aguardando_cliente && orc.parceiro?.is_prospect ? (
+              <button
+                type="button"
+                className="btn btn-secondary"
+                disabled={pending}
+                onClick={() => void handleReabrirPreparacao()}
+              >
+                Voltar para preparação
+              </button>
+            ) : null}
             {canWrite && editavel ? (
               <>
                 <Link to={`/orcamentos/${orc.id}/editar`} className="btn btn-secondary">
@@ -625,12 +669,17 @@ export function OrcamentoDetailPage() {
             </div>
 
             <h3 className="orc-section-title">Cadastro do cliente</h3>
-            {parceiroPronto?.apto ? (
+            {parceiroPronto?.apto && cadastroComercial?.apto ? (
               <p className="orc-share-hint">Dados principais prontos para a proposta.</p>
+            ) : parceiroPronto?.apto ? (
+              <p className="orc-share-hint">
+                Pode enviar agora. O cliente informa CNPJ ou CPF e o endereço ao aprovar. Se já
+                tiver esses dados, complete abaixo.
+              </p>
             ) : (
               <>
                 <p className="orc-share-hint">
-                  Antes de enviar, complete as informações principais do cliente no cadastro.
+                  Antes de enviar, complete os dados mínimos do cliente.
                 </p>
                 {parceiroPronto && parceiroPronto.pendencias.length > 0 ? (
                   <ul className="orc-share-hint" style={{ margin: '0.5rem 0 0.75rem', paddingLeft: '1.25rem' }}>
@@ -641,6 +690,32 @@ export function OrcamentoDetailPage() {
                 ) : null}
               </>
             )}
+            {parceiroPronto?.apto && cadastroComercial && !cadastroComercial.apto ? (
+              canCompletarCadastro ? (
+                <OrcamentoCompletarCadastroPanel
+                  key={`${orc.id}-${cadastroAceite?.municipio ?? ''}-${cadastroAceite?.uf ?? ''}`}
+                  orcamentoId={orc.id}
+                  inicial={cadastroAceite}
+                  disabled={pending}
+                  onConcluido={() => {
+                    void (async () => {
+                      try {
+                        const atual = await api.get<{ data: Orcamento }>(`/orcamentos/${orc.id}`);
+                        setOrc(atual.data);
+                      } catch {
+                        /* o painel de envio recarrega o gate mesmo se o detalhe falhar */
+                      }
+                      await abrirPainelEnvio();
+                    })();
+                  }}
+                />
+              ) : (
+                <p className="orc-share-hint">
+                  Para completar CNPJ ou CPF e o endereço nesta tela, é preciso permissão de
+                  cadastro de parceiro. Sem isso, o cliente informa esses dados ao aprovar.
+                </p>
+              )
+            ) : null}
             <div className="btn-row" style={{ marginBottom: '1rem' }}>
               <Link to={`/parceiros/${orc.parceiro_id}`} className="btn btn-secondary">
                 Abrir cadastro do cliente
@@ -750,6 +825,8 @@ export function OrcamentoDetailPage() {
                 onClick={() => {
                   setPainelEnvio(false);
                   setParceiroPronto(null);
+                  setCadastroComercial(null);
+                  setCadastroAceite(null);
                   setOrcamentoPronto(null);
                   setErro(null);
                 }}
@@ -849,7 +926,7 @@ export function OrcamentoDetailPage() {
               <strong className="orc-detail-parceiro-nome">
                 {orc.parceiro?.codigo ?? '—'} — {orc.cliente_nome}
                 {orc.parceiro?.is_prospect ? (
-                  <span className="orc-detail-parceiro-tag">Prospect</span>
+                  <span className="orc-detail-parceiro-tag">Cliente novo</span>
                 ) : null}
               </strong>
               <span className="orc-detail-parceiro-entrega">

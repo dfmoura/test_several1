@@ -113,7 +113,7 @@ export function ComoCadastraPage() {
                   <span className="calc-flow-n">1</span>
                   <div>
                     <strong>Parceiro mínimo</strong>
-                    <span>Prospect com nome e contato já permite orçar.</span>
+                    <span>Cliente novo com nome e contato já permite orçar e enviar a proposta.</span>
                   </div>
                 </li>
                 <li>
@@ -927,10 +927,11 @@ export function ComoCadastraPage() {
                 <article className="calc-step">
                   <header>
                     <span className="calc-step-n">R1</span>
-                    <h3>Prospect ou completo</h3>
+                    <h3>Cliente novo ou completo</h3>
                     <p>
-                      Prospect (nome, contato, cidade) já permite orçar. Cadastro fiscal
-                      completo entra quando for emitir NF ou receber compra com rigor fiscal.
+                      Cliente novo (nome, contato, cidade) já permite orçar e enviar o link.
+                      CNPJ ou CPF e endereço entram ao aprovar, ou o comercial completa antes
+                      do envio. Cadastro fiscal completo entra na emissão da NF.
                     </p>
                   </header>
                 </article>
@@ -1103,7 +1104,7 @@ export function ComoCadastraPage() {
                 <article>
                   <h3>Fiscal incompleto na emissão</h3>
                   <p>
-                    Orçar com prospect é certo. Emitir NF com IE/endereço pendentes gera
+                    Orçar com cliente novo é certo. Emitir NF com IE/endereço pendentes gera
                     retrabalho e rejeição — complete o PAR antes do faturamento.
                   </p>
                 </article>

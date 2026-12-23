@@ -184,6 +184,30 @@ class EmpresaFiscalRules
     }
 
     /**
+     * Validação do dígito verificador do CPF.
+     */
+    public static function isValidCpf(mixed $cpf): bool
+    {
+        $digits = preg_replace('/\D/', '', (string) ($cpf ?? '')) ?? '';
+        if (strlen($digits) !== 11 || preg_match('/^(\d)\1{10}$/', $digits)) {
+            return false;
+        }
+
+        for ($t = 9; $t < 11; $t++) {
+            $sum = 0;
+            for ($i = 0; $i < $t; $i++) {
+                $sum += (int) $digits[$i] * (($t + 1) - $i);
+            }
+            $digit = ((10 * $sum) % 11) % 10;
+            if ((int) $digits[$t] !== $digit) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
      * Validação do dígito verificador do CNPJ (RFB).
      */
     public static function isValidCnpj(mixed $cnpj): bool

@@ -17,7 +17,7 @@ O estudo 32 **proíbe três sistemas distribuídos**. O caminho correto é a **m
 | Reusar o 39, esconder o resto na UX | Motor, link, PIX/sinal e PAR já estão homologados |
 | SaaS = 1 instalação × N empresas self-service | Isolamento já existia (`empresa_id` + `empresa_user`) |
 | Catálogo ORC e mapa de facas **por EMP** | Senão uma gráfica altera preço da outra |
-| Prospect mínimo para orçar | Estudo: orçar não exige cadastro fiscal completo |
+| Prospect mínimo para orçar e para enviar o link | Estudo: orçar e propor não exigem cadastro fiscal completo; CNPJ/endereço entram no aceite ou no painel de envio (`ADR_ORC_LINK_APROVACAO`) |
 | Sinal no aceite (não no envio) | Estudo §5.1: APROVOU → COBROU → RECEBEU. Envio leva a condição; o PIX nasce no aceite |
 | Sem PED nesta pasta | Pedido/produção/NF ficam no FLEXOERP |
 

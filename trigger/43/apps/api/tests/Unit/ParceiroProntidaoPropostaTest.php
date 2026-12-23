@@ -56,6 +56,11 @@ class ParceiroProntidaoPropostaTest extends TestCase
         $this->assertArrayHasKey('cnpj_cpf', $eval['bloqueios']);
         $this->assertContains('Cadastro ainda é prospect', $eval['pendencias']);
         $this->assertContains('CNPJ (14 dígitos)', $eval['pendencias']);
+
+        $parceiro->whatsapp = '31999998888';
+        $envio = ParceiroProntidaoProposta::evaluateEnvio($parceiro);
+        $this->assertTrue($envio['apto']);
+        $this->assertTrue(ParceiroProntidaoProposta::precisaCadastroNoAceite($parceiro));
     }
 
     public function test_nao_exige_fiscal_completo(): void

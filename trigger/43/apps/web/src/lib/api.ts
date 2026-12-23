@@ -4048,6 +4048,20 @@ export type OrcamentoParceiroPronto = {
   bloqueios: Record<string, string[]>;
 };
 
+export type OrcamentoCadastroAceite = {
+  precisa: boolean;
+  tipo_pessoa?: string | null;
+  cnpj_cpf?: string | null;
+  razao_social?: string | null;
+  cep?: string | null;
+  logradouro?: string | null;
+  numero?: string | null;
+  complemento?: string | null;
+  bairro?: string | null;
+  municipio?: string | null;
+  uf?: string | null;
+};
+
 export type OrcamentoParceiroFiscalAviso = {
   apto_cadastro: boolean;
   apto_emissao_nfe: boolean;
@@ -4283,6 +4297,8 @@ export type OrcamentoPropostaPublica = {
   /** URL pública da prova de arte (PDF/imagem/Drive…). Só http(s). */
   url_arte?: string | null;
   adiantamento?: OrcamentoAdiantamentoPublico | null;
+  /** Cliente novo: CNPJ/CPF e endereço pedidos no aceite. */
+  cadastro_aceite?: OrcamentoCadastroAceite | null;
   complemento_fiscal?: OrcamentoComplementoFiscalPublico | null;
 };
 

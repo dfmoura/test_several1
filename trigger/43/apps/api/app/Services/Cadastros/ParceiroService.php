@@ -139,7 +139,7 @@ class ParceiroService
         $origem = trim((string) ($data['origem_lead'] ?? ''));
 
         if ($nome === '') {
-            throw ValidationException::withMessages(['nome' => ['Informe o nome do prospect.']]);
+            throw ValidationException::withMessages(['nome' => ['Informe o nome do cliente.']]);
         }
         if ($whatsapp === '' && $email === '') {
             throw ValidationException::withMessages([
@@ -152,12 +152,40 @@ class ParceiroService
             ]);
         }
 
+        if ($cnpj !== null) {
+            $docOk = strlen($cnpj) === 11
+                ? EmpresaFiscalRules::isValidCpf($cnpj)
+                : (strlen($cnpj) === 14 && EmpresaFiscalRules::isValidCnpj($cnpj));
+            if (! $docOk) {
+                throw ValidationException::withMessages([
+                    'cnpj_cpf' => ['Informe um CPF ou CNPJ válido, ou deixe o documento em branco.'],
+                ]);
+            }
+        }
+
+        $tipo = $cnpj !== null && strlen($cnpj) === 11 ? 'PF' : 'PJ';
+        $rascunho = new Parceiro([
+            'razao_social' => $nome,
+            'tipo_pessoa' => $tipo,
+            'cnpj_cpf' => $cnpj,
+            'is_prospect' => false,
+            'papel_cliente' => true,
+            'situacao' => 'ATIVO',
+            'cep' => $this->digitsOrNull($data['cep'] ?? null),
+            'logradouro' => $this->nullableString($data['logradouro'] ?? null),
+            'numero' => $this->nullableString($data['numero'] ?? null),
+            'bairro' => $this->nullableString($data['bairro'] ?? null),
+            'municipio' => $municipio,
+            'uf' => $uf,
+        ]);
+        $jaCliente = ParceiroProntidaoProposta::evaluate($rascunho)['apto'];
+
         return $this->create($empresa, [
             'razao_social' => $nome,
-            'tipo_pessoa' => $cnpj !== null && strlen($cnpj) === 11 ? 'PF' : 'PJ',
+            'tipo_pessoa' => $tipo,
             'cnpj_cpf' => $cnpj,
-            'is_prospect' => true,
-            'papel_cliente' => false,
+            'is_prospect' => ! $jaCliente,
+            'papel_cliente' => $jaCliente,
             'limite_credito' => 0,
             'cep' => $this->digitsOrNull($data['cep'] ?? null),
             'logradouro' => $this->nullableString($data['logradouro'] ?? null),
