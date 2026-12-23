@@ -229,6 +229,7 @@ class OrcamentoAteComissaoE2ETest extends TestCase
         Produto::query()->create([
             'empresa_id' => $this->empresa->id,
             'codigo' => 'PA-ETQ-001',
+            'ncm' => '48211000',
             'familia' => 'PA',
             'descricao_fiscal' => 'ETIQUETAS BOPP',
             'unidade_comercial' => 'MIL',
@@ -420,9 +421,11 @@ class OrcamentoAteComissaoE2ETest extends TestCase
                 'produto_id' => $this->mp->id,
             ])
             ->assertOk();
+        // Só o papel é material do kit aqui; tubete e caixa não viram linha da OP.
         $this->withHeaders($h)
             ->postJson("/api/v1/ordens-producao/{$opId}/requisitar-pendentes")
-            ->assertOk();
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['materiais']);
 
         $conc = $this->withHeaders($h)->postJson("/api/v1/ordens-producao/{$opId}/concluir", [
             'qtde_boa' => $pedida,

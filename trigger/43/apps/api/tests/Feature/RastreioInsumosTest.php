@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Empresa;
 use App\Models\EstoqueLote;
+use App\Models\EstoqueMovimentoItem;
 use App\Models\EstoqueMovimento;
 use App\Models\NaturezaGerencial;
 use App\Models\Orcamento;
@@ -169,11 +170,35 @@ class RastreioInsumosTest extends TestCase
         $this->assertNotContains('200', $nfs);
     }
 
+    public function test_mesmo_codigo_em_duas_notas_vira_dois_volumes(): void
+    {
+        Sanctum::actingAs($this->operador);
+        $this->receberLote($this->mp, '10.0000', 'COL-DUP', '111', '2026-06-01', '2027-06-01');
+        $this->receberLote($this->mp, '10.0000', 'COL-DUP', '222', '2026-07-01', '2027-07-01');
+        $this->assertSame(
+            ['COL-DUP', 'COL-DUP#2'],
+            EstoqueLote::query()->orderBy('id')->pluck('codigo')->all()
+        );
+        $opId = $this->abrirOpERequisitar($this->mp, '5.0000');
+
+        $linha = $this->h()->getJson("/api/v1/rastreio/ordens-producao/{$opId}")
+            ->assertOk()
+            ->json('data.insumos.0.lotes.0');
+
+        $this->assertFalse($linha['lote_misto']);
+        $this->assertSame(['111'], collect($linha['origens'])->pluck('nf_numero')->all());
+    }
+
+    /** Lote anterior à identidade por volume: duas notas somadas no mesmo registro. */
     public function test_lote_misto_lista_as_duas_notas_anteriores(): void
     {
         Sanctum::actingAs($this->operador);
         $this->receberLote($this->mp, '10.0000', 'COL-MIX', '111', '2026-06-01', '2027-06-01');
         $this->receberLote($this->mp, '10.0000', 'COL-MIX', '222', '2026-07-01', '2027-07-01');
+        [$antigo, $novo] = EstoqueLote::query()->orderBy('id')->get()->all();
+        EstoqueMovimentoItem::query()->where('lote_id', $novo->id)->update(['lote_id' => $antigo->id]);
+        $antigo->update(['qtde' => '20.0000']);
+        $novo->delete();
         $opId = $this->abrirOpERequisitar($this->mp, '5.0000');
 
         $linha = $this->h()->getJson("/api/v1/rastreio/ordens-producao/{$opId}")

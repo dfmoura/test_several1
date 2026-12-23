@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Empresa;
 use App\Models\EstoqueAjuste;
+use App\Models\EstoqueEndereco;
 use App\Models\EstoqueLote;
 use App\Models\EstoqueMovimento;
 use App\Models\EstoqueSaldo;
@@ -27,6 +28,8 @@ class EstoqueViradaSeedTest extends TestCase
     private User $solicitante;
 
     private User $aprovador;
+
+    private EstoqueEndereco $endereco;
 
     protected function setUp(): void
     {
@@ -68,6 +71,12 @@ class EstoqueViradaSeedTest extends TestCase
         $this->aprovador->givePermissionTo(['estoque.ler', 'estoque.escrever', 'estoque.aprovar']);
         $this->aprovador->empresas()->attach($this->empresa->id, ['padrao' => true]);
 
+        $this->endereco = EstoqueEndereco::query()->create([
+            'empresa_id' => $this->empresa->id,
+            'codigo' => 'L0001',
+            'ativo' => true,
+        ]);
+
         foreach (['EMB-CX-001', 'EMB-CX-003', 'MP-CLD-001'] as $codigo) {
             Produto::query()->create([
                 'empresa_id' => $this->empresa->id,
@@ -91,6 +100,7 @@ class EstoqueViradaSeedTest extends TestCase
             'incluir_demos' => false,
             'set_minimos' => true,
             'dry_run' => false,
+            'endereco_id' => $this->endereco->id,
         ]);
 
         $this->assertSame(0, $result['erros']);
@@ -120,7 +130,9 @@ class EstoqueViradaSeedTest extends TestCase
     public function test_virada_e_idempotente_nao_sobrescreve_saldo(): void
     {
         $service = app(EstoqueViradaService::class);
-        $service->popular($this->empresa, $this->solicitante, $this->aprovador);
+        $service->popular($this->empresa, $this->solicitante, $this->aprovador, [
+            'endereco_id' => $this->endereco->id,
+        ]);
 
         $cx1 = Produto::query()->where('codigo', 'EMB-CX-001')->firstOrFail();
         EstoqueSaldo::query()
@@ -128,7 +140,9 @@ class EstoqueViradaSeedTest extends TestCase
             ->where('produto_id', $cx1->id)
             ->update(['qtde' => '10.0000']);
 
-        $again = $service->popular($this->empresa, $this->solicitante, $this->aprovador);
+        $again = $service->popular($this->empresa, $this->solicitante, $this->aprovador, [
+            'endereco_id' => $this->endereco->id,
+        ]);
         $this->assertSame(0, $again['aplicados']);
         $this->assertGreaterThan(0, $again['pulados']);
 
@@ -139,6 +153,28 @@ class EstoqueViradaSeedTest extends TestCase
                 ->where('produto_id', $cx1->id)
                 ->value('qtde')
         );
+    }
+
+    public function test_comando_usa_o_unico_local_e_pede_escolha_quando_ha_varios(): void
+    {
+        $args = [
+            '--empresa' => $this->empresa->codigo,
+            '--solicitante' => $this->solicitante->email,
+            '--aprovador' => $this->aprovador->email,
+        ];
+        $segundo = EstoqueEndereco::query()->create([
+            'empresa_id' => $this->empresa->id,
+            'codigo' => 'L0002',
+            'ativo' => true,
+        ]);
+
+        $this->artisan('erp:seed-estoque-virada', $args)->assertFailed();
+        $this->artisan('erp:seed-estoque-virada', $args + ['--endereco' => 'L9999'])->assertFailed();
+        $this->assertSame(0, EstoqueAjuste::query()->count());
+
+        $segundo->update(['ativo' => false]);
+        $this->artisan('erp:seed-estoque-virada', $args)->assertSuccessful();
+        $this->assertGreaterThan(0, EstoqueAjuste::query()->where('endereco_id', $this->endereco->id)->count());
     }
 
     public function test_virada_exige_sod(): void
@@ -202,7 +238,7 @@ class EstoqueViradaSeedTest extends TestCase
             $this->empresa,
             $this->solicitante,
             $this->aprovador,
-            ['incluir_demos' => false, 'set_minimos' => true]
+            ['incluir_demos' => false, 'set_minimos' => true, 'endereco_id' => $this->endereco->id]
         );
 
         $this->assertSame(0, $result['erros']);

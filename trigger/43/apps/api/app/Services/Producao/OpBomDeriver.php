@@ -9,6 +9,7 @@ use App\Models\Pedido;
 use App\Models\PedidoItem;
 use App\Models\Produto;
 use App\Services\Comercial\Orcamento\OrcamentoCatalogo;
+use App\Support\AcabamentoComplemento;
 use App\Support\PadraoDecimal;
 use InvalidArgumentException;
 
@@ -144,7 +145,11 @@ class OpBomDeriver
                     'motivo' => 'Acabamento escolhido no orçamento não está ativo nesta empresa.',
                 ];
             } else {
-                $grupoId = $this->grupoDoCatalogo($empresa, 'acabamento', $ctx['acabamento']);
+                $grupoId = $this->grupoDoCatalogo(
+                    $empresa,
+                    'acabamento',
+                    AcabamentoComplemento::tarifa($ctx['acabamento']) ?: $ctx['acabamento'],
+                );
                 if ($grupoId) {
                     $out[] = [
                         'produto_id' => null,

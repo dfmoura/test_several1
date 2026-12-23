@@ -51,6 +51,21 @@ export {
   tipoTrocaProdutoOuDefault,
 } from './orcamentoTipoTroca';
 
+/** Mesma lista de AcabamentoComplemento na API. Verniz localizado segue preço e regra do verniz. */
+export const COMPLEMENTOS_ACABAMENTO = ['VERNIZ', 'VERNIZ LOCALIZADO', 'COLA'] as const;
+
+export type ComplementoAcabamento = '' | (typeof COMPLEMENTOS_ACABAMENTO)[number];
+
+export function complementoAcabamento(raw: unknown): ComplementoAcabamento {
+  const comp = String(raw ?? '');
+  return COMPLEMENTOS_ACABAMENTO.find((c) => c === comp) ?? '';
+}
+
+/** Verniz vai sozinho. Cola acompanha um filme. */
+export function complementoDispensaFilme(complemento: ComplementoAcabamento): boolean {
+  return complemento === 'VERNIZ' || complemento === 'VERNIZ LOCALIZADO';
+}
+
 export const CORES_OPCOES = [
   { value: '0', label: '0 (lisa)' },
   { value: '1', label: '1' },
@@ -226,8 +241,8 @@ export type OrcForm = {
   acabamento_produto_id: number | '';
   acabamento_produto_codigo: string;
   acabamento_tarifa: string;
-  /** VERNIZ sozinho, ou filme + VERNIZ / filme + COLA. */
-  acabamento_complemento: '' | 'VERNIZ' | 'COLA';
+  /** Verniz (comum ou localizado) sozinho, ou filme + verniz / filme + COLA. */
+  acabamento_complemento: ComplementoAcabamento;
   modelos: number;
   /** Detalhe operacional; motor usa só `modelos`. */
   modelos_composicao: ModeloComposicaoForm[];
@@ -849,13 +864,13 @@ export function descricaoFilmeAcabamento(form: Pick<OrcForm, 'acabamento' | 'aca
   if (suffix && form.acabamento.endsWith(suffix)) {
     return form.acabamento.slice(0, -suffix.length);
   }
-  if (form.acabamento === 'SEM ACABAMENTO' || form.acabamento === 'VERNIZ') return '';
+  if (form.acabamento === 'SEM ACABAMENTO' || complementoDispensaFilme(complementoAcabamento(form.acabamento))) return '';
   return form.acabamento;
 }
 
-export function rotuloAcabamento(descricao: string, complemento: '' | 'VERNIZ' | 'COLA'): string {
+export function rotuloAcabamento(descricao: string, complemento: ComplementoAcabamento): string {
   const desc = descricao.trim();
-  if (!desc && complemento === 'VERNIZ') return 'VERNIZ';
+  if (!desc && complementoDispensaFilme(complemento)) return complemento;
   if (!desc) return 'SEM ACABAMENTO';
   if (!complemento) return desc;
   return `${desc} + ${complemento}`;
@@ -1017,10 +1032,7 @@ export function formFromSnapshot(
         : Number(snap.acabamento_produto_id),
     acabamento_produto_codigo: String(snap.acabamento_produto_codigo ?? ''),
     acabamento_tarifa: String(snap.acabamento_tarifa ?? ''),
-    acabamento_complemento: ((): '' | 'VERNIZ' | 'COLA' => {
-      const comp = String(snap.acabamento_complemento ?? '');
-      return comp === 'VERNIZ' || comp === 'COLA' ? comp : '';
-    })(),
+    acabamento_complemento: complementoAcabamento(snap.acabamento_complemento),
     modelos,
     modelos_composicao,
     modelos_composicao_quantidades,

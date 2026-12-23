@@ -9,6 +9,7 @@ use App\Models\OrcCatalogoPapel;
 use App\Models\OrcCatalogoParametro;
 use App\Models\OrcCatalogoTipoTroca;
 use App\Models\Produto;
+use App\Support\AcabamentoComplemento;
 use App\Support\CaixaMedida;
 use App\Support\CatalogoOrcEmpresa;
 use Illuminate\Support\Facades\Schema;
@@ -652,7 +653,7 @@ final class OrcamentoCatalogo
         $id = (int) ($input['acabamento_produto_id'] ?? 0);
         if ($id > 0 && array_key_exists($id, $this->acabamentoPorProduto)) {
             $row = $this->acabamentoPorProduto[$id];
-            $comp = self::norm((string) ($input['acabamento_complemento'] ?? ''));
+            $comp = AcabamentoComplemento::tarifa($input['acabamento_complemento'] ?? null);
             if ($row['grupo'] === 'MP-CLD') {
                 if ($comp === 'COLA' && $row['cola'] !== null) {
                     return (float) $row['cola'];
@@ -685,7 +686,7 @@ final class OrcamentoCatalogo
         }
         $preco = (float) $this->acabamentos[$tarifa];
         $composta = (bool) ($input['acabamento_tarifa_composta'] ?? false);
-        $comp = self::norm((string) ($input['acabamento_complemento'] ?? ''));
+        $comp = AcabamentoComplemento::tarifa($input['acabamento_complemento'] ?? null);
         if (! $composta && $comp !== '' && ! str_contains(mb_strtoupper($tarifa, 'UTF-8'), mb_strtoupper($comp, 'UTF-8'))) {
             $preco += (float) $this->lookup($this->acabamentos, $comp);
         }
@@ -701,7 +702,7 @@ final class OrcamentoCatalogo
         $id = (int) ($input['acabamento_produto_id'] ?? 0);
         if ($id > 0 && array_key_exists($id, $this->acabamentoPorProduto)) {
             $row = $this->acabamentoPorProduto[$id];
-            $comp = self::norm((string) ($input['acabamento_complemento'] ?? ''));
+            $comp = AcabamentoComplemento::tarifa($input['acabamento_complemento'] ?? null);
             $usaSku = $row['grupo'] !== 'MP-CLD'
                 ? $row['preco'] !== null
                 : ($comp === 'COLA' && $row['cola'] !== null) || ($comp === 'VERNIZ' && $row['preco'] !== null);
@@ -724,7 +725,7 @@ final class OrcamentoCatalogo
                 continue;
             }
             $candidatos[] = $nome;
-            $base = trim((string) (preg_replace('/\s*\+\s*(VERNIZ|COLA)\s*$/iu', '', $nome) ?? ''));
+            $base = trim((string) (preg_replace('/\s*\+\s*(VERNIZ LOCALIZADO|VERNIZ|COLA)\s*$/iu', '', $nome) ?? ''));
             if ($base !== '' && $base !== $nome) {
                 $candidatos[] = $base;
             }

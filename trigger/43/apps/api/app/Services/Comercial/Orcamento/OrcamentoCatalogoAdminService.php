@@ -28,7 +28,7 @@ class OrcamentoCatalogoAdminService
     /** @var list<string> */
     private const COEFICIENTES_ACABAMENTO = [
         'VERNIZ',
-        'COLD STAMP +VERNIZ',
+        'COLD STAMP + VERNIZ',
         'COLD STAMP + COLA',
         'REBOBINAÇÃO',
     ];

@@ -5,6 +5,7 @@ namespace App\Services\Comercial\Orcamento;
 use App\Models\Empresa;
 use App\Models\EstoqueSaldo;
 use App\Models\Produto;
+use App\Support\AcabamentoComplemento;
 use App\Support\CaixaMedida;
 use App\Support\PadraoDecimal;
 use Illuminate\Validation\ValidationException;
@@ -22,9 +23,6 @@ final class OrcamentoInsumoEstoque
 
     /** @var list<string> */
     public const GRUPOS_ACABAMENTO = ['MP-LAM', 'MP-CLD'];
-
-    /** @var list<string> */
-    public const COMPLEMENTOS = ['VERNIZ', 'COLA'];
 
     /** Slots comerciais do ORC: cotar sem exigir estoque (gate de saldo = OP/saída). */
     private const SLOTS_ORC_SEM_GATE_SALDO = ['papel', 'acabamento'];
@@ -178,7 +176,7 @@ final class OrcamentoInsumoEstoque
         }
 
         $acabId = (int) ($data['acabamento_produto_id'] ?? 0);
-        $comp = $this->complemento($data['acabamento_complemento'] ?? null);
+        $comp = AcabamentoComplemento::normalizar($data['acabamento_complemento'] ?? null);
         if ($acabId > 0 || $comp !== '') {
             $data = $this->aplicarAcabamento($empresa, $data, $cat, $acabId, $comp, $idsJaGravados);
         }
@@ -228,11 +226,11 @@ final class OrcamentoInsumoEstoque
                     'acabamento' => ['Cola acompanha um filme de laminação ou cold. Verniz pode ir sozinho.'],
                 ]);
             }
-            if ($comp === 'VERNIZ') {
-                $data['acabamento'] = 'VERNIZ';
-                $data['acabamento_tarifa'] = 'VERNIZ';
+            if (AcabamentoComplemento::dispensaFilme($comp)) {
+                $data['acabamento'] = $comp;
+                $data['acabamento_tarifa'] = AcabamentoComplemento::tarifa($comp);
                 $data['acabamento_tarifa_composta'] = false;
-                $data['acabamento_complemento'] = 'VERNIZ';
+                $data['acabamento_complemento'] = $comp;
                 $data['acabamento_produto_id'] = null;
                 $data['acabamento_produto_codigo'] = null;
             }
@@ -250,7 +248,7 @@ final class OrcamentoInsumoEstoque
             ]);
         }
         $combinado = $comp !== ''
-            ? $this->casarAcabamentoCombinado($grupo, $desc, $comp, $nomes)
+            ? $this->casarAcabamentoCombinado($grupo, $desc, AcabamentoComplemento::tarifa($comp), $nomes)
             : null;
         if ($comp === 'COLA' && $combinado === null) {
             throw ValidationException::withMessages([
@@ -282,13 +280,6 @@ final class OrcamentoInsumoEstoque
         }
 
         return $desc.' + '.$comp;
-    }
-
-    private function complemento(mixed $raw): string
-    {
-        $c = mb_strtoupper(trim((string) $raw), 'UTF-8');
-
-        return in_array($c, self::COMPLEMENTOS, true) ? $c : '';
     }
 
     /**

@@ -6,7 +6,10 @@ use App\Models\Empresa;
 use App\Models\Orcamento;
 use App\Models\Parceiro;
 use App\Models\User;
+use App\Services\Cadastros\EmpresaService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Laravel\Sanctum\Sanctum;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
@@ -91,6 +94,7 @@ class EmpresaExclusaoTest extends TestCase
     {
         $ctx = $this->abrirContaComEmpresa();
         $empresaId = $ctx['empresa_id'];
+        $template = DB::table('orc_catalogo_estruturas')->whereNull('empresa_id')->count();
 
         $this->withToken($ctx['token'])
             ->withHeader('X-Empresa-Id', (string) $empresaId)
@@ -99,6 +103,7 @@ class EmpresaExclusaoTest extends TestCase
             ->assertJsonPath('ok', true);
 
         $this->assertDatabaseMissing('empresas', ['id' => $empresaId]);
+        $this->assertSame($template, DB::table('orc_catalogo_estruturas')->whereNull('empresa_id')->count());
         $this->assertDatabaseMissing('empresa_user', [
             'empresa_id' => $empresaId,
             'user_id' => $ctx['user']->id,
@@ -124,6 +129,28 @@ class EmpresaExclusaoTest extends TestCase
             'cnpj' => '34661762000150',
             'deleted_at' => null,
         ]);
+    }
+
+    /** Tabela nova ligada à EMP precisa ser apagada junto ou impedir a exclusão. */
+    public function test_toda_tabela_da_empresa_esta_prevista_na_exclusao(): void
+    {
+        $const = fn (string $nome): array => (new \ReflectionClassConstant(EmpresaService::class, $nome))->getValue();
+        $previstas = array_merge(
+            $const('PURGE_TABELAS_EMP'),
+            array_column($const('BLOQUEIOS_OPERACIONAIS'), 'table')
+        );
+
+        $faltando = [];
+        foreach (Schema::getTables() as $tabela) {
+            foreach (Schema::getForeignKeys($tabela['name']) as $fk) {
+                $impede = ! in_array(strtolower((string) $fk['on_delete']), ['cascade', 'set null'], true);
+                if ($fk['foreign_table'] === 'empresas' && $impede && ! in_array($tabela['name'], $previstas, true)) {
+                    $faltando[] = $tabela['name'];
+                }
+            }
+        }
+
+        $this->assertSame([], $faltando);
     }
 
     public function test_bloqueia_exclusao_com_orcamento(): void

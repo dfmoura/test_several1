@@ -17,6 +17,7 @@ use Illuminate\Validation\ValidationException;
  *
  * Nunca escreve estoque_saldos direto — só EstoqueAjusteService → EstoqueSaldoWriter.
  * Motivo A03 · origem CONTAGEM_AVULSA · SoD (solicitante ≠ aprovador).
+ * Local (END) vem de quem executa; o sistema não escolhe por conta própria.
  *
  * Idempotente: SKU com saldo > 0 ou já com A03 APROVADO é pulado (não corrompe).
  */
@@ -31,7 +32,8 @@ class EstoqueViradaService
      * @param  array{
      *   incluir_demos?: bool,
      *   set_minimos?: bool,
-     *   dry_run?: bool
+     *   dry_run?: bool,
+     *   endereco_id?: int|null
      * }  $opts
      * @return array{
      *   aplicados: int,
@@ -58,6 +60,7 @@ class EstoqueViradaService
         $incluirDemos = (bool) ($opts['incluir_demos'] ?? false);
         $setMinimos = (bool) ($opts['set_minimos'] ?? true);
         $dryRun = (bool) ($opts['dry_run'] ?? false);
+        $enderecoId = isset($opts['endereco_id']) ? (int) $opts['endereco_id'] : null;
 
         $catalogo = EstoqueViradaCatalogData::catalogo($incluirDemos);
 
@@ -77,7 +80,8 @@ class EstoqueViradaService
                     $aprovador,
                     $row,
                     $setMinimos,
-                    $dryRun
+                    $dryRun,
+                    $enderecoId
                 );
                 $itens[] = $resultado;
 
@@ -123,6 +127,7 @@ class EstoqueViradaService
         array $row,
         bool $setMinimos,
         bool $dryRun,
+        ?int $enderecoId,
     ): array {
         $codigo = $row['codigo'];
         $qtdeAlvo = PadraoDecimal::roundHalfUp($row['qtde'], PadraoDecimal::SCALE_QTY);
@@ -177,8 +182,9 @@ class EstoqueViradaService
 
         try {
             $lotePayload = $produto->controla_lote
-                ? array_map(function (array $linha) {
+                ? array_map(function (array $linha) use ($enderecoId) {
                     $linha['origem_tipo'] = EstoqueLote::ORIGEM_VIRADA;
+                    $linha['endereco_id'] = $enderecoId;
 
                     return $linha;
                 }, EstoqueLoteAbertura::planejar($produto, $qtdeAlvo))
@@ -187,6 +193,7 @@ class EstoqueViradaService
             Auth::login($solicitante);
             $criado = $this->ajustes->create($empresa, [
                 'produto_id' => $produto->id,
+                'endereco_id' => $enderecoId,
                 'origem' => EstoqueAjuste::ORIGEM_CONTAGEM_AVULSA,
                 'motivo_codigo' => 'A03',
                 'qtde_contada' => $qtdeAlvo,

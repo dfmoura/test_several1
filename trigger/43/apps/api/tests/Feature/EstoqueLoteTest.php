@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Empresa;
+use App\Models\EstoqueEndereco;
 use App\Models\EstoqueLote;
 use App\Models\EstoqueMovimentoItem;
 use App\Models\EstoqueSaldo;
@@ -221,12 +222,17 @@ class EstoqueLoteTest extends TestCase
     public function test_virada_gera_lotes_quando_sku_controla(): void
     {
         $this->criarProduto('MP-CLD-001', 'MP', 'MP-CLD', true, true, 730);
+        $endereco = EstoqueEndereco::query()->create([
+            'empresa_id' => $this->empresa->id,
+            'codigo' => 'L0001',
+            'ativo' => true,
+        ]);
 
         $result = app(EstoqueViradaService::class)->popular(
             $this->empresa,
             $this->operador,
             $this->aprovador,
-            ['incluir_demos' => false, 'set_minimos' => false]
+            ['incluir_demos' => false, 'set_minimos' => false, 'endereco_id' => $endereco->id]
         );
 
         $this->assertSame(0, $result['erros']);
@@ -235,6 +241,7 @@ class EstoqueLoteTest extends TestCase
         $produto = Produto::query()->where('codigo', 'MP-CLD-001')->firstOrFail();
         $lotes = EstoqueLote::query()->where('produto_id', $produto->id)->get();
         $this->assertGreaterThanOrEqual(1, $lotes->count());
+        $this->assertTrue($lotes->every(fn (EstoqueLote $l) => (int) $l->endereco_id === (int) $endereco->id));
         $soma = $lotes->reduce(
             fn (string $acc, EstoqueLote $l) => bcadd($acc, (string) $l->qtde, 4),
             '0'

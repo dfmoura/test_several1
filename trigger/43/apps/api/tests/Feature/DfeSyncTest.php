@@ -21,6 +21,8 @@ class DfeSyncTest extends TestCase
 
     public function test_agenda_diaria_dispara_delta_dfe_sem_sobrepor(): void
     {
+        // A agenda de bootstrap/app.php só é registrada quando o console inicia.
+        $this->artisan('schedule:list')->assertSuccessful();
         $eventos = collect(app(Schedule::class)->events());
 
         $delta = $eventos->first(fn ($evento) => str_contains((string) $evento->command, 'dfe:sync-delta'));

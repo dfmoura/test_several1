@@ -154,7 +154,7 @@ final class OrcamentoValidationRules
             'acabamento' => ['required', 'string', 'max:180'],
             'acabamento_tarifa' => ['nullable', 'string', 'max:120'],
             'acabamento_tarifa_composta' => ['nullable', 'boolean'],
-            'acabamento_complemento' => ['nullable', 'string', Rule::in(['VERNIZ', 'COLA'])],
+            'acabamento_complemento' => ['nullable', 'string', Rule::in(AcabamentoComplemento::TODOS)],
             'acabamento_produto_id' => ['nullable', 'integer', 'min:1'],
             'acabamento_produto_codigo' => ['nullable', 'string', 'max:40'],
             'modelos' => ['required', 'integer', 'min:1'],

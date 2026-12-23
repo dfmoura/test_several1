@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Models\Empresa;
+use App\Models\EstoqueEndereco;
 use App\Models\User;
 use App\Services\Estoque\EstoqueViradaCatalogData;
 use App\Services\Estoque\EstoqueViradaService;
@@ -18,6 +19,7 @@ class SeedEstoqueViradaCommand extends Command
                             {--empresa=EMP-00001 : Código da empresa (instalação)}
                             {--solicitante= : E-mail quem solicita (estoque.escrever); default: 1º não-admin com estoque.escrever}
                             {--aprovador= : E-mail quem aprova (estoque.aprovar); default: admin}
+                            {--endereco= : Local do estoque (ex.: L0001); dispensado se a empresa tem um só ativo}
                             {--incluir-demos : Inclui ribbons sintéticos (REV) para teste}
                             {--sem-minimos : Não grava estoque_minimo do catálogo}
                             {--dry-run : Só simula; não cria AJU/MOV/saldo}';
@@ -48,6 +50,11 @@ class SeedEstoqueViradaCommand extends Command
         $dryRun = (bool) $this->option('dry-run');
         $incluirDemos = (bool) $this->option('incluir-demos');
 
+        $endereco = $this->resolveEndereco($empresa);
+        if (! $endereco && ! $dryRun) {
+            return self::FAILURE;
+        }
+
         $this->info(sprintf(
             'Virada estoque · %s · fonte=%s · solicitante=%s · aprovador=%s%s%s',
             $codigoEmp,
@@ -62,6 +69,7 @@ class SeedEstoqueViradaCommand extends Command
             'incluir_demos' => $incluirDemos,
             'set_minimos' => ! $this->option('sem-minimos'),
             'dry_run' => $dryRun,
+            'endereco_id' => $endereco?->id,
         ]);
 
         foreach ($result['itens'] as $item) {
@@ -98,6 +106,34 @@ class SeedEstoqueViradaCommand extends Command
         ));
 
         return $result['erros'] > 0 ? self::FAILURE : self::SUCCESS;
+    }
+
+    private function resolveEndereco(Empresa $empresa): ?EstoqueEndereco
+    {
+        $ativos = EstoqueEndereco::query()
+            ->where('empresa_id', $empresa->id)
+            ->where('ativo', true);
+
+        $codigo = trim((string) $this->option('endereco'));
+        if ($codigo !== '') {
+            $endereco = $ativos->where('codigo', $codigo)->first();
+            if (! $endereco) {
+                $this->error("Local {$codigo} não encontrado ou inativo em {$empresa->codigo}.");
+            }
+
+            return $endereco;
+        }
+
+        $primeiros = $ativos->orderBy('codigo')->limit(2)->get();
+        if ($primeiros->count() === 1) {
+            return $primeiros->first();
+        }
+
+        $this->error($primeiros->isEmpty()
+            ? 'Nenhum local de estoque ativo. Cadastre um local ou rode erp:seed-estoque-enderecos.'
+            : 'Informe o local da abertura com --endereco (ex.: --endereco='.$primeiros->first()->codigo.').');
+
+        return null;
     }
 
     private function resolveAprovador(): ?User

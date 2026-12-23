@@ -50,7 +50,7 @@ class PrecoTravadoPedidoTest extends TestCase
         ]);
 
         $this->assertSame('536.00', $t['valor_matriz']);
-        $this->assertSame('0.441429', $t['preco_unitario']);
+        $this->assertSame('0.271429', $t['preco_unitario']);
     }
 
     public function test_item_contaminado_com_total_no_unitario_e_recuperado(): void

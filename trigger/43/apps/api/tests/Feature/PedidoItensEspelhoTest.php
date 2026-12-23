@@ -206,6 +206,16 @@ class PedidoItensEspelhoTest extends TestCase
             ->assertOk()
             ->json('data.token');
 
+        foreach ($jobs as $i => $job) {
+            foreach ($job['modelos_composicao'] ?? [] as $modelo) {
+                $this->postJson("/api/v1/publico/orcamentos/{$token}/modelos/decidir", [
+                    'item_ordem' => $i + 1,
+                    'modelo_ordem' => $modelo['ordem'],
+                    'acao' => 'APROVAR',
+                ])->assertOk();
+            }
+        }
+
         $decidir = ['acao' => 'APROVAR', 'nome_cliente' => 'Maria Compradora'];
         if ($faixasItens !== null) {
             $decidir['faixas_itens'] = $faixasItens;

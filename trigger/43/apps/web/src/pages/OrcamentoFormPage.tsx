@@ -49,6 +49,8 @@ import {
   cloneOrcFormItem,
   etiquetaSemConteudo,
   defaultOrcForm,
+  complementoAcabamento,
+  complementoDispensaFilme,
   descricaoFilmeAcabamento,
   opcoesTipoTrocaProduto,
   rotuloAcabamento,
@@ -67,6 +69,7 @@ import {
   syncModelosComposicaoQuantidades,
   syncPercentualReferencia,
   validarModelosComposicao,
+  type ComplementoAcabamento,
   type FacaComposicaoForm,
   type OrcCatalogo,
   type OrcForm,
@@ -1937,10 +1940,10 @@ export function OrcamentoFormPage() {
                   onChange={(sku) => {
                     setForm((prev) => {
                       const cold = sku != null && (sku.grupo === 'MP-CLD' || /cold/i.test(sku.descricao));
-                      const complemento: '' | 'VERNIZ' | 'COLA' =
+                      const complemento: ComplementoAcabamento =
                         sku == null
-                          ? prev.acabamento_complemento === 'VERNIZ'
-                            ? 'VERNIZ'
+                          ? complementoDispensaFilme(prev.acabamento_complemento)
+                            ? prev.acabamento_complemento
                             : ''
                           : prev.acabamento_complemento === 'COLA' && !cold
                             ? ''
@@ -1963,7 +1966,7 @@ export function OrcamentoFormPage() {
                   value={form.acabamento_complemento}
                   disabled={!canWrite}
                   onChange={(e) => {
-                    const complemento = e.target.value as '' | 'VERNIZ' | 'COLA';
+                    const complemento = complementoAcabamento(e.target.value);
                     setForm((prev) => ({
                       ...prev,
                       acabamento_complemento: complemento,
@@ -1973,6 +1976,7 @@ export function OrcamentoFormPage() {
                 >
                   <option value="">Nenhum</option>
                   <option value="VERNIZ">VERNIZ</option>
+                  <option value="VERNIZ LOCALIZADO">VERNIZ LOCALIZADO</option>
                   <option
                     value="COLA"
                     disabled={form.acabamento_produto_id === '' || !/cold/i.test(`${form.acabamento} ${form.acabamento_tarifa}`)}
@@ -1981,7 +1985,7 @@ export function OrcamentoFormPage() {
                   </option>
                 </select>
                 <p className="field-note">
-                  Verniz sozinho, laminação com verniz, ou cold com verniz ou cola.
+                  Verniz (comum ou localizado) sozinho, com laminação ou com cold. Cola só com cold.
                 </p>
               </div>
               <div className="form-group">

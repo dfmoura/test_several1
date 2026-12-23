@@ -117,7 +117,8 @@ class NfsePrestadorCadastroTest extends TestCase
         $this->assertFalse($porNsu['3']['prestador']['pode_cadastrar']);
 
         $ano = $this->withHeaders($h)->getJson('/api/v1/nfse-tomadas?situacao=NA_CAIXA&ano=2026')->assertOk();
-        $this->assertEqualsCanonicalizing(['1', '3'], collect($ano->json('data'))->pluck('nsu')->all());
+        // Nota sem emissão continua na caixa, seja qual for o ano (ADR_CAIXA_DFE_NFE_DESTINADAS).
+        $this->assertEqualsCanonicalizing(['1', '3', '4'], collect($ano->json('data'))->pluck('nsu')->all());
 
         $busca = $this->withHeaders($h)
             ->getJson('/api/v1/nfse-tomadas?situacao=NA_CAIXA&q='.urlencode('34.661.762/0001-50'))

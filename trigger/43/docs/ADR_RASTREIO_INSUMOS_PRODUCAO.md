@@ -37,7 +37,7 @@ Nenhuma tabela nova. Nenhuma escrita extra no writer. FEFO, CM no SKU e MOV inta
 
 Só entram notas/ajustes do lote com `created_at` **≤** a `SAIDA_PRODUCAO`. NF posterior do mesmo código de lote (o ADR acumula qtde no mesmo `estoque_lotes`) **não** aparece — evita culpar fornecedor de carga que ainda não existia.
 
-Mesmo código de lote alimentado por **duas NFs antes** da saída → lista as duas com `lote_misto`. Não escolhemos uma: o batch misturou.
+Mesmo código de lote alimentado por **duas NFs antes** da saída → lista as duas com `lote_misto`. Não escolhemos uma: o batch misturou. Vale para lotes antigos: hoje cada recebimento cria um volume próprio (`COL-24081`, `COL-24081#2`), cada um com a sua NF.
 
 ### SKU sem lote (EMB, etc.)
 

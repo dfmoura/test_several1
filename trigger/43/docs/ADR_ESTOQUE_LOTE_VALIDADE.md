@@ -63,7 +63,7 @@ Operador pode desligar/ligar no cadastro. Validade sem lote é inválida (o sist
 2. SKU sem lote: nenhum `estoque_lotes`; `lote_id` nulo no MOV.  
 3. Saldo SKU e CM só via `EstoqueSaldoWriter`.  
 4. Isolamento EMP: lote nunca cruza `empresa_id`.  
-5. Mesmo código de lote no mesmo SKU/EMP acumula qtde (mesmo batch do fornecedor).
+5. Cada volume recebido é um registro próprio, mesmo repetindo o código do fornecedor (`COL-1`, `COL-1#2`). Só ajuste e backfill reaproveitam o código existente.
 
 ### Emenda 2026-09-28 — consulta sem físico zerado
 

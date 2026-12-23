@@ -91,6 +91,7 @@ seed-produtos-cadastro:
 # SKU com saldo e controla_lote sem linhas em estoque_lotes: backfill (não altera qtde/CM).
 # Uso: make seed-estoque-virada
 #      make seed-estoque-virada ARGS='--dry-run'
+#      make seed-estoque-virada ARGS='--endereco=L0001'   (obrigatório se há mais de um local ativo)
 #      make seed-estoque-virada ARGS='--incluir-demos --solicitante=diogomou@gmail.com'
 seed-estoque-virada:
 	$(COMPOSE_LOCAL) --env-file .env exec app php artisan erp:seed-estoque-virada $(ARGS)
@@ -134,12 +135,13 @@ limpar-operacional:
 	$(COMPOSE_LOCAL) --env-file .env exec app php artisan erp:limpar-operacional --force $(ARGS)
 
 # Higiene canônica do lab/homolog (estudo 32: virada por cadastro + saldo, sem histórico de teste).
-# 1) documentos/lixo  2) seed idempotente (users, PAR, 89 famílias, BEM)  3) AJU A03 de abertura.
+# 1) documentos/lixo  2) seed idempotente (users, PAR, 89 famílias, BEM)  3) locais L0001+  4) AJU A03 de abertura em L0001.
 # Não herda ARGS de limpar-operacional (dry-run não deve repor estoque).
 limpar-sistema:
 	$(COMPOSE_LOCAL) --env-file .env exec app php artisan erp:limpar-operacional --force
 	$(COMPOSE_LOCAL) --env-file .env exec app php artisan db:seed --force
-	$(COMPOSE_LOCAL) --env-file .env exec app php artisan erp:seed-estoque-virada
+	$(COMPOSE_LOCAL) --env-file .env exec app php artisan erp:seed-estoque-enderecos
+	$(COMPOSE_LOCAL) --env-file .env exec app php artisan erp:seed-estoque-virada --endereco=L0001
 
 # Conta FLEXORC canônica: preserva o e-mail + operador TRIGGER; remove demais contas/EMPs.
 # O livro da conta (PAR/ORC/catálogo) permanece. Não restaura demo RLP.

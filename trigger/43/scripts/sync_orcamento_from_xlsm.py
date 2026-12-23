@@ -54,6 +54,11 @@ MAQ_MAP = {
 }
 
 
+def _norm_acabamento(s: str) -> str:
+    """Um nome só por tarifa combinada: 'COLD STAMP +VERNIZ' vira 'COLD STAMP + VERNIZ'."""
+    return _norm_spaces(re.sub(r"\s*\+\s*", " + ", s))
+
+
 def _norm_spaces(s: str) -> str:
     return " ".join(str(s).strip().split())
 
@@ -420,7 +425,7 @@ def sync_catalog(wb, cat: dict) -> dict:
         if isinstance(val, str) and val.startswith("="):
             # COLD STAMP + VERNIZ = 2.8+0.7
             val = 3.5
-        acab[_norm_spaces(nome)] = float(val)
+        acab[_norm_acabamento(nome)] = float(val)
     cat["acabamentos"] = acab
 
     ws_pa = wb["PERDA DE ACABAMENTO"]
@@ -432,7 +437,7 @@ def sync_catalog(wb, cat: dict) -> dict:
         # Resolve fórmula =ACABAMENTOS!A2 etc. quando data_only já resolveu o nome
         if isinstance(nome, str) and nome.startswith("="):
             continue
-        perda_ac[_norm_spaces(str(nome))] = float(val)
+        perda_ac[_norm_acabamento(str(nome))] = float(val)
     cat["perda_acabamento"] = perda_ac
 
     ws_p = wb["PAPEL"]
