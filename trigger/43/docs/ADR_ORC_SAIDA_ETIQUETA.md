@@ -63,6 +63,21 @@ ORC (picker visual) → input_snapshot.saida_etiqueta
 
 ---
 
+## Emenda 2026-12-23 — arte e saída lado a lado
+
+Na janela da arte (`ModeloArteOverlay`), arte e saída formam **uma imagem só**: mesmo quadro, sem divisória, **arte à esquerda, figura da saída à direita**, com rótulo. Vale para ORC, proposta, link do cliente, PED e OP, porque a janela é a mesma.
+
+| Caso | Forma |
+|------|--------|
+| Com saída | Um quadro; o zoom amplia as duas juntas |
+| Sem saída | Arte no espaço inteiro |
+| Sem arte | Área de envio ou aviso à esquerda; saída à direita |
+| Celular em pé | Arte em cima, saída embaixo |
+
+O badge da saída sai do cabeçalho da janela; a medida fica. Ficha da OP impressa: `ADR_OP_FICHA_KIT.md` emenda 2026-12-23. Só apresentação: sem campo novo, API, motor ou preço.
+
+---
+
 ## Consequências
 
 **Agora:** especificação auditável na cadeia ORC→PED→OP sem mexer no motor.
@@ -82,6 +97,6 @@ ORC (picker visual) → input_snapshot.saida_etiqueta
 ## Rastreio
 
 - `App\Support\SaidaEtiqueta` · `OrcamentoValidationRules` · `OrcamentoService::persistableInput` · `OrcamentoAprovacaoService::dtoComercial`
-- UI: `saidaEtiqueta.ts` · `SaidaEtiquetaPicker` · `SaidaEtiquetaBadge` · `orcamentoForm` · `OrcamentoFormPage` · `OrcamentoDetailPage` · `OrcamentoFichaSheet` · `OrcamentoPropostaView` · `OrcamentoResultado` · `orcamentoGuiaProducao` · `PedidoConfirmacaoSheet` · `ProducaoFichaBlocks` (`FichaSaidaEtiquetaSection`) · `PedidoFichaSheet` · `OrdemProducaoFichaSheet`
+- UI: `saidaEtiqueta.ts` · `SaidaEtiquetaPicker` · `SaidaEtiquetaBadge` · `SaidaEtiquetaFigura` · `ModeloArteOverlay` · `OpFichaChaoArtesPaginas` · `orcamentoForm` · `OrcamentoFormPage` · `OrcamentoDetailPage` · `OrcamentoFichaSheet` · `OrcamentoPropostaView` · `OrcamentoResultado` · `orcamentoGuiaProducao` · `PedidoConfirmacaoSheet` · `ProducaoFichaBlocks` (`FichaSaidaEtiquetaSection`) · `PedidoFichaSheet` · `OrdemProducaoFichaSheet`
 - Assets: `apps/web/public/orcamento/saida-etiqueta/*.svg`
 - Testes: `OrcamentoTest` (persistência sem alterar preço)

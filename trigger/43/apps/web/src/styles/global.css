@@ -5749,15 +5749,6 @@ table.data-table td.acoes {
   white-space: nowrap;
 }
 
-.modelo-arte-preview__saida.saida-etiqueta-badge--dense {
-  color: var(--text);
-}
-
-.modelo-arte-preview__saida.saida-etiqueta-badge--dense .saida-etiqueta-badge__img {
-  width: 1.85rem;
-  height: 2rem;
-}
-
 .modelo-arte-preview__zoom {
   display: inline-flex;
   align-items: center;
@@ -5791,6 +5782,27 @@ table.data-table td.acoes {
   min-height: 0;
 }
 
+/* Um quadro só; sem arte ainda, envio | saída em metades iguais. */
+.modelo-arte-preview__quadros {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 0.75rem;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.modelo-arte-preview__quadros--dupla {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.modelo-arte-preview__saida {
+  padding: 0.75rem;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
 /* Viewport: SVG enquadrado no desenho (não na folha A4 vazia). */
 .modelo-arte-preview__frame {
   display: flex;
@@ -5816,6 +5828,20 @@ table.data-table td.acoes {
   justify-content: center;
   min-width: 0;
   min-height: 0;
+}
+
+/* Arte + saída = uma imagem: mesmo quadro, mesmo fundo, mesmo zoom. */
+.modelo-arte-preview__frame--composta {
+  background: #fff;
+}
+
+.modelo-arte-preview__stage--composta {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 1rem;
+  align-items: stretch;
+  justify-content: stretch;
 }
 
 .modelo-arte-preview__svg-host {
@@ -5951,6 +5977,15 @@ table.data-table td.acoes {
     padding: 0.5rem;
   }
 
+  .modelo-arte-preview__empty {
+    min-height: 0;
+    padding: 0.75rem;
+  }
+
+  .modelo-arte-preview__saida {
+    padding: 0.5rem;
+  }
+
   .modelo-arte-preview__acoes {
     grid-template-columns: 1fr;
   }
@@ -5962,6 +5997,15 @@ table.data-table td.acoes {
   .orc-pub .modelo-arte-trigger--dense {
     width: 2.75rem;
     height: 2.75rem;
+  }
+}
+
+/* Celular em pé: arte em cima, saída embaixo. Deitado, segue lado a lado. */
+@media (max-width: 720px) and (orientation: portrait) {
+  .modelo-arte-preview__quadros--dupla,
+  .modelo-arte-preview__stage--composta {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 3fr) minmax(0, 2fr);
   }
 }
 
@@ -8198,6 +8242,35 @@ table.data-table.orc-faixas-comerciais-table .th-sort-label {
 .saida-etiqueta-badge__text {
   font-size: 0.85rem;
   font-weight: 600;
+}
+
+/* Figura inteira ao lado da arte (overlay e Ficha da OP). */
+.saida-etiqueta-figura {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: 0.5rem;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  box-sizing: border-box;
+}
+
+.saida-etiqueta-figura__img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: contain;
+  object-position: center;
+}
+
+.saida-etiqueta-figura__rotulo {
+  font-size: 0.95rem;
+  font-weight: 650;
+  line-height: 1.3;
+  text-align: center;
+  color: var(--text);
 }
 
 /* Ampliar saída (proposta / ficha do cliente) — chip vira botão sem mudar o visual. */
@@ -11874,6 +11947,7 @@ tr.row-inactive td {
   }
 
   .ficha-sheet-op-chao .op-chao-artes-pagina--solo,
+  .ficha-sheet-op-chao .op-chao-artes-pagina--linhas,
   .ficha-sheet-op-chao .op-chao-artes-pagina--grade {
     height: 210mm;
   }
@@ -11964,10 +12038,10 @@ tr.row-inactive td {
 }
 
 .ficha-sheet-op-chao .op-chao-artes-pagina--solo {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  justify-items: center;
   gap: 3mm;
   height: 180mm;
 }
@@ -11977,34 +12051,32 @@ tr.row-inactive td {
   align-items: center;
   justify-content: center;
   max-width: 82%;
-  max-height: 155mm;
   width: 100%;
-  height: 100%;
-  flex: 1 1 auto;
   min-height: 0;
 }
 
 .ficha-sheet-op-chao .op-chao-artes-pagina--grade {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  grid-template-rows: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
   gap: 3mm;
   height: 180mm;
 }
 
 @media screen {
   .ficha-sheet-op-chao .op-chao-artes-pagina--solo,
+  .ficha-sheet-op-chao .op-chao-artes-pagina--linhas,
   .ficha-sheet-op-chao .op-chao-artes-pagina--grade {
     height: 210mm;
     min-height: 210mm;
   }
 }
 
+/* Altura do quadro vem da folha, nunca da arte — arte vertical não estoura a página. */
 .ficha-sheet-op-chao .op-chao-artes-cell {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
   gap: 1.5mm;
   min-width: 0;
   min-height: 0;
@@ -12014,17 +12086,6 @@ tr.row-inactive td {
 
 .ficha-sheet-op-chao .op-chao-artes-cell--vazio {
   visibility: hidden;
-}
-
-.ficha-sheet-op-chao .op-chao-artes-legenda {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 1.2mm 2.2mm;
-  flex: 0 0 auto;
-  max-width: 100%;
-  min-width: 0;
 }
 
 .ficha-sheet-op-chao .op-chao-artes-nome {
@@ -12037,21 +12098,51 @@ tr.row-inactive td {
   flex: 0 0 auto;
 }
 
-.ficha-sheet-op-chao .op-chao-artes-saida.saida-etiqueta-badge--dense {
-  gap: 0.2rem;
-  padding: 0.05rem 0.22rem 0.05rem 0.05rem;
-  max-width: 100%;
+/* Com saída: uma linha por arte; arte + saída no mesmo quadro, como uma imagem. */
+.ficha-sheet-op-chao .op-chao-artes-pagina--linhas {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  gap: 4mm;
+  height: 180mm;
 }
 
-.ficha-sheet-op-chao .op-chao-artes-saida.saida-etiqueta-badge--dense .saida-etiqueta-badge__img {
-  width: 4.2mm;
-  height: 4.6mm;
-  border-radius: 1px;
+.ficha-sheet-op-chao .op-chao-artes-pagina--linha-unica {
+  grid-template-rows: minmax(0, 1fr);
 }
 
-.ficha-sheet-op-chao .op-chao-artes-saida.saida-etiqueta-badge--dense .saida-etiqueta-badge__text {
-  font-size: 6pt;
-  line-height: 1.1;
+.ficha-sheet-op-chao .op-chao-artes-linha {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5mm;
+  min-width: 0;
+  min-height: 0;
+  break-inside: avoid;
+}
+
+.ficha-sheet-op-chao .op-chao-artes-dupla {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 4mm;
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 2mm;
+  border: 0.35pt solid var(--border-strong, #c8c0c8);
+  box-sizing: border-box;
+}
+
+.ficha-sheet-op-chao .op-chao-artes-dupla > .op-chao-artes-frame {
+  min-width: 0;
+}
+
+.ficha-sheet-op-chao .op-chao-artes-saida {
+  gap: 1mm;
+}
+
+.ficha-sheet-op-chao .op-chao-artes-saida .saida-etiqueta-figura__rotulo {
+  font-size: 7pt;
+  color: var(--text, #1a1a1a);
 }
 
 .ficha-sheet-op-chao .op-chao-artes-frame {
@@ -12071,6 +12162,11 @@ tr.row-inactive td {
   height: auto;
   object-fit: contain;
   object-position: center;
+}
+
+.ficha-sheet-op-chao .op-chao-artes-dupla .op-chao-artes-media {
+  width: 100%;
+  height: 100%;
 }
 
 .ficha-sheet-op-chao .op-chao-artes-svg-host {
@@ -13739,18 +13835,14 @@ tr.row-inactive td {
   }
 
   body.ficha-print-mode .ficha-sheet-op-chao .op-chao-artes-pagina--solo,
+  body.ficha-print-mode .ficha-sheet-op-chao .op-chao-artes-pagina--linhas,
   body.ficha-print-mode .ficha-sheet-op-chao .op-chao-artes-pagina--grade {
     height: 192mm;
   }
 
-  body.ficha-print-mode .ficha-sheet-op-chao .op-chao-artes-solo-frame {
-    max-height: 170mm;
-  }
-
   body.ficha-print-mode .ficha-sheet-op-chao .op-chao-artes-media,
   body.ficha-print-mode .ficha-sheet-op-chao .op-chao-artes-svg-host > svg,
-  body.ficha-print-mode .ficha-sheet-op-chao .op-chao-artes-saida.saida-etiqueta-badge--dense,
-  body.ficha-print-mode .ficha-sheet-op-chao .op-chao-artes-saida .saida-etiqueta-badge__img {
+  body.ficha-print-mode .ficha-sheet-op-chao .op-chao-artes-saida .saida-etiqueta-figura__img {
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }

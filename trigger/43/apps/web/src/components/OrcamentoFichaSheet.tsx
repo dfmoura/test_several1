@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { facaDesenhoFromSnapshot, OrcamentoFacaDesenho } from './OrcamentoFacaDesenho';
+import { modeloArteCaptionFromMedida } from './ModeloArteOverlay';
 import { ModelosComposicaoTable } from './ModelosComposicaoTable';
 import { FacasComposicaoTable } from './FacasComposicaoTable';
 import { RegistroMetaStrip } from './RegistroMetaStrip';
@@ -363,6 +364,8 @@ function FichaItemBody({
             title={null}
             hint={null}
             className="orc-modelos-ficha"
+            arteCaption={modeloArteCaptionFromMedida(String(input.medida ?? ''))}
+            arteSaida={String(input.saida_etiqueta ?? '') || null}
             modelos={
               input.modelos_composicao as Array<{
                 ordem?: number;

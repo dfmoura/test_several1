@@ -266,4 +266,8 @@ Depois de **Confirmar saída** e antes de **Fechar a ordem**, o kit da bobina (p
 
 Na impressão A4 paisagem da Ficha da OP, conteúdo operacional, conferência e pé (**Cadastrado / Última edição** + **Uso interno · Powered by TRIGGER**) fecham a folha 1, com o pé no fundo. A área útil é 198 mm; `min-height` igual a isso empurrava o pé sozinho para a página seguinte. Print: compactar só esta ficha, `min-height` com folga, pé inseparável da conferência. Artes continuam na página seguinte, sem esse rodapé e sem caixa de 198 mm cravada. Preview em cartões A4 permanece. Sem `position: fixed`. Sem alterar outras fichas, motor ou o `RegistroMetaStrip` global. A emenda 2026-12-22b cede neste ponto da impressão.
 
+## Emenda 2026-12-23 — arte e saída lado a lado nas páginas de artes
+
+Nas páginas de artes da Ficha da OP, cada arte ocupa uma linha: **arte à esquerda, figura da saída à direita**, no mesmo quadro, como uma imagem só. Uma arte usa a folha inteira; duas ou mais, 2 linhas por página. Item sem saída mantém a página única ou a grade 2×2. Em todos os casos a altura do quadro vem da folha, nunca da arte: arte vertical não gera página a mais. A folha operacional não muda. Sem campo novo, API, kit nem motor.
+
 Alterar esta ADR exige decisão explícita (produção + estoque + UX).

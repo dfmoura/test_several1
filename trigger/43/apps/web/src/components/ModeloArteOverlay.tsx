@@ -23,7 +23,7 @@ import type { AcaoModeloCliente, DecisaoModeloCliente } from '../lib/modeloDecis
 import { isSaidaEtiqueta } from '../lib/saidaEtiqueta';
 import { IconClose } from './NavIcons';
 import { ModeloDecisaoSelo } from './ModeloDecisaoSelo';
-import { SaidaEtiquetaBadge } from './SaidaEtiquetaBadge';
+import { SaidaEtiquetaFigura } from './SaidaEtiquetaFigura';
 
 type Props = {
   open: boolean;
@@ -32,7 +32,7 @@ type Props = {
   arteUrl: string | null | undefined;
   /** Eco discreto do item (Medida). Ausente = overlay inalterado. */
   caption?: string | null;
-  /** Código da saída na bobina — desenho canônico + rótulo. */
+  /** Código da saída na bobina — compõe com a arte uma imagem só (arte | saída). */
   saidaEtiqueta?: string | null;
   editable?: boolean;
   onChange?: (next: { arte_url: string | null; preview_url?: string | null }) => void;
@@ -99,7 +99,6 @@ export function ModeloArteOverlay({
   const captionId = useId();
   const captionText = (caption ?? '').trim();
   const saidaOk = isSaidaEtiqueta(saidaEtiqueta);
-  const hasCaption = Boolean(captionText || saidaOk);
   const blobRef = useRef<string | null>(null);
   const svgHostRef = useRef<HTMLDivElement>(null);
   const rasterImgRef = useRef<HTMLImageElement>(null);
@@ -360,7 +359,7 @@ export function ModeloArteOverlay({
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
-      aria-describedby={hasCaption ? captionId : undefined}
+      aria-describedby={captionText ? captionId : undefined}
       aria-busy={busy || decidindo || undefined}
     >
       <button
@@ -377,21 +376,14 @@ export function ModeloArteOverlay({
         <div className="modelo-arte-preview__head">
           <div className="modelo-arte-preview__title">
             <h2 id={titleId}>{tituloOk}</h2>
-            {hasCaption ? (
+            {captionText ? (
               <div id={captionId} className="form-hint modelo-arte-preview__caption">
-                {captionText ? <span>{captionText}</span> : null}
-                {saidaOk ? (
-                  <SaidaEtiquetaBadge
-                    code={saidaEtiqueta}
-                    variant="dense"
-                    className="modelo-arte-preview__saida"
-                  />
-                ) : null}
+                <span>{captionText}</span>
               </div>
             ) : null}
           </div>
           {hasPreview ? (
-            <div className="modelo-arte-preview__zoom" role="group" aria-label="Zoom da arte">
+            <div className="modelo-arte-preview__zoom" role="group" aria-label={saidaOk ? 'Zoom da arte e da saída' : 'Zoom da arte'}>
               <button
                 type="button"
                 className="btn btn-ghost"
@@ -433,66 +425,86 @@ export function ModeloArteOverlay({
         </div>
 
         <div className="modelo-arte-preview__body">
-          {hasPreview ? (
-            <div className="modelo-arte-preview__frame" ref={frameRef}>
+          <div
+            className={`modelo-arte-preview__quadros${
+              saidaOk && !hasPreview ? ' modelo-arte-preview__quadros--dupla' : ''
+            }`}
+          >
+            {hasPreview ? (
               <div
-                className="modelo-arte-preview__stage"
-                style={{ width: `${zoom * 100}%`, height: `${zoom * 100}%` }}
+                className={`modelo-arte-preview__frame${
+                  saidaOk ? ' modelo-arte-preview__frame--composta' : ''
+                }`}
+                ref={frameRef}
               >
-                {svgMarkup ? (
-                  <div ref={svgHostRef} className="modelo-arte-preview__svg-host" />
+                <div
+                  className={`modelo-arte-preview__stage${
+                    saidaOk ? ' modelo-arte-preview__stage--composta' : ''
+                  }`}
+                  style={{ width: `${zoom * 100}%`, height: `${zoom * 100}%` }}
+                >
+                  {svgMarkup ? (
+                    <div ref={svgHostRef} className="modelo-arte-preview__svg-host" />
+                  ) : (
+                    <img
+                      ref={rasterImgRef}
+                      src={rasterSrc!}
+                      alt={tituloOk}
+                      className="modelo-arte-preview__img"
+                      onLoad={(e) => marcarMedidaRaster(e.currentTarget)}
+                    />
+                  )}
+                  {saidaOk ? <SaidaEtiquetaFigura code={saidaEtiqueta} /> : null}
+                </div>
+              </div>
+            ) : (
+              <div
+                className={`modelo-arte-preview__empty${dragOver ? ' is-drag' : ''}${
+                  editable ? ' is-editable' : ''
+                }`}
+                onDragOver={
+                  editable
+                    ? (e) => {
+                        e.preventDefault();
+                        setDragOver(true);
+                      }
+                    : undefined
+                }
+                onDragLeave={editable ? () => setDragOver(false) : undefined}
+                onDrop={editable ? onDrop : undefined}
+                onClick={editable ? abrirArquivo : undefined}
+                onKeyDown={
+                  editable
+                    ? (e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          abrirArquivo();
+                        }
+                      }
+                    : undefined
+                }
+                role={editable ? 'button' : undefined}
+                tabIndex={editable ? 0 : undefined}
+              >
+                {editable ? (
+                  <>
+                    <strong>Escolher arquivo</strong>
+                    <span>Toque, clique ou arraste SVG, PNG, JPG ou WebP · até 2 MB · opcional</span>
+                  </>
+                ) : modoCliente ? (
+                  'Sem arte anexada neste modelo. Você ainda pode aprovar ou reprovar.'
                 ) : (
-                  <img
-                    ref={rasterImgRef}
-                    src={rasterSrc!}
-                    alt={tituloOk}
-                    className="modelo-arte-preview__img"
-                    onLoad={(e) => marcarMedidaRaster(e.currentTarget)}
-                  />
+                  'Sem arte anexada neste modelo'
                 )}
               </div>
-            </div>
-          ) : (
-            <div
-              className={`modelo-arte-preview__empty${dragOver ? ' is-drag' : ''}${
-                editable ? ' is-editable' : ''
-              }`}
-              onDragOver={
-                editable
-                  ? (e) => {
-                      e.preventDefault();
-                      setDragOver(true);
-                    }
-                  : undefined
-              }
-              onDragLeave={editable ? () => setDragOver(false) : undefined}
-              onDrop={editable ? onDrop : undefined}
-              onClick={editable ? abrirArquivo : undefined}
-              onKeyDown={
-                editable
-                  ? (e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        abrirArquivo();
-                      }
-                    }
-                  : undefined
-              }
-              role={editable ? 'button' : undefined}
-              tabIndex={editable ? 0 : undefined}
-            >
-              {editable ? (
-                <>
-                  <strong>Escolher arquivo</strong>
-                  <span>Toque, clique ou arraste SVG, PNG, JPG ou WebP · até 2 MB · opcional</span>
-                </>
-              ) : modoCliente ? (
-                'Sem arte anexada neste modelo. Você ainda pode aprovar ou reprovar.'
-              ) : (
-                'Sem arte anexada neste modelo'
-              )}
-            </div>
-          )}
+            )}
+            {saidaOk && !hasPreview ? (
+              <SaidaEtiquetaFigura
+                code={saidaEtiqueta}
+                className="modelo-arte-preview__saida"
+              />
+            ) : null}
+          </div>
 
           {tamanhoSalvo ? (
             <p className="form-hint modelo-arte-preview__tamanho">
