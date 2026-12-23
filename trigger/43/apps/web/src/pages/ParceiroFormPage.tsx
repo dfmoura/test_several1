@@ -35,6 +35,13 @@ import {
   hintPoliticaComercial,
   type PoliticaComercialParceiro,
 } from '../lib/condicoesComerciais';
+import {
+  aplicarCanalGeral,
+  contatoSoRepeteCanais,
+  vincularCanal,
+  type CanalGeral,
+  type VinculoCanal,
+} from '../lib/parceiroCanais';
 import { aplicarCnpjNoParceiro } from '../lib/parceiroCnpj';
 import {
   deriveIndIeDest,
@@ -673,7 +680,7 @@ function toPayload(form: ParceiroFormData): Record<string, unknown> {
     vinculo: form.vinculo || null,
     cargo: form.cargo || null,
     departamento_id: form.departamento_id ? Number(form.departamento_id) : null,
-    contatos,
+    contatos: contatoSoRepeteCanais(form.contatos, form) ? [] : contatos,
     contas_bancarias: contas,
     enderecos_entrega: enderecosEntrega,
   };
@@ -834,6 +841,7 @@ export function ParceiroFormPage() {
   const [autoria, setAutoria] = useState<RegistroAutoria | null>(null);
   const [politicaComercial, setPoliticaComercial] = useState<PoliticaComercialParceiro | null>(null);
   const loadTokenRef = useRef(0);
+  const vinculoCanalRef = useRef<VinculoCanal | null>(null);
 
   const visibleTabs = useMemo(() => tabsForTipoPessoa(form.tipo_pessoa), [form.tipo_pessoa]);
 
@@ -1027,6 +1035,21 @@ export function ParceiroFormPage() {
         setConsulting(null);
       }
     }
+  };
+
+  const iniciarCanalGeral = (canal: CanalGeral) => {
+    vinculoCanalRef.current = vincularCanal(form, canal);
+  };
+
+  const encerrarCanalGeral = () => {
+    vinculoCanalRef.current = null;
+  };
+
+  const updateCanalGeral = (canal: CanalGeral, valor: string) => {
+    // Preenchimento automático do navegador pode alterar o campo sem dar foco.
+    const ativo = vinculoCanalRef.current;
+    const vinculo = ativo?.canal === canal ? ativo : null;
+    setForm((prev) => aplicarCanalGeral(prev, vinculo ?? vincularCanal(prev, canal), valor));
   };
 
   const updateContato = (key: string, patch: Partial<ContatoForm>) => {
@@ -2593,7 +2616,11 @@ export function ParceiroFormPage() {
                 <div className="form-group__label-row">
                   <h3>Canais gerais</h3>
                   <FormHelp label="Sobre canais gerais">
-                    <p>Telefone e e-mail institucionais.</p>
+                    <p>
+                      Telefone e e-mail institucionais. O que você digitar aqui também preenche o
+                      contato principal e o e-mail de XML/DANFE. Se algum for diferente, altere no
+                      próprio campo: ele não será mais trocado.
+                    </p>
                   </FormHelp>
                 </div>
               </div>
@@ -2606,7 +2633,9 @@ export function ParceiroFormPage() {
                     type="tel"
                     inputMode="tel"
                     autoComplete="tel"
-                    onChange={(e) => update({ telefone: phoneInputDigits(e.target.value) })}
+                    onFocus={() => iniciarCanalGeral('telefone')}
+                    onBlur={encerrarCanalGeral}
+                    onChange={(e) => updateCanalGeral('telefone', phoneInputDigits(e.target.value))}
                   />
                 </div>
                 <div className="form-group">
@@ -2617,7 +2646,9 @@ export function ParceiroFormPage() {
                     type="tel"
                     inputMode="tel"
                     autoComplete="tel"
-                    onChange={(e) => update({ whatsapp: phoneInputDigits(e.target.value) })}
+                    onFocus={() => iniciarCanalGeral('whatsapp')}
+                    onBlur={encerrarCanalGeral}
+                    onChange={(e) => updateCanalGeral('whatsapp', phoneInputDigits(e.target.value))}
                   />
                 </div>
                 <div className="form-group">
@@ -2626,7 +2657,9 @@ export function ParceiroFormPage() {
                     type="email"
                     value={form.email}
                     disabled={fieldDisabled('write')}
-                    onChange={(e) => update({ email: e.target.value })}
+                    onFocus={() => iniciarCanalGeral('email')}
+                    onBlur={encerrarCanalGeral}
+                    onChange={(e) => updateCanalGeral('email', e.target.value)}
                   />
                 </div>
                 <div className="form-group">
