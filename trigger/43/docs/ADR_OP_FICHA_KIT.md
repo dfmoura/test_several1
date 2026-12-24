@@ -270,4 +270,15 @@ Na impressão A4 paisagem da Ficha da OP, conteúdo operacional, conferência e 
 
 Nas páginas de artes da Ficha da OP, cada arte ocupa uma linha: **arte à esquerda, figura da saída à direita**, no mesmo quadro, como uma imagem só. Uma arte usa a folha inteira; duas ou mais, 2 linhas por página. Item sem saída mantém a página única ou a grade 2×2. Em todos os casos a altura do quadro vem da folha, nunca da arte: arte vertical não gera página a mais. A folha operacional não muda. Sem campo novo, API, kit nem motor.
 
+## Emenda 2026-12-23b — descrição fiscal na Retirada da Ficha da OP
+
+Na **Retirada · prateleira** da Ficha da OP (`/ficha-chao`), entra a coluna **Descrição fiscal** logo após **Material**.
+
+| Coluna | Fonte |
+|--------|--------|
+| **Material** | Nome de caminhada do kit (`opKitNome`) — origem do orçamento / papel, como hoje |
+| **Descrição fiscal** | `produto.descricao_fiscal` do SKU já escolhido. Sem SKU: **—** |
+
+Colunas: Levado · Local · Volume · Material · Descrição fiscal · Dimensão · Levar · M² · Validade. Texto longo quebra só em Material e Descrição fiscal; Local, Volume, Dimensão e Levar permanecem âncora da caminhada. Sem campo novo, API, kit, motor nem writer. Identidade, Impressão, Acabamento, Imprimir lista, A buscar e a ficha flexo retrato ficam iguais. As listas de colunas das emendas 2026-10-30 e 2026-11-01b cedem neste ponto.
+
 Alterar esta ADR exige decisão explícita (produção + estoque + UX).

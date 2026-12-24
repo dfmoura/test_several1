@@ -12235,6 +12235,18 @@ tr.row-inactive td {
   white-space: nowrap;
 }
 
+/* Material e descrição fiscal quebram linha; Local/Volume/Levar seguem âncora. */
+.ficha-sheet-op-chao .op-chao-material,
+.ficha-sheet-op-chao .op-chao-fiscal {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  hyphens: manual;
+}
+
+.ficha-sheet-op-chao .op-chao-fiscal {
+  min-width: 32mm;
+}
+
 .ficha-sheet-op-chao .op-chao-td-check .ficha-pick-check {
   width: 3.6mm;
   height: 3.6mm;

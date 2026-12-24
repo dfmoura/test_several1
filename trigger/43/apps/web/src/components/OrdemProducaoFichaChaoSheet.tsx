@@ -32,6 +32,7 @@ import { OpFichaChaoArtesPaginas } from './OpFichaChaoArtesPaginas';
  * Ficha da OP (satélite /ficha-chao) — impressão, acabamento e retirada (A4 paisagem).
  * Satélite da ficha flexo. Confirmar saída só na tela A buscar.
  * Produção: 1 linha por modelo. Retirada: volume a volume (bobina em m + m²).
+ * Retirada: Material = caminhada do kit; Descrição fiscal = SKU.
  * Cliente: código + nome. Contato e endereço ficam nas fichas comerciais.
  */
 export type OrdemProducaoFichaChaoSheetProps = {
@@ -277,6 +278,7 @@ function TabelaRetirada({ linhas }: { linhas: OpFichaChaoRetiradaLinha[] }) {
           <th scope="col">Local</th>
           <th scope="col">Volume</th>
           <th scope="col">Material</th>
+          <th scope="col">Descrição fiscal</th>
           <th scope="col">Dimensão</th>
           <th className="ficha-td-num" scope="col">
             Levar
@@ -303,7 +305,8 @@ function TabelaRetirada({ linhas }: { linhas: OpFichaChaoRetiradaLinha[] }) {
               </td>
               <td className="op-chao-local">{dashCell(ln.local)}</td>
               <td className="op-chao-volume">{dashCell(ln.volume)}</td>
-              <td>{dashCell(ln.material)}</td>
+              <td className="op-chao-material">{dashCell(ln.material)}</td>
+              <td className="op-chao-fiscal">{dashCell(ln.descricaoFiscal)}</td>
               <td className="op-chao-dimensao">{dashCell(ln.dimensao)}</td>
               <td className={`ficha-td-num${perda ? ' op-chao-levar--perda' : ''}`}>
                 {dashCell(ln.levar)}

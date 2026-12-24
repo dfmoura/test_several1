@@ -3,6 +3,7 @@
  * Satélite da ficha flexo retrato. Sem R$. Sem writer (confirmação em A buscar).
  * Produção: 1 linha por modelo (mesmo grão da planilha PED).
  * Retirada: volume a volume (kit da OP), bobina em metro linear + m².
+ * Material = nome de caminhada do kit. Descrição fiscal = SKU já escolhido.
  */
 import type {
   OpRetiradaVolume,
@@ -194,6 +195,8 @@ export type OpFichaChaoRetiradaLinha = {
   local: string;
   volume: string;
   material: string;
+  /** Texto NF/SPED do SKU escolhido. Sem SKU = «—». */
+  descricaoFiscal: string;
   dimensao: string;
   /** Metro linear (bobina) ou qtde+unidade (demais). Perda = «PERDA». */
   levar: string;
@@ -201,6 +204,16 @@ export type OpFichaChaoRetiradaLinha = {
   validade: string;
   situacao: OpFichaChaoRetiradaSituacao;
 };
+
+/**
+ * Descrição fiscal do produto já amarrado à linha do kit.
+ * Nome no estoque e origem do orçamento ficam fora desta coluna.
+ */
+export function descricaoFiscalRetiradaChao(m: {
+  produto?: { descricao_fiscal?: string | null } | null;
+}): string {
+  return (m.produto?.descricao_fiscal ?? '').trim() || '—';
+}
 
 function fmtLevar(qtde: number | string | null | undefined, unidade: string | null | undefined): string {
   const n = Number(qtde);
@@ -216,6 +229,7 @@ function fmtNumChao(n: number): string {
 function linhaRetiradaVazia(
   key: string,
   material: string,
+  descricaoFiscal: string,
   local: string,
   levar: string,
   situacao: OpFichaChaoRetiradaSituacao = 'levar',
@@ -225,6 +239,7 @@ function linhaRetiradaVazia(
     local,
     volume: '—',
     material,
+    descricaoFiscal,
     dimensao: '—',
     levar,
     m2: '—',
@@ -259,6 +274,7 @@ function linhaRetiradaVolume(
     local: (v.endereco?.codigo ?? '').trim() || '—',
     volume: (v.codigo ?? '').trim() || '—',
     material: opKitNome(m),
+    descricaoFiscal: descricaoFiscalRetiradaChao(m),
     dimensao: bobina ? formatVolumeDimensao(v) ?? '—' : '—',
     levar: situacao === 'perda' ? 'PERDA' : levarBom,
     m2:
@@ -281,6 +297,7 @@ export function linhasRetiradaChao(ordem: OrdemProducao): OpFichaChaoRetiradaLin
   for (const m of opKitLinhasOrdenadas(ordem.materiais ?? [])) {
     const estado = opKitEstado(m);
     const nome = opKitNome(m);
+    const fiscal = descricaoFiscalRetiradaChao(m);
     const vols =
       estado === 'ja_saiu'
         ? (m.retirada?.volumes_baixados ?? [])
@@ -288,7 +305,7 @@ export function linhasRetiradaChao(ordem: OrdemProducao): OpFichaChaoRetiradaLin
 
     if (vols.length === 0) {
       if (estado === 'sem_estoque') {
-        out.push(linhaRetiradaVazia(`${m.id}-sem`, nome, '—', 'Sem saldo'));
+        out.push(linhaRetiradaVazia(`${m.id}-sem`, nome, fiscal, '—', 'Sem saldo'));
         continue;
       }
       const onde = opKitOnde(m);
@@ -296,6 +313,7 @@ export function linhasRetiradaChao(ordem: OrdemProducao): OpFichaChaoRetiradaLin
         linhaRetiradaVazia(
           `${m.id}-saldo`,
           nome,
+          fiscal,
           onde === '—' ? 'Saldo' : onde,
           formatNecessidadeOp(m, ordem),
         ),

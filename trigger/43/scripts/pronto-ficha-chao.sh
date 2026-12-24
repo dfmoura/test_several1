@@ -93,6 +93,11 @@ if ! grep -Rql 'op-chao-folha-pe' apps/web/dist/assets/*.js 2>/dev/null; then
 else
   echo "Bundle: rodapé da folha 1 (autoria + uso interno) presente"
 fi
+if ! grep -Rql 'op-chao-fiscal' apps/web/dist/assets/*.js 2>/dev/null; then
+  echo "AVISO: coluna Descrição fiscal da retirada não encontrada no dist — confira o build." >&2
+else
+  echo "Bundle: descrição fiscal na retirada da Ficha da OP presente"
+fi
 
 make doctor
 
