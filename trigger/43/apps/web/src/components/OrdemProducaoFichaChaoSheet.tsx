@@ -18,6 +18,14 @@ import {
   totaisImpressaoChao,
   type OpFichaChaoRetiradaLinha,
 } from '../lib/opFichaChao';
+import {
+  linhasConferenciaImpressaoChao,
+  linhasConferenciaRebobChao,
+  totaisConferenciaImpressaoChao,
+  totaisConferenciaRebobChao,
+  type OpFichaChaoConfImpressaoLinha,
+  type OpFichaChaoConfRebobLinha,
+} from '../lib/opFichaChaoConferencia';
 import { textoMaquinaFlexo } from '../lib/opFichaFlexo';
 import type {
   PedidoPlanilhaComercialLinha,
@@ -197,74 +205,195 @@ function TabelaAcabamento({ linhas }: { linhas: PedidoPlanilhaProducaoModeloLinh
   );
 }
 
-type ConferenciaColuna = {
-  key: string;
-  label: string;
-  className: string;
-};
-
-/** Grade de chão para preencher à mão — sem campo no motor. */
-function TabelaConferencia({
-  caption,
-  colunas,
-  variante,
-}: {
-  caption: string;
-  colunas: ConferenciaColuna[];
-  variante: 'impressao' | 'rebob';
-}) {
+/** Data, hora e assinatura da estação — uma vez, à mão. */
+function AssinaturaEstacao() {
   return (
-    <div className="op-chao-conferencia-bloco">
-      <p className="op-chao-conferencia-cap">{caption}</p>
-      <table
-        className={`ficha-table op-chao-table op-chao-table--conferencia${
-          variante === 'rebob' ? ' op-chao-table--conferencia-rebob' : ''
-        }`}
-      >
-        <colgroup>
-          {colunas.map((coluna) => (
-            <col key={coluna.key} className={coluna.className} />
-          ))}
-        </colgroup>
-        <thead>
-          <tr>
-            {colunas.map((coluna) => (
-              <th key={coluna.key} scope="col">
-                {coluna.label}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            {colunas.map((coluna) => (
-              <td key={coluna.key}>&nbsp;</td>
-            ))}
-          </tr>
-        </tbody>
-      </table>
+    <div className="op-chao-conf-estacao">
+      <span>
+        Data <i />
+      </span>
+      <span>
+        H.início <i />
+      </span>
+      <span>
+        H.fim <i />
+      </span>
+      <span className="op-chao-conf-estacao-ass">
+        Assinatura <i />
+      </span>
     </div>
   );
 }
 
-const CONFERENCIA_IMPRESSAO: ConferenciaColuna[] = [
-  { key: 'data', label: 'Data', className: 'op-chao-conf-data' },
-  { key: 'inicio', label: 'H.início', className: 'op-chao-conf-hora' },
-  { key: 'fim', label: 'H.fim', className: 'op-chao-conf-hora' },
-  { key: 'perda', label: 'Perda m', className: 'op-chao-conf-metro' },
-  { key: 'acerto', label: 'Acerto m', className: 'op-chao-conf-metro' },
-  { key: 'retorno', label: 'Ret. m', className: 'op-chao-conf-metro' },
-  { key: 'assinatura', label: 'Assinatura', className: 'op-chao-conf-ass' },
-];
+function MaoCell() {
+  return <td className="op-chao-conf-mao">&nbsp;</td>;
+}
 
-const CONFERENCIA_REBOBINACAO: ConferenciaColuna[] = [
-  { key: 'data', label: 'Data', className: 'op-chao-conf-data' },
-  { key: 'inicio', label: 'H.início', className: 'op-chao-conf-hora' },
-  { key: 'fim', label: 'H.fim', className: 'op-chao-conf-hora' },
-  { key: 'rolos', label: 'Rolos', className: 'op-chao-conf-qtd' },
-  { key: 'etiq', label: 'Etiq.', className: 'op-chao-conf-qtd' },
-  { key: 'assinatura', label: 'Assinatura', className: 'op-chao-conf-ass' },
-];
+/** Impressão: previsto por volume; consumo, perda e volta à mão. */
+function TabelaConferenciaImpressao({
+  caption,
+  hint,
+  linhas,
+}: {
+  caption: string;
+  hint: string;
+  linhas: OpFichaChaoConfImpressaoLinha[];
+}) {
+  const totais = totaisConferenciaImpressaoChao(linhas);
+  return (
+    <div className="op-chao-conferencia-bloco">
+      <p className="op-chao-conferencia-cap">{caption}</p>
+      <p className="op-chao-hint">{hint}</p>
+      <AssinaturaEstacao />
+      {linhas.length === 0 ? (
+        <p className="ficha-empty">Sem bobina nesta ordem para conferir consumo e volta.</p>
+      ) : (
+        <table className="ficha-table op-chao-table op-chao-table--conferencia">
+          <thead>
+            <tr>
+              <th scope="col">Volume</th>
+              <th scope="col">Material</th>
+              <th scope="col">Dimensão</th>
+              <th className="ficha-td-num" scope="col">
+                Saiu m
+              </th>
+              <th className="ficha-td-num" scope="col">
+                Cons. prev.
+              </th>
+              <th scope="col">Volta prev.</th>
+              <th className="ficha-td-num" scope="col">
+                Cons. real
+              </th>
+              <th className="ficha-td-num" scope="col">
+                Perda m
+              </th>
+              <th scope="col">Volta real</th>
+            </tr>
+          </thead>
+          <tbody>
+            {linhas.map((ln) => {
+              const perda = ln.situacao === 'perda';
+              return (
+                <tr key={ln.key} className={perda ? 'op-chao-row--perda' : undefined}>
+                  <td className="op-chao-volume">{dashCell(ln.volume)}</td>
+                  <td className="op-chao-material">{dashCell(ln.material)}</td>
+                  <td className="op-chao-dimensao">{dashCell(ln.dimensao)}</td>
+                  <td className={`ficha-td-num${perda ? ' op-chao-levar--perda' : ''}`}>
+                    {dashCell(ln.saiu)}
+                  </td>
+                  <td className="ficha-td-num">{dashCell(ln.consumoPrev)}</td>
+                  <td className="op-chao-conf-volta">{dashCell(ln.voltaPrev)}</td>
+                  {perda ? (
+                    <>
+                      <td className="ficha-td-num">—</td>
+                      <td className="ficha-td-num">—</td>
+                      <td>—</td>
+                    </>
+                  ) : (
+                    <>
+                      <MaoCell />
+                      <MaoCell />
+                      <MaoCell />
+                    </>
+                  )}
+                </tr>
+              );
+            })}
+          </tbody>
+          <tfoot>
+            <tr className="op-chao-foot-totais">
+              <td colSpan={3}>Totais</td>
+              <td className="ficha-td-num">{totais.saiu}</td>
+              <td className="ficha-td-num">{totais.consumoPrev}</td>
+              <td />
+              <MaoCell />
+              <MaoCell />
+              <MaoCell />
+            </tr>
+          </tfoot>
+        </table>
+      )}
+    </div>
+  );
+}
+
+/** Rebobinação: previsto por modelo; etiquetas, rolos e etiq/rolo à mão. */
+function TabelaConferenciaRebob({
+  caption,
+  hint,
+  linhas,
+}: {
+  caption: string;
+  hint: string;
+  linhas: OpFichaChaoConfRebobLinha[];
+}) {
+  const totais = totaisConferenciaRebobChao(linhas);
+  return (
+    <div className="op-chao-conferencia-bloco">
+      <p className="op-chao-conferencia-cap">{caption}</p>
+      <p className="op-chao-hint">{hint}</p>
+      <AssinaturaEstacao />
+      {linhas.length === 0 ? (
+        <p className="ficha-empty">Sem modelo nesta ordem para conferir a rebobinação.</p>
+      ) : (
+        <table className="ficha-table op-chao-table op-chao-table--conferencia op-chao-table--conferencia-rebob">
+          <thead>
+            <tr>
+              <th scope="col">Modelo</th>
+              <th className="ficha-td-num" scope="col">
+                Etiq. prev.
+              </th>
+              <th className="ficha-td-num" scope="col">
+                Etiq/rolo prev.
+              </th>
+              <th className="ficha-td-num" scope="col">
+                Rolos prev.
+              </th>
+              <th className="ficha-td-num" scope="col">
+                Etiq. real
+              </th>
+              <th className="ficha-td-num" scope="col">
+                Rolos real
+              </th>
+              <th className="ficha-td-num" scope="col">
+                Etiq/rolo real
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {linhas.map((ln) => (
+              <tr key={ln.key}>
+                <td>{dashCell(ln.modelo)}</td>
+                <td className="ficha-td-num">{dashCell(ln.etiqPrev)}</td>
+                <td className="ficha-td-num">{dashCell(ln.etiqPorRoloPrev)}</td>
+                <td className="ficha-td-num">
+                  {dashCell(ln.rolosPrev)}
+                  {ln.rolosPrevHint ? (
+                    <span className="op-chao-conf-hint-rolo">{ln.rolosPrevHint}</span>
+                  ) : null}
+                </td>
+                <MaoCell />
+                <MaoCell />
+                <MaoCell />
+              </tr>
+            ))}
+          </tbody>
+          <tfoot>
+            <tr className="op-chao-foot-totais">
+              <td>Totais</td>
+              <td className="ficha-td-num">{totais.etiqPrev}</td>
+              <td />
+              <td className="ficha-td-num">{totais.rolosPrev}</td>
+              <MaoCell />
+              <MaoCell />
+              <MaoCell />
+            </tr>
+          </tfoot>
+        </table>
+      )}
+    </div>
+  );
+}
 
 /** Caminhada na prateleira — volume a volume; bobina em m + m². Sem coluna QR. */
 function TabelaRetirada({ linhas }: { linhas: OpFichaChaoRetiradaLinha[] }) {
@@ -339,6 +468,11 @@ export function OrdemProducaoFichaChaoSheet({
     [pedido, item],
   );
   const retirada = useMemo(() => linhasRetiradaChao(o), [o]);
+  const confImpressao = useMemo(() => linhasConferenciaImpressaoChao(o), [o]);
+  const confRebob = useMemo(
+    () => linhasConferenciaRebobChao(o, pedido, item),
+    [o, pedido, item],
+  );
   const artes = useMemo(() => artesModelosChao(pedido, item), [pedido, item]);
   const saidaCodigo = useMemo(() => saidaCodigoChao(pedido, item), [pedido, item]);
   const spec = pedido && item ? specOperacional(pedido, item) : {};
@@ -438,17 +572,17 @@ export function OrdemProducaoFichaChaoSheet({
           )}
         </FichaSection>
 
-        {/* Conferência no papel — grades para escrever à mão. Sem campo no motor. */}
+        {/* Conferência no papel — previsto impresso, real à mão. Sem campo no motor. */}
         <div className="op-chao-conferencia" aria-label="Conferência de produção">
-          <TabelaConferencia
-            caption="Impressão · perda, acerto e retorno em metros lineares"
-            colunas={CONFERENCIA_IMPRESSAO}
-            variante="impressao"
+          <TabelaConferenciaImpressao
+            caption={meta.captionConfImpressao}
+            hint={meta.hintConfImpressao}
+            linhas={confImpressao}
           />
-          <TabelaConferencia
-            caption="Rebobinação"
-            colunas={CONFERENCIA_REBOBINACAO}
-            variante="rebob"
+          <TabelaConferenciaRebob
+            caption={meta.captionConfRebob}
+            hint={meta.hintConfRebob}
+            linhas={confRebob}
           />
         </div>
 

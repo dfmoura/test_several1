@@ -11953,13 +11953,12 @@ tr.row-inactive td {
   }
 }
 
-/* Conferência no papel — duas grades lado a lado, uma linha para escrever à mão. */
+/* Conferência no papel — Impressão por volume, Rebobinação por modelo. Real à mão. */
 .ficha-sheet-op-chao .op-chao-conferencia {
-  display: grid;
-  grid-template-columns: 1.28fr 0.72fr;
-  gap: 4mm;
+  display: flex;
+  flex-direction: column;
+  gap: 3mm;
   margin-top: 3mm;
-  break-inside: avoid;
 }
 
 .ficha-sheet-op-chao .op-chao-conferencia-bloco {
@@ -11967,15 +11966,41 @@ tr.row-inactive td {
 }
 
 .ficha-sheet-op-chao .op-chao-conferencia-cap {
-  margin: 0 0 1mm;
+  margin: 0 0 0.6mm;
   font-size: 6pt;
   font-weight: 700;
   letter-spacing: 0.02em;
   color: var(--navy-dark);
 }
 
+.ficha-sheet-op-chao .op-chao-conf-estacao {
+  display: grid;
+  grid-template-columns: 28mm 28mm 28mm minmax(0, 1fr);
+  gap: 2.5mm;
+  align-items: end;
+  margin: 0 0 1.2mm;
+  font-size: 6pt;
+  font-weight: 600;
+  color: var(--navy-dark);
+}
+
+.ficha-sheet-op-chao .op-chao-conf-estacao span {
+  display: flex;
+  align-items: flex-end;
+  gap: 1.2mm;
+  min-width: 0;
+}
+
+.ficha-sheet-op-chao .op-chao-conf-estacao i {
+  flex: 1;
+  min-width: 12mm;
+  height: 5.5mm;
+  border-bottom: 0.35pt solid var(--border-strong, #c8c0c8);
+  font-style: normal;
+}
+
 .ficha-sheet-op-chao .op-chao-table--conferencia {
-  table-layout: fixed;
+  table-layout: auto;
 }
 
 .ficha-sheet-op-chao .op-chao-table--conferencia th {
@@ -11985,42 +12010,55 @@ tr.row-inactive td {
 }
 
 .ficha-sheet-op-chao .op-chao-table--conferencia td {
-  height: 9.5mm;
+  min-height: 8.5mm;
+  height: 8.5mm;
   padding: 0.6mm 0.5mm;
+  background: #fff;
+  vertical-align: middle;
+}
+
+.ficha-sheet-op-chao .op-chao-table--conferencia .op-chao-conf-mao {
   background: #fff;
 }
 
-.ficha-sheet-op-chao .op-chao-conf-data {
-  width: 13%;
+.ficha-sheet-op-chao .op-chao-table--conferencia .op-chao-conf-volta {
+  white-space: normal;
+  line-height: 1.2;
+  font-size: 6pt;
 }
 
-.ficha-sheet-op-chao .op-chao-conf-hora {
-  width: 11%;
+.ficha-sheet-op-chao .op-chao-table--conferencia .op-chao-material {
+  max-width: 42mm;
 }
 
-.ficha-sheet-op-chao .op-chao-conf-metro,
-.ficha-sheet-op-chao .op-chao-conf-qtd {
-  width: 12%;
+.ficha-sheet-op-chao .op-chao-conf-hint-rolo {
+  display: block;
+  margin-top: 0.2mm;
+  font-size: 5pt;
+  font-weight: 500;
+  color: var(--text-muted, #5a6570);
+  white-space: nowrap;
 }
 
-.ficha-sheet-op-chao .op-chao-table--conferencia .op-chao-conf-ass {
-  width: 29%;
+.ficha-sheet-op-chao .op-chao-table--conferencia tfoot .op-chao-foot-totais td {
+  font-weight: 700;
+  border-top: 0.35mm solid var(--border-strong, #c8c0c8);
+  padding-top: 0.7mm;
+  vertical-align: middle;
+  height: 8.5mm;
+  min-height: 8.5mm;
 }
 
-.ficha-sheet-op-chao .op-chao-table--conferencia-rebob .op-chao-conf-data {
-  width: 16%;
+.ficha-sheet-op-chao .op-chao-table--conferencia tfoot .op-chao-foot-totais td:first-child {
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-align: left;
+  white-space: nowrap;
 }
 
-.ficha-sheet-op-chao .op-chao-table--conferencia-rebob .op-chao-conf-hora {
-  width: 13%;
-}
-
-.ficha-sheet-op-chao .op-chao-table--conferencia-rebob .op-chao-conf-qtd {
-  width: 14%;
-}
-
-.ficha-sheet-op-chao .op-chao-table--conferencia-rebob .op-chao-conf-ass {
-  width: 30%;
+.ficha-sheet-op-chao .op-chao-table--conferencia tr {
+  break-inside: avoid;
+  page-break-inside: avoid;
 }
 
 /*
@@ -13770,6 +13808,16 @@ tr.row-inactive td {
     page-break-after: avoid;
   }
 
+  body.ficha-print-mode .ficha-sheet-op-chao .op-chao-table--conferencia td,
+  body.ficha-print-mode .ficha-sheet-op-chao .op-chao-table--conferencia tfoot .op-chao-foot-totais td {
+    min-height: 8mm;
+    height: 8mm;
+  }
+
+  body.ficha-print-mode .ficha-sheet-op-chao .op-chao-conf-estacao i {
+    height: 5mm;
+  }
+
   body.ficha-print-mode .ficha-sheet-op-chao .op-chao-folha-pe {
     break-inside: avoid;
     page-break-inside: avoid;
@@ -13830,9 +13878,12 @@ tr.row-inactive td {
   }
 
   body.ficha-print-mode .ficha-sheet-oc .ficha-oc-assinaturas,
-  body.ficha-print-mode .ficha-sheet-op .ficha-oc-assinaturas,
-  body.ficha-print-mode .ficha-sheet-op-chao .op-chao-conferencia {
+  body.ficha-print-mode .ficha-sheet-op .ficha-oc-assinaturas {
     break-inside: avoid;
+  }
+
+  body.ficha-print-mode .ficha-sheet-op-chao .op-chao-conferencia-bloco {
+    break-inside: auto;
   }
 
   /* Artes dos modelos: nova página após a folha operacional. Sem 198 mm cravados. */

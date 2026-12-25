@@ -4,6 +4,7 @@
  * Produção: 1 linha por modelo (mesmo grão da planilha PED).
  * Retirada: volume a volume (kit da OP), bobina em metro linear + m².
  * Material = nome de caminhada do kit. Descrição fiscal = SKU já escolhido.
+ * Conferência manuscrita: `opFichaChaoConferencia.ts`.
  */
 import type {
   OpRetiradaVolume,
@@ -340,6 +341,10 @@ export function opFichaChaoMeta(): {
   secaoAcabamento: string;
   secaoRetirada: string;
   hintRetirada: string;
+  captionConfImpressao: string;
+  hintConfImpressao: string;
+  captionConfRebob: string;
+  hintConfRebob: string;
   toolbarHint: string;
 } {
   return {
@@ -352,6 +357,12 @@ export function opFichaChaoMeta(): {
     secaoRetirada: 'Retirada · prateleira',
     hintRetirada:
       'Bobina: Levar = metro linear. Marque Levado. Confirme a saída em A buscar. PERDA = volume estragado (não levar).',
+    captionConfImpressao: 'Impressão · consumo, perda e volta por volume',
+    hintConfImpressao:
+      '1 linha por bobina · Cons. m = metros da pista do papel · previsto do plano após a saída · real à mão',
+    captionConfRebob: 'Rebobinação · etiquetas e rolos por modelo',
+    hintConfRebob:
+      '1 linha por modelo · rolos previstos = contagem física · real à mão',
     toolbarHint: 'Máquina e prateleira · A4 paisagem · sem preço',
   };
 }

@@ -281,4 +281,19 @@ Na **Retirada · prateleira** da Ficha da OP (`/ficha-chao`), entra a coluna **D
 
 Colunas: Levado · Local · Volume · Material · Descrição fiscal · Dimensão · Levar · M² · Validade. Texto longo quebra só em Material e Descrição fiscal; Local, Volume, Dimensão e Levar permanecem âncora da caminhada. Sem campo novo, API, kit, motor nem writer. Identidade, Impressão, Acabamento, Imprimir lista, A buscar e a ficha flexo retrato ficam iguais. As listas de colunas das emendas 2026-10-30 e 2026-11-01b cedem neste ponto.
 
+## Emenda 2026-12-24 — conferência por volume e por modelo na Ficha da OP
+
+A faixa de conferência da Ficha da OP deixa a linha anônima e passa ao grão do chão. Continua manuscrita. Sem campo no motor. Sem alterar kit, fecho, artes, assinatura da OC nem o restante da folha.
+
+| Estação | Grão | Impresso | À mão |
+|---------|------|----------|--------|
+| **Impressão** | 1 linha por volume de bobina (papel, acabamento, extra) | Volume · Material · Dimensão · Saiu m · Cons. prev. · Volta prev. | Cons. real · Perda m · Volta real |
+| **Rebobinação** | 1 linha por modelo (mesmo `fecho_modelos`) | Modelo · Etiq. prev. · Etiq/rolo prev. · Rolos prev. | Etiq. real · Rolos real · Etiq/rolo real |
+
+Impressão: Cons. prev. = `C_u_previsto` do plano daquele volume (pista do papel). Volta prev. = corpos do plano (`refile` / `sobra` em L×C). Antes da saída, Cons. prev. e Volta prev. = «—». A ficha não aloca N bobinas no cliente e não lê `C_u_real`. Tinta e MUC ficam na Retirada. Volume em perda = linha **PERDA**. Data, hora e assinatura uma vez por estação. Totais do previsto impressos; totais reais à mão.
+
+Rebobinação: Etiq. prev. = planejado do modelo. Rolos prev. = contagem física (`estimarRolos`); resto imprime `N×etiq + 1×resto`. Os `BOB:` nascem depois, na embalagem PA.
+
+As duas grades ocupam a largura da folha, Impressão e, abaixo, Rebobinação. Célula de escrita permanece, inclusive na linha de totais. Se N estourar, a conferência continua; o pé não se separa sozinho; artes seguem na página seguinte. As emendas 2026-12-22d, 2026-12-22f (folha 1 única) e o desenho lado a lado de uma linha cedem neste grão.
+
 Alterar esta ADR exige decisão explícita (produção + estoque + UX).
