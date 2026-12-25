@@ -3,7 +3,7 @@
 **Status:** Aceito (Fases 0–1 + **1b** + **1c** + **1d** aptidão go-live; Fases 2–4 planejadas)  
 **Data:** 2026-12-15 · emenda 2026-12-17  
 **Contexto:** cadastro de impostos compra/venda e da EMP · espelho NF-e · emissão SEFAZ  
-**Relacionada:** `ADR_ENTRADA_XML_ESPELHO.md` · `ADR_EMISSAO_NFE_SEFAZ_DIRETO.md` · `ADR_EMISSAO_NFE_NFSE.md` · `ADR_NATUREZAS_GERENCIAIS.md` · `ADR_OPERACOES_SAIDA.md` · estudo `../32` (`VERIFICACAO_IMPOSTO_ORCAMENTO.txt`) · parecer Contabilidade Maná (NF-e 108/109)
+**Relacionada:** `ADR_ENTRADA_XML_ESPELHO.md` · `ADR_EMISSAO_NFE_SEFAZ_DIRETO.md` · `ADR_EMISSAO_NFE_NFSE.md` · `ADR_NATUREZAS_GERENCIAIS.md` · `ADR_OPERACOES_SAIDA.md` · `ADR_NFE_MISTA_E_ACERVO_XML.md` · estudo `../32` (`VERIFICACAO_IMPOSTO_ORCAMENTO.txt`) · parecer Contabilidade Maná (NF-e 108/109)
 
 ---
 

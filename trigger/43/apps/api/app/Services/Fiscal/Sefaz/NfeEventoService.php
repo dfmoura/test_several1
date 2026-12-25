@@ -6,6 +6,7 @@ use App\Models\DocumentoFiscalSaida;
 use App\Models\DocumentoFiscalSaidaEvento;
 use App\Models\Empresa;
 use App\Services\Cadastros\EmpresaCertificadoA1Materializer;
+use App\Services\Fiscal\XmlFiscalAcervo;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
@@ -21,6 +22,7 @@ final class NfeEventoService
         private readonly NfeAutorizacaoService $autorizacao,
         private readonly EmpresaCertificadoA1Materializer $materializer,
         private readonly SefazNfeUrlResolver $urls,
+        private readonly XmlFiscalAcervo $acervoXml,
     ) {}
 
     /**
@@ -154,6 +156,19 @@ final class NfeEventoService
             $evento->status = DocumentoFiscalSaidaEvento::STATUS_REJEITADO;
         }
         $evento->save();
+
+        if ($evento->status === DocumentoFiscalSaidaEvento::STATUS_AUTORIZADO) {
+            $xmlOficial = trim((string) ($evento->xml_retorno ?: $evento->xml_envio));
+            $evento->loadMissing('documento');
+            $chave = preg_replace('/\D/', '', (string) ($evento->documento?->chave ?? '')) ?: '';
+            $this->acervoXml->guardarEventoSaida(
+                (int) $evento->empresa_id,
+                $chave,
+                (string) $evento->tp_evento,
+                (int) $evento->n_seq_evento,
+                $xmlOficial,
+            );
+        }
     }
 
     private function montarEventoCancelamento(Empresa $empresa, DocumentoFiscalSaida $doc, string $xJust, int $nSeq): string

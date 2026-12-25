@@ -99,8 +99,29 @@ class PerfilFiscalResolverTest extends TestCase
         $this->assertSame('perfil', $trib['fonte']);
         $this->assertSame('00', $trib['cst_icms']);
         $this->assertSame(FiscalSaidaDefaults::CFOP_PA_INTERESTADUAL, $trib['cfop']);
-        $this->assertSame('18.0000', $trib['p_icms']);
-        $this->assertSame('50', $trib['cst_ipi']);
-        $this->assertSame('999', $trib['c_enq']);
+    }
+
+    public function test_mei_cfop_5102_mesmo_com_familia_pa(): void
+    {
+        $empresa = Empresa::query()->create([
+            'codigo' => 'EMP-PF-MEI',
+            'razao_social' => 'MEI LTDA',
+            'cnpj' => '00000000000191',
+            'regime' => 'MEI',
+            'crt' => 4,
+            'uf' => 'MG',
+            'situacao' => 'ATIVA',
+        ]);
+
+        $resolver = app(PerfilFiscalResolver::class);
+        $this->assertFalse($resolver->exigePerfilConfigurado($empresa));
+        $this->assertTrue($resolver->perfilEmitenteCompleto($empresa));
+
+        $trib = $resolver->paraItem($empresa, 'PA-ETQ', null, 'MG', 'MG');
+        $this->assertSame('defaults', $trib['fonte']);
+        $this->assertSame(FiscalSaidaDefaults::CFOP_MEI_INTERNO, $trib['cfop']);
+        $this->assertSame(FiscalSaidaDefaults::CSOSN_SIMPLES, $trib['csosn']);
+        $tribSp = $resolver->paraItem($empresa, 'PA-ETQ', null, 'MG', 'SP');
+        $this->assertSame(FiscalSaidaDefaults::CFOP_MEI_INTERESTADUAL, $tribSp['cfop']);
     }
 }

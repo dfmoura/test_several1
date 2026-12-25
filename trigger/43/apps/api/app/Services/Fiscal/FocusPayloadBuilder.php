@@ -90,7 +90,8 @@ class FocusPayloadBuilder
                 (string) ($linha['familia_fiscal'] ?? $familia),
                 $ufEmp,
                 $ufDest,
-                $produto?->cfop_saida_padrao
+                $produto?->cfop_saida_padrao,
+                (int) ($empresa->crt ?? 1),
             );
             $item = [
                 'numero_item' => $n,
@@ -131,8 +132,15 @@ class FocusPayloadBuilder
             $mapped[] = $item;
         }
 
+        $familiasNat = [];
+        foreach ($itens as $linhaNat) {
+            $familiasNat[] = (string) ($linhaNat['familia_fiscal'] ?? $familia);
+        }
         $payload = $this->compact(array_merge([
-            'natureza_operacao' => FiscalSaidaDefaults::natureza($familia),
+            'natureza_operacao' => FiscalSaidaDefaults::naturezaDoConjunto(
+                $familiasNat,
+                FiscalSaidaDefaults::natureza($familia),
+            ),
             'data_emissao' => $emissao,
             'tipo_documento' => 1,
             'finalidade_emissao' => 1,

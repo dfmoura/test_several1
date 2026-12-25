@@ -201,14 +201,28 @@ class DocumentoFiscalSaida extends Model
         if ($this->tipo !== self::TIPO_NFE) {
             return null;
         }
+        $chave = preg_replace('/\D/', '', (string) ($this->chave ?? '')) ?: '';
+        $acervo = app(\App\Services\Fiscal\XmlFiscalAcervo::class);
+        if (strlen($chave) === 44) {
+            $disco = $acervo->lerNfeSaida((int) $this->empresa_id, $chave);
+            if ($disco !== null) {
+                return $disco;
+            }
+        }
         $rj = is_array($this->response_json) ? $this->response_json : [];
         $xml = $rj['xml_nfe'] ?? null;
         if (! is_string($xml)) {
             return null;
         }
         $xml = trim($xml);
+        if ($xml === '') {
+            return null;
+        }
+        if (strlen($chave) === 44) {
+            $acervo->guardarNfeSaida((int) $this->empresa_id, $chave, $xml);
+        }
 
-        return $xml !== '' ? $xml : null;
+        return $xml;
     }
 
     public function temXmlNfe(): bool

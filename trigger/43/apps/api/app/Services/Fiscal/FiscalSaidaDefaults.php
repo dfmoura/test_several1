@@ -25,9 +25,16 @@ final class FiscalSaidaDefaults
 
     public const CFOP_REV_INTERESTADUAL = '6102';
 
+    public const CFOP_MEI_INTERNO = '5102';
+
+    public const CFOP_MEI_INTERESTADUAL = '6102';
+
     public const NATUREZA_PA = 'VENDA DE PRODUCAO DO ESTABELECIMENTO';
 
     public const NATUREZA_REV = 'VENDA DE MERCADORIA ADQUIRIDA OU RECEBIDA DE TERCEIROS';
+
+    /** Cabeçalho da NF-e com PA e REV no mesmo documento (máx. 60). CFOP continua por item. */
+    public const NATUREZA_MISTA = 'VENDA DE PRODUCAO E DE MERCADORIA DE TERCEIROS';
 
     /** Código de tributação nacional ISS (NFS-e Nacional) — serviços de impressão (28). */
     public const C_TRIB_NAC = '130501';
@@ -58,9 +65,17 @@ final class FiscalSaidaDefaults
         return str_starts_with(strtoupper(trim((string) $familia)), 'REV');
     }
 
-    public static function cfopSaida(?string $familia, string $ufEmitente, string $ufDestino, ?string $cfopItem = null): string
-    {
+    public static function cfopSaida(
+        ?string $familia,
+        string $ufEmitente,
+        string $ufDestino,
+        ?string $cfopItem = null,
+        ?int $crt = null,
+    ): string {
         $interno = strtoupper(trim($ufEmitente)) === strtoupper(trim($ufDestino));
+        if ($crt === 4) {
+            return $interno ? self::CFOP_MEI_INTERNO : self::CFOP_MEI_INTERESTADUAL;
+        }
         $cfop = preg_replace('/\D/', '', (string) $cfopItem) ?: '';
         if (strlen($cfop) === 4) {
             $primeiro = $cfop[0];
@@ -84,6 +99,39 @@ final class FiscalSaidaDefaults
     public static function natureza(?string $familia): string
     {
         return self::isRevenda($familia) ? self::NATUREZA_REV : self::NATUREZA_PA;
+    }
+
+    /**
+     * natOp do cabeçalho a partir das famílias da NF-e.
+     * Misto PA+REV usa texto único; o CFOP continua no item.
+     *
+     * @param  list<string|null>  $familias
+     */
+    public static function naturezaDoConjunto(array $familias, ?string $fallback = null): string
+    {
+        $temPa = false;
+        $temRev = false;
+        foreach ($familias as $familia) {
+            if (self::tipoDeFamilia($familia) !== 'NFE') {
+                continue;
+            }
+            if (self::isRevenda($familia)) {
+                $temRev = true;
+            } else {
+                $temPa = true;
+            }
+        }
+        if ($temPa && $temRev) {
+            return self::NATUREZA_MISTA;
+        }
+        if ($temRev) {
+            $fb = trim((string) $fallback);
+
+            return $fb !== '' ? $fb : self::NATUREZA_REV;
+        }
+        $fb = trim((string) $fallback);
+
+        return $fb !== '' ? $fb : self::NATUREZA_PA;
     }
 
     /**

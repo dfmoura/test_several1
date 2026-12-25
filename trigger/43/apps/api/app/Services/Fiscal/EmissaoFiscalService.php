@@ -42,6 +42,7 @@ class EmissaoFiscalService
         private readonly NfeIcmsSaidaCalculo $icmsCalculo,
         private readonly NfeIpiSaida $ipiSaida,
         private readonly NfePisCofinsSaida $pisCofins,
+        private readonly XmlFiscalAcervo $acervoXml,
     ) {}
 
     public function checklist(): EmissaoFiscalChecklist
@@ -688,6 +689,10 @@ class EmissaoFiscalService
                 is_array($doc->response_json) ? $doc->response_json : [],
                 ['xml_nfe' => $resultado['xml_nfe']]
             );
+        }
+        if (! empty($resultado['xml_nfe']) && is_string($resultado['xml_nfe'])) {
+            $chaveXml = preg_replace('/\D/', '', (string) ($doc->chave ?? '')) ?: '';
+            $this->acervoXml->guardarNfeSaida((int) $empresa->id, $chaveXml, $resultado['xml_nfe']);
         }
 
         // Não guardar XML assinado gigante no payload após decisão final

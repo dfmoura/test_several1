@@ -286,6 +286,10 @@ class LimparDadosOperacionais extends Command
             Storage::disk('local')->deleteDirectory('nfe-entradas');
             $this->line('· storage nfe-entradas removido');
         }
+        if (Storage::disk('local')->exists('nfe-saidas')) {
+            Storage::disk('local')->deleteDirectory('nfe-saidas');
+            $this->line('· storage nfe-saidas removido');
+        }
     }
 
     private function purgeProdutos(): void

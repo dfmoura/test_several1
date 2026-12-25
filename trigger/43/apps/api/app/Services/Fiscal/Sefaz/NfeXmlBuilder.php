@@ -104,7 +104,11 @@ final class NfeXmlBuilder
         $idDest = $ufEmp === $ufDest ? 1 : 2;
         $cMunFG = preg_replace('/\D/', '', (string) $empresa->ibge) ?: '0000000';
         $tribCabeca = $this->perfilFiscal->paraItem($empresa, $familia, null, $ufEmp, $ufDest);
-        $natOp = $this->esc($tribCabeca['nat_op']);
+        $familias = [];
+        foreach ($itens as $linhaNat) {
+            $familias[] = (string) ($linhaNat['familia_fiscal'] ?? $familia);
+        }
+        $natOp = $this->esc(FiscalSaidaDefaults::naturezaDoConjunto($familias, (string) $tribCabeca['nat_op']));
 
         $dets = '';
         $n = 0;

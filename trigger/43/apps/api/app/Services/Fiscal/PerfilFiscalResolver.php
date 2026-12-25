@@ -79,7 +79,7 @@ class PerfilFiscalResolver
 
         if ($perfil !== null && $op !== null) {
             $cfopOp = $interno ? $op->cfop_interno : $op->cfop_interestadual;
-            $cfop = FiscalSaidaDefaults::cfopSaida($familiaFiscal, $ufEmitente, $ufDestino, $cfopSku ?: $cfopOp);
+            $cfop = FiscalSaidaDefaults::cfopSaida($familiaFiscal, $ufEmitente, $ufDestino, $cfopSku ?: $cfopOp, $crt);
 
             return [
                 'fonte' => 'perfil',
@@ -105,7 +105,7 @@ class PerfilFiscalResolver
             'fonte' => 'defaults',
             'operacao_codigo' => null,
             'nat_op' => FiscalSaidaDefaults::natureza($familiaFiscal),
-            'cfop' => FiscalSaidaDefaults::cfopSaida($familiaFiscal, $ufEmitente, $ufDestino, $cfopSku),
+            'cfop' => FiscalSaidaDefaults::cfopSaida($familiaFiscal, $ufEmitente, $ufDestino, $cfopSku, $crt),
             'csosn' => $produto?->csosn ?: FiscalSaidaDefaults::CSOSN_SIMPLES,
             'cst_icms' => $this->digitsOrNull($produto?->cst_icms, 2, 3),
             'p_icms' => '0.0000',

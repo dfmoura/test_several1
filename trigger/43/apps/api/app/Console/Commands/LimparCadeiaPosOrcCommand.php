@@ -8,6 +8,7 @@ use App\Models\Titulo;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 
 /**
  * Higiene de laboratório: remove a cadeia pós-ORC de uma EMP e devolve
@@ -289,6 +290,11 @@ class LimparCadeiaPosOrcCommand extends Command
         if (Schema::hasTable('documento_fiscal_saidas')) {
             $n = DB::table('documento_fiscal_saidas')->where('empresa_id', $empresaId)->delete();
             $this->line("· documento_fiscal_saidas: {$n} → 0");
+        }
+
+        if (Storage::disk('local')->exists('nfe-saidas/'.$empresaId)) {
+            Storage::disk('local')->deleteDirectory('nfe-saidas/'.$empresaId);
+            $this->line('· storage nfe-saidas/'.$empresaId.' (se existir)');
         }
 
         if (Schema::hasTable('entregas')) {
