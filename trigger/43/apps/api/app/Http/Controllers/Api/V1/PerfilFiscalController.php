@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Empresa;
 use App\Models\OperacaoFiscal;
 use App\Services\Fiscal\AptidaoFiscalGoLiveService;
+use App\Services\Fiscal\FichaFiscalService;
 use App\Services\Fiscal\PerfilFiscalService;
 use App\Support\PadraoDecimal;
 use Illuminate\Http\JsonResponse;
@@ -19,6 +20,7 @@ class PerfilFiscalController extends Controller
     public function __construct(
         private readonly PerfilFiscalService $service,
         private readonly AptidaoFiscalGoLiveService $aptidaoGoLive,
+        private readonly FichaFiscalService $ficha,
     ) {}
 
     public function index(Request $request): JsonResponse
@@ -26,6 +28,13 @@ class PerfilFiscalController extends Controller
         $this->authorizeRead($request);
 
         return response()->json(['data' => $this->service->painel($this->empresa())]);
+    }
+
+    public function ficha(Request $request): JsonResponse
+    {
+        $this->authorizeRead($request);
+
+        return response()->json(['data' => $this->ficha->paraEmpresa($this->empresa())]);
     }
 
     public function diagnostico(Request $request): JsonResponse

@@ -1,7 +1,7 @@
 # ADR — Perfil fiscal de operação (compra / venda / EMP)
 
-**Status:** Aceito (Fases 0–1 + **1b** + **1c** + **1d** aptidão go-live; Fases 2–4 planejadas)  
-**Data:** 2026-12-15 · emenda 2026-12-17  
+**Status:** Aceito (Fases 0–1 + **1b** + **1c** + **1d** aptidão go-live + **1e** ficha fiscal; Fases 2–4 planejadas)  
+**Data:** 2026-12-15 · emenda 2026-12-17 · ficha 2026-12-25  
 **Contexto:** cadastro de impostos compra/venda e da EMP · espelho NF-e · emissão SEFAZ  
 **Relacionada:** `ADR_ENTRADA_XML_ESPELHO.md` · `ADR_EMISSAO_NFE_SEFAZ_DIRETO.md` · `ADR_EMISSAO_NFE_NFSE.md` · `ADR_NATUREZAS_GERENCIAIS.md` · `ADR_OPERACOES_SAIDA.md` · `ADR_NFE_MISTA_E_ACERVO_XML.md` · estudo `../32` (`VERIFICACAO_IMPOSTO_ORCAMENTO.txt`) · parecer Contabilidade Maná (NF-e 108/109)
 
@@ -37,6 +37,7 @@ EMP:    regime/CRT vigentes; perfil só ativo com vigência válida
 | **1b** | Emissão regime normal: PIS/COFINS com BC/alíquota; grupo IPI (`cst_ipi`/`c_enq`/`p_ipi`); base legal ICMS se CST 40/41/50; base IBS/CBS exclui ICMS/PIS/COFINS; `cobr`/`pag` coerentes com TIT (sinal+saldo); DANFE ecoa o XML | **Feito** |
 | **1c** | CRT 2 = Simples (CSOSN); seed `aplica_crt` [1,2,4]; checklist VENDA_REV só com item REV; diagnóstico PA/REV; UX finalidade + sugestão PIS pelo regime EMP; espelho de perfis vigentes | **Feito** |
 | **1d** | Checklist aptidão go-live (EMP+perfil+A1+canal); pendências visíveis no PED/FAT; política XML na compra (aviso + confirm); piloto Onda A | **Feito** |
+| **1e** | Ficha fiscal A4 só leitura para o contador (`GET /perfis-fiscais/ficha` + Empresas → Perfil fiscal). Sem menu novo. Fonte = resolver da NF-e | **Feito** |
 | **2** | ORC `imposto_pct` consome perfil (ADR própria; motor R1–R20) | Depois — só com ADR do ORC |
 | **2b** | Exceções NCM/grupo na UX (resolver já aceita) | Depois — quando contador pedir 2º enquadramento |
 | **2c** | Alíquota/CFOP por UF ou tipo de destinatário | Depois — ADR própria; sem tabela 4/7/12% inventada |
@@ -139,3 +140,10 @@ Não pular para ST/Difal/matriz UF “porque o concorrente tem”. Não inventar
 - [x] UX: bloco de pendências no PED (preview) e no FAT; checklist go-live na aba Perfil fiscal  
 - [x] Compra: alerta + confirm ao receber sem XML; handoff Perfil fiscal nas pendências  
 - [x] `PILOTO_APTIDAO_ONDA_A.md` (ensaio A2 venda · A3 compra · B/C congelados)  
+
+## Aceite (Fase 1e)
+
+- [x] `GET /perfis-fiscais/ficha` — foto EMP + resolver PA/REV + NCM + A1 sem PFX  
+- [x] Ficha A4 `/empresas/:id/ficha-fiscal` no padrão das fichas; entrada só em Empresas → Perfil fiscal  
+- [x] Perfis de outro CRT não entram como imposto vigente  
+- [x] Testes `FichaFiscalTest` (resolver, isolamento, permissão, fallback CRT 3)  

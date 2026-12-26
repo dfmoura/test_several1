@@ -169,6 +169,7 @@ Route::prefix('v1')->group(function () {
         Route::delete('/empresas/{empresa}/certificado-a1', [EmpresaCertificadoA1Controller::class, 'destroy']);
 
         Route::get('/perfis-fiscais', [PerfilFiscalController::class, 'index']);
+        Route::get('/perfis-fiscais/ficha', [PerfilFiscalController::class, 'ficha']);
         Route::get('/perfis-fiscais/diagnostico', [PerfilFiscalController::class, 'diagnostico']);
         Route::get('/perfis-fiscais/aptidao-go-live', [PerfilFiscalController::class, 'aptidaoGoLive']);
         Route::post('/perfis-fiscais/seed-canonicos', [PerfilFiscalController::class, 'seedCanonicos']);

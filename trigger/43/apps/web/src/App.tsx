@@ -7,6 +7,7 @@ import { DashboardPage } from './pages/DashboardPage';
 import { DocumentoFiscalFichaPage } from './pages/DocumentoFiscalFichaPage';
 import { DocumentoCobrancaFichaPage } from './pages/DocumentoCobrancaFichaPage';
 import { EmpresaFichaPage } from './pages/EmpresaFichaPage';
+import { EmpresaFichaFiscalPage } from './pages/EmpresaFichaFiscalPage';
 import { EmpresasPage } from './pages/EmpresasPage';
 import { FiscalHubsPage } from './pages/FiscalHubsPage';
 import { IaProvedoresPage } from './pages/IaProvedoresPage';
@@ -879,6 +880,17 @@ export default function App() {
         element={
           <ProtectedRoute>
             <EmpresaFichaPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/empresas/:id/ficha-fiscal"
+        element={
+          <ProtectedRoute>
+            <PermissionRoute permission={['empresas.gerir', 'faturamento.ler']}>
+              <EmpresaFichaFiscalPage />
+            </PermissionRoute>
           </ProtectedRoute>
         }
       />

@@ -405,6 +405,7 @@ export function EmpresasPage() {
   const [params, setParams] = useSearchParams();
   const [tab, setTab] = useSearchTab(parseEmpresaTab, empresaTabSlug);
   const canEdit = hasPermission('empresas.gerir');
+  const canReadFiscal = canEdit || hasPermission('faturamento.ler');
   const [empresas, setEmpresas] = useState<Empresa[]>([]);
   const [selected, setSelected] = useState<Empresa | null>(null);
   const [form, setForm] = useState<EmpresaForm | null>(null);
@@ -1830,6 +1831,17 @@ export function EmpresasPage() {
                       </p>
                     </FormHelp>
                   </div>
+                  {canReadFiscal && selected ? (
+                    <a
+                      href={`/empresas/${selected.id}/ficha-fiscal`}
+                      className="btn btn-secondary btn-sm"
+                      onClick={(e) =>
+                        onAbrirFichaClick(e, `/empresas/${selected.id}/ficha-fiscal`)
+                      }
+                    >
+                      Imprimir ficha fiscal
+                    </a>
+                  ) : null}
                 </div>
                 {perfilLoading ? (
                   <p className="form-hint">Carregando perfil…</p>
