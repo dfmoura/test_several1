@@ -103,6 +103,9 @@ class FacasAmolacaoTest extends TestCase
         $inativar->assertStatus(422);
 
         $id = (int) $envio->json('data.id');
+        $this->withHeaders($hdr)
+            ->getJson("/api/v1/facas/amolacoes/{$id}/remessa/danfe")
+            ->assertStatus(422);
         $retorno = $this->withHeaders($hdr)->postJson("/api/v1/facas/amolacoes/{$id}/retornar");
         $retorno->assertOk();
         $this->assertSame('RETORNADA', $retorno->json('data.situacao'));
@@ -330,6 +333,22 @@ XML;
         $this->assertTrue((bool) $preview->json('data.apto'), implode(' ', $preview->json('data.pendencias') ?? []));
         $this->assertSame('6915', $preview->json('data.cfop'));
 
+        $ultimoAntes = (int) (\Illuminate\Support\Facades\DB::table('nfe_series_controle')
+            ->where('empresa_id', $this->empresa->id)
+            ->value('ultimo_numero') ?? 0);
+        $previaDanfe = $this->withHeaders($hdr)
+            ->getJson("/api/v1/facas/amolacoes/{$id}/remessa/previa-danfe?ncm=82089000&valor=100.00")
+            ->assertOk();
+        $this->assertTrue((bool) $previaDanfe->json('data.previa'));
+        $this->assertNull($previaDanfe->json('data.documento.chave'));
+        $this->assertSame('6915', $previaDanfe->json('data.documento.previa.itens.0.cfop'));
+        $this->assertSame('82089000', $previaDanfe->json('data.documento.previa.itens.0.ncm'));
+        $this->assertFalse((bool) $previaDanfe->json('data.documento.previa.oficial'));
+        $ultimoDepois = (int) (\Illuminate\Support\Facades\DB::table('nfe_series_controle')
+            ->where('empresa_id', $this->empresa->id)
+            ->value('ultimo_numero') ?? 0);
+        $this->assertSame($ultimoAntes, $ultimoDepois);
+
         $emitida = $this->withHeaders($hdr)
             ->postJson("/api/v1/facas/amolacoes/{$id}/emitir-remessa", [
                 'ncm' => '82089000',
@@ -353,6 +372,17 @@ XML;
             ->assertOk()
             ->assertHeader('content-type', 'application/xml; charset=utf-8');
 
+        $danfe = $this->withHeaders($hdr)
+            ->getJson("/api/v1/facas/amolacoes/{$id}/remessa/danfe")
+            ->assertOk();
+        $this->assertSame($chave, $danfe->json('data.documento.chave'));
+        $this->assertSame('NFE', $danfe->json('data.documento.tipo'));
+        $this->assertSame('6915', $danfe->json('data.documento.previa.itens.0.cfop'));
+        $this->assertSame('82089000', $danfe->json('data.documento.previa.itens.0.ncm'));
+        $this->assertNotEmpty($danfe->json('data.documento.previa.emitente.cnpj'));
+        $this->assertTrue((bool) $danfe->json('data.xml_disponivel'));
+        $this->assertSame($emitida->json('data.codigo'), $danfe->json('data.codigo'));
+
         $this->withHeaders($hdr)
             ->postJson("/api/v1/facas/amolacoes/{$id}/cancelar")
             ->assertStatus(422);
@@ -364,6 +394,13 @@ XML;
             ->assertOk();
         $this->assertSame('CANCELADO', $cancelada->json('data.remessa_status'));
         $this->assertSame($chave, $cancelada->json('data.remessa_chave'));
+
+        $this->withHeaders($hdr)
+            ->getJson("/api/v1/facas/amolacoes/{$id}/remessa/danfe")
+            ->assertOk()
+            ->assertJsonPath('data.documento.status', 'CANCELADO')
+            ->assertJsonPath('data.documento.previa.cancelada', true)
+            ->assertJsonPath('data.documento.chave', $chave);
 
         $reemitida = $this->withHeaders($hdr)
             ->postJson("/api/v1/facas/amolacoes/{$id}/emitir-remessa", [
@@ -388,6 +425,51 @@ XML;
         $this->assertDatabaseMissing('faturamentos', ['empresa_id' => $this->empresa->id]);
         $this->assertDatabaseMissing('documento_fiscal_saidas', ['empresa_id' => $this->empresa->id]);
         $this->assertDatabaseMissing('titulos', ['empresa_id' => $this->empresa->id]);
+    }
+
+    public function test_danfe_da_remessa_permanece_depois_do_retorno(): void
+    {
+        Storage::fake('local');
+        Storage::fake((string) config('erp.dfe.xml_disk', 'local'));
+        config(['erp.nfe.driver' => 'fake', 'erp.fiscal_emissor' => 'sefaz']);
+
+        Sanctum::actingAs($this->comercial);
+        $hdr = ['X-Empresa-Id' => (string) $this->empresa->id];
+        $this->prepararEmitenteRemessa();
+        $parceiro = $this->criarPrestador();
+        $this->gravarPerfilRemessaCrt3();
+
+        $faca = $this->criarFaca($this->empresa, '15X15');
+        $envio = $this->withHeaders($hdr)->postJson('/api/v1/facas/amolacoes', [
+            'mapa_faca_ids' => [$faca->id],
+            'prestador' => $parceiro->razao_social,
+            'parceiro_id' => $parceiro->id,
+        ]);
+        $envio->assertCreated();
+        $id = (int) $envio->json('data.id');
+
+        $emitida = $this->withHeaders($hdr)
+            ->postJson("/api/v1/facas/amolacoes/{$id}/emitir-remessa", [
+                'ncm' => '82089000',
+                'valor' => '100.00',
+            ])
+            ->assertOk();
+        $chave = (string) $emitida->json('data.remessa_chave');
+
+        $this->withHeaders($hdr)
+            ->postJson("/api/v1/facas/amolacoes/{$id}/retornar")
+            ->assertOk()
+            ->assertJsonPath('data.situacao', 'RETORNADA');
+
+        $this->withHeaders($hdr)
+            ->getJson("/api/v1/facas/amolacoes/{$id}/remessa/danfe")
+            ->assertOk()
+            ->assertJsonPath('data.documento.chave', $chave)
+            ->assertJsonPath('data.documento.previa.itens.0.cfop', '6915');
+
+        $this->withHeaders($hdr)
+            ->get("/api/v1/facas/amolacoes/{$id}/remessa/xml")
+            ->assertOk();
     }
 
     public function test_simples_nao_emite_remessa_com_csosn_de_venda(): void

@@ -24,12 +24,20 @@ import {
 import { useMemo } from 'react';
 
 type Props = {
-  fat: Faturamento;
+  fat?: Faturamento | null;
+  /** Código de origem quando a nota não nasce no FAT (ex.: AMO- da remessa). */
+  referencia?: string;
   doc: DocumentoFiscalSaida;
   empresaNome: string;
   emitidoPor: string;
   emitidoEm: Date;
 };
+
+function codigoOrigem(fat: Faturamento | null | undefined, referencia?: string): string {
+  const ref = (referencia ?? '').trim();
+  if (ref !== '') return ref;
+  return (fat?.codigo ?? '').trim();
+}
 
 function Cell({
   label,
@@ -125,17 +133,22 @@ function serieFmt(s: number | null | undefined): string {
  * Dados adicionais · Inf. contribuinte:
  * somente Pedido · Ped. cliente · Fatura · fiscais (blob da prévia / fallback).
  */
-function infContribuinteDanfe(p: DocumentoFiscalPrevia | null | undefined, fat: Faturamento): string {
+function infContribuinteDanfe(
+  p: DocumentoFiscalPrevia | null | undefined,
+  fat: Faturamento | null | undefined,
+  referencia?: string,
+): string {
   const blob = (p?.informacoes_adicionais ?? '').trim();
   if (blob !== '') {
     return blob;
   }
-  const ped = (p?.pedido ?? fat.pedido?.codigo ?? '').trim();
-  const oc = (p?.pedido_cliente ?? fat.pedido?.pedido_cliente ?? '').trim();
+  const ped = (p?.pedido ?? fat?.pedido?.codigo ?? '').trim();
+  const oc = (p?.pedido_cliente ?? fat?.pedido?.pedido_cliente ?? '').trim();
+  const origem = (p?.faturamento ?? codigoOrigem(fat, referencia)).trim();
   const parts = [
     ped !== '' ? `Pedido ${ped}` : null,
     oc !== '' ? `Ped. cliente: ${oc}` : null,
-    `Fatura ${p?.faturamento ?? fat.codigo}`,
+    origem !== '' ? origem : null,
   ].filter(Boolean);
   return parts.join(' · ');
 }
@@ -191,7 +204,14 @@ function DanfeChaveAcessoBlock({
  * Documento auxiliar da nota (DANFE / DANFSe) — layout do 28 + exemplo 32/nfe_venda.
  * Sem hub: imprime a nota com marca de prévia. Não inventa chave/número/protocolo.
  */
-export function DocumentoFiscalFichaSheet({ fat, doc, empresaNome, emitidoPor, emitidoEm }: Props) {
+export function DocumentoFiscalFichaSheet({
+  fat,
+  referencia,
+  doc,
+  empresaNome,
+  emitidoPor,
+  emitidoEm,
+}: Props) {
   const p = doc.previa;
   const oficial = p?.oficial === true;
   const simulada = p?.simulada === true;
@@ -215,7 +235,7 @@ export function DocumentoFiscalFichaSheet({ fat, doc, empresaNome, emitidoPor, e
       <DanfseNacionalSheet
         danfse={{ ...doc.previa.danfse, cancelada }}
         watermark={marca}
-        rodape={`${cancelada ? 'DANFSe cancelada' : doc.previa.danfse.layout_oficial ? 'DANFSe' : simulada ? 'DANFSe de teste' : 'Prévia DANFSe'} · ${fat.codigo} · ${emitidoPor} · ${emitidoEm.toLocaleString('pt-BR')}`}
+        rodape={`${cancelada ? 'DANFSe cancelada' : doc.previa.danfse.layout_oficial ? 'DANFSe' : simulada ? 'DANFSe de teste' : 'Prévia DANFSe'} · ${codigoOrigem(fat, referencia)} · ${emitidoPor} · ${emitidoEm.toLocaleString('pt-BR')}`}
       />
     );
   }
@@ -223,6 +243,7 @@ export function DocumentoFiscalFichaSheet({ fat, doc, empresaNome, emitidoPor, e
   return nfse ? (
     <DanfseLayout
       fat={fat}
+      referencia={referencia}
       doc={doc}
       empresaNome={empresaNome}
       emitidoPor={emitidoPor}
@@ -233,6 +254,7 @@ export function DocumentoFiscalFichaSheet({ fat, doc, empresaNome, emitidoPor, e
   ) : (
     <DanfeLayout
       fat={fat}
+      referencia={referencia}
       doc={doc}
       empresaNome={empresaNome}
       emitidoPor={emitidoPor}
@@ -267,6 +289,7 @@ function seloFiscal({
 
 function DanfeLayout({
   fat,
+  referencia,
   doc,
   emitidoPor,
   emitidoEm,
@@ -437,7 +460,7 @@ function DanfeLayout({
         <div className="danfe-row danfe-tax">
           <Cell label="Valor do frete" value="0,00" />
           <Cell label="Valor do seguro" value="0,00" />
-          <Cell label="Desconto" value={money(p?.valor_desconto ?? fat.valor_desconto)} />
+          <Cell label="Desconto" value={money(p?.valor_desconto ?? fat?.valor_desconto)} />
           <Cell label="Outras despesas" value="0,00" />
           <Cell label="V. total da nota" value={money(total)} bold />
         </div>
@@ -582,7 +605,7 @@ function DanfeLayout({
         <div className="danfe-adic">
           <div>
             <span className="danfe-lbl">Informações complementares</span>
-            <p>Inf. contribuinte: {infContribuinteDanfe(p, fat)}</p>
+            <p>Inf. contribuinte: {infContribuinteDanfe(p, fat, referencia)}</p>
           </div>
           <div>
             <span className="danfe-lbl">Reservado ao fisco</span>
@@ -607,7 +630,7 @@ function DanfeLayout({
                 : simulada
                   ? 'DANFE de teste'
                   : 'Prévia DANFE'}{' '}
-            · {fat.codigo} · {emitidoPor} · {emitidoEm.toLocaleString('pt-BR')}
+            · {codigoOrigem(fat, referencia)} · {emitidoPor} · {emitidoEm.toLocaleString('pt-BR')}
           </span>
           <TriggerAttribution variant="print" className="ficha-powered" logoClassName="ficha-trigger" />
         </footer>
@@ -618,6 +641,7 @@ function DanfeLayout({
 
 function DanfseLayout({
   fat,
+  referencia,
   doc,
   emitidoPor,
   emitidoEm,
@@ -715,7 +739,8 @@ function DanfseLayout({
         <div>
           <span className="danfe-lbl">Informações complementares</span>
           <p>
-            {p?.informacoes_adicionais || `Pedido ${p?.pedido ?? fat.pedido?.codigo ?? '—'} · Fatura ${p?.faturamento ?? fat.codigo}`}
+            {p?.informacoes_adicionais ||
+              `Pedido ${p?.pedido ?? fat?.pedido?.codigo ?? '—'} · ${p?.faturamento ?? (codigoOrigem(fat, referencia) || '—')}`}
           </p>
         </div>
         <div>
@@ -730,7 +755,7 @@ function DanfseLayout({
 
       <footer className="danfe-foot">
         <span>
-          {oficial ? 'DANFSe' : simulada ? 'DANFSe de teste' : 'Prévia DANFSe'} · {fat.codigo} · {emitidoPor} ·{' '}
+          {oficial ? 'DANFSe' : simulada ? 'DANFSe de teste' : 'Prévia DANFSe'} · {codigoOrigem(fat, referencia)} · {emitidoPor} ·{' '}
           {emitidoEm.toLocaleString('pt-BR')}
         </span>
         <TriggerAttribution variant="print" className="ficha-powered" logoClassName="ficha-trigger" />

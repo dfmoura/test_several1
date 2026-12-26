@@ -346,5 +346,13 @@ class MultiEmpresaAceiteTest extends TestCase
         $this->withHeader('X-Empresa-Id', (string) $this->empB->id)
             ->getJson("/api/v1/facas/amolacoes/{$id}")
             ->assertNotFound();
+
+        $this->withHeader('X-Empresa-Id', (string) $this->empB->id)
+            ->getJson("/api/v1/facas/amolacoes/{$id}/remessa/danfe")
+            ->assertNotFound();
+
+        $this->withHeader('X-Empresa-Id', (string) $this->empB->id)
+            ->getJson("/api/v1/facas/amolacoes/{$id}/remessa/previa-danfe?ncm=82089000&valor=100")
+            ->assertNotFound();
     }
 }

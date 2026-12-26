@@ -5,6 +5,7 @@ import { PlatformShell } from './components/PlatformShell';
 import { useAuth } from './lib/auth';
 import { DashboardPage } from './pages/DashboardPage';
 import { DocumentoFiscalFichaPage } from './pages/DocumentoFiscalFichaPage';
+import { FacaRemessaDanfePage } from './pages/FacaRemessaDanfePage';
 import { DocumentoCobrancaFichaPage } from './pages/DocumentoCobrancaFichaPage';
 import { EmpresaFichaPage } from './pages/EmpresaFichaPage';
 import { EmpresaFichaFiscalPage } from './pages/EmpresaFichaFiscalPage';
@@ -870,6 +871,17 @@ export default function App() {
           <ProtectedRoute>
             <PermissionRoute permission="orcamento.ler">
               <MapasFacasFichaPage />
+            </PermissionRoute>
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/mapa-facas/amolacoes/:id/remessa/danfe"
+        element={
+          <ProtectedRoute>
+            <PermissionRoute permission="orcamento.ler">
+              <FacaRemessaDanfePage />
             </PermissionRoute>
           </ProtectedRoute>
         }

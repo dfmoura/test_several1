@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { FornecedorMapaCombobox } from './FornecedorMapaCombobox';
 import { StatusPill } from './StatusPill';
 import { ApiError, api } from '../lib/api';
+import { onAbrirFichaClick } from '../lib/fichaNav';
 
 type FacaRef = {
   id: number;
@@ -63,6 +64,17 @@ type RemessaPreview = {
   ja_emitida?: boolean;
   avisos?: string[];
 };
+
+function hrefDanfeRemessa(id: number): string {
+  return `/mapa-facas/amolacoes/${id}/remessa/danfe`;
+}
+
+function hrefPreviaDanfeRemessa(id: number, ncm: string, valor: string): string {
+  const qs = new URLSearchParams({ previa: '1' });
+  if (ncm.trim()) qs.set('ncm', ncm.trim());
+  if (valor.trim()) qs.set('valor', valor.trim());
+  return `/mapa-facas/amolacoes/${id}/remessa/danfe?${qs.toString()}`;
+}
 
 type Candidatos = {
   nfse: Array<{ id: number; numero?: string | null; emit_nome?: string | null; valor_total?: string | null; situacao: string }>;
@@ -254,6 +266,13 @@ export function MapasFacasAmolacaoPanel({ faca, canWrite, onChanged }: Props) {
           </dl>
           {aberta.remessa_chave ? (
             <div className="btn-row">
+              <a
+                className="btn btn-secondary"
+                href={hrefDanfeRemessa(aberta.id)}
+                onClick={(e) => onAbrirFichaClick(e, hrefDanfeRemessa(aberta.id))}
+              >
+                Imprimir DANFE
+              </a>
               <button
                 type="button"
                 className="btn btn-ghost"
@@ -315,19 +334,35 @@ export function MapasFacasAmolacaoPanel({ faca, canWrite, onChanged }: Props) {
               {preview?.avisos?.length ? (
                 <p className="hint span-full">{preview.avisos.join(' ')}</p>
               ) : null}
-              <button
-                type="button"
-                className="btn btn-secondary"
-                disabled={saving || !valorRemessa}
-                onClick={() =>
-                  void acao(`/facas/amolacoes/${aberta.id}/emitir-remessa`, {
-                    ncm: ncm || undefined,
-                    valor: valorRemessa,
-                  })
-                }
-              >
-                Emitir remessa
-              </button>
+              <div className="btn-row span-full">
+                <a
+                  className="btn btn-ghost"
+                  href={hrefPreviaDanfeRemessa(aberta.id, ncm, valorRemessa)}
+                  aria-disabled={!ncm || !valorRemessa}
+                  onClick={(e) => {
+                    if (!ncm || !valorRemessa) {
+                      e.preventDefault();
+                      return;
+                    }
+                    onAbrirFichaClick(e, hrefPreviaDanfeRemessa(aberta.id, ncm, valorRemessa));
+                  }}
+                >
+                  Prévia DANFE
+                </a>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  disabled={saving || !valorRemessa}
+                  onClick={() =>
+                    void acao(`/facas/amolacoes/${aberta.id}/emitir-remessa`, {
+                      ncm: ncm || undefined,
+                      valor: valorRemessa,
+                    })
+                  }
+                >
+                  Emitir remessa
+                </button>
+              </div>
               <label className="form-group">
                 <span>Ou registrar NF emitida fora</span>
                 <input value={remessaExterna} onChange={(e) => setRemessaExterna(e.target.value)} maxLength={40} />
@@ -468,24 +503,55 @@ export function MapasFacasAmolacaoPanel({ faca, canWrite, onChanged }: Props) {
           {items.map((item) => (
             <li key={item.id}>
               <strong>{item.codigo}</strong> · {situacaoLabel(item.situacao)} · {item.prestador}
+              {item.remessa_nf_numero ? ` · remessa ${item.remessa_nf_numero}` : ''}
               {item.nfse ? ` · NFS-e ${item.nfse.numero || item.nfse.id}` : ''}
               {item.retorno ? ` · retorno ${item.retorno.numero || item.retorno.id}` : ''}
-              {item.situacao !== 'CANCELADA' && canWrite ? (
+              {item.remessa_chave || (item.situacao !== 'CANCELADA' && canWrite) ? (
                 <span className="mapa-facas-amolacao-hist-acoes">
-                  {!aberta ? (
-                    <button type="button" className="btn btn-ghost btn-sm" disabled={saving} onClick={() => void carregarCandidatos().then(() => setAberta(item.situacao === 'ENVIADA' ? item : aberta))}>
-                      Documentos
-                    </button>
+                  {item.remessa_chave ? (
+                    <>
+                      <a
+                        className="btn btn-ghost btn-sm"
+                        href={hrefDanfeRemessa(item.id)}
+                        onClick={(e) => onAbrirFichaClick(e, hrefDanfeRemessa(item.id))}
+                      >
+                        DANFE
+                      </a>
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        disabled={saving}
+                        onClick={() =>
+                          void api
+                            .download(
+                              `/facas/amolacoes/${item.id}/remessa/xml`,
+                              `NFe-${item.remessa_chave}.xml`,
+                            )
+                            .catch((e) => setErro(mensagemErro(e, 'Falha ao baixar o XML da remessa.')))
+                        }
+                      >
+                        XML
+                      </button>
+                    </>
                   ) : null}
-                  {item.nfse ? (
-                    <button type="button" className="btn btn-ghost btn-sm" disabled={saving} onClick={() => void acao(`/facas/amolacoes/${item.id}/desvincular-nfse`)}>
-                      Soltar NFS-e
-                    </button>
-                  ) : null}
-                  {item.retorno ? (
-                    <button type="button" className="btn btn-ghost btn-sm" disabled={saving} onClick={() => void acao(`/facas/amolacoes/${item.id}/desvincular-retorno`)}>
-                      Soltar retorno
-                    </button>
+                  {item.situacao !== 'CANCELADA' && canWrite ? (
+                    <>
+                      {!aberta ? (
+                        <button type="button" className="btn btn-ghost btn-sm" disabled={saving} onClick={() => void carregarCandidatos().then(() => setAberta(item.situacao === 'ENVIADA' ? item : aberta))}>
+                          Documentos
+                        </button>
+                      ) : null}
+                      {item.nfse ? (
+                        <button type="button" className="btn btn-ghost btn-sm" disabled={saving} onClick={() => void acao(`/facas/amolacoes/${item.id}/desvincular-nfse`)}>
+                          Soltar NFS-e
+                        </button>
+                      ) : null}
+                      {item.retorno ? (
+                        <button type="button" className="btn btn-ghost btn-sm" disabled={saving} onClick={() => void acao(`/facas/amolacoes/${item.id}/desvincular-retorno`)}>
+                          Soltar retorno
+                        </button>
+                      ) : null}
+                    </>
                   ) : null}
                 </span>
               ) : null}

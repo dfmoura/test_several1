@@ -161,6 +161,25 @@ class FacasAmolacaoController extends Controller
         return $this->remessas->downloadXml($amolacao);
     }
 
+    public function danfeRemessa(Request $request, int $amolacao): JsonResponse
+    {
+        $this->authorizeLer($request);
+
+        return response()->json(['data' => $this->remessas->danfe($amolacao)]);
+    }
+
+    public function previaDanfeRemessa(Request $request, int $amolacao): JsonResponse
+    {
+        $this->authorizeLer($request);
+        $data = $request->validate([
+            'parceiro_id' => ['nullable', 'integer', 'min:1'],
+            'ncm' => ['nullable', 'string', 'max:8'],
+            'valor' => ['nullable', 'numeric', 'gt:0'],
+        ]);
+
+        return response()->json(['data' => $this->remessas->previaDanfe($amolacao, $data)]);
+    }
+
     public function cancelarRemessa(Request $request, int $amolacao): JsonResponse
     {
         $this->authorizeEscrever($request);

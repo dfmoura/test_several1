@@ -23,8 +23,9 @@ A caixa de NF-e só entra estoque com OC. Retorno de conserto não é compra. Re
 ```
 Mapa de facas
   → envio AMO- (1..N facas, prestador/parceiro, OS, datas)
-  → remessa: emitir NF-e 5915/6915 pelo perfil REMESSA_CONSERTO
+  → remessa: prévia DANFE → emitir NF-e 5915/6915 pelo perfil REMESSA_CONSERTO
              ou registrar NF já emitida fora
+             DANFE/XML permanecem no AMO depois do retorno e do cancelamento
   → faca fica Em amolação
   → retorno físico: faca volta para Na casa
   → vínculo da NF-e de retorno (caixa DF-e) — XML soberano; lê CFOP/NCM/remessa citada
@@ -35,11 +36,11 @@ Mapa de facas
 |---------|--------|
 | Documento `AMO-` no mapa | Um envio pode levar várias facas, como a NF-e/NFS-e reais |
 | Identidade = `mapa_faca_id` | Sem SKU, sem BEM, sem geometria nova |
-| Remessa fora do FAT | Não é venda; sem TIT, sem `SAIDA_VENDA`, sem DANFE de faturamento |
+| Remessa fora do FAT | Não é venda; sem TIT, sem `SAIDA_VENDA`. Prévia DANFE antes de emitir (sem reservar nNF); DANFE oficial ecoa o XML autorizado. Rotas `/mapa-facas/amolacoes/:id/remessa/danfe` |
 | CFOP 5915/6915 na operação `REMESSA_CONSERTO` | Tabela oficial; UF do prestador define interno/interestadual |
 | Imposto só do perfil da EMP | XML do prestador não vira perfil de saída; CRT 3 exige CST/PIS/IPI gravados pelo contador; Simples exige CSOSN próprio da remessa, sem copiar o 102 da venda |
 | NCM sugerido só do retorno do mesmo prestador | XML 6916 de outro emitente não empresta NCM |
-| XML autorizado no acervo de saída | Mesmo `nfe-saidas/{empresa}/{chave}` da venda; download e cancelamento 110111 no AMO; sem FAT e sem `DocumentoFiscalSaida` |
+| XML autorizado no acervo de saída | Mesmo `nfe-saidas/{empresa}/{chave}` da venda; prévia, DANFE, download e cancelamento 110111 no AMO; sem FAT e sem `DocumentoFiscalSaida`. Documento continua imprimível após retorno |
 | Sem perfil → não emite | ERP não inventa alíquota, CSOSN de venda nem CST 50 |
 | NFS-e só vínculo | Pagamento já tem trilho |
 | Retorno DF-e só vínculo | XML soberano; caixa permanece sem estoque |
@@ -56,7 +57,7 @@ Mapa de facas
 ### Fiscal neste setup
 
 - Compra continua XML → OC → `receber()`
-- Remessa de conserto: operação própria; emissão bloqueada até o perfil; registro da NF emitida fora permanece; XML no acervo; cancelamento SEFAZ no próprio AMO
+- Remessa de conserto: operação própria; emissão bloqueada até o perfil; registro da NF emitida fora permanece; XML no acervo; DANFE ecoa esse XML; cancelamento SEFAZ no próprio AMO
 - NFS-e de afiação continua conferência humana → TIT PAGAR
 - NF-e de retorno permanece na caixa até o vínculo no ciclo; não vira estoque
 - Ficha fiscal declara CFOP da remessa e se o perfil já existe
@@ -78,5 +79,5 @@ Operação registra onde a faca está, a remessa, o retorno e a NFS-e. A EMP CRT
 ## Rastreio
 
 - `orc_faca_amolacoes` · `orc_faca_amolacao_itens` · `FacaAmolacaoService` · `FacaRemessaEmissaoService` · `FacasAmolacaoController`
-- UI: `MapasFacasPage` · `MapasFacasAmolacaoPanel`
+- UI: `MapasFacasPage` · `MapasFacasAmolacaoPanel` · `FacaRemessaDanfePage`
 - Testes: `FacasAmolacaoTest` · `FacasMapaTest` · `FichaFiscalTest` · `MultiEmpresaAceiteTest`

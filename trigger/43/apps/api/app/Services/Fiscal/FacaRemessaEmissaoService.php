@@ -42,6 +42,7 @@ class FacaRemessaEmissaoService
         private readonly FacaAmolacaoService $amolacoes,
         private readonly XmlFiscalAcervo $acervoXml,
         private readonly NfeEventoService $eventos,
+        private readonly NfeXmlDanfeReader $danfeXml,
     ) {}
 
     /** @return array<string, mixed> */
@@ -66,6 +67,81 @@ class FacaRemessaEmissaoService
             'remessa_nf_numero' => $ctx['envio']->remessa_nf_numero,
             'remessa_status' => $ctx['envio']->remessa_status,
             'avisos' => $ctx['avisos'],
+        ];
+    }
+
+    /**
+     * Prévia do DANFE a partir do XML que seria emitido. Não reserva nNF, não fala com SEFAZ.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    public function previaDanfe(int $amolacaoId, array $data = []): array
+    {
+        $ctx = $this->contexto($amolacaoId, $data, true, true);
+        if ($ctx['pendencias'] !== []) {
+            throw ValidationException::withMessages([
+                'remessa' => $ctx['pendencias'],
+            ]);
+        }
+
+        $envio = $ctx['envio'];
+        $built = $this->builder->montar(
+            $ctx['empresa'],
+            $ctx['parceiro'],
+            $envio,
+            $ctx['trib'],
+            $ctx['itens'],
+            $ctx['ncm'],
+            [
+                'serie' => FiscalSaidaDefaults::SERIE_NFE,
+                'numero' => 0,
+            ],
+            $this->autorizacao->tpAmb(),
+        );
+
+        try {
+            $lido = $this->danfeXml->ler($built['xml']);
+        } catch (\InvalidArgumentException $e) {
+            throw ValidationException::withMessages([
+                'danfe' => [$e->getMessage()],
+            ]);
+        }
+
+        $previa = $lido['previa'];
+        $previa['oficial'] = false;
+        $previa['simulada'] = false;
+        $previa['cancelada'] = false;
+        $previa['aviso'] = 'Prévia da remessa — ainda sem autorização SEFAZ. Sem valor fiscal. Numeração só depois da emissão.';
+        $previa['chave'] = null;
+        $previa['protocolo'] = null;
+        $previa['numero'] = null;
+        $previa['serie_envio'] = null;
+        $previa['faturamento'] = $envio->codigo;
+
+        return [
+            'amolacao_id' => (int) $envio->id,
+            'codigo' => $envio->codigo,
+            'xml_disponivel' => false,
+            'previa' => true,
+            'documento' => [
+                'id' => (int) $envio->id,
+                'codigo' => $envio->codigo,
+                'tipo' => 'NFE',
+                'modelo' => '55',
+                'status' => 'PLANEJADO',
+                'autorizacao_origem' => null,
+                'ambiente' => $this->autorizacao->tpAmb() === 1 ? 'producao' : 'homologacao',
+                'ref' => $envio->codigo,
+                'serie' => null,
+                'numero' => null,
+                'chave' => null,
+                'protocolo' => null,
+                'mensagem' => $previa['aviso'],
+                'valor' => (string) ($previa['valor_total'] ?? $ctx['valor'] ?? '0.00'),
+                'xml_disponivel' => false,
+                'previa' => $previa,
+            ],
         ];
     }
 
@@ -181,23 +257,7 @@ class FacaRemessaEmissaoService
     {
         $envio = $this->envioDaEmpresa($amolacaoId);
         $chave = preg_replace('/\D/', '', (string) $envio->remessa_chave) ?: '';
-        if (strlen($chave) !== 44) {
-            throw ValidationException::withMessages([
-                'xml' => ['Este envio não tem XML de remessa emitido pelo ERP.'],
-            ]);
-        }
-
-        $xml = $this->acervoXml->lerNfeSaida((int) $envio->empresa_id, $chave);
-        if ($xml === null && filled($envio->remessa_xml_path)) {
-            $disk = (string) config('erp.dfe.xml_disk', 'local');
-            $lido = Storage::disk($disk)->get((string) $envio->remessa_xml_path);
-            $xml = is_string($lido) && trim($lido) !== '' ? trim($lido) : null;
-        }
-        if ($xml === null) {
-            throw ValidationException::withMessages([
-                'xml' => ['XML da remessa não está no acervo.'],
-            ]);
-        }
+        $xml = $this->xmlDaRemessa($envio);
 
         return response()->streamDownload(
             static function () use ($xml): void {
@@ -206,6 +266,91 @@ class FacaRemessaEmissaoService
             'NFe-'.$chave.'.xml',
             ['Content-Type' => 'application/xml; charset=utf-8']
         );
+    }
+
+    /**
+     * DANFE da remessa: eco do XML autorizado. Sem FAT e sem DocumentoFiscalSaida.
+     *
+     * @return array<string, mixed>
+     */
+    public function danfe(int $amolacaoId): array
+    {
+        $envio = $this->envioDaEmpresa($amolacaoId);
+        $xml = $this->xmlDaRemessa($envio);
+        try {
+            $lido = $this->danfeXml->ler($xml);
+        } catch (\InvalidArgumentException $e) {
+            throw ValidationException::withMessages([
+                'danfe' => [$e->getMessage()],
+            ]);
+        }
+
+        $chaveEnvio = preg_replace('/\D/', '', (string) $envio->remessa_chave) ?: '';
+        $chaveXml = preg_replace('/\D/', '', (string) ($lido['chave'] ?? '')) ?: '';
+        if ($chaveXml !== '' && $chaveEnvio !== '' && $chaveXml !== $chaveEnvio) {
+            throw ValidationException::withMessages([
+                'danfe' => ['XML da remessa não confere com a chave deste envio.'],
+            ]);
+        }
+
+        $protocolo = (string) ($lido['protocolo'] ?: $envio->remessa_protocolo ?: '');
+        $simulada = $this->remessaSimulada($protocolo, (string) ($lido['ver_aplic'] ?? ''));
+        $cancelada = $envio->remessa_status === OrcFacaAmolacao::REMESSA_CANCELADO;
+        $oficial = ! $simulada && ! $cancelada && strlen($chaveEnvio) === 44;
+        $tpAmb = (string) ($lido['tp_amb'] ?? '');
+        $ambiente = $tpAmb === '1' ? 'producao' : 'homologacao';
+
+        if ($cancelada) {
+            $aviso = 'NF-e cancelada na SEFAZ. DANFE auxiliar com a mesma chave — consulte autenticidade no portal nacional.';
+        } elseif ($oficial) {
+            $aviso = 'Nota autorizada na SEFAZ via certificado A1 da empresa. Numeração e chave oficiais.';
+        } elseif ($simulada) {
+            $aviso = 'Autorização de teste — sem SEFAZ e sem valor fiscal. Em homolog/produção a emissão usa o A1 da empresa.';
+        } else {
+            $aviso = 'DANFE da remessa a partir do XML autorizado.';
+        }
+
+        $previa = $lido['previa'];
+        $previa['oficial'] = $oficial || $cancelada;
+        $previa['simulada'] = $simulada && ! $cancelada;
+        $previa['cancelada'] = $cancelada;
+        $previa['aviso'] = $aviso;
+        $previa['chave'] = $chaveEnvio !== '' ? $chaveEnvio : ($previa['chave'] ?? null);
+        $previa['protocolo'] = $protocolo !== '' ? $protocolo : ($previa['protocolo'] ?? null);
+        $previa['faturamento'] = $envio->codigo;
+        if (($previa['impostos']['v_nf_tot'] ?? '') === '' || ($previa['impostos']['v_nf_tot'] ?? '0.00') === '0.00') {
+            $previa['impostos']['v_nf_tot'] = NfeIbsCbs::vItem(
+                (string) ($previa['valor_total'] ?? '0'),
+                (string) ($previa['impostos']['v_ibs_uf'] ?? '0'),
+                (string) ($previa['impostos']['v_cbs'] ?? '0'),
+            );
+        }
+
+        $status = $cancelada ? 'CANCELADO' : 'AUTORIZADO';
+
+        return [
+            'amolacao_id' => (int) $envio->id,
+            'codigo' => $envio->codigo,
+            'xml_disponivel' => true,
+            'documento' => [
+                'id' => (int) $envio->id,
+                'codigo' => $envio->codigo,
+                'tipo' => 'NFE',
+                'modelo' => '55',
+                'status' => $status,
+                'autorizacao_origem' => $simulada ? 'STUB' : 'SEFAZ',
+                'ambiente' => $ambiente,
+                'ref' => $envio->codigo,
+                'serie' => $lido['serie'] ?? $envio->remessa_serie,
+                'numero' => $lido['numero'] ?? (int) preg_replace('/\D/', '', (string) $envio->remessa_nf_numero),
+                'chave' => $chaveEnvio,
+                'protocolo' => $protocolo !== '' ? $protocolo : null,
+                'mensagem' => $aviso,
+                'valor' => (string) ($previa['valor_total'] ?? $envio->remessa_valor ?? '0.00'),
+                'xml_disponivel' => true,
+                'previa' => $previa,
+            ],
+        ];
     }
 
     /** @return array<string, mixed> */
@@ -297,6 +442,42 @@ class FacaRemessaEmissaoService
         }
 
         return $envio;
+    }
+
+    private function xmlDaRemessa(OrcFacaAmolacao $envio): string
+    {
+        $chave = preg_replace('/\D/', '', (string) $envio->remessa_chave) ?: '';
+        if (strlen($chave) !== 44) {
+            throw ValidationException::withMessages([
+                'xml' => ['Este envio não tem XML de remessa emitido pelo ERP.'],
+            ]);
+        }
+
+        $xml = $this->acervoXml->lerNfeSaida((int) $envio->empresa_id, $chave);
+        if ($xml === null && filled($envio->remessa_xml_path)) {
+            $disk = (string) config('erp.dfe.xml_disk', 'local');
+            $lido = Storage::disk($disk)->get((string) $envio->remessa_xml_path);
+            $xml = is_string($lido) && trim($lido) !== '' ? trim($lido) : null;
+        }
+        if ($xml === null) {
+            throw ValidationException::withMessages([
+                'xml' => ['XML da remessa não está no acervo.'],
+            ]);
+        }
+
+        return $xml;
+    }
+
+    private function remessaSimulada(string $protocolo, string $verAplic): bool
+    {
+        $driver = strtolower((string) config('erp.nfe.driver', 'sefaz'));
+        if ($driver === 'fake') {
+            return true;
+        }
+        $prot = strtoupper($protocolo);
+        $ver = strtoupper($verAplic);
+
+        return str_starts_with($prot, 'FAKE') || str_starts_with($prot, 'SIM') || $ver === 'FAKE';
     }
 
     /**

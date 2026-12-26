@@ -527,6 +527,8 @@ Route::prefix('v1')->group(function () {
         Route::post('/facas/amolacoes/{amolacao}/emitir-remessa', [FacasAmolacaoController::class, 'emitirRemessa'])->whereNumber('amolacao');
         Route::post('/facas/amolacoes/{amolacao}/registrar-remessa', [FacasAmolacaoController::class, 'registrarRemessa'])->whereNumber('amolacao');
         Route::get('/facas/amolacoes/{amolacao}/remessa/xml', [FacasAmolacaoController::class, 'downloadRemessaXml'])->whereNumber('amolacao');
+        Route::get('/facas/amolacoes/{amolacao}/remessa/danfe', [FacasAmolacaoController::class, 'danfeRemessa'])->whereNumber('amolacao');
+        Route::get('/facas/amolacoes/{amolacao}/remessa/previa-danfe', [FacasAmolacaoController::class, 'previaDanfeRemessa'])->whereNumber('amolacao');
         Route::post('/facas/amolacoes/{amolacao}/cancelar-remessa', [FacasAmolacaoController::class, 'cancelarRemessa'])->whereNumber('amolacao');
         Route::get('/facas', [FacasController::class, 'index']);
         Route::post('/facas', [FacasController::class, 'store']);
