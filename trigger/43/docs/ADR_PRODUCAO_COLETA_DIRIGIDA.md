@@ -74,6 +74,10 @@ Além da faixa `L ≈ papel`, a escolha de volumes de bobina M2 pode listar `L >
 
 `aguardando_material` / `qtde_disponivel` / `qtde_faltante` da linha de **bobina** na OP seguem a **mesma** regra de largura da coleta (`planejarBobinaInteira` / `daLinha.suficiente`), não o saldo SKU agregado. Volume sem `largura_mm` ou com L &lt; papel não conta. UX do kit: «Sem saldo nesta largura» quando o pool elegível está vazio — sem empurrar «+ volume» como se houvesse lista.
 
+## Emenda 2026-12-26 — motivo da troca de volume no pedido
+
+No pedido/saída da OP, retirar um volume diferente da sugestão FEFO segue sem campo de motivo. O MOV registra os volumes escolhidos. Se a API receber `volumes_motivo`, a observação do MOV anexa o texto. Desfazer saída, perda, devolução e consumo diferente do previsto permanecem com motivo obrigatório.
+
 ## Emenda 2026-12-03b — mm do papel sem float
 
 `larguraMmEspecificacao` = `largura_cm × colunas × 10` via `PadraoDecimal` / bcmath, escala `SCALE_DIM` (2) — igual ao `largura_mm` do volume. **Não** “corrigir” 249→250 por conveniência: 8,3 cm × 3 = 249,00 mm é spec válida. Dízima explícita (ex. 8,3333×3) half-up → 250,00. Tol. de coleta permanece 0,51 mm.

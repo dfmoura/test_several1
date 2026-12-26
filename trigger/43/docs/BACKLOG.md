@@ -298,7 +298,7 @@ Status: `Backlog` · `Pronto para executar` · `Em andamento` · `Feito`
 - **Decisão (fechada):**
   1. Preview FEFO/FIFO na OP (volume, local, L×C, validade) — mesmo algoritmo do writer.
   2. Confirmar envia `volumes[]`; API sem volumes permanece FEFO (compat).
-  3. Override exige motivo. Empenho continua leve. Sem menu novo / sem segundo saldo.
+  3. Pedido/saída aceita volume diferente do FEFO sem motivo. Empenho continua leve. Sem menu novo / sem segundo saldo.
   4. Fases B/C = BL-108.
 - **Aceite:**
   - [x] ADR `ADR_PRODUCAO_COLETA_DIRIGIDA.md`

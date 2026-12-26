@@ -56,7 +56,7 @@ Estados do kit: **falta pegar · já saiu · sem estoque**.
 |-------|------|
 | OP | Cabeçalho da ficha do item (formulário + modelos e valores) e, em seguida, os insumos do kit. Acrescenta ou remove volume/unidade **já conhecidos** do estoque, no formulário de faixa do orçamento. Sem busca. Quem tem `estoque.escrever` confirma a saída no mesmo `POST …/confirmar`; quem só lê segue para A buscar. |
 | Estoque · A buscar | Por linha: **Saiu** (FEFO/qtde). Rodapé: **Confirmar saída sugerida (N)** → `POST …/confirmar-pendentes`. |
-| Overlay (A buscar) | **Outro volume** (motivo) ou **Devolver** (bom). Não é o caminho feliz. |
+| Overlay (A buscar) | **Outro volume** ou **Devolver** (bom). Não é o caminho feliz. |
 | OP · volume já saiu | **Apontar perda** no registro → perda amarrada ao lote (`avaria_lotes`) + baixa do substituto. |
 
 Ficha impressa: link na toolbar. Sem segunda lista embutida na página do chão.
@@ -65,11 +65,11 @@ Ficha impressa: link na toolbar. Sem segunda lista embutida na página do chão.
 
 | Produto | Happy path | Exceção (overlay) |
 |---------|------------|-------------------|
-| Bobina / papel / filme | FEFO automático | Marca outro volume + motivo |
-| Tubete, caixa | Igual ao papel quando o SKU controla volume; senão, qtde | Outro volume do mesmo SKU + motivo |
+| Bobina / papel / filme | FEFO automático | Marca outro volume e confirma |
+| Tubete, caixa | Igual ao papel quando o SKU controla volume; senão, qtde | Outro volume do mesmo SKU e confirma |
 | Tinta, MUC | qtde planejada · FEFO no writer | Ajusta qtde no overlay |
 
-Não exigir que a soma case o m²/UN planejado. Motivo só se o volume for outro que o FEFO. Invariante: soma de `volumes[]` = `qtde` da saída.
+Não exigir que a soma case o m²/UN planejado. No pedido/saída, a troca de volume em relação ao FEFO segue sem motivo: o MOV registra os volumes escolhidos. Invariante: soma de `volumes[]` = `qtde` da saída. Desfazer, perda, devolução e consumo diferente do previsto continuam com motivo obrigatório.
 
 ### Ficha impressa
 

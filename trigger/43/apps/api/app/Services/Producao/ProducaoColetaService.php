@@ -762,79 +762,15 @@ class ProducaoColetaService
     }
 
     /**
-     * @param  list<array{lote_id?: int, qtde?: string}>  $volumes
-     */
-    /**
-     * Bobina: compara com o plano de volumes inteiros (mesma largura/metragem).
-     * Demais SKUs com lote: FEFO parcial do writer.
+     * Volumes só entram em SKU com lote. Troca em relação ao FEFO não exige motivo no pedido.
      *
      * @param  list<array{lote_id?: int, qtde?: string}>  $volumes
      */
-    public function validarOverride(
-        Empresa $empresa,
-        OrdemProducao $op,
-        Produto $produto,
-        string $necessidade,
-        array $volumes,
-        ?string $motivo,
-    ): void {
-        if (! $produto->controla_lote) {
-            if ($volumes !== []) {
-                throw ValidationException::withMessages([
-                    'volumes' => ['Este SKU não controla lote — não informe volumes.'],
-                ]);
-            }
-
-            return;
-        }
-
-        if ($this->baixaVolumeInteiro($produto)) {
-            $sugeridas = $this->planejarBobinaInteira($empresa, $op, $produto, $necessidade)['volumes'];
-        } else {
-            $sugeridas = $this->saldos->sugerirAlocacaoSaida($empresa, $produto, $necessidade);
-        }
-        if ($this->saldos->alocacoesIguais($sugeridas, $volumes)) {
-            return;
-        }
-
-        // Partida (volume mais largo que o papel) é caminho legítimo — sem motivo de override.
-        // Trocar bobina da mesma medida fora do FEFO continua exigindo motivo.
-        if ($this->baixaVolumeInteiro($produto) && $this->produtoPermitePartida($produto)) {
-            try {
-                $this->assertVolumesCobremNecessidade($empresa, $op, $produto, $necessidade, $volumes);
-                $op->loadMissing('pedidoItem:id,especificacao');
-                $larguraPapel = OrdemProducaoService::larguraMmEspecificacao($op->pedidoItem?->especificacao);
-                $temPartida = false;
-                $soCabiveis = true;
-                foreach ($volumes as $row) {
-                    $loteId = (int) ($row['lote_id'] ?? 0);
-                    $lote = EstoqueLote::query()
-                        ->where('empresa_id', $empresa->id)
-                        ->where('produto_id', $produto->id)
-                        ->where('id', $loteId)
-                        ->first();
-                    if (! $lote || ! $this->loteNaLarguraPapel($lote, $larguraPapel, PartidaBobina::MODO_CABIVEL)) {
-                        $soCabiveis = false;
-                        break;
-                    }
-                    if (PartidaBobina::ehMaisLarga($lote->largura_mm, $larguraPapel)) {
-                        $temPartida = true;
-                    }
-                }
-                if ($soCabiveis && $temPartida) {
-                    return;
-                }
-            } catch (ValidationException) {
-                // cai no motivo FEFO abaixo
-            }
-        }
-
-        $motivo = trim((string) $motivo);
-        if (mb_strlen($motivo) < 3) {
+    public function assertVolumesInformados(Produto $produto, array $volumes): void
+    {
+        if (! $produto->controla_lote && $volumes !== []) {
             throw ValidationException::withMessages([
-                'volumes_motivo' => [
-                    'Informe o motivo (mínimo 3 caracteres) para retirar um volume diferente da sugestão FEFO.',
-                ],
+                'volumes' => ['Este SKU não controla lote — não informe volumes.'],
             ]);
         }
     }

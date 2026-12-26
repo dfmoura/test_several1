@@ -72,7 +72,7 @@ function qtdeCanon(n: number): string {
 }
 
 /**
- * Exceção: outro volume (com motivo) ou devolver (bom).
+ * Exceção: outro volume ou devolver (bom).
  * Happy path FEFO fica no kit (botão Saiu / Confirmar saída sugerida).
  * Perda do volume saído = OP (emenda 2026-10-30c) — não neste overlay.
  */
@@ -107,15 +107,6 @@ export function OpEscolhaOverlay({
   const alvo = parseQtdeDigitada(material.qtde_planejada ?? material.retirada?.qtde ?? '0');
   /** Área que a ordem pede (m²) — unidade do writer; comparável com o carrinho. */
   const precisaM2 = modo === 'volume' ? qtdeLinhaPick(material) : null;
-  const fefoIds = useMemo(
-    () =>
-      (material.retirada?.volumes ?? [])
-        .map((v) => v.lote_id)
-        .filter((id): id is number => typeof id === 'number' && id > 0)
-        .sort((a, b) => a - b),
-    [material],
-  );
-
   const [marcados, setMarcados] = useState<Record<number, boolean>>(() => {
     const init: Record<number, boolean> = {};
     for (const v of vols) {
@@ -130,7 +121,7 @@ export function OpEscolhaOverlay({
     const init: Record<number, boolean> = {};
     for (const v of volsADevolver) {
       if (v.lote_id) {
-        // Passa / partida: pré-marca para o operador só confirmar + motivo.
+        // Passa / partida: pré-marca para o operador só confirmar.
         init[v.lote_id] = isRetornoPrevisto(v);
       }
     }
@@ -163,7 +154,6 @@ export function OpEscolhaOverlay({
   const [qtdeDevolver, setQtdeDevolver] = useState(() =>
     devolverInteiro ? qtdeContadaExibida(saiu) : String(saiu || ''),
   );
-  const [motivo, setMotivo] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
@@ -292,9 +282,6 @@ export function OpEscolhaOverlay({
   }, [podeDevolver, bobinasVolta, baixados]);
 
   const escolhidos = vols.filter((v) => v.lote_id && marcados[v.lote_id]);
-  const mesmoSku =
-    escolhidos.length === 0 ||
-    escolhidos.every((v) => !v.produto_id || v.produto_id === material.produto?.id);
   const localCabe = localOverlayEscolha(material, escolhidos);
   const somaVol = escolhidos.reduce((acc, v) => acc + qtdeVolumeTotal(v), 0);
   const areaCarrinho = somaAreaM2Volumes(escolhidos);
@@ -304,21 +291,6 @@ export function OpEscolhaOverlay({
       : null;
   const cobreNecessidade =
     precisaM2 != null && areaCarrinho != null ? areaCarrinho + 1e-6 >= precisaM2 : null;
-  const temPartidaEscolhida = escolhidos.some(
-    (v) => v.faixa === 'partida' || v.faixa === 'sobra',
-  );
-  const override =
-    modo === 'volume' &&
-    mesmoSku &&
-    !temPartidaEscolhida &&
-    (() => {
-      const ids = escolhidos
-        .map((v) => v.lote_id)
-        .filter((id): id is number => typeof id === 'number')
-        .sort((a, b) => a - b);
-      return ids.length !== fefoIds.length || ids.some((id, i) => id !== fefoIds[i]);
-    })();
-
   const marcarVolume = (loteId: number, on: boolean) => {
     setMarcados((prev) => ({ ...prev, [loteId]: on }));
     setErr(null);
@@ -411,10 +383,6 @@ export function OpEscolhaOverlay({
         setErr('Marque ou escaneie as bobinas que vai levar.');
         return;
       }
-      if (override && motivo.trim().length < 3) {
-        setErr('Informe o motivo (mínimo 3 caracteres) para outro volume.');
-        return;
-      }
       if (
         faltaCoberturaVolumes(
           material,
@@ -445,7 +413,6 @@ export function OpEscolhaOverlay({
                 lote_id: v.lote_id as number,
                 qtde: qtdeCanon(qtdeVolumeTotal(v)),
               })),
-              volumes_motivo: override ? motivo.trim() : undefined,
             }
           : { material_id: material.id, qtde: qtdeCanon(parseQtdeDigitada(qtdeUn)) };
       const res = await api.post<{ data: OrdemProducao }>(`/estoque/retiradas/${op.id}/confirmar`, {
@@ -589,7 +556,7 @@ export function OpEscolhaOverlay({
                     ? 'Marque o que volta à prateleira (ainda bom, antes de concluir a OP). Perda do volume fica na ordem. Partida gera refile/sobra como volumes novos.'
                     : 'Já saiu. Peça a quem tem estoque para devolver à prateleira.'
                   : modo === 'volume'
-                    ? 'Outro volume — marque o que vai levar e informe o motivo (FEFO fica no botão Saiu da lista). Bobina mais larga = partida (sem motivo FEFO).'
+                    ? 'Outro volume — marque o que vai levar. FEFO fica no botão Saiu da lista. Bobina mais larga = partida.'
                     : 'Ajuste a quantidade se diferir do pedido (o botão Saiu da lista usa a qtde sugerida).'}
             </p>
           </div>
@@ -1066,18 +1033,6 @@ export function OpEscolhaOverlay({
             </div>
           )}
 
-          {override && podeBaixar ? (
-            <div className="form-group" style={{ marginTop: '0.75rem' }}>
-              <label htmlFor="op-escolha-motivo">Motivo do outro volume</label>
-              <input
-                id="op-escolha-motivo"
-                value={motivo}
-                onChange={(e) => setMotivo(e.target.value)}
-                disabled={busy}
-                placeholder="Ex.: rasgo no rolo sugerido"
-              />
-            </div>
-          ) : null}
         </div>
 
         <footer className="op-escolha__foot">

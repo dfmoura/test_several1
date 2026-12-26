@@ -103,14 +103,6 @@ function qtdeUnidadeInicial(m: OrdemProducaoMaterial): string {
   return String(n);
 }
 
-function divergeDoSugerido(atual: VolumeLinha[], inicial: VolumeLinha[]): boolean {
-  if (atual.length !== inicial.length) return true;
-  const ids = (rows: VolumeLinha[]) => rows.map((row) => row.lote_id).sort((a, b) => a - b);
-  const a = ids(atual);
-  const b = ids(inicial);
-  return a.some((id, i) => id !== b[i]);
-}
-
 function picksDe(materiais: OrdemProducaoMaterial[] | undefined) {
   const vols: Record<number, VolumeLinha[]> = {};
   const uns: Record<number, string> = {};
@@ -484,7 +476,6 @@ export function OpInsumosReservados({ op, podeEstoque, canWrite, podeProducao = 
   const [volumes, setVolumes] = useState<Record<number, VolumeLinha[]>>(inicial.vols);
   const [unidades, setUnidades] = useState<Record<number, string>>(inicial.uns);
   const [produtos, setProdutos] = useState<Record<number, number>>(inicial.produtos);
-  const [motivos, setMotivos] = useState<Record<number, string>>({});
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [overlayMaterialId, setOverlayMaterialId] = useState<number | null>(null);
@@ -529,7 +520,6 @@ export function OpInsumosReservados({ op, podeEstoque, canWrite, podeProducao = 
     setVolumes(next.vols);
     setUnidades(next.uns);
     setProdutos(next.produtos);
-    setMotivos({});
   }
 
   const aberta = ['ABERTA', 'EM_ANDAMENTO'].includes(op.status);
@@ -884,7 +874,6 @@ export function OpInsumosReservados({ op, podeEstoque, canWrite, podeProducao = 
       qtde: string;
       produto_id?: number;
       volumes?: { lote_id: number; qtde: string }[];
-      volumes_motivo?: string;
     };
     const fila: Linha[] = [];
     let algumaAjuste = false;
@@ -990,15 +979,6 @@ export function OpInsumosReservados({ op, podeEstoque, canWrite, podeProducao = 
           setErr(`Em ${opKitNome(m)}, escolha volumes de um só produto.`);
           return;
         }
-        const sugeridos = volumesDaSugestao(m);
-        const segueSugestao = !divergeDoSugerido(escolhidos, sugeridos);
-        const temPartida = escolhidos.some((linha) => volDo(m, linha.lote_id)?.faixa === 'partida');
-        const motivo = (motivos[m.id] ?? '').trim();
-        // Partida (L maior) é caminho legítimo — sem motivo FEFO.
-        if (!segueSugestao && !temPartida && motivo.length < 3) {
-          setErr(`Informe o motivo da troca em ${opKitNome(m)}.`);
-          return;
-        }
         const vols = volumesEfetivos(m, escolhidos);
         const linhasBalanco = escolhidos.map((linha) => ({
           vol: volDo(m, linha.lote_id),
@@ -1015,7 +995,6 @@ export function OpInsumosReservados({ op, podeEstoque, canWrite, podeProducao = 
           material_id: m.id,
           qtde: soma.toFixed(4),
           volumes: vols,
-          ...(segueSugestao || temPartida ? {} : { volumes_motivo: motivo }),
         });
         algumaAjuste = true;
         continue;
@@ -1993,23 +1972,6 @@ export function OpInsumosReservados({ op, podeEstoque, canWrite, podeProducao = 
                           },
                         ]}
                       />
-                    ) : null}
-
-                    {podeEditar &&
-                    escolhidos.length > 0 &&
-                    divergeDoSugerido(escolhidos, volumesDaSugestao(m)) &&
-                    !escolhidos.some((linha) => volDo(m, linha.lote_id)?.faixa === 'partida') ? (
-                      <div className="form-group" style={{ maxWidth: 480, marginTop: '0.35rem' }}>
-                        <label>Motivo da troca</label>
-                        <input
-                          value={motivos[m.id] ?? ''}
-                          disabled={busy}
-                          placeholder="Volume diferente da sugestão"
-                          onChange={(e) =>
-                            setMotivos((prev) => ({ ...prev, [m.id]: e.target.value }))
-                          }
-                        />
-                      </div>
                     ) : null}
                   </div>
                 );

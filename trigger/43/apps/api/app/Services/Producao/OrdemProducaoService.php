@@ -572,16 +572,8 @@ class OrdemProducaoService
         }
         $this->assertQuantidadeInteira($produto, $qtde);
         $volumesMotivo = isset($data['volumes_motivo']) ? trim((string) $data['volumes_motivo']) : '';
-        $produtoLinhaId = $matPendente ? (int) $matPendente->produto_id : $produtoId;
-        if ($volumes !== [] && $produtoLinhaId === (int) $produto->id) {
-            $this->coleta->validarOverride(
-                $empresa,
-                $op,
-                $produto,
-                $necessidadeBobina,
-                $volumes,
-                $volumesMotivo,
-            );
+        if ($volumes !== []) {
+            $this->coleta->assertVolumesInformados($produto, $volumes);
         }
         $override = false;
         if ($volumes !== [] && $produto->controla_lote) {

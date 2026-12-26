@@ -117,14 +117,6 @@ function qtdeCanon(n: number): string {
   return n.toFixed(4);
 }
 
-function lotesIds(ids: Array<number | null | undefined>): number[] {
-  return ids.filter((id): id is number => typeof id === 'number' && id > 0).sort((a, b) => a - b);
-}
-
-function mesmosLotes(a: number[], b: number[]): boolean {
-  return a.length === b.length && a.every((x, i) => x === b[i]);
-}
-
 function volumeInteiro(p: PickRow): boolean {
   const vol = parseQtdeDigitada(p.qtde_volume);
   const q = parseQtdeDigitada(p.qtde);
@@ -226,20 +218,6 @@ function PreviewVolumesEscolha({
   );
 }
 
-function lotesFefo(preview?: OpRetiradaPreview | null): number[] {
-  if (!preview) return [];
-  return lotesIds(preview.volumes.map((v) => v.lote_id));
-}
-
-function lotesMarcadosPicks(picks: PickRow[]): number[] {
-  return lotesIds(picks.filter((p) => parseQtdeDigitada(p.qtde) > 0).map((p) => p.lote_id));
-}
-
-function lotesMarcadosPreview(preview: OpRetiradaPreview): number[] {
-  return lotesIds(
-    preview.volumes.filter((v) => parseQtdeDigitada(v.qtde_retirar) > 0).map((v) => v.lote_id),
-  );
-}
 
 function picksIniciais(op: OrdemProducao): Record<number, PickRow[]> {
   const init: Record<number, PickRow[]> = {};
@@ -290,7 +268,6 @@ export function OpFichaRetirada({ op, mode, onOp, pedido, hideResumo = false, hi
 
   const [picks, setPicks] = useState<Record<number, PickRow[]>>(() => picksIniciais(op));
   const [qtdesUnidade, setQtdesUnidade] = useState<Record<number, string>>(() => qtdesUnidadeIniciais(op));
-  const [motivos, setMotivos] = useState<Record<number, string>>({});
   const [qr, setQr] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -300,14 +277,12 @@ export function OpFichaRetirada({ op, mode, onOp, pedido, hideResumo = false, hi
     materialId: number;
     qtde: string;
     preview: OpRetiradaPreview;
-    fefoLotes: number[];
   } | null>(null);
   const [extra, setExtra] = useState<{
     produtoId: number;
     sku: string;
     qtde: string;
     preview: OpRetiradaPreview;
-    fefoLotes: number[];
   } | null>(null);
 
   useEffect(() => {
@@ -326,10 +301,7 @@ export function OpFichaRetirada({ op, mode, onOp, pedido, hideResumo = false, hi
       const lista = picks[m.id] ?? [];
       const alvo = parseQtdeDigitada(m.qtde_planejada ?? m.retirada?.qtde ?? '0');
       const soma = somaPicks(lista);
-      const override = Boolean(
-        modoRetirada(m) === 'volume' && m.retirada && !mesmosLotes(lotesFefo(m.retirada), lotesMarcadosPicks(lista)),
-      );
-      return { m, lista, alvo, soma, override };
+      return { m, lista, alvo, soma };
     });
   }, [pendentes, picks]);
 
@@ -451,10 +423,6 @@ export function OpFichaRetirada({ op, mode, onOp, pedido, hideResumo = false, hi
       if (modoRetirada(r.m) === 'volume') {
         const usar = r.lista.filter((p) => parseQtdeDigitada(p.qtde) > 0);
         if (usar.length === 0) continue;
-        if (r.override && (motivos[r.m.id] ?? '').trim().length < 3) {
-          setErr(`Informe o motivo (mínimo 3 caracteres) para o volume fora da sugestão em ${r.m.produto?.codigo}.`);
-          return;
-        }
         const volsPreview = (r.m.retirada?.volumes ?? []).concat(r.m.retirada?.candidatos ?? []);
         if (
           faltaCoberturaVolumes(
@@ -475,7 +443,6 @@ export function OpFichaRetirada({ op, mode, onOp, pedido, hideResumo = false, hi
           material_id: r.m.id,
           qtde: qtdeCanon(r.soma),
           volumes: usar.map((p) => ({ lote_id: p.lote_id, qtde: qtdeCanon(parseQtdeDigitada(p.qtde)) })),
-          volumes_motivo: r.override ? motivos[r.m.id]?.trim() : undefined,
         });
       } else {
         const qtdeU = parseQtdeDigitada(qtdesUnidade[r.m.id] ?? String(r.alvo));
@@ -498,7 +465,6 @@ export function OpFichaRetirada({ op, mode, onOp, pedido, hideResumo = false, hi
         linhas,
       });
       aplicar(res.data);
-      setMotivos({});
       setMsg('Saiu do estoque. Entregue na produção ou, se rasgou, pegue de novo.');
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Falha ao confirmar a retirada.');
@@ -607,7 +573,6 @@ export function OpFichaRetirada({ op, mode, onOp, pedido, hideResumo = false, hi
         materialId: material.id,
         qtde,
         preview: porVolume ? previewComVolumesInteiros(res.data) : res.data,
-        fefoLotes: lotesFefo(res.data),
       });
       setMsg(
         porVolume
@@ -637,12 +602,6 @@ export function OpFichaRetirada({ op, mode, onOp, pedido, hideResumo = false, hi
     }
     const somaVol = somaPreviewMarcados(repo.preview);
     const qtde = porVolume ? qtdeCanon(somaVol) : repo.qtde;
-    const override = porVolume && !mesmosLotes(repo.fefoLotes, lotesMarcadosPreview(repo.preview));
-    const motivo = motivos[-repo.materialId] ?? '';
-    if (override && motivo.trim().length < 3) {
-      setErr('Informe o motivo da troca de volume na reposição.');
-      return;
-    }
     setBusy(true);
     setErr(null);
     setMsg(null);
@@ -654,7 +613,6 @@ export function OpFichaRetirada({ op, mode, onOp, pedido, hideResumo = false, hi
             qtde,
             complementar: true,
             volumes: vols.length > 0 ? vols : undefined,
-            volumes_motivo: override ? motivo.trim() : undefined,
           },
         ],
       });
@@ -688,7 +646,6 @@ export function OpFichaRetirada({ op, mode, onOp, pedido, hideResumo = false, hi
         sku: `SKU #${produtoId}`,
         qtde,
         preview: porVolume ? previewComVolumesInteiros(res.data) : res.data,
-        fefoLotes: lotesFefo(res.data),
       });
       setMsg(`Extra pedido pela OP · ${formatDecimalBr(parseQtdeDigitada(qtde), 4)}. Confirme o físico.`);
     } catch (e) {
@@ -712,11 +669,6 @@ export function OpFichaRetirada({ op, mode, onOp, pedido, hideResumo = false, hi
     }
     const somaVol = somaPreviewMarcados(extra.preview);
     const qtde = porVolume ? qtdeCanon(somaVol) : extra.qtde;
-    const override = porVolume && !mesmosLotes(extra.fefoLotes, lotesMarcadosPreview(extra.preview));
-    if (override && (motivos[-extra.produtoId] ?? '').trim().length < 3) {
-      setErr('Informe o motivo da troca de volume no extra.');
-      return;
-    }
     setBusy(true);
     setErr(null);
     setMsg(null);
@@ -727,7 +679,6 @@ export function OpFichaRetirada({ op, mode, onOp, pedido, hideResumo = false, hi
             produto_id: extra.produtoId,
             qtde,
             volumes: vols.length > 0 ? vols : undefined,
-            volumes_motivo: override ? (motivos[-extra.produtoId] ?? '').trim() : undefined,
           },
         ],
       });
@@ -1047,17 +998,6 @@ export function OpFichaRetirada({ op, mode, onOp, pedido, hideResumo = false, hi
                       </ul>
                     </details>
                   ) : null}
-                  {r.override ? (
-                    <div className="form-group" style={{ marginTop: '0.65rem', maxWidth: 420 }}>
-                      <label>Motivo da troca de volume</label>
-                      <input
-                        value={motivos[r.m.id] ?? ''}
-                        onChange={(e) => setMotivos((prev) => ({ ...prev, [r.m.id]: e.target.value }))}
-                        disabled={busy}
-                        placeholder="Ex.: rasgo no rolo sugerido, já na máquina"
-                      />
-                    </div>
-                  ) : null}
                 </>
               ) : (
                 <div className="form-group op-pick-un">
@@ -1245,17 +1185,6 @@ export function OpFichaRetirada({ op, mode, onOp, pedido, hideResumo = false, hi
                     })()}
                     onChange={(preview) => setRepo({ ...repo, preview })}
                   />
-                  {!mesmosLotes(repo.fefoLotes, lotesMarcadosPreview(repo.preview)) ? (
-                    <div className="form-group" style={{ marginTop: '0.65rem', maxWidth: 420 }}>
-                      <label>Motivo da troca de volume</label>
-                      <input
-                        value={motivos[-repo.materialId] ?? ''}
-                        onChange={(e) => setMotivos((prev) => ({ ...prev, [-repo.materialId]: e.target.value }))}
-                        disabled={busy}
-                        placeholder="Ex.: rasgo no rolo sugerido"
-                      />
-                    </div>
-                  ) : null}
                 </>
               ) : (
                 <p className="muted">
@@ -1314,17 +1243,6 @@ export function OpFichaRetirada({ op, mode, onOp, pedido, hideResumo = false, hi
                 })()}
                 onChange={(preview) => setExtra({ ...extra, preview })}
               />
-              {!mesmosLotes(extra.fefoLotes, lotesMarcadosPreview(extra.preview)) ? (
-                <div className="form-group" style={{ marginTop: '0.65rem', maxWidth: 420 }}>
-                  <label>Motivo da troca de volume</label>
-                  <input
-                    value={motivos[-extra.produtoId] ?? ''}
-                    onChange={(e) => setMotivos((prev) => ({ ...prev, [-extra.produtoId]: e.target.value }))}
-                    disabled={busy}
-                    placeholder="Ex.: rasgo no rolo sugerido"
-                  />
-                </div>
-              ) : null}
             </>
           ) : (
             <p className="muted">

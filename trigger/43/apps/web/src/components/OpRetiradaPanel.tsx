@@ -23,7 +23,6 @@ export type OpRetiradaConfirmacao = {
   qtde: string;
   complementar?: boolean;
   volumes?: Array<{ lote_id: number; qtde: string }>;
-  volumes_motivo?: string;
 };
 
 type PickRow = {
@@ -78,18 +77,6 @@ function somaPicks(picks: PickRow[]): number {
   return picks.reduce((acc, p) => acc + parseQtdeDigitada(p.qtde), 0);
 }
 
-function mesmaAlocacao(preview: OpRetiradaPreview, picks: PickRow[]): boolean {
-  const a = preview.volumes
-    .filter((v) => v.lote_id && parseQtdeDigitada(v.qtde_retirar) > 0)
-    .map((v) => `${v.lote_id}:${Number(v.qtde_retirar).toFixed(4)}`)
-    .sort();
-  const b = picks
-    .filter((p) => parseQtdeDigitada(p.qtde) > 0)
-    .map((p) => `${p.lote_id}:${parseQtdeDigitada(p.qtde).toFixed(4)}`)
-    .sort();
-  return a.length === b.length && a.every((x, i) => x === b[i]);
-}
-
 type Props = {
   titulo: string;
   linhas: OpRetiradaLinhaDraft[];
@@ -106,7 +93,6 @@ export function OpRetiradaPanel({ titulo, linhas, busy, onCancel, onConfirm }: P
     }
     return init;
   });
-  const [motivos, setMotivos] = useState<Record<string, string>>({});
   const [localErr, setLocalErr] = useState<string | null>(null);
 
   const resumo = useMemo(() => {
@@ -114,9 +100,7 @@ export function OpRetiradaPanel({ titulo, linhas, busy, onCancel, onConfirm }: P
       const picks = picksPorLinha[linha.key] ?? [];
       const alvo = parseQtdeDigitada(linha.qtde);
       const soma = somaPicks(picks);
-      const override =
-        linha.preview.controla_lote && !mesmaAlocacao(linha.preview, picks);
-      return { linha, picks, alvo, soma, override, ok: Math.abs(soma - alvo) < 1e-6 };
+      return { linha, picks, alvo, soma, ok: Math.abs(soma - alvo) < 1e-6 };
     });
   }, [linhas, picksPorLinha]);
 
@@ -153,12 +137,6 @@ export function OpRetiradaPanel({ titulo, linhas, busy, onCancel, onConfirm }: P
           );
           return;
         }
-        if (r.override && (motivos[r.linha.key] ?? '').trim().length < 3) {
-          setLocalErr(
-            `Informe o motivo (mínimo 3 caracteres) para trocar o volume sugerido em ${r.linha.label}.`,
-          );
-          return;
-        }
       }
     }
     setLocalErr(null);
@@ -176,7 +154,6 @@ export function OpRetiradaPanel({ titulo, linhas, busy, onCancel, onConfirm }: P
           qtde: r.linha.qtde,
           complementar: r.linha.complementar,
           volumes,
-          volumes_motivo: r.override ? motivos[r.linha.key]?.trim() : undefined,
         };
       }),
     );
@@ -320,20 +297,6 @@ export function OpRetiradaPanel({ titulo, linhas, busy, onCancel, onConfirm }: P
                     ))}
                   </ul>
                 </details>
-              ) : null}
-              {r.override ? (
-                <div className="form-group" style={{ marginTop: '0.75rem' }}>
-                  <label>Motivo da troca de volume</label>
-                  <input
-                    value={motivos[r.linha.key] ?? ''}
-                    onChange={(e) =>
-                      setMotivos((prev) => ({ ...prev, [r.linha.key]: e.target.value }))
-                    }
-                    placeholder="Ex.: rolo já na máquina, largura, rasgo"
-                    disabled={busy}
-                    aria-label={`Motivo da troca em ${r.linha.label}`}
-                  />
-                </div>
               ) : null}
             </>
           ) : (

@@ -862,7 +862,7 @@ class ProducaoColetaDirigidaTest extends TestCase
             ->value('qtde'));
     }
 
-    public function test_override_sem_motivo_recusado_e_com_motivo_grava_outro_volume(): void
+    public function test_override_sem_motivo_grava_outro_volume(): void
     {
         Sanctum::actingAs($this->user);
 
@@ -870,7 +870,7 @@ class ProducaoColetaDirigidaTest extends TestCase
         $this->matPapel->qtde_planejada = '80.0000';
         $this->matPapel->save();
 
-        $fail = $this->withHeaders($this->h())->postJson(
+        $ok = $this->withHeaders($this->h())->postJson(
             "/api/v1/ordens-producao/{$this->op->id}/requisitar",
             [
                 'material_id' => $this->matPapel->id,
@@ -880,9 +880,31 @@ class ProducaoColetaDirigidaTest extends TestCase
                 ],
             ]
         );
-        $fail->assertStatus(422);
-        $this->assertArrayHasKey('volumes_motivo', $fail->json('errors'));
-        $this->assertSame('80.0000', (string) $this->loteSemValidade->fresh()->qtde);
+        $ok->assertOk();
+        $this->assertSame('0.0000', (string) $this->loteSemValidade->fresh()->qtde);
+        $this->assertSame('100.0000', (string) $this->loteVencido->fresh()->qtde);
+
+        $mov = EstoqueMovimento::query()
+            ->where('ordem_producao_id', $this->op->id)
+            ->where('tipo', EstoqueMovimento::TIPO_SAIDA_PRODUCAO)
+            ->first();
+        $this->assertNotNull($mov);
+        $this->assertStringContainsString('Saída para ', (string) $mov->observacao);
+        $this->assertStringNotContainsString('Volume fora da sugestão FEFO', (string) $mov->observacao);
+        $this->assertTrue(
+            EstoqueMovimentoItem::query()
+                ->where('movimento_id', $mov->id)
+                ->where('lote_id', $this->loteSemValidade->id)
+                ->exists()
+        );
+    }
+
+    public function test_override_com_motivo_opcional_grava_observacao(): void
+    {
+        Sanctum::actingAs($this->user);
+
+        $this->matPapel->qtde_planejada = '80.0000';
+        $this->matPapel->save();
 
         $ok = $this->withHeaders($this->h())->postJson(
             "/api/v1/ordens-producao/{$this->op->id}/requisitar",
@@ -896,8 +918,6 @@ class ProducaoColetaDirigidaTest extends TestCase
             ]
         );
         $ok->assertOk();
-        $this->assertSame('0.0000', (string) $this->loteSemValidade->fresh()->qtde);
-        $this->assertSame('100.0000', (string) $this->loteVencido->fresh()->qtde);
 
         $mov = EstoqueMovimento::query()
             ->where('ordem_producao_id', $this->op->id)
@@ -905,12 +925,6 @@ class ProducaoColetaDirigidaTest extends TestCase
             ->first();
         $this->assertNotNull($mov);
         $this->assertStringContainsString('Rolo já na máquina', (string) $mov->observacao);
-        $this->assertTrue(
-            EstoqueMovimentoItem::query()
-                ->where('movimento_id', $mov->id)
-                ->where('lote_id', $this->loteSemValidade->id)
-                ->exists()
-        );
     }
 
     public function test_requisitar_sem_volumes_continua_fefo_compativel(): void
