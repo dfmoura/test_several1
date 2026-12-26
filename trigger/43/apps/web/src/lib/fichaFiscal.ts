@@ -1,4 +1,4 @@
-/** Rótulos da ficha fiscal — leitura do contador; códigos SEFAZ vêm da API. */
+/** Rótulos da ficha fiscal — posição atual do setup; códigos SEFAZ vêm da API. */
 
 export type FichaFiscalEmissaoLinha = {
   finalidade: string;
@@ -25,6 +25,7 @@ export type FichaFiscalEmissaoLinha = {
 export function finalidadeFiscalLabel(finalidade: string | null | undefined): string {
   if (finalidade === 'VENDA_PA') return 'Venda de produção';
   if (finalidade === 'VENDA_REV') return 'Venda de revenda';
+  if (finalidade === 'VENDA_MISTA') return 'Venda mista';
   return finalidade?.trim() || '—';
 }
 

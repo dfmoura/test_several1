@@ -37,7 +37,7 @@ EMP:    regime/CRT vigentes; perfil só ativo com vigência válida
 | **1b** | Emissão regime normal: PIS/COFINS com BC/alíquota; grupo IPI (`cst_ipi`/`c_enq`/`p_ipi`); base legal ICMS se CST 40/41/50; base IBS/CBS exclui ICMS/PIS/COFINS; `cobr`/`pag` coerentes com TIT (sinal+saldo); DANFE ecoa o XML | **Feito** |
 | **1c** | CRT 2 = Simples (CSOSN); seed `aplica_crt` [1,2,4]; checklist VENDA_REV só com item REV; diagnóstico PA/REV; UX finalidade + sugestão PIS pelo regime EMP; espelho de perfis vigentes | **Feito** |
 | **1d** | Checklist aptidão go-live (EMP+perfil+A1+canal); pendências visíveis no PED/FAT; política XML na compra (aviso + confirm); piloto Onda A | **Feito** |
-| **1e** | Ficha fiscal A4 só leitura para o contador (`GET /perfis-fiscais/ficha` + Empresas → Perfil fiscal). Sem menu novo. Fonte = resolver da NF-e | **Feito** |
+| **1e** | Ficha fiscal A4 só leitura da posição atual do setup (`GET /perfis-fiscais/ficha` + Empresas → Perfil fiscal). Sem menu novo. Fonte = resolver da NF-e | **Feito** |
 | **2** | ORC `imposto_pct` consome perfil (ADR própria; motor R1–R20) | Depois — só com ADR do ORC |
 | **2b** | Exceções NCM/grupo na UX (resolver já aceita) | Depois — quando contador pedir 2º enquadramento |
 | **2c** | Alíquota/CFOP por UF ou tipo de destinatário | Depois — ADR própria; sem tabela 4/7/12% inventada |
@@ -143,7 +143,7 @@ Não pular para ST/Difal/matriz UF “porque o concorrente tem”. Não inventar
 
 ## Aceite (Fase 1e)
 
-- [x] `GET /perfis-fiscais/ficha` — foto EMP + resolver PA/REV + NCM + A1 sem PFX  
+- [x] `GET /perfis-fiscais/ficha` — foto EMP + resolver PA/REV + venda mista + NCM + A1 sem PFX  
 - [x] Ficha A4 `/empresas/:id/ficha-fiscal` no padrão das fichas; entrada só em Empresas → Perfil fiscal  
 - [x] Perfis de outro CRT não entram como imposto vigente  
 - [x] Testes `FichaFiscalTest` (resolver, isolamento, permissão, fallback CRT 3)  

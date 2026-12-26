@@ -97,7 +97,12 @@ class FichaFiscalTest extends TestCase
             ->assertJsonPath('data.emitente.crt', 3)
             ->assertJsonPath('data.usa_fallback_defaults', false)
             ->assertJsonPath('data.ibs_cbs.entra_vnf', false)
-            ->assertJsonPath('data.compra.xml_soberano', true);
+            ->assertJsonPath('data.compra.xml_soberano', true)
+            ->assertJsonPath('data.compra.recalcula', false)
+            ->assertJsonPath('data.ncm.venda.efeito', 'Bloqueia NF-e de venda')
+            ->assertJsonPath('data.ncm.cadastro.svc.ncm_exigido', false)
+            ->assertJsonPath('data.limites.0.situacao', 'Não calculados neste setup')
+            ->assertJsonMissingPath('data.veredito');
 
         $emissao = collect($res->json('data.emissao'));
         $paInterna = $emissao->first(
@@ -114,6 +119,15 @@ class FichaFiscalTest extends TestCase
         $this->assertSame('01', $paInterna['cst_pis']);
         $this->assertSame('6102', $revOutra['cfop']);
         $this->assertNull($paInterna['csosn']);
+
+        $this->assertSame('Uma NF-e', $res->json('data.emissao_mista.documento'));
+        $this->assertSame('VENDA DE PRODUCAO E DE MERCADORIA DE TERCEIROS', $res->json('data.emissao_mista.nat_op'));
+        $mistaInterna = collect($res->json('data.emissao_mista.destinos'))->firstWhere('destino', 'mesma_uf');
+        $this->assertSame('VENDA DE PRODUCAO E DE MERCADORIA DE TERCEIROS', $mistaInterna['nat_op']);
+        $cfopsMista = collect($mistaInterna['itens'])->pluck('cfop')->all();
+        $this->assertContains('5101', $cfopsMista);
+        $this->assertContains('5102', $cfopsMista);
+        $this->assertSame([], $mistaInterna['bloqueios']);
 
         foreach ($res->json('data.perfis_emissao') as $perfil) {
             $this->assertContains(3, $perfil['aplica_crt']);
@@ -136,8 +150,9 @@ class FichaFiscalTest extends TestCase
         $comGap = $this->withHeader('X-Empresa-Id', (string) $this->empresa->id)
             ->getJson('/api/v1/perfis-fiscais/ficha')
             ->assertOk();
-        $this->assertFalse($comGap->json('data.veredito.apto'));
+        $this->assertFalse($comGap->json('data.situacao.apto'));
         $this->assertSame(['REV-FICHA-SEM-NCM'], $comGap->json('data.ncm.venda.rev.faltando'));
+        $this->assertStringContainsString('NCM de 8 dígitos', (string) $comGap->json('data.situacao.frase'));
     }
 
     public function test_ficha_lista_sku_sem_ncm_somente_da_emp_do_contexto(): void
@@ -191,7 +206,43 @@ class FichaFiscalTest extends TestCase
         $this->assertSame(['REV-SEM-NCM'], $res->json('data.ncm.venda.rev.faltando'));
         $this->assertSame(1, $res->json('data.ncm.venda.pa.com_ncm'));
         $this->assertNotContains('REV-OUTRA-EMP', $res->json('data.ncm.venda.rev.faltando'));
-        $this->assertFalse($res->json('data.veredito.apto'));
+        $this->assertFalse($res->json('data.situacao.apto'));
+    }
+
+    public function test_ficha_svc_sem_ncm_nao_conta_como_gap_e_fac_fica_no_cadastro(): void
+    {
+        Sanctum::actingAs($this->admin);
+
+        Produto::query()->create([
+            'empresa_id' => $this->empresa->id,
+            'codigo' => 'SVC-FICHA',
+            'familia' => 'SVC',
+            'descricao_fiscal' => 'SERVICO',
+            'unidade_comercial' => 'UN',
+            'ncm' => null,
+            'situacao' => 'ATIVO',
+        ]);
+        Produto::query()->create([
+            'empresa_id' => $this->empresa->id,
+            'codigo' => 'FAC-FICHA',
+            'familia' => 'FAC',
+            'descricao_fiscal' => 'FACA',
+            'unidade_comercial' => 'UN',
+            'ncm' => null,
+            'situacao' => 'ATIVO',
+        ]);
+
+        $res = $this->withHeader('X-Empresa-Id', (string) $this->empresa->id)
+            ->getJson('/api/v1/perfis-fiscais/ficha')
+            ->assertOk();
+
+        $this->assertSame(1, $res->json('data.ncm.cadastro.svc.ativos'));
+        $this->assertSame(0, $res->json('data.ncm.cadastro.svc.faltando_total'));
+        $this->assertFalse($res->json('data.ncm.cadastro.svc.ncm_exigido'));
+        $this->assertSame(1, $res->json('data.ncm.cadastro.fac.faltando_total'));
+        $this->assertSame(['FAC-FICHA'], $res->json('data.ncm.cadastro.fac.faltando'));
+        $this->assertSame(0, $res->json('data.ncm.venda.pa.faltando_total'));
+        $this->assertSame(0, $res->json('data.ncm.venda.rev.faltando_total'));
     }
 
     public function test_ficha_crt3_sem_perfil_marca_fallback_e_nao_apto(): void
@@ -202,7 +253,7 @@ class FichaFiscalTest extends TestCase
             ->getJson('/api/v1/perfis-fiscais/ficha')
             ->assertOk()
             ->assertJsonPath('data.usa_fallback_defaults', true)
-            ->assertJsonPath('data.veredito.apto', false)
+            ->assertJsonPath('data.situacao.apto', false)
             ->assertJsonPath('data.diagnostico.exige_perfil', true);
     }
 

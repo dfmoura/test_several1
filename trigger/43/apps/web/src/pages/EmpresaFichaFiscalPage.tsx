@@ -60,7 +60,7 @@ export function EmpresaFichaFiscalPage() {
 
   useEffect(() => {
     if (!ficha) return;
-    document.title = `Ficha fiscal ${ficha.emitente.codigo} · ${ficha.emitente.razao_social}`;
+    document.title = `Setup fiscal ${ficha.emitente.codigo} · ${ficha.emitente.razao_social}`;
     return () => {
       document.title = brandDocumentTitle();
     };

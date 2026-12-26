@@ -8,9 +8,10 @@ import {
 } from '../src/lib/fichaFiscal.ts';
 
 describe('fichaFiscal', () => {
-  it('traduz finalidade e destino para o contador', () => {
+  it('traduz finalidade e destino para leitura do setup', () => {
     assert.equal(finalidadeFiscalLabel('VENDA_PA'), 'Venda de produção');
     assert.equal(finalidadeFiscalLabel('VENDA_REV'), 'Venda de revenda');
+    assert.equal(finalidadeFiscalLabel('VENDA_MISTA'), 'Venda mista');
     assert.equal(destinoFiscalLabel('mesma_uf', 'MG'), 'Mesma UF (MG)');
     assert.equal(destinoFiscalLabel('outra_uf', 'SP'), 'Outra UF (ex.: SP)');
   });

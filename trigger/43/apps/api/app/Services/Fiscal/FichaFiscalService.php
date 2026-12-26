@@ -13,7 +13,7 @@ use Illuminate\Support\Carbon;
 /**
  * Foto só leitura do cadastro e da configuração fiscal da EMP.
  * Fonte da NF-e: PerfilFiscalResolver. Não inventa alíquota.
- * ADR_PERFIL_FISCAL_OPERACAO — ficha para o contador.
+ * ADR_PERFIL_FISCAL_OPERACAO — posição atual do setup fiscal da EMP.
  */
 final class FichaFiscalService
 {
@@ -76,9 +76,9 @@ final class FichaFiscalService
 
         return [
             'gerado_em' => now('America/Sao_Paulo')->toIso8601String(),
-            'veredito' => [
+            'situacao' => [
                 'apto' => $apto,
-                'frase' => $this->fraseVeredito($apto, $aptoGoLive, $aptoRegime, $usaFallback, $ncmVendaOk, $crt),
+                'frase' => $this->fraseSituacao($apto, $aptoGoLive, $aptoRegime, $usaFallback, $ncmVendaOk, $crt),
             ],
             'emitente' => $this->emitente($empresa),
             'diagnostico' => $painel['diagnostico'],
@@ -89,6 +89,7 @@ final class FichaFiscalService
             )),
             'nota_mista' => FiscalSaidaDefaults::NATUREZA_MISTA,
             'emissao' => $emissao,
+            'emissao_mista' => $this->emissaoMista($emissao, $exigePerfil),
             'usa_fallback_defaults' => $usaFallback,
             'perfis_emissao' => $perfisEmissao,
             'perfis_outros_enquadramentos' => $perfisOutros,
@@ -111,17 +112,22 @@ final class FichaFiscalService
             'ncm' => $ncm,
             'compra' => [
                 'xml_soberano' => true,
-                'nota' => 'Na compra o ERP copia o XML. Não recalcula ICMS, PIS, COFINS nem IPI da entrada.',
+                'fonte_imposto' => 'XML da NF-e do fornecedor',
+                'recalcula' => false,
+                'espelho' => 'O espelho fiscal nasce ao receber a OC com XML (upload na OC ou Caixa de NF-e).',
+                'sem_xml' => 'Sem XML, estoque e títulos seguem; o livro fiscal da compra fica incompleto.',
+                'perfil_venda' => 'O perfil de venda da EMP não altera imposto de entrada.',
+                'nota' => 'Posição atual: a compra copia o XML. O ERP não recalcula ICMS, PIS, COFINS nem IPI da entrada.',
             ],
-            'fora_desta_ficha' => [
-                'ICMS-ST, DIFAL e FCP — exigem parecer e ADR próprios.',
-                'Alíquota ou CFOP por UF ou tipo de destinatário.',
-                'Imposto percentual do orçamento (ainda desligado da SEFAZ).',
-                'SPED e obrigações acessórias.',
-                'IBS/CBS do Simples Nacional.',
-                'Recálculo do XML de compra.',
+            'limites' => [
+                ['item' => 'ICMS-ST, DIFAL e FCP', 'situacao' => 'Não calculados neste setup'],
+                ['item' => 'CFOP ou alíquota por UF / destinatário', 'situacao' => 'Sem matriz; só mesma UF e outra UF'],
+                ['item' => 'Imposto percentual do orçamento', 'situacao' => 'Valor comercial; desligado da SEFAZ'],
+                ['item' => 'SPED e obrigações acessórias', 'situacao' => 'Não gerados por este setup'],
+                ['item' => 'IBS/CBS do Simples Nacional', 'situacao' => 'Fora deste recorte'],
+                ['item' => 'Recálculo do XML de compra', 'situacao' => 'Não ocorre; o XML permanece soberano'],
             ],
-            'leitura' => 'Na emissão, CFOP, CST/CSOSN e alíquotas saem do perfil da operação. A ficha do SKU guarda NCM e classificação; sem perfil, o motor só usa fallback de Simples.',
+            'leitura' => 'Na emissão, CFOP, CST/CSOSN e alíquotas saem do perfil da operação. O SKU guarda NCM. Sem perfil de regime normal, o motor só usa fallback de Simples e a emissão CRT 3 permanece bloqueada.',
         ];
     }
 
@@ -171,6 +177,50 @@ final class FichaFiscalService
         }
 
         return $out;
+    }
+
+    /**
+     * Posição atual da venda mista: uma NF-e, CFOP/imposto no item, natOp do conjunto.
+     * Usa as mesmas linhas do resolver já expostas em `emissao`.
+     *
+     * @param  list<array<string, mixed>>  $emissao
+     * @return array<string, mixed>
+     */
+    private function emissaoMista(array $emissao, bool $exigePerfil): array
+    {
+        $porDestino = [];
+        foreach ($emissao as $linha) {
+            $porDestino[$linha['destino']][] = $linha;
+        }
+
+        $destinos = [];
+        foreach (['mesma_uf', 'outra_uf'] as $destino) {
+            $itens = $porDestino[$destino] ?? [];
+            $familias = array_map(fn (array $l) => (string) ($l['familia'] ?? ''), $itens);
+            $fallback = (string) (($itens[0]['nat_op'] ?? '') ?: '');
+            $rev = collect($itens)->first(fn (array $l) => ($l['finalidade'] ?? '') === OperacaoFiscal::FINALIDADE_VENDA_REV);
+            $pa = collect($itens)->first(fn (array $l) => ($l['finalidade'] ?? '') === OperacaoFiscal::FINALIDADE_VENDA_PA);
+            $revSemPerfil = $exigePerfil && (($rev['fonte'] ?? '') !== 'perfil');
+            $paSemPerfil = $exigePerfil && (($pa['fonte'] ?? '') !== 'perfil');
+
+            $destinos[] = [
+                'destino' => $destino,
+                'uf_destino' => (string) (($itens[0]['uf_destino'] ?? '') ?: ''),
+                'nat_op' => FiscalSaidaDefaults::naturezaDoConjunto($familias, $fallback),
+                'itens' => $itens,
+                'bloqueios' => array_values(array_filter([
+                    $paSemPerfil ? 'Perfil VENDA_PA incompleto — CRT 3 não emite.' : null,
+                    $revSemPerfil ? 'Perfil VENDA_REV incompleto — item de revenda bloqueia a NF-e mista.' : null,
+                ])),
+            ];
+        }
+
+        return [
+            'documento' => 'Uma NF-e',
+            'nat_op' => FiscalSaidaDefaults::NATUREZA_MISTA,
+            'regra' => 'Pedido com produção e revenda sai em uma NF-e. CFOP e impostos ficam no item, cada um com o perfil da família. A natureza do cabeçalho descreve o conjunto. SKU PA ou REV sem NCM de 8 dígitos bloqueia esse item.',
+            'destinos' => $destinos,
+        ];
     }
 
     /**
@@ -240,18 +290,20 @@ final class FichaFiscalService
     private function coberturaNcm(Empresa $empresa): array
     {
         $grupos = [
-            'pa' => ['rotulo' => 'Produção (PA)', 'venda' => true],
-            'rev' => ['rotulo' => 'Revenda (REV)', 'venda' => true],
-            'mp' => ['rotulo' => 'Matéria-prima (MP)', 'venda' => false],
-            'emb' => ['rotulo' => 'Embalagem (EMB)', 'venda' => false],
-            'muc' => ['rotulo' => 'Uso e consumo (MUC)', 'venda' => false],
-            'svc' => ['rotulo' => 'Serviço (SVC)', 'venda' => false],
+            'pa' => ['rotulo' => 'Produção (PA)', 'venda' => true, 'ncm_exigido' => true],
+            'rev' => ['rotulo' => 'Revenda (REV)', 'venda' => true, 'ncm_exigido' => true],
+            'mp' => ['rotulo' => 'Matéria-prima (MP)', 'venda' => false, 'ncm_exigido' => true],
+            'emb' => ['rotulo' => 'Embalagem (EMB)', 'venda' => false, 'ncm_exigido' => true],
+            'muc' => ['rotulo' => 'Uso e consumo (MUC)', 'venda' => false, 'ncm_exigido' => true],
+            'fac' => ['rotulo' => 'Ferramental (FAC)', 'venda' => false, 'ncm_exigido' => true],
+            'svc' => ['rotulo' => 'Serviço (SVC)', 'venda' => false, 'ncm_exigido' => false],
         ];
 
         $acc = [];
         foreach ($grupos as $key => $meta) {
             $acc[$key] = [
                 'rotulo' => $meta['rotulo'],
+                'ncm_exigido' => (bool) ($meta['ncm_exigido'] ?? true),
                 'ativos' => 0,
                 'com_ncm' => 0,
                 'faltando_total' => 0,
@@ -277,6 +329,9 @@ final class FichaFiscalService
 
                 continue;
             }
+            if (! $acc[$grupo]['ncm_exigido']) {
+                continue;
+            }
             $acc[$grupo]['faltando_total']++;
             if (count($acc[$grupo]['faltando']) < self::NCM_FALTANDO_LIMITE) {
                 $acc[$grupo]['faltando'][] = (string) $produto->codigo;
@@ -287,14 +342,17 @@ final class FichaFiscalService
             'venda' => [
                 'pa' => $acc['pa'],
                 'rev' => $acc['rev'],
-                'nota' => 'PA e REV na NF-e exigem NCM de 8 dígitos. Sem isso a emissão bloqueia.',
+                'nota' => 'Famílias PA e REV vão na NF-e de venda. SKU sem NCM de 8 dígitos bloqueia a emissão desse item.',
+                'efeito' => 'Bloqueia NF-e de venda',
             ],
             'cadastro' => [
                 'mp' => $acc['mp'],
                 'emb' => $acc['emb'],
                 'muc' => $acc['muc'],
+                'fac' => $acc['fac'],
                 'svc' => $acc['svc'],
-                'nota' => 'MP, EMB e MUC pesam na compra e no estoque. Serviço segue NFS-e.',
+                'nota' => 'MP, EMB, MUC e FAC são cadastro de compra, estoque e ferramental. Falta de NCM aqui não bloqueia a NF-e de venda. Serviço (SVC) segue NFS-e e não exige NCM.',
+                'efeito' => 'Não bloqueia NF-e de venda',
             ],
         ];
     }
@@ -336,7 +394,7 @@ final class FichaFiscalService
         ];
     }
 
-    private function fraseVeredito(
+    private function fraseSituacao(
         bool $apto,
         bool $aptoGoLive,
         bool $aptoRegime,
@@ -344,17 +402,21 @@ final class FichaFiscalService
         bool $ncmVendaOk,
         int $crt,
     ): string {
+        $partes = [];
         if ($usaFallback || ! $aptoRegime) {
-            return 'Regime normal ainda sem perfil completo. A emissão CRT 3 não usa alíquota inventada; configure com o parecer do contador.';
+            $partes[] = 'Regime normal ainda sem perfil completo. A emissão CRT 3 permanece bloqueada até o perfil ser gravado.';
         }
         if (! $aptoGoLive) {
-            return 'Há pendências obrigatórias de aptidão. Conferir a lista abaixo antes de emitir.';
+            $partes[] = 'Há pendências obrigatórias de aptidão.';
         }
         if (! $ncmVendaOk) {
-            return 'Perfil e emitente aptos. Há SKU PA/REV sem NCM de 8 dígitos — a NF-e desses itens fica bloqueada.';
+            $partes[] = 'Há SKU PA/REV sem NCM de 8 dígitos — a NF-e desses itens fica bloqueada.';
+        }
+        if ($partes !== []) {
+            return implode(' ', $partes);
         }
         if ($apto) {
-            return 'Cadastro e configuração fiscal aptos para o CRT '.$crt.'. A NF-e usa o perfil desta ficha.';
+            return 'Setup fiscal apto para o CRT '.$crt.'. A NF-e usa o perfil vigente desta EMP.';
         }
 
         return 'Conferir cadastro fiscal, perfil e certificado antes de emitir.';

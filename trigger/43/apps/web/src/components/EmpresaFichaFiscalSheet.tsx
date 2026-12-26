@@ -60,6 +60,7 @@ function Section({
 
 export type FichaFiscalNcmGrupo = {
   rotulo: string;
+  ncm_exigido: boolean;
   ativos: number;
   com_ncm: number;
   faltando_total: number;
@@ -68,7 +69,7 @@ export type FichaFiscalNcmGrupo = {
 
 export type FichaFiscalSnapshot = {
   gerado_em: string;
-  veredito: { apto: boolean; frase: string };
+  situacao: { apto: boolean; frase: string };
   emitente: {
     id: number;
     codigo: string;
@@ -121,6 +122,18 @@ export type FichaFiscalSnapshot = {
   }>;
   nota_mista: string;
   emissao: FichaFiscalEmissaoLinha[];
+  emissao_mista: {
+    documento: string;
+    nat_op: string;
+    regra: string;
+    destinos: Array<{
+      destino: string;
+      uf_destino: string;
+      nat_op: string;
+      itens: FichaFiscalEmissaoLinha[];
+      bloqueios: string[];
+    }>;
+  };
   usa_fallback_defaults: boolean;
   perfis_emissao: Array<{
     id: number;
@@ -163,17 +176,27 @@ export type FichaFiscalSnapshot = {
     nota: string;
   };
   ncm: {
-    venda: { pa: FichaFiscalNcmGrupo; rev: FichaFiscalNcmGrupo; nota: string };
+    venda: { pa: FichaFiscalNcmGrupo; rev: FichaFiscalNcmGrupo; nota: string; efeito: string };
     cadastro: {
       mp: FichaFiscalNcmGrupo;
       emb: FichaFiscalNcmGrupo;
       muc: FichaFiscalNcmGrupo;
+      fac: FichaFiscalNcmGrupo;
       svc: FichaFiscalNcmGrupo;
       nota: string;
+      efeito: string;
     };
   };
-  compra: { xml_soberano: boolean; nota: string };
-  fora_desta_ficha: string[];
+  compra: {
+    xml_soberano: boolean;
+    fonte_imposto: string;
+    recalcula: boolean;
+    espelho: string;
+    sem_xml: string;
+    perfil_venda: string;
+    nota: string;
+  };
+  limites: Array<{ item: string; situacao: string }>;
   leitura: string;
 };
 
@@ -183,8 +206,57 @@ export type EmpresaFichaFiscalSheetProps = {
   emitidoEm: Date;
 };
 
-function ncmLinha(g: FichaFiscalNcmGrupo): string {
-  return `${g.com_ncm} de ${g.ativos} com NCM de 8 dígitos`;
+function ncmFaltando(g: FichaFiscalNcmGrupo, limite = 12): string {
+  if (g.ncm_exigido === false) return 'Não exigido · NFS-e';
+  if (g.faltando_total === 0) return '—';
+  const lista = g.faltando.slice(0, limite).join(', ');
+  const extra = g.faltando_total > Math.min(g.faltando.length, limite)
+    ? ` · +${g.faltando_total - Math.min(g.faltando.length, limite)}`
+    : '';
+  return `${g.faltando_total} · ${lista}${extra}`;
+}
+
+function NcmTabela({
+  grupos,
+}: {
+  grupos: FichaFiscalNcmGrupo[];
+}) {
+  return (
+    <table className="ficha-table">
+      <thead>
+        <tr>
+          <th>Família</th>
+          <th>SKUs ativos</th>
+          <th>Com NCM válido</th>
+          <th>Sem NCM de 8 dígitos</th>
+        </tr>
+      </thead>
+      <tbody>
+        {grupos.map((g) => (
+          <tr key={g.rotulo}>
+            <td>{g.rotulo}</td>
+            <td>{g.ativos}</td>
+            <td>{g.com_ncm}</td>
+            <td>{ncmFaltando(g)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+function impostosEmissao(linha: FichaFiscalEmissaoLinha): string {
+  const icms = linha.csosn
+    ? `CSOSN ${linha.csosn}`
+    : linha.cst_icms
+      ? `CST ${linha.cst_icms} ${formatPercent(linha.p_icms)}`
+      : '—';
+  const pis = `PIS ${dash(linha.cst_pis)} ${formatPercent(linha.p_pis)}`;
+  const cofins = `COFINS ${dash(linha.cst_cofins)} ${formatPercent(linha.p_cofins)}`;
+  const ipi = linha.cst_ipi
+    ? `IPI ${linha.cst_ipi}${linha.c_enq ? `/${linha.c_enq}` : ''} ${formatPercent(linha.p_ipi)}`
+    : '';
+  return [icms, pis, cofins, ipi].filter(Boolean).join(' · ');
 }
 
 function impostosLinha(p: EmpresaFichaFiscalSheetProps['ficha']['perfis_emissao'][number]): string {
@@ -216,7 +288,7 @@ export function EmpresaFichaFiscalSheet({
           <img src={BRAND.licensee.logo} alt={BRAND.licensee.logoAlt} className="ficha-logo" />
           <div>
             <strong className="ficha-org">{e.razao_social}</strong>
-            <span className="ficha-doc-label">Ficha fiscal · cadastro e impostos da EMP</span>
+            <span className="ficha-doc-label">Posição atual · setup fiscal da EMP</span>
           </div>
         </div>
         <div className="ficha-masthead-id">
@@ -231,8 +303,8 @@ export function EmpresaFichaFiscalSheet({
           {e.nome_fantasia ? <p className="ficha-fantasia">{e.nome_fantasia}</p> : null}
         </div>
         <div className="ficha-title-meta">
-          <span className={`ficha-chip ${ficha.veredito.apto ? 'ficha-chip-papel' : 'ficha-chip-urgente'}`}>
-            {ficha.veredito.apto ? 'Apto' : 'Pendente'}
+          <span className={`ficha-chip ${ficha.situacao.apto ? 'ficha-chip-papel' : 'ficha-chip-urgente'}`}>
+            {ficha.situacao.apto ? 'Apto' : 'Pendente'}
           </span>
           {e.regime ? <span className="ficha-chip ficha-chip-muted">{regimeFiscalLabel(e.regime)}</span> : null}
           {crt != null ? <span className="ficha-chip ficha-chip-muted">{crtLabel(crt)}</span> : null}
@@ -242,14 +314,9 @@ export function EmpresaFichaFiscalSheet({
       <div className="ficha-kv-strip">
         <Kv label="CNPJ" value={formatCnpj(e.cnpj) || '—'} />
         <Kv label="IE" value={dash(e.ie)} />
-        <Kv label="Foto" value={formatDateTime(ficha.gerado_em)} />
+        <Kv label="Posição em" value={formatDateTime(ficha.gerado_em)} />
       </div>
-
-      <Section title="Veredito para o contador">
-        <p className="ficha-inline-list">{ficha.veredito.frase}</p>
-        <p className="ficha-note">{ficha.diagnostico.mensagem}</p>
-        <p className="ficha-note">{ficha.leitura}</p>
-      </Section>
+      <p className="ficha-note">{ficha.situacao.frase}</p>
 
       <Section title="Emitente">
         <div className="ficha-kv-grid cols-4">
@@ -278,10 +345,11 @@ export function EmpresaFichaFiscalSheet({
       </Section>
 
       <Section title="O que a NF-e usa agora">
+        <p className="ficha-note">{ficha.leitura}</p>
         {ficha.usa_fallback_defaults ? (
           <p className="ficha-note">
             Regime normal sem perfil completo. A tabela abaixo é fallback do motor — a emissão CRT 3
-            permanece bloqueada até o parecer.
+            permanece bloqueada até o perfil ser gravado.
           </p>
         ) : null}
         <table className="ficha-table">
@@ -313,16 +381,7 @@ export function EmpresaFichaFiscalSheet({
                 <td>{destinoFiscalLabel(linha.destino, linha.uf_destino)}</td>
                 <td>{dash(linha.cfop)}</td>
                 <td>
-                  {linha.csosn
-                    ? `CSOSN ${linha.csosn}`
-                    : linha.cst_icms
-                      ? `CST ${linha.cst_icms} ${formatPercent(linha.p_icms)}`
-                      : '—'}
-                  {` · PIS ${dash(linha.cst_pis)} ${formatPercent(linha.p_pis)}`}
-                  {` · COFINS ${dash(linha.cst_cofins)} ${formatPercent(linha.p_cofins)}`}
-                  {linha.cst_ipi
-                    ? ` · IPI ${linha.cst_ipi}${linha.c_enq ? `/${linha.c_enq}` : ''} ${formatPercent(linha.p_ipi)}`
-                    : ''}
+                  {impostosEmissao(linha)}
                   {linha.base_legal_icms ? (
                     <span className="ficha-note" style={{ display: 'block', margin: '0.15rem 0 0' }}>
                       Base legal: {linha.base_legal_icms}
@@ -334,11 +393,51 @@ export function EmpresaFichaFiscalSheet({
             ))}
           </tbody>
         </table>
-        <p className="ficha-note">
-          Pedido com produção e revenda: uma NF-e, CFOP no item, natureza do conjunto
-          “{ficha.nota_mista}”.
-          {crt === 4 ? ' MEI (CRT 4): CFOP de venda 5102 na mesma UF e 6102 em outra UF.' : ''}
-        </p>
+        {crt === 4 ? (
+          <p className="ficha-note">MEI (CRT 4): CFOP de venda 5102 na mesma UF e 6102 em outra UF.</p>
+        ) : null}
+      </Section>
+
+      <Section title="Venda mista — produção e revenda">
+        <p className="ficha-note">{ficha.emissao_mista.regra}</p>
+        <div className="ficha-kv-grid cols-2">
+          <Kv label="Documento" value={ficha.emissao_mista.documento} />
+          <Kv label="Natureza do cabeçalho" value={ficha.emissao_mista.nat_op} wide />
+        </div>
+        <table className="ficha-table">
+          <thead>
+            <tr>
+              <th>Destino</th>
+              <th>Item</th>
+              <th>CFOP</th>
+              <th>ICMS / PIS / COFINS / IPI</th>
+              <th>Natureza do cabeçalho</th>
+            </tr>
+          </thead>
+          <tbody>
+            {ficha.emissao_mista.destinos.flatMap((destino) =>
+              destino.itens.map((linha, idx) => (
+                <tr key={`${destino.destino}-${linha.finalidade}`}>
+                  <td>{idx === 0 ? destinoFiscalLabel(destino.destino, destino.uf_destino) : ''}</td>
+                  <td>
+                    {finalidadeFiscalLabel(linha.finalidade)}
+                    <span className="ficha-note" style={{ display: 'block', margin: '0.15rem 0 0' }}>
+                      {fonteEmissaoLabel(linha.fonte, ficha.usa_fallback_defaults)}
+                    </span>
+                  </td>
+                  <td>{dash(linha.cfop)}</td>
+                  <td>{impostosEmissao(linha)}</td>
+                  <td>{idx === 0 ? dash(destino.nat_op) : ''}</td>
+                </tr>
+              )),
+            )}
+          </tbody>
+        </table>
+        {ficha.emissao_mista.destinos.flatMap((d) => d.bloqueios).length > 0 ? (
+          <p className="ficha-note">
+            {[...new Set(ficha.emissao_mista.destinos.flatMap((d) => d.bloqueios))].join(' ')}
+          </p>
+        ) : null}
       </Section>
 
       <Section title="Operações cadastradas">
@@ -403,6 +502,7 @@ export function EmpresaFichaFiscalSheet({
       </Section>
 
       <Section title="Aptidão para emitir">
+        <p className="ficha-note">{ficha.diagnostico.mensagem}</p>
         <table className="ficha-table">
           <thead>
             <tr>
@@ -458,91 +558,60 @@ export function EmpresaFichaFiscalSheet({
         <p className="ficha-note">{ficha.ibs_cbs.nota}</p>
       </Section>
 
-      <Section title="NCM do cadastro de mercadoria">
+      <Section title="NCM na NF-e de venda">
+        <p className="ficha-note">{ficha.ncm.venda.nota}</p>
+        <NcmTabela grupos={[ficha.ncm.venda.pa, ficha.ncm.venda.rev]} />
+      </Section>
+
+      <Section title="NCM no cadastro de compra e estoque">
+        <p className="ficha-note">{ficha.ncm.cadastro.nota}</p>
+        <NcmTabela
+          grupos={[
+            ficha.ncm.cadastro.mp,
+            ficha.ncm.cadastro.emb,
+            ficha.ncm.cadastro.muc,
+            ficha.ncm.cadastro.fac,
+            ficha.ncm.cadastro.svc,
+          ]}
+        />
+      </Section>
+
+      <Section title="Compra — posição atual">
+        <p className="ficha-note">{ficha.compra.nota}</p>
+        <div className="ficha-kv-grid cols-2">
+          <Kv label="Fonte do imposto de entrada" value={ficha.compra.fonte_imposto} wide />
+          <Kv label="ERP recalcula a entrada" value={ficha.compra.recalcula ? 'Sim' : 'Não'} />
+          <Kv label="XML soberano" value={ficha.compra.xml_soberano ? 'Sim' : 'Não'} />
+        </div>
+        <p className="ficha-note">{ficha.compra.espelho}</p>
+        <p className="ficha-note">{ficha.compra.sem_xml}</p>
+        <p className="ficha-note">{ficha.compra.perfil_venda}</p>
+      </Section>
+
+      <Section title="Limites atuais deste setup">
+        <p className="ficha-note">
+          Estes pontos descrevem o que o motor fiscal desta instalação ainda não faz.
+        </p>
         <table className="ficha-table">
           <thead>
             <tr>
-              <th>Família</th>
-              <th>Cobertura</th>
-              <th>Sem NCM de 8 dígitos</th>
+              <th>Item</th>
+              <th>Situação atual</th>
             </tr>
           </thead>
           <tbody>
-            {[ficha.ncm.venda.pa, ficha.ncm.venda.rev].map((g) => (
-              <tr key={g.rotulo}>
-                <td>{g.rotulo}</td>
-                <td>{ncmLinha(g)}</td>
-                <td>
-                  {g.faltando_total === 0
-                    ? '—'
-                    : `${g.faltando.join(', ')}${
-                        g.faltando_total > g.faltando.length
-                          ? ` · +${g.faltando_total - g.faltando.length}`
-                          : ''
-                      }`}
-                </td>
+            {ficha.limites.map((linha) => (
+              <tr key={linha.item}>
+                <td>{linha.item}</td>
+                <td>{linha.situacao}</td>
               </tr>
             ))}
           </tbody>
         </table>
-        <p className="ficha-note">{ficha.ncm.venda.nota}</p>
-        <table className="ficha-table" style={{ marginTop: '0.5rem' }}>
-          <thead>
-            <tr>
-              <th>Cadastro de apoio</th>
-              <th>Cobertura</th>
-              <th>Sem NCM de 8 dígitos</th>
-            </tr>
-          </thead>
-          <tbody>
-            {[
-              ficha.ncm.cadastro.mp,
-              ficha.ncm.cadastro.emb,
-              ficha.ncm.cadastro.muc,
-              ficha.ncm.cadastro.svc,
-            ].map((g) => (
-              <tr key={g.rotulo}>
-                <td>{g.rotulo}</td>
-                <td>{ncmLinha(g)}</td>
-                <td>
-                  {g.faltando_total === 0
-                    ? '—'
-                    : `${g.faltando_total} SKU(s)${
-                        g.faltando.length ? ` · ${g.faltando.slice(0, 8).join(', ')}` : ''
-                      }${g.faltando_total > 8 ? '…' : ''}`}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        <p className="ficha-note">{ficha.ncm.cadastro.nota}</p>
-      </Section>
-
-      <Section title="Compra">
-        <p className="ficha-inline-list">{ficha.compra.nota}</p>
-      </Section>
-
-      <Section title="Fora desta ficha">
-        <ul className="ficha-inline-list" style={{ margin: 0, paddingLeft: '1.1rem' }}>
-          {ficha.fora_desta_ficha.map((item) => (
-            <li key={item}>{item}</li>
-          ))}
-        </ul>
-      </Section>
-
-      <Section title="Ciência do contador">
-        <div className="ficha-kv-grid cols-2">
-          <Kv label="Enquadramento conferido em" value="____ / ____ / ________" />
-          <Kv label="Nome / CRC" value="______________________________" />
-        </div>
-        <p className="ficha-note">
-          O ERP emite o que está no perfil. Alíquota e CST são parecer do contador — esta ficha não
-          grava alteração.
-        </p>
       </Section>
 
       <footer className="ficha-footer">
-        <span>Uso interno · ficha fiscal · emitido por {emitidoPor}</span>
+        <span>Uso interno · posição atual do setup fiscal · emitido por {emitidoPor}</span>
         <TriggerAttribution
           variant="print"
           className="ficha-powered"
