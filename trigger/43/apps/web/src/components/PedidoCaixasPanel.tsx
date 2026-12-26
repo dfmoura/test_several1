@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, type Pedido } from '../lib/api';
 import { InsumoSkuCombobox, type InsumoSkuOpcao } from './InsumoSkuCombobox';
+import { PedidoCaixasConteudoEditor } from './PedidoCaixasConteudoEditor';
 
 type Props = {
   pedido: Pedido;
@@ -71,8 +72,8 @@ export function PedidoCaixasPanel({ pedido, canWrite, onChanged }: Props) {
           <p className="muted" style={{ marginTop: 0 }}>
             Este pedido junta etiqueta sob medida e revenda. Os rolos ficam na ordem de produção.
             A revenda se pega no estoque. As caixas do envio se confirmam aqui, uma vez, cobrindo o
-            pedido inteiro. A nota usa essa quantidade. A caixa sai quando a NF-e fica oficial, pelo
-            custo médio.
+            pedido inteiro. A nota usa essa quantidade. Depois, confira o que vai em cada caixa.
+            A caixa sai quando a NF-e fica oficial, pelo custo médio.
           </p>
         </div>
 
@@ -93,14 +94,14 @@ export function PedidoCaixasPanel({ pedido, canWrite, onChanged }: Props) {
                   : ''}
               </strong>
             </p>
-            <div className="btn-row" style={{ marginBottom: '0.75rem' }}>
-              <Link
-                to={`/pedidos/${pedido.id}/embalagem/etiquetas`}
-                className="btn btn-secondary"
-              >
-                Imprimir etiquetas das caixas
-              </Link>
-            </div>
+            {pedido.caixas_envio_packing ? (
+              <PedidoCaixasConteudoEditor
+                pedidoId={pedido.id}
+                packing={pedido.caixas_envio_packing}
+                canWrite={canWrite}
+                onChanged={onChanged}
+              />
+            ) : null}
           </>
         ) : null}
 

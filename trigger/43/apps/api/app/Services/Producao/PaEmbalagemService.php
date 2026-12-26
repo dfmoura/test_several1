@@ -502,9 +502,15 @@ class PaEmbalagemService
 
         $pedido->loadMissing('itens');
         $envio = app(PedidoCaixaEnvioService::class);
-        $facesEnvio = $envio->faces($empresa, $pedido);
         $misto = (new PedidoCaixasPedido(new CaixaExpedicao()))->ehMisto($pedido);
-        $soRevenda = $facesEnvio !== [] && ! $misto && $this->confirmadasDoPedido($empresa, $pedido)->isEmpty();
+        $temEnvio = $envio->temCaixasEnvio($empresa, $pedido);
+        if ($temEnvio && ! $envio->conteudoConfirmadoAgora($empresa, $pedido) && ! $misto) {
+            throw ValidationException::withMessages([
+                'caixas' => ['Confirme o conteúdo de cada caixa antes de imprimir as etiquetas.'],
+            ]);
+        }
+        $facesEnvio = $envio->faces($empresa, $pedido);
+        $soRevenda = $temEnvio && ! $misto && $this->confirmadasDoPedido($empresa, $pedido)->isEmpty();
 
         $todos = $this->confirmadasDoPedido($empresa, $pedido)
             ->sortBy(fn (PaEmbalagem $e) => [

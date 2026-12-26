@@ -21,6 +21,9 @@ class PedidoCaixaEnvio extends Model
         'sequencia',
         'codigo',
         'origem',
+        'qtde',
+        'unidade',
+        'conteudo',
         'qr_token',
     ];
 
@@ -28,6 +31,8 @@ class PedidoCaixaEnvio extends Model
     {
         return [
             'sequencia' => 'integer',
+            'qtde' => 'decimal:4',
+            'conteudo' => 'array',
         ];
     }
 

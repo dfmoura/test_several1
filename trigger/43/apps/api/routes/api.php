@@ -439,6 +439,7 @@ Route::prefix('v1')->group(function () {
         Route::post('/pedidos/{pedido}/abrir-os', [PedidoController::class, 'abrirOs']);
         Route::post('/pedidos/{pedido}/separar-revenda', [PedidoController::class, 'separarRevenda']);
         Route::post('/pedidos/{pedido}/caixas', [PedidoController::class, 'confirmarCaixasPedido']);
+        Route::post('/pedidos/{pedido}/caixas/conteudo', [PedidoController::class, 'confirmarConteudoCaixas']);
         Route::get('/ordens-producao', [OrdemProducaoController::class, 'index']);
         Route::get('/ordens-producao/apontamentos', [ProducaoApontamentoController::class, 'index']);
         Route::get('/ordens-producao/apontamentos/{ordemProducao}', [ProducaoApontamentoController::class, 'show']);

@@ -165,7 +165,7 @@ Evidência Avery NF 889513: `infAdProd` traz padrões `4x205x1000` e misturas `1
 
 ### F3 — Etiqueta / QR do volume
 
-- Etiqueta interna (face colável): **hierarquia texto → QR** — SKU, descrição, L×C real, `nLote`, NF, data em tipografia legível; QR do volume + HRI do mesmo payload (`VOL:…`, rótulo “Código”) como acessório de confirmação.  
+- Etiqueta interna (face colável): **hierarquia texto → QR** — SKU, descrição (comercial se houver), L×C real quando o volume tem medida, `nLote`, NF, data em tipografia legível; QR do volume + HRI do mesmo payload (`VOL:…`, rótulo “Código”) como acessório de confirmação. SKU de revenda ou outro volume sem L×C não imprime `Dim.` nem `NF` vazios.  
 - **Sem local na face impressa do volume** — localização é volátil (etiqueta primeiro, Guardar depois; local pode mudar). Endereço vive no sistema (`estoque_lotes` ↔ `estoque_enderecos`); amarre via tela unitária ou `/estoque/guardar`.  
 - Rota `/estoque/lotes/:id/etiqueta`.
 - **Impressora canônica (reimpressão + unitária):** Elgin L42 Pro Full · mídia **50 × 40 mm**. Layout HTML/`@page` 50×40 mm (uma página = uma etiqueta); impressão browser (sem DomPDF / ZPL no monólito). No driver: escala 100%, sem “ajustar à página”. Métricas de face (mm do QR por família) em `volumeEtiquetaPrint.ts`.

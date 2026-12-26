@@ -282,22 +282,94 @@ class PedidoMistoCaixasTest extends TestCase
         $this->assertNotNull($linha);
         $this->assertSame(3, $linha['qtde']);
 
+        $ok->assertJsonPath('data.etiquetas_envio.imprimivel', false);
+        $ok->assertJsonPath('data.caixas_envio_packing.confirmado', false);
+        $antes = $this->withHeaders($this->h())
+            ->getJson('/api/v1/pedidos/'.$this->pedido->id.'/embalagem/etiquetas');
+        $antes->assertOk();
+        $this->assertCount(0, $antes->json('data.caixas'));
+
+        $pack = $ok->json('data.caixas_envio_packing');
+        $this->assertIsArray($pack);
+        $payload = [];
+        foreach ($pack['caixas'] as $cx) {
+            $payload[] = [
+                'sequencia' => $cx['sequencia'],
+                'bobina_chaves' => $cx['bobina_chaves'],
+                'revenda' => $cx['revenda'],
+            ];
+        }
+        $conf = $this->withHeaders($this->h())
+            ->postJson('/api/v1/pedidos/'.$this->pedido->id.'/caixas/conteudo', [
+                'caixas' => $payload,
+            ]);
+        $conf->assertOk();
+        $conf->assertJsonPath('data.caixas_envio_packing.confirmado', true);
+        $conf->assertJsonPath('data.etiquetas_envio.imprimivel', true);
+
         $lote = $this->withHeaders($this->h())
             ->getJson('/api/v1/pedidos/'.$this->pedido->id.'/embalagem/etiquetas');
         $lote->assertOk();
         $this->assertCount(3, $lote->json('data.caixas'));
         $this->assertSame('ENVIO', $lote->json('data.caixas.0.familia'));
-        $this->assertSame('MISTA', $lote->json('data.caixas.0.hero'));
         $this->assertTrue((bool) $lote->json('data.caixas.0.mista'));
-        $this->assertNull($lote->json('data.caixas.0.produto'));
         $this->assertNotEmpty($lote->json('data.caixas.0.conteudo_envio'));
+        $this->assertNotSame('MISTA', $lote->json('data.caixas.0.hero'));
+        $tipos = collect($lote->json('data.caixas.0.conteudo_envio'))->pluck('tipo')->all();
+        $this->assertContains('PA', $tipos);
+        $this->assertContains('REVENDA', $tipos);
+        $rev = collect($lote->json('data.caixas.0.conteudo_envio'))->firstWhere('tipo', 'REVENDA');
+        $this->assertSame('REV-MIX-01', $rev['codigo'] ?? null);
+        $this->assertSame('1.3333', $rev['qtde'] ?? null);
         $this->assertStringStartsWith('CX:', (string) $lote->json('data.caixas.0.qr_payload'));
+        $paBobinas = collect($lote->json('data.caixas'))->sum(
+            fn ($cx) => collect($cx['conteudo_envio'] ?? [])
+                ->where('tipo', 'PA')
+                ->sum(fn ($ln) => (int) ($ln['bobinas'] ?? 0))
+        );
+        $this->assertSame(2, $paBobinas);
         foreach ($lote->json('data.faces') as $face) {
             if (($face['tipo'] ?? '') === 'CAIXA') {
                 $this->assertSame('ENVIO', $face['familia'] ?? null);
             }
         }
         $this->assertSame('CX01-CX03', $vol['numeracao']);
+
+        $chaves = collect($pack['bobinas'])->pluck('chave')->all();
+        $this->assertCount(2, $chaves);
+        $itemRev = (int) $this->revenda->id;
+        $custom = $this->withHeaders($this->h())
+            ->postJson('/api/v1/pedidos/'.$this->pedido->id.'/caixas/conteudo', [
+                'caixas' => [
+                    [
+                        'sequencia' => 1,
+                        'bobina_chaves' => [$chaves[0]],
+                        'revenda' => [['pedido_item_id' => $itemRev, 'qtde' => '2.0000']],
+                    ],
+                    [
+                        'sequencia' => 2,
+                        'bobina_chaves' => [$chaves[1]],
+                        'revenda' => [['pedido_item_id' => $itemRev, 'qtde' => '1.0000']],
+                    ],
+                    [
+                        'sequencia' => 3,
+                        'bobina_chaves' => [],
+                        'revenda' => [['pedido_item_id' => $itemRev, 'qtde' => '1.0000']],
+                    ],
+                ],
+            ]);
+        $custom->assertOk();
+        $lote2 = $this->withHeaders($this->h())
+            ->getJson('/api/v1/pedidos/'.$this->pedido->id.'/embalagem/etiquetas');
+        $lote2->assertOk();
+        $rev1 = collect($lote2->json('data.caixas.0.conteudo_envio'))->firstWhere('tipo', 'REVENDA');
+        $this->assertSame('2.0000', $rev1['qtde'] ?? null);
+        $this->assertSame(
+            '2.0000',
+            collect($lote2->json('data.caixas.0.conteudo_envio'))->firstWhere('tipo', 'REVENDA')['qtde'] ?? null,
+        );
+        $paCaixa3 = collect($lote2->json('data.caixas.2.conteudo_envio'))->where('tipo', 'PA');
+        $this->assertTrue($paCaixa3->isEmpty());
     }
 
     public function test_misto_embalagem_pa_confirma_rolos_sem_sku_de_caixa(): void

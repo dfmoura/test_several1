@@ -141,4 +141,12 @@ A caixa que sai para o cliente ganha face Elgin 50×40, no mesmo QR `CX:` da emb
 | Só revenda | A separar, por linha | `pedido_caixas_envio`, sequência do PED |
 | Misto | PED pronto | `pedido_caixas_envio`, quantidade de `caixas_expedicao_pedido` |
 
-A face da revenda declara o SKU. A face mista declara `MISTA` e o conteúdo do envio (rolos + revenda), com `+N` explícito. Sem alocar ainda cada rolo ou SKU a uma caixa. Sem OP de revenda. Sem gravar REV em `pa_embalagens`. Sem MOV. Reimprimir o lote do PED (`/pedidos/:id/embalagem/etiquetas`) cobre PA, revenda e misto.
+A face descreve o **volume na mão**, no mesmo princípio da embalagem PA.
+
+| Face | O que declara |
+|------|----------------|
+| `VOL:` de SKU `REV` | SKU, descrição comercial, lote e quantidade. Sem `Dim.` nem `NF` vazios de bobina. |
+| `CX:` só-REV | SKU + quantidade **desta** caixa, depois da conferência. |
+| `CX:` mista | Modelos dos rolos desta caixa (`Frente A 1×1.000`) + SKU de revenda com a quantidade desta caixa. Hero = nomes, no padrão da caixa PA. `MISTA` quando há mais de um conteúdo. |
+
+Ao confirmar a quantidade de caixas, o sistema **sugere** o packing (repartição da revenda; rolos em rodízio no misto). A pessoa confere e pode ajustar no mesmo gesto da caixa: A separar (só-REV) ou o painel de caixas do PED (misto). Uma caixa só não exige decisão — o conteúdo é o pedido. Com duas ou mais, a face `CX:` só imprime o packing **confirmado**. Reimprimir não reescreve o que foi conferido. Trocar SKU ou quantidade de caixas pede nova conferência. Sem OP de revenda. Sem gravar REV em `pa_embalagens`. Sem MOV. Reimprimir o lote do PED (`/pedidos/:id/embalagem/etiquetas`) cobre PA, revenda e misto.

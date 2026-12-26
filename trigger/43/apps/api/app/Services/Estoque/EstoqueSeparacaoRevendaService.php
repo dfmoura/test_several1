@@ -290,6 +290,9 @@ class EstoqueSeparacaoRevendaService
             'etiquetas_envio' => $pedido instanceof Pedido
                 ? $this->caixasEnvio->kitResumo($empresa, $pedido)
                 : null,
+            'caixas_envio_packing' => $pedido instanceof Pedido && ! $misto
+                ? $this->caixasEnvio->packingOut($empresa, $pedido)
+                : null,
         ];
     }
 

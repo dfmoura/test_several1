@@ -651,6 +651,9 @@ class PedidoService
             $out['etiquetas_envio'] = $empCaixa instanceof Empresa
                 ? $this->caixasEnvio->kitResumo($empCaixa, $p)
                 : null;
+            $out['caixas_envio_packing'] = $empCaixa instanceof Empresa
+                ? $this->caixasEnvio->packingOut($empCaixa, $p)
+                : null;
             if ($out['apto_faturar'] && $empCaixa instanceof Empresa && $this->caixasPedido->ehMisto($p)) {
                 $out['apto_faturar'] = $this->caixasPedido->bloqueios($empCaixa, $p) === [];
             }

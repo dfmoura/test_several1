@@ -18,6 +18,7 @@ import { ExpedicaoPedidoPanel } from '../components/ExpedicaoPedidoPanel';
 import { ComissaoPedidoPanel } from '../components/ComissaoPedidoPanel';
 import { PedidoItensContrato } from '../components/PedidoItensContrato';
 import { PedidoCaixasPanel } from '../components/PedidoCaixasPanel';
+import { PedidoCaixasConteudoEditor } from '../components/PedidoCaixasConteudoEditor';
 import { useAuth } from '../lib/auth';
 import { onAbrirFichaClick } from '../lib/fichaNav';
 import { formatCurrency, formatDate, formatDecimalBr, formatUnitPrice } from '../lib/format';
@@ -644,23 +645,23 @@ export function PedidoDetailPage() {
             onChanged={() => void load()}
           />
 
-          {pedido.etiquetas_envio?.imprimivel && pedido.etiquetas_envio.origem === 'REVENDA' ? (
+          {pedido.caixas_envio_packing && pedido.etiquetas_envio?.origem === 'REVENDA' ? (
             <div className="card" style={{ marginBottom: '1rem' }}>
               <div className="card-body">
                 <div className="form-section">
                   <h3>Etiquetas das caixas</h3>
                   <p className="muted" style={{ marginTop: 0 }}>
-                    A revenda já tem caixa confirmada. Imprima a identificação de cada volume de
-                    envio.
+                    A revenda já tem caixa confirmada. Confira o que vai em cada volume e imprima
+                    a identificação.
                     {pedido.etiquetas_envio.resumo ? ` ${pedido.etiquetas_envio.resumo}.` : ''}
                   </p>
                 </div>
-                <Link
-                  to={`/pedidos/${pedido.id}/embalagem/etiquetas`}
-                  className="btn btn-secondary"
-                >
-                  Imprimir etiquetas das caixas
-                </Link>
+                <PedidoCaixasConteudoEditor
+                  pedidoId={pedido.id}
+                  packing={pedido.caixas_envio_packing}
+                  canWrite={hasPermission('producao.escrever') || hasPermission('estoque.escrever')}
+                  onChanged={() => void load()}
+                />
               </div>
             </div>
           ) : null}

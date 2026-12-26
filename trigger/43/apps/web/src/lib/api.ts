@@ -2804,6 +2804,42 @@ export type PedidoParceiroComercial = {
   cep?: string | null;
 };
 
+export type CaixasEnvioPacking = {
+  pode_editar: boolean;
+  confirmado: boolean;
+  origem: string;
+  misto: boolean;
+  caixas: Array<{
+    id: number;
+    sequencia: number;
+    codigo: string;
+    pedido_item_id: number | null;
+    qtde: string | null;
+    unidade: string | null;
+    conteudo: Array<Record<string, unknown>>;
+    bobina_chaves: string[];
+    revenda: Array<{ pedido_item_id: number; qtde: string }>;
+  }>;
+  bobinas: Array<{
+    chave: string;
+    id: number | null;
+    codigo: string | null;
+    sequencia: number;
+    embalagem_id: number;
+    pedido_item_id: number | null;
+    modelo_nome: string;
+    modelo_ordem: number | null;
+    qtde_etiquetas: string;
+  }>;
+  revenda: Array<{
+    pedido_item_id: number;
+    codigo: string | null;
+    nome: string;
+    qtde_pedida: string;
+    unidade: string;
+  }>;
+};
+
 export type Pedido = {
   id: number;
   codigo: string;
@@ -2879,7 +2915,9 @@ export type Pedido = {
     origem: string | null;
     qtde_caixas: number | null;
     resumo: string | null;
+    conteudo_confirmado?: boolean;
   } | null;
+  caixas_envio_packing?: CaixasEnvioPacking | null;
   apto_faturar?: boolean;
   faturamento?: {
     id: number;
@@ -3876,7 +3914,9 @@ export type EstoqueSeparacaoDetalhe = {
     origem: string | null;
     qtde_caixas: number | null;
     resumo: string | null;
+    conteudo_confirmado?: boolean;
   } | null;
+  caixas_envio_packing?: CaixasEnvioPacking | null;
 };
 
 export type ProducaoApontamentoCard = {

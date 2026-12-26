@@ -242,9 +242,26 @@ class EstoqueSeparacaoRevendaTest extends TestCase
         $fila = $this->withHeaders($this->h())->getJson('/api/v1/estoque/separacoes');
         $fila->assertJsonPath('data.resumo.a_separar', 0);
 
-        $res->assertJsonPath('data.etiquetas_envio.imprimivel', true);
+        $res->assertJsonPath('data.etiquetas_envio.imprimivel', false);
         $res->assertJsonPath('data.etiquetas_envio.origem', 'REVENDA');
         $res->assertJsonPath('data.etiquetas_envio.qtde_caixas', 2);
+        $res->assertJsonPath('data.etiquetas_envio.conteudo_confirmado', false);
+        $res->assertJsonPath('data.caixas_envio_packing.confirmado', false);
+        $this->assertSame('2.0000', $res->json('data.caixas_envio_packing.caixas.0.qtde'));
+
+        $this->withHeaders($this->h())
+            ->getJson('/api/v1/pedidos/'.$this->item->pedido_id.'/embalagem/etiquetas')
+            ->assertStatus(422);
+
+        $this->withHeaders($this->h())
+            ->postJson('/api/v1/pedidos/'.$this->item->pedido_id.'/caixas/conteudo', [
+                'caixas' => [
+                    ['sequencia' => 1, 'qtde' => '3.0000'],
+                    ['sequencia' => 2, 'qtde' => '1.0000'],
+                ],
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.caixas_envio_packing.confirmado', true);
 
         $lote = $this->withHeaders($this->h())
             ->getJson('/api/v1/pedidos/'.$this->item->pedido_id.'/embalagem/etiquetas');
@@ -254,6 +271,26 @@ class EstoqueSeparacaoRevendaTest extends TestCase
         $this->assertSame('CAIXA', $lote->json('data.faces.0.tipo'));
         $this->assertSame('ENVIO', $lote->json('data.faces.0.familia'));
         $this->assertStringStartsWith('CX:', (string) $lote->json('data.faces.0.qr_payload'));
+        $this->assertSame('RIBBON REVENDA', $lote->json('data.faces.0.hero'));
+        $this->assertSame('3 UN', $lote->json('data.faces.0.qtde_rotulo'));
+        $this->assertSame('3.0000', $lote->json('data.faces.0.conteudo_envio.0.qtde'));
+        $this->assertSame('1 UN', $lote->json('data.faces.1.qtde_rotulo'));
+        $this->assertSame('REV-SEP-01', $lote->json('data.faces.0.conteudo_envio.0.codigo'));
+
+        $this->withHeaders($this->h())
+            ->getJson('/api/v1/pedidos/'.$this->item->pedido_id.'/embalagem/etiquetas')
+            ->assertOk()
+            ->assertJsonPath('data.faces.0.qtde_rotulo', '3 UN');
+
+        $this->withHeaders($this->h())
+            ->postJson('/api/v1/pedidos/'.$this->item->pedido_id.'/caixas/conteudo', [
+                'caixas' => [
+                    ['sequencia' => 1, 'qtde' => '3.0000'],
+                    ['sequencia' => 2, 'qtde' => '2.0000'],
+                ],
+            ])
+            ->assertStatus(422);
+
         $this->assertSame(0, EstoqueMovimento::query()->count());
     }
 

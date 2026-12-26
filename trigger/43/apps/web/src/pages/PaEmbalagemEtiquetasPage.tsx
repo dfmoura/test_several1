@@ -53,7 +53,16 @@ type Face = {
   total_caixas?: number | null;
   total_bobinas?: number | null;
   conteudo?: ConteudoCaixa[];
-  conteudo_envio?: Array<{ tipo: string; nome: string; qtde?: string | null; unidade?: string | null }>;
+  conteudo_envio?: Array<{
+    tipo: string;
+    nome: string;
+    codigo?: string | null;
+    modelo?: string | null;
+    bobinas?: number | null;
+    etiquetas?: string | null;
+    qtde?: string | null;
+    unidade?: string | null;
+  }>;
   mista?: boolean;
   item?: FaceItem | null;
 };
@@ -89,10 +98,19 @@ function formatConteudoEnvio(
   if (!conteudo || conteudo.length === 0) return null;
   const max = 4;
   const parts = conteudo.slice(0, max).map((c) => {
+    if (c.tipo === 'PA' && (c.modelo || c.nome) && c.bobinas != null) {
+      const etiq = c.etiquetas != null && String(c.etiquetas).trim() !== '' && Number(c.etiquetas) > 0
+        ? `×${formatDecimalBr(c.etiquetas, 0)}`
+        : '';
+      return `${(c.modelo || c.nome).trim()} ${c.bobinas}${etiq}`;
+    }
+    const codigo = c.codigo?.trim();
+    const nome = c.nome.trim();
+    const titulo = codigo && !nome.startsWith(codigo) ? `${codigo} ${nome}` : nome;
     const q = c.qtde != null && String(c.qtde).trim() !== ''
       ? ` ${formatDecimalBr(c.qtde, 4, { stripTrailingZeros: true })}${c.unidade ? ` ${c.unidade}` : ''}`
       : '';
-    return `${c.nome.trim()}${q}`;
+    return `${titulo}${q}`;
   });
   const extra = conteudo.length - parts.length;
   if (extra > 0) parts.push(`+${extra}`);
@@ -275,8 +293,12 @@ export function PaEmbalagemEtiquetasPage() {
                 ? modeloNome ||
                   (f.conteudo?.length === 1 ? f.conteudo[0].modelo.trim() : null)
                 : null;
+          const envio = f.familia === 'ENVIO';
+          const mistaFace =
+            Boolean(f.mista) ||
+            (envio && (f.conteudo_envio?.length ?? 0) > 1);
           const titulo =
-            f.tipo === 'CAIXA' && f.mista
+            f.tipo === 'CAIXA' && mistaFace
               ? f.hero?.trim() ||
                 (f.conteudo && f.conteudo.length > 0
                   ? `${f.conteudo.length} modelos`
@@ -286,12 +308,12 @@ export function PaEmbalagemEtiquetasPage() {
               : produto || desc || modeloLinha;
           // Produto já é hero em bobina/caixa pura; em mista pode repetir abaixo do hero.
           const produtoLinha =
-            f.tipo === 'CAIXA' && f.mista && produto && produto !== titulo
+            f.tipo === 'CAIXA' && mistaFace && produto && produto !== titulo
               ? produto
               : null;
           const conteudoLinha =
-            f.tipo === 'CAIXA' && f.mista
-              ? f.familia === 'ENVIO'
+            f.tipo === 'CAIXA' && (mistaFace || envio)
+              ? envio
                 ? formatConteudoEnvio(f.conteudo_envio)
                 : formatConteudoCaixa(f.conteudo)
               : null;
@@ -300,13 +322,12 @@ export function PaEmbalagemEtiquetasPage() {
           const totalCx = f.total_caixas ?? null;
           const sku =
             f.tipo === 'CAIXA'
-              ? `CX ${f.sequencia}${totalCx ? `/${totalCx}` : ''}${f.mista ? ' MISTA' : ''}`
+              ? `CX ${f.sequencia}${totalCx ? `/${totalCx}` : ''}${mistaFace ? ' MISTA' : ''}`
               : `BOB ${f.sequencia}${totalBob ? `/${totalBob}` : ''}${
                   f.caixa_seq != null
                     ? ` · CX ${f.caixa_seq}${totalCx ? `/${totalCx}` : ''}`
                     : ''
                 }`;
-          const envio = f.familia === 'ENVIO';
           const qtdeTxt = envio
             ? (f.qtde_rotulo?.trim() ||
                 formatConteudoEnvio(f.conteudo_envio) ||

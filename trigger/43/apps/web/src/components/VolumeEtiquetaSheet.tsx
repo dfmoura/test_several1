@@ -28,8 +28,14 @@ export function VolumeEtiquetaSheet({
   unitariaTo,
 }: Props) {
   const dim = formatVolumeDimensao(volume.largura_mm, volume.comprimento_m);
+  const temDim = Boolean(volume.largura_mm || volume.comprimento_m);
   const sku = volume.produto?.codigo ?? '—';
-  const desc = volume.produto?.descricao_fiscal?.trim() || '—';
+  const desc =
+    volume.produto?.descricao_comercial?.trim() ||
+    volume.produto?.descricao_fiscal?.trim() ||
+    '—';
+  const temNf = Boolean(volume.nf_numero);
+  const temData = Boolean(volume.data_entrada);
   const vaoSistema = volume.endereco?.codigo ?? null;
   const qrImg = volumeEtiquetaQrImgSize();
   const [copied, setCopied] = useState(false);
@@ -68,14 +74,22 @@ export function VolumeEtiquetaSheet({
             <span className="vol-etiqueta-k">Qtde</span> {formatQty(volume.qtde)}{' '}
             {volume.unidade}
           </div>
-          <div className="vol-etiqueta-row">
-            <span className="vol-etiqueta-k">Dim.</span> {dim}
-          </div>
-          <div className="vol-etiqueta-row vol-etiqueta-row--muted">
-            <span className="vol-etiqueta-k">NF</span> {volume.nf_numero ?? '—'}
-            {' · '}
-            {volume.data_entrada ? formatDate(volume.data_entrada) : '—'}
-          </div>
+          {temDim ? (
+            <div className="vol-etiqueta-row">
+              <span className="vol-etiqueta-k">Dim.</span> {dim}
+            </div>
+          ) : null}
+          {temNf || temData ? (
+            <div className="vol-etiqueta-row vol-etiqueta-row--muted">
+              {temNf ? (
+                <>
+                  <span className="vol-etiqueta-k">NF</span> {volume.nf_numero}
+                  {temData ? ' · ' : null}
+                </>
+              ) : null}
+              {temData ? formatDate(volume.data_entrada) : null}
+            </div>
+          ) : null}
         </div>
         <div className="vol-etiqueta-hri" title={qrPayload}>
           <span className="vol-etiqueta-hri-k">Código</span> {qrPayload}

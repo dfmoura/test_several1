@@ -26,7 +26,7 @@ class EstoqueVolumeService
             abort(404);
         }
 
-        $lote->loadMissing(['produto:id,codigo,descricao_fiscal,unidade_interna', 'endereco']);
+        $lote->loadMissing(['produto:id,codigo,familia,descricao_fiscal,descricao_comercial,unidade_interna', 'endereco']);
         $token = $lote->ensureQrToken();
 
         return [
@@ -37,7 +37,9 @@ class EstoqueVolumeService
             'produto' => $lote->produto ? [
                 'id' => $lote->produto->id,
                 'codigo' => $lote->produto->codigo,
+                'familia' => $lote->produto->familia,
                 'descricao_fiscal' => $lote->produto->descricao_fiscal,
+                'descricao_comercial' => $lote->produto->descricao_comercial,
             ] : null,
             'qtde' => (string) $lote->qtde,
             'unidade' => $lote->unidade,
@@ -297,7 +299,7 @@ class EstoqueVolumeService
         }
 
         $q = EstoqueLote::query()
-            ->with(['produto:id,codigo,descricao_fiscal', 'endereco:id,codigo'])
+            ->with(['produto:id,codigo,familia,descricao_fiscal,descricao_comercial', 'endereco:id,codigo'])
             ->where('empresa_id', $empresa->id)
             ->orderBy('produto_id')
             ->orderBy('codigo');

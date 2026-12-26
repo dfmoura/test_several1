@@ -71,7 +71,13 @@ export function volumeEtiquetaQrImgSize(): { width: number; height: number } {
 export type VolumeEtiquetaFace = {
   lote_id: number;
   codigo: string;
-  produto: { id: number; codigo: string; descricao_fiscal: string } | null;
+  produto: {
+    id: number;
+    codigo: string;
+    familia?: string | null;
+    descricao_fiscal: string;
+    descricao_comercial?: string | null;
+  } | null;
   qtde: string;
   unidade: string;
   largura_mm: string | null;

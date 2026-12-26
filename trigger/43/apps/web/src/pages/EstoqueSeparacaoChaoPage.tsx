@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ListHomeLink } from '../components/ListHomeLink';
 import { InsumoSkuCombobox, type InsumoSkuOpcao } from '../components/InsumoSkuCombobox';
+import { PedidoCaixasConteudoEditor } from '../components/PedidoCaixasConteudoEditor';
 import { PedidoItemFichaCabecalho } from '../components/PedidoFichaSheet';
 import { SeparacaoVolumesOverlay } from '../components/SeparacaoVolumesOverlay';
 import {
@@ -434,15 +435,14 @@ export function EstoqueSeparacaoChaoPage() {
                         />
                       </div>
                     </div>
-                    {detalhe.etiquetas_envio?.imprimivel && detalhe.pedido_id ? (
-                      <div className="btn-row" style={{ marginTop: '0.75rem' }}>
-                        <Link
-                          to={`/pedidos/${detalhe.pedido_id}/embalagem/etiquetas`}
-                          className="btn btn-secondary"
-                        >
-                          Imprimir etiquetas das caixas
-                        </Link>
-                      </div>
+                    {detalhe.caixas_envio_packing && detalhe.pedido_id ? (
+                      <PedidoCaixasConteudoEditor
+                        pedidoId={detalhe.pedido_id}
+                        packing={detalhe.caixas_envio_packing}
+                        canWrite={podeEscrever}
+                        pedidoItemId={detalhe.pedido_item_id}
+                        onChanged={() => void load()}
+                      />
                     ) : null}
                   </div>
                 ) : !misto && detalhe.separacao?.caixa_produto_codigo ? (
@@ -454,15 +454,14 @@ export function EstoqueSeparacaoChaoPage() {
                         : ''}
                       .
                     </p>
-                    {detalhe.etiquetas_envio?.imprimivel && detalhe.pedido_id ? (
-                      <div className="btn-row" style={{ marginTop: '0.75rem' }}>
-                        <Link
-                          to={`/pedidos/${detalhe.pedido_id}/embalagem/etiquetas`}
-                          className="btn btn-secondary"
-                        >
-                          Imprimir etiquetas das caixas
-                        </Link>
-                      </div>
+                    {detalhe.caixas_envio_packing && detalhe.pedido_id ? (
+                      <PedidoCaixasConteudoEditor
+                        pedidoId={detalhe.pedido_id}
+                        packing={detalhe.caixas_envio_packing}
+                        canWrite={podeEscrever}
+                        pedidoItemId={detalhe.pedido_item_id}
+                        onChanged={() => void load()}
+                      />
                     ) : null}
                   </>
                 ) : null}

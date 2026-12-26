@@ -149,6 +149,34 @@ class PedidoController extends Controller
         return response()->json(['data' => $dataOut]);
     }
 
+    public function confirmarConteudoCaixas(Request $request, Pedido $pedido): JsonResponse
+    {
+        $this->authorizeCaixasPedidoWrite($request);
+        $this->assertEmpresa($pedido);
+
+        $data = $request->validate([
+            'caixas' => ['required', 'array', 'min:1'],
+            'caixas.*.sequencia' => ['required', 'integer', 'min:1'],
+            'caixas.*.qtde' => \App\Support\PadraoDecimal::rules(\App\Support\PadraoDecimal::SCALE_QTY, true),
+            'caixas.*.bobina_chaves' => ['nullable', 'array'],
+            'caixas.*.bobina_chaves.*' => ['string', 'max:40'],
+            'caixas.*.revenda' => ['nullable', 'array'],
+            'caixas.*.revenda.*.pedido_item_id' => ['required', 'integer', 'min:1'],
+            'caixas.*.revenda.*.qtde' => \App\Support\PadraoDecimal::rules(\App\Support\PadraoDecimal::SCALE_QTY, true),
+        ]);
+
+        $this->caixasEnvio->confirmarConteudo(
+            $this->empresa(),
+            $pedido,
+            is_array($data['caixas'] ?? null) ? $data['caixas'] : [],
+        );
+
+        $dataOut = $this->pedidos->show($pedido->fresh());
+        $dataOut['rastreio'] = $this->rastreio->paraPedido($this->empresa(), $pedido);
+
+        return response()->json(['data' => $dataOut]);
+    }
+
     public function atualizarPedidoCliente(Request $request, Pedido $pedido): JsonResponse
     {
         $this->authorizePedidoClienteWrite($request);
