@@ -14722,6 +14722,58 @@ table.data-table.mapa-facas-table tbody tr.is-incomplete.is-selected td {
   line-height: 1.1;
 }
 
+.mapa-facas-amolacao-tag {
+  display: inline-block;
+  margin-left: 0.35rem;
+  font-size: 0.6rem;
+  font-weight: 600;
+  color: #8a4b08;
+  text-transform: lowercase;
+  line-height: 1.1;
+}
+
+.mapa-facas-amolacao {
+  margin: 0.85rem 0 1rem;
+  padding: 0.75rem 0.85rem;
+  border: 1px solid var(--border, #d9d3c7);
+  border-radius: 8px;
+}
+
+.mapa-facas-amolacao-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.mapa-facas-amolacao-head h3 {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+.mapa-facas-amolacao-form,
+.mapa-facas-amolacao-docs,
+.mapa-facas-amolacao-aberta {
+  margin-top: 0.65rem;
+}
+
+.mapa-facas-amolacao-docs {
+  display: grid;
+  gap: 0.45rem;
+}
+
+.mapa-facas-amolacao-hist {
+  margin: 0.75rem 0 0;
+  padding-left: 1.1rem;
+  font-size: 0.85rem;
+}
+
+.mapa-facas-amolacao-hist-acoes {
+  display: inline-flex;
+  gap: 0.25rem;
+  margin-left: 0.4rem;
+}
+
 .mapa-facas-empty-cell {
   text-align: center;
   padding: 2rem 1rem !important;

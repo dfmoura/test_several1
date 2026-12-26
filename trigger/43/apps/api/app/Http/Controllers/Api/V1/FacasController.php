@@ -50,10 +50,11 @@ class FacasController extends Controller
             'completas' => ['nullable', 'boolean'],
             'incluir_inativas' => ['nullable', 'boolean'],
             'ativo' => ['nullable', 'boolean'],
+            'so_amolacao' => ['nullable', 'boolean'],
             'limit' => ['nullable', 'integer', 'min:1', 'max:800'],
         ]);
 
-        foreach (['so_completas', 'completas', 'incluir_inativas', 'ativo'] as $flag) {
+        foreach (['so_completas', 'completas', 'incluir_inativas', 'ativo', 'so_amolacao'] as $flag) {
             if ($request->has($flag)) {
                 $validated[$flag] = filter_var($request->query($flag), FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
             }

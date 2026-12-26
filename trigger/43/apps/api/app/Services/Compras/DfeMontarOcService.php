@@ -8,6 +8,7 @@ use App\Models\OrdemCompra;
 use App\Models\Parceiro;
 use App\Models\Produto;
 use App\Models\ProdutoFornecedorCodigo;
+use App\Services\Comercial\FacaAmolacaoService;
 use App\Services\Fiscal\NfeCompraExtractor;
 use App\Support\NfeExactDimensoes;
 use App\Support\PadraoDecimal;
@@ -30,6 +31,7 @@ class DfeMontarOcService
         private readonly DfeAmarrarService $amarrar,
         private readonly DfeFornecedorCadastroService $fornecedorCadastro,
         private readonly DfeTransportadorCadastroService $transportadorCadastro,
+        private readonly FacaAmolacaoService $amolacoes,
     ) {}
 
     /**
@@ -39,6 +41,7 @@ class DfeMontarOcService
     {
         $this->assertDocEmpresa($empresa, $doc);
         $this->assertXmlDisponivel($doc);
+        $this->amolacoes->assertDfeNaoEntraComoCompra($doc);
 
         $compra = $this->extrairCompra($doc);
         $avisos = [];

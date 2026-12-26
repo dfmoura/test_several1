@@ -36,6 +36,8 @@ class MultiEmpresaAceiteTest extends TestCase
         Permission::findOrCreate('empresas.gerir', 'web');
         Permission::findOrCreate('departamento.ler', 'web');
         Permission::findOrCreate('departamento.escrever', 'web');
+        Permission::findOrCreate('orcamento.ler', 'web');
+        Permission::findOrCreate('orcamento.escrever', 'web');
 
         $this->empA = Empresa::query()->create([
             'codigo' => 'EMP-00001',
@@ -76,7 +78,7 @@ class MultiEmpresaAceiteTest extends TestCase
             'ativo' => true,
             'empresa_default_id' => $this->empA->id,
         ]);
-        $this->ambas->givePermissionTo(['parceiro.ler', 'empresas.gerir', 'departamento.ler', 'departamento.escrever']);
+        $this->ambas->givePermissionTo(['parceiro.ler', 'empresas.gerir', 'departamento.ler', 'departamento.escrever', 'orcamento.ler', 'orcamento.escrever']);
         $this->ambas->empresas()->attach([
             $this->empA->id => ['padrao' => true],
             $this->empB->id => ['padrao' => false],
@@ -312,5 +314,37 @@ class MultiEmpresaAceiteTest extends TestCase
         $nomesB = collect($listaB->json('data'))->pluck('nome')->all();
         $this->assertContains('Comercial B', $nomesB);
         $this->assertNotContains('Comercial A', $nomesB);
+    }
+
+    public function test_amolacao_de_faca_nao_vaza_entre_empresas(): void
+    {
+        Sanctum::actingAs($this->ambas);
+
+        $facaA = \App\Models\OrcMapaFaca::query()->create([
+            'empresa_id' => $this->empA->id,
+            'medida' => '8X8',
+            'formato' => 'RETA',
+            'maquina_catalogo' => 'BETA',
+            'completa' => true,
+            'ativo' => true,
+            'label' => '8X8 RETA',
+        ]);
+
+        $envio = $this->withHeader('X-Empresa-Id', (string) $this->empA->id)
+            ->postJson('/api/v1/facas/amolacoes', [
+                'mapa_faca_ids' => [$facaA->id],
+                'prestador' => 'PRESTADOR A',
+            ]);
+        $envio->assertCreated();
+        $id = (int) $envio->json('data.id');
+
+        $this->withHeader('X-Empresa-Id', (string) $this->empB->id)
+            ->getJson('/api/v1/facas/amolacoes')
+            ->assertOk()
+            ->assertJsonPath('total', 0);
+
+        $this->withHeader('X-Empresa-Id', (string) $this->empB->id)
+            ->getJson("/api/v1/facas/amolacoes/{$id}")
+            ->assertNotFound();
     }
 }

@@ -67,6 +67,8 @@ Legado com extras    →  leitura/FAT intactos; reedição não cresce
 
 **Proibido:** alterar R1–R20 por faca; SKU por faca; só texto em observação; segundo escritor de geometria no motor; auto-receber estoque de faca; usar `facas[]` para simular N jobs.
 
+Ciclo de amolação (envio/retorno do ferramental físico) vive no mapa — `ADR_FACA_AMOLACAO.md`. Não entra no snapshot do ORC nem no motor.
+
 ## Rastreio
 
 - `App\Support\FacasComposicao` · `OrcamentoService` · `OrcamentoValidationRules` · `FaturamentoService::itensFaca`

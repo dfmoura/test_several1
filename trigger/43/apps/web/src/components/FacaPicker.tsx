@@ -32,6 +32,7 @@ export type FacaRecord = Record<string, unknown> & {
   cliente_nota?: string | null;
   nf_numero?: string | null;
   fornecedor?: string | null;
+  em_amolacao?: boolean;
   label?: string;
   /**
    * Cotação comercial sem registro no mapa (`mapa_faca_id` nulo).
@@ -642,6 +643,9 @@ export function FacaPicker({
                             ) : (
                               String(f.medida || '—')
                             )}
+                            {f.em_amolacao ? (
+                              <span className="mapa-facas-amolacao-tag"> em amolação</span>
+                            ) : null}
                           </td>
                           <td className="num">
                             <strong>{dim.largura}</strong>

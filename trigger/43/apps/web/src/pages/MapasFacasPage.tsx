@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { ClienteMapaCombobox } from '../components/ClienteMapaCombobox';
 import { FornecedorMapaCombobox } from '../components/FornecedorMapaCombobox';
+import { MapasFacasAmolacaoPanel } from '../components/MapasFacasAmolacaoPanel';
 import { PageHeader } from '../components/PageHeader';
 import { RegistroMetaStrip } from '../components/RegistroMetaStrip';
 import { SortableTh } from '../components/SortableTh';
@@ -62,6 +63,10 @@ type FacaMapa = {
   completa: boolean;
   label?: string | null;
   ativo: boolean;
+  em_amolacao?: boolean;
+  situacao_faca?: string | null;
+  amolacao_id?: number | null;
+  amolacao_codigo?: string | null;
   tamanho_raw?: string | null;
   tamanho_tipo?: string | null;
   criado_por?: UsuarioRef | null;
@@ -84,6 +89,7 @@ type Resumo = {
   inativas: number;
   completas: number;
   incompletas: number;
+  em_amolacao?: number;
   fonte: string;
 };
 
@@ -193,6 +199,7 @@ export function MapasFacasPage() {
   const maquina = readQuery(params, 'maquina');
   const soCompletas = params.get('completas') === '1';
   const incluirInativas = params.get('inativas') === '1';
+  const soAmolacao = params.get('amolacao') === '1';
 
   const [selected, setSelected] = useState<FacaMapa | null>(null);
   const [showNova, setShowNova] = useState(false);
@@ -324,6 +331,7 @@ export function MapasFacasPage() {
       if (maquina) qs.set('maquina', maquina);
       if (soCompletas) qs.set('so_completas', '1');
       if (incluirInativas) qs.set('incluir_inativas', '1');
+      if (soAmolacao) qs.set('so_amolacao', '1');
       qs.set('limit', '400');
 
       const [list, sum] = await Promise.all([
@@ -345,7 +353,7 @@ export function MapasFacasPage() {
     } finally {
       setLoading(false);
     }
-  }, [q, formato, maquina, soCompletas, incluirInativas]);
+  }, [q, formato, maquina, soCompletas, incluirInativas, soAmolacao]);
 
   useEffect(() => {
     const t = window.setTimeout(() => {
@@ -705,6 +713,10 @@ export function MapasFacasPage() {
               <span>Inativas</span>
               <strong>{resumo.inativas}</strong>
             </div>
+            <div className="mapa-facas-metric">
+              <span>Em amolação</span>
+              <strong>{resumo.em_amolacao ?? 0}</strong>
+            </div>
           </section>
         ) : null}
 
@@ -757,6 +769,14 @@ export function MapasFacasPage() {
               onChange={(e) => patch({ inativas: e.target.checked ? '1' : null })}
             />
             Incluir inativas
+          </label>
+          <label className={`mapa-facas-toggle${soAmolacao ? ' is-on' : ''}`}>
+            <input
+              type="checkbox"
+              checked={soAmolacao}
+              onChange={(e) => patch({ amolacao: e.target.checked ? '1' : null })}
+            />
+            Em amolação
           </label>
           <p className="mapa-facas-count">
             {loading
@@ -929,6 +949,9 @@ export function MapasFacasPage() {
                                 {!f.completa ? (
                                   <span className="mapa-facas-incomplete-tag">incompleta</span>
                                 ) : null}
+                                {f.em_amolacao ? (
+                                  <span className="mapa-facas-amolacao-tag">em amolação</span>
+                                ) : null}
                               </div>
                             </td>
                             <td className="num mapa-facas-dim-cell">
@@ -1078,6 +1101,12 @@ export function MapasFacasPage() {
               </dl>
 
               <RegistroMetaStrip registro={selected} />
+
+              <MapasFacasAmolacaoPanel
+                faca={selected}
+                canWrite={canWrite && selected.ativo}
+                onChanged={() => void load()}
+              />
 
               {canWrite ? (
                 <form

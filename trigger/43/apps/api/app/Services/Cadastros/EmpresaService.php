@@ -51,6 +51,7 @@ class EmpresaService
         ['table' => 'produtos', 'label' => 'produtos (SKU)'],
         ['table' => 'cessoes_bem', 'label' => 'cessões de patrimônio'],
         ['table' => 'backlog_itens', 'label' => 'itens de backlog'],
+        ['table' => 'orc_faca_amolacoes', 'label' => 'envios de faca para amolação'],
     ];
 
     /**
@@ -114,6 +115,8 @@ class EmpresaService
         'orc_catalogo_maquinas',
         'orc_catalogo_parametros',
         'orc_catalogo_estruturas',
+        'orc_faca_amolacao_itens',
+        'orc_faca_amolacoes',
         'orc_mapa_facas',
         'parametros_empresa',
         'condicao_pagamento_sugestoes',

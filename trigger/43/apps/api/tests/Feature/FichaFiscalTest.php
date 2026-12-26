@@ -102,6 +102,7 @@ class FichaFiscalTest extends TestCase
             ->assertJsonPath('data.ncm.venda.efeito', 'Bloqueia NF-e de venda')
             ->assertJsonPath('data.ncm.cadastro.svc.ncm_exigido', false)
             ->assertJsonPath('data.limites.0.situacao', 'Não calculados neste setup')
+            ->assertJsonFragment(['item' => 'Amolação de faca'])
             ->assertJsonMissingPath('data.veredito');
 
         $emissao = collect($res->json('data.emissao'));

@@ -3,6 +3,7 @@
 namespace App\Services\Comercial;
 
 use App\Models\OrcCatalogoMaquina;
+use App\Models\OrcFacaAmolacaoItem;
 use App\Models\OrcMapaFaca;
 use App\Models\Parceiro;
 use App\Services\Audit\AuditLogger;
@@ -35,6 +36,7 @@ class FacasMapaService
     public function __construct(
         private readonly AuditLogger $audit,
         private readonly ContornoSvgSanitizer $contornoSvgSanitizer,
+        private readonly FacaAmolacaoService $amolacoes,
     ) {}
 
     public function tablesReady(): bool
@@ -230,9 +232,21 @@ class FacasMapaService
 
         $purgadas = 0;
         if ($purgeInativas) {
+            $inativas = OrcMapaFaca::query()
+                ->where('empresa_id', $empresaId)
+                ->where('ativo', false)
+                ->pluck('id');
+            $comHistorico = [];
+            if ($this->amolacoes->tablesReady() && $inativas->isNotEmpty()) {
+                $comHistorico = OrcFacaAmolacaoItem::query()
+                    ->whereIn('mapa_faca_id', $inativas)
+                    ->pluck('mapa_faca_id')
+                    ->all();
+            }
             $purgadas = OrcMapaFaca::query()
                 ->where('empresa_id', $empresaId)
                 ->where('ativo', false)
+                ->when($comHistorico !== [], fn ($q) => $q->whereNotIn('id', $comHistorico))
                 ->delete();
         }
 
@@ -418,7 +432,7 @@ class FacasMapaService
         if ($this->usingDatabase()) {
             $row = $this->scopedQuery()->whereKey($id)->first();
 
-            return $row ? $this->toArray($row) : null;
+            return $row ? $this->comAmolacao($this->toArray($row)) : null;
         }
 
         foreach ($this->allFromJson() as $f) {
@@ -534,6 +548,10 @@ class FacasMapaService
 
         if ($ativo) {
             $this->assertNoDuplicateAtiva($this->toArray($faca), exceptId: $faca->id);
+        } elseif ($this->amolacoes->facaEmAberto((int) $faca->id, (int) ($faca->empresa_id ?? 0) ?: null)) {
+            throw ValidationException::withMessages([
+                'ativo' => 'Faca em amolação não pode ser inativada. Registre o retorno antes.',
+            ]);
         }
 
         $faca->loadMissing(OrcMapaFaca::userStampWith());
@@ -652,6 +670,7 @@ class FacasMapaService
                 'inativas' => (clone $base)->where('ativo', false)->count(),
                 'completas' => (clone $base)->where('ativo', true)->where('completa', true)->count(),
                 'incompletas' => (clone $base)->where('ativo', true)->where('completa', false)->count(),
+                'em_amolacao' => $this->amolacoes->contarFacasEmAberto(),
                 'fonte' => 'database',
             ];
         }
@@ -665,6 +684,7 @@ class FacasMapaService
             'inativas' => 0,
             'completas' => $completas,
             'incompletas' => count($all) - $completas,
+            'em_amolacao' => 0,
             'fonte' => 'json_fallback',
         ];
     }
@@ -774,6 +794,11 @@ class FacasMapaService
             });
         }
 
+        if (! empty($filters['so_amolacao'])) {
+            $ids = $this->amolacoes->idsFacasEmAberto();
+            $q->whereIn('id', $ids !== [] ? $ids : [0]);
+        }
+
         if (! empty($filters['q'])) {
             $qq = '%'.strtoupper(trim((string) $filters['q'])).'%';
             $q->where(function ($w) use ($qq) {
@@ -789,7 +814,9 @@ class FacasMapaService
 
         $total = (clone $q)->count();
         $limit = max(1, min(800, (int) ($filters['limit'] ?? 800)));
-        $items = $q->limit($limit)->get()->map(fn (OrcMapaFaca $f) => $this->toArray($f))->all();
+        $rows = $q->limit($limit)->get();
+        $mapaAmolacao = $this->amolacoes->mapaPorFacas($rows->pluck('id')->map(fn ($id) => (int) $id)->all());
+        $items = $rows->map(fn (OrcMapaFaca $f) => $this->comAmolacao($this->toArray($f), $mapaAmolacao))->all();
 
         $formatos = $this->scopedQuery()
             ->where('ativo', true)
@@ -1126,6 +1153,28 @@ class FacasMapaService
         ];
     }
 
+    /**
+     * @param  array<string, mixed>  $row
+     * @param  array<int, array{em_amolacao: bool, situacao_faca: string, amolacao_id: int|null, amolacao_codigo: string|null}>|null  $mapa
+     * @return array<string, mixed>
+     */
+    private function comAmolacao(array $row, ?array $mapa = null): array
+    {
+        $id = (int) ($row['id'] ?? 0);
+        $info = $mapa[$id] ?? ($this->amolacoes->mapaPorFacas([$id])[$id] ?? [
+            'em_amolacao' => false,
+            'situacao_faca' => 'NA_CASA',
+            'amolacao_id' => null,
+            'amolacao_codigo' => null,
+        ]);
+        $row['em_amolacao'] = (bool) $info['em_amolacao'];
+        $row['situacao_faca'] = $info['situacao_faca'];
+        $row['amolacao_id'] = $info['amolacao_id'];
+        $row['amolacao_codigo'] = $info['amolacao_codigo'];
+
+        return $row;
+    }
+
     /** @return array<string, string> */
     private function meta(string $fonte): array
     {
@@ -1136,7 +1185,7 @@ class FacasMapaService
             'nota_redonda' => 'Formato REDONDA: TAMANHO = diâmetro (Ø).',
             'nota_rep' => 'REP = REPETIÇÃO.',
             'nota_manual' => 'Facas incompletas exigem puxada/Z manuais.',
-            'nota_ciclo' => 'Geometria não é editável: cadastre nova e inative a antiga. Nota, fornecedor, valor pago, NF e grupo ORC podem ser ajustados.',
+            'nota_ciclo' => 'Geometria não é editável: cadastre nova e inative a antiga. Nota, fornecedor, valor pago, NF e grupo ORC podem ser ajustados. Amolação é ciclo do mapa, sem estoque.',
         ];
     }
 

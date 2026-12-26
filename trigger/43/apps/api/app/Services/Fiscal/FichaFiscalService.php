@@ -126,6 +126,7 @@ final class FichaFiscalService
                 ['item' => 'SPED e obrigações acessórias', 'situacao' => 'Não gerados por este setup'],
                 ['item' => 'IBS/CBS do Simples Nacional', 'situacao' => 'Fora deste recorte'],
                 ['item' => 'Recálculo do XML de compra', 'situacao' => 'Não ocorre; o XML permanece soberano'],
+                ['item' => 'Amolação de faca', 'situacao' => 'Ciclo no mapa. Retorno e NFS-e ficam nas caixas, sem estoque. Remessa de conserto ainda não sai deste setup'],
             ],
             'leitura' => 'Na emissão, CFOP, CST/CSOSN e alíquotas saem do perfil da operação. O SKU guarda NCM. Sem perfil de regime normal, o motor só usa fallback de Simples e a emissão CRT 3 permanece bloqueada.',
         ];

@@ -69,6 +69,8 @@ function pillVariant(status: string): string {
     key === 'a_vencer' ||
     key === 'ainda_nao_valido' ||
     key === 'em_producao' ||
+    key === 'em_amolacao' ||
+    key === 'em amolacao' ||
     key === 'em_andamento' ||
     key === 'planejada' ||
     key === 'nf_pendente' ||

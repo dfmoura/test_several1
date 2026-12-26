@@ -83,6 +83,8 @@ class LimparLivroConta extends Command
         'orc_catalogo_tipos_troca',
         'orc_catalogo_maquinas',
         'orc_catalogo_parametros',
+        'orc_faca_amolacao_itens',
+        'orc_faca_amolacoes',
         'orc_mapa_facas',
         'parametros_empresa',
         'fiscal_hubs',

@@ -5,6 +5,7 @@ namespace App\Services\Compras;
 use App\Models\DfeDocumento;
 use App\Models\Empresa;
 use App\Models\OrdemCompra;
+use App\Services\Comercial\FacaAmolacaoService;
 use App\Services\Estoque\EstoqueEntradaXmlService;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
@@ -18,6 +19,7 @@ class DfeAmarrarService
     public function __construct(
         private readonly DfeCaixaService $caixa,
         private readonly EstoqueEntradaXmlService $xmlAssist,
+        private readonly FacaAmolacaoService $amolacoes,
     ) {}
 
     /**
@@ -27,6 +29,7 @@ class DfeAmarrarService
     {
         $this->assertMesmaEmpresa($empresa, $doc, $oc);
         $this->assertOcRecebivel($oc);
+        $this->amolacoes->assertDfeNaoEntraComoCompra($doc);
 
         if ($doc->situacao === DfeDocumento::SITUACAO_RECEBIDA) {
             throw ValidationException::withMessages([
@@ -58,6 +61,7 @@ class DfeAmarrarService
     {
         $this->assertMesmaEmpresa($empresa, $doc, $oc);
         $this->assertOcRecebivel($oc);
+        $this->amolacoes->assertDfeNaoEntraComoCompra($doc);
 
         if (! $doc->temXml()) {
             throw ValidationException::withMessages([
@@ -155,6 +159,11 @@ class DfeAmarrarService
         if ($doc->situacao === DfeDocumento::SITUACAO_RECEBIDA) {
             throw ValidationException::withMessages([
                 'dfe' => ['Não é possível descartar documento já recebido.'],
+            ]);
+        }
+        if ($this->amolacoes->dfeVinculadoAAmolacao($doc)) {
+            throw ValidationException::withMessages([
+                'dfe' => ['NF-e vinculada à amolação de faca. Desvincule no Mapa de facas antes de marcar sem interesse.'],
             ]);
         }
 
