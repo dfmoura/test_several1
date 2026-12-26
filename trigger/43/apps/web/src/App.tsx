@@ -1076,7 +1076,7 @@ export default function App() {
         path="/ordens-producao/:id/embalagem/etiquetas"
         element={
           <ProtectedRoute>
-            <PermissionRoute permission={['producao.ler', 'expedicao.ler']}>
+            <PermissionRoute permission={['producao.ler', 'expedicao.ler', 'estoque.ler']}>
               <PaEmbalagemEtiquetasPage />
             </PermissionRoute>
           </ProtectedRoute>
@@ -1087,7 +1087,7 @@ export default function App() {
         path="/pa-embalagens/:embId/etiquetas"
         element={
           <ProtectedRoute>
-            <PermissionRoute permission={['producao.ler', 'expedicao.ler']}>
+            <PermissionRoute permission={['producao.ler', 'expedicao.ler', 'estoque.ler']}>
               <PaEmbalagemEtiquetasPage />
             </PermissionRoute>
           </ProtectedRoute>
@@ -1098,7 +1098,7 @@ export default function App() {
         path="/pedidos/:pedidoId/embalagem/etiquetas"
         element={
           <ProtectedRoute>
-            <PermissionRoute permission={['producao.ler', 'expedicao.ler']}>
+            <PermissionRoute permission={['producao.ler', 'expedicao.ler', 'estoque.ler']}>
               <PaEmbalagemEtiquetasPage />
             </PermissionRoute>
           </ProtectedRoute>

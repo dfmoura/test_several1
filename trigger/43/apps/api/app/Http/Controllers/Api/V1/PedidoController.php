@@ -7,6 +7,7 @@ use App\Models\Empresa;
 use App\Models\Pedido;
 use App\Models\PedidoItem;
 use App\Services\Comercial\PedidoService;
+use App\Services\Estoque\PedidoCaixaEnvioService;
 use App\Services\Estoque\PedidoCaixasPedido;
 use App\Services\Producao\OrdemProducaoService;
 use App\Services\Producao\OrdemServicoService;
@@ -23,6 +24,7 @@ class PedidoController extends Controller
         private readonly OrdemServicoService $oss,
         private readonly RastreioInsumosService $rastreio,
         private readonly PedidoCaixasPedido $caixasPedido,
+        private readonly PedidoCaixaEnvioService $caixasEnvio,
     ) {}
 
     public function index(Request $request): JsonResponse
@@ -139,6 +141,7 @@ class PedidoController extends Controller
             (int) $data['caixa_produto_id'],
             (int) $data['qtde_caixas'],
         );
+        $this->caixasEnvio->sincronizar($this->empresa(), $pedido->fresh(['itens']) ?? $pedido);
 
         $dataOut = $this->pedidos->show($pedido->fresh());
         $dataOut['rastreio'] = $this->rastreio->paraPedido($this->empresa(), $pedido);

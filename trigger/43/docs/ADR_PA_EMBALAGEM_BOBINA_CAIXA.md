@@ -222,3 +222,7 @@ A caixa de expedição **não** é item do kit da OP (`SAIDA_PRODUCAO`). O ORC c
 O bloco **Embalagem PA** permanece na ordem concluída. No pedido só de etiqueta, a caixa do envio continua aqui. No misto, continuam só os rolos.
 
 Faturamento e expedição **não** escolhem de novo o SKU nem a quantidade das caixas já confirmadas. A expedição ecoa essa quantidade (`volumes_eco`). Sem caixa confirmada, o romaneio ainda aceita a conferência manual (legado, estimativa ou padrão).
+
+## Emenda 2026-12-26 — CX: de envio também na revenda e no misto
+
+`BOB:` permanece o rolo desta embalagem. No pedido só de etiqueta, `CX:` continua nascendo aqui. No misto, a OP imprime os rolos; a caixa de envio (que pode levar etiqueta e revenda) nasce no PED, com identidade em `pedido_caixas_envio`. Norma: `ADR_ORC_ITEM_REVENDA` emenda 2026-12-26.

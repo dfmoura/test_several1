@@ -223,6 +223,7 @@ export function EntregaDetailPage() {
                 nfe={ent.nfe}
                 titulos={ent.titulos_abertos}
                 embalagem={ent.embalagem}
+                etiquetasEnvio={ent.etiquetas_envio}
               />
             </div>
           </div>

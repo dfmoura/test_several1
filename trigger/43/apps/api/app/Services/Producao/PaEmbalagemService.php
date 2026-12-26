@@ -14,6 +14,7 @@ use App\Models\PedidoItem;
 use App\Models\Produto;
 use App\Services\Codigo\CodigoGenerator;
 use App\Services\Estoque\CaixaExpedicao;
+use App\Services\Estoque\PedidoCaixaEnvioService;
 use App\Services\Estoque\PedidoCaixasPedido;
 use App\Services\Fiscal\NfePesoExpedicao;
 use App\Services\Fiscal\NfeVolumeNumeracao;
@@ -349,7 +350,7 @@ class PaEmbalagemService
      *
      * @return array<string, mixed>
      */
-    public function etiquetas(Empresa $empresa, PaEmbalagem $embalagem, bool $pedMultiItem = false): array
+    public function etiquetas(Empresa $empresa, PaEmbalagem $embalagem, bool $pedMultiItem = false, bool $incluirCaixas = true): array
     {
         if ($embalagem->empresa_id !== $empresa->id) {
             abort(404);
@@ -388,7 +389,8 @@ class PaEmbalagemService
             $totalBobinas,
             $totalCaixas,
             $caixaSeqPorId,
-            $modelosFace
+            $modelosFace,
+            $incluirCaixas
         ) {
             $modeloOrdem = $b->modelo_ordem ?? ($modelosFace[$i]['modelo_ordem'] ?? null);
             $modeloNome = $b->modelo_nome ?? ($modelosFace[$i]['modelo_nome'] ?? null);
@@ -398,7 +400,7 @@ class PaEmbalagemService
                     $modeloNome = null;
                 }
             }
-            $caixaSeq = $b->caixa_id ? ($caixaSeqPorId[(int) $b->caixa_id] ?? null) : null;
+            $caixaSeq = $incluirCaixas && $b->caixa_id ? ($caixaSeqPorId[(int) $b->caixa_id] ?? null) : null;
 
             return [
                 'id' => $b->id,
@@ -410,7 +412,7 @@ class PaEmbalagemService
                 'caixa_id' => $b->caixa_id,
                 'caixa_seq' => $caixaSeq,
                 'total_bobinas' => $totalBobinas,
-                'total_caixas' => $totalCaixas > 0 ? $totalCaixas : null,
+                'total_caixas' => $incluirCaixas && $totalCaixas > 0 ? $totalCaixas : null,
                 'modelo_ordem' => $modeloOrdem,
                 'modelo_nome' => $modeloNome,
                 'qr_payload' => $b->qrPayload(),
@@ -439,39 +441,43 @@ class PaEmbalagemService
             ];
         }
 
-        $caixas = $embalagem->caixas->sortBy('sequencia')->values()->map(
-            function (PaEmbalagemCaixa $c) use ($embalagem, $base, $totalCaixas, $bobinasPorCaixa, $totalBobinas) {
-                $conteudo = $this->conteudoCaixaPayload($bobinasPorCaixa[(int) $c->id] ?? []);
-                $mista = count($conteudo) > 1;
-                $modeloPuro = count($conteudo) === 1 ? ($conteudo[0]['modelo'] ?? null) : null;
-                $hero = $this->heroCaixa($conteudo, $base);
+        $caixas = [];
+        if ($incluirCaixas) {
+            $caixas = $embalagem->caixas->sortBy('sequencia')->values()->map(
+                function (PaEmbalagemCaixa $c) use ($embalagem, $base, $totalCaixas, $bobinasPorCaixa, $totalBobinas) {
+                    $conteudo = $this->conteudoCaixaPayload($bobinasPorCaixa[(int) $c->id] ?? []);
+                    $mista = count($conteudo) > 1;
+                    $modeloPuro = count($conteudo) === 1 ? ($conteudo[0]['modelo'] ?? null) : null;
+                    $hero = $this->heroCaixa($conteudo, $base);
 
-                return [
-                    'id' => $c->id,
-                    'tipo' => 'CAIXA',
-                    'codigo' => $c->codigo,
-                    'sequencia' => $c->sequencia,
-                    'qtde_bobinas' => $c->qtde_bobinas,
-                    'qtde_etiquetas' => (string) $c->qtde_etiquetas,
-                    'qr_payload' => $c->qrPayload(),
-                    'pedido' => $embalagem->pedido?->codigo,
-                    'op' => $embalagem->ordemProducao?->codigo,
-                    'descricao' => $base['descricao'],
-                    'modelo' => $modeloPuro,
-                    'modelo_nome' => $modeloPuro,
-                    'modelos_item' => $base['modelos_item'],
-                    'produto' => $base['produto'],
-                    'tubete' => $embalagem->tubete,
-                    'caixa_medida' => $embalagem->caixa_medida,
-                    'total_caixas' => $totalCaixas,
-                    'total_bobinas' => $totalBobinas,
-                    'conteudo' => $conteudo,
-                    'mista' => $mista,
-                    'hero' => $hero,
-                    'item' => $base['item'],
-                ];
-            }
-        )->all();
+                    return [
+                        'id' => $c->id,
+                        'tipo' => 'CAIXA',
+                        'familia' => 'PA',
+                        'codigo' => $c->codigo,
+                        'sequencia' => $c->sequencia,
+                        'qtde_bobinas' => $c->qtde_bobinas,
+                        'qtde_etiquetas' => (string) $c->qtde_etiquetas,
+                        'qr_payload' => $c->qrPayload(),
+                        'pedido' => $embalagem->pedido?->codigo,
+                        'op' => $embalagem->ordemProducao?->codigo,
+                        'descricao' => $base['descricao'],
+                        'modelo' => $modeloPuro,
+                        'modelo_nome' => $modeloPuro,
+                        'modelos_item' => $base['modelos_item'],
+                        'produto' => $base['produto'],
+                        'tubete' => $embalagem->tubete,
+                        'caixa_medida' => $embalagem->caixa_medida,
+                        'total_caixas' => $totalCaixas,
+                        'total_bobinas' => $totalBobinas,
+                        'conteudo' => $conteudo,
+                        'mista' => $mista,
+                        'hero' => $hero,
+                        'item' => $base['item'],
+                    ];
+                }
+            )->all();
+        }
 
         $faces = $this->facesManuseio($caixas, $bobinas);
 
@@ -494,6 +500,12 @@ class PaEmbalagemService
             abort(404);
         }
 
+        $pedido->loadMissing('itens');
+        $envio = app(PedidoCaixaEnvioService::class);
+        $facesEnvio = $envio->faces($empresa, $pedido);
+        $misto = (new PedidoCaixasPedido(new CaixaExpedicao()))->ehMisto($pedido);
+        $soRevenda = $facesEnvio !== [] && ! $misto && $this->confirmadasDoPedido($empresa, $pedido)->isEmpty();
+
         $todos = $this->confirmadasDoPedido($empresa, $pedido)
             ->sortBy(fn (PaEmbalagem $e) => [
                 (int) ($e->pedidoItem?->ordem ?? 9999),
@@ -506,11 +518,25 @@ class PaEmbalagemService
         $faces = [];
         $embsOut = [];
 
+        if ($soRevenda) {
+            return [
+                'pedido' => [
+                    'id' => $pedido->id,
+                    'codigo' => $pedido->codigo,
+                ],
+                'embalagens' => [],
+                'embalagem' => null,
+                'bobinas' => [],
+                'caixas' => $facesEnvio,
+                'faces' => $facesEnvio,
+            ];
+        }
+
         foreach ($todos as $emb) {
             if (! $emb instanceof PaEmbalagem) {
                 continue;
             }
-            $chunk = $this->etiquetas($empresa, $emb, $multi);
+            $chunk = $this->etiquetas($empresa, $emb, $multi, ! $misto);
             if (isset($chunk['embalagem']) && is_array($chunk['embalagem'])) {
                 $embsOut[] = $chunk['embalagem'];
             }
@@ -524,11 +550,24 @@ class PaEmbalagemService
                     $bobinas[] = $b;
                 }
             }
-            foreach ($chunk['faces'] ?? [] as $f) {
-                if (is_array($f)) {
-                    $faces[] = $f;
+            if (! $misto) {
+                foreach ($chunk['faces'] ?? [] as $f) {
+                    if (is_array($f)) {
+                        $faces[] = $f;
+                    }
+                }
+            } else {
+                foreach ($chunk['bobinas'] ?? [] as $b) {
+                    if (is_array($b)) {
+                        $faces[] = $b;
+                    }
                 }
             }
+        }
+
+        if ($misto && $facesEnvio !== []) {
+            $caixas = $facesEnvio;
+            $faces = array_merge($facesEnvio, $faces);
         }
 
         return [
@@ -926,12 +965,15 @@ class PaEmbalagemService
             $caixas = (int) $confirmadas->sum('qtde_caixas') + $caixasRev;
         }
         $peso = (new NfePesoExpedicao())->doPedido($empresa, $pedido, $confirmadas);
+        $seqEnvio = ($misto || $caixasRev > 0)
+            ? app(PedidoCaixaEnvioService::class)->sequencias($empresa, $pedido)
+            : [];
 
         return [
             'quantidade' => $caixas >= 1 ? $caixas : null,
             'especie' => $caixas >= 1 ? 'CAIXA' : null,
             'marca' => $this->marcaVolume($empresa),
-            'numeracao' => $this->numeracaoVolumes($confirmadas, $caixas, $caixasRev),
+            'numeracao' => $this->numeracaoVolumes($confirmadas, $caixas, $caixasRev, $seqEnvio),
             'peso_liquido' => $peso['peso_liquido'],
             'peso_bruto' => $peso['peso_bruto'],
         ];
@@ -953,8 +995,12 @@ class PaEmbalagemService
      *
      * @param  \Illuminate\Support\Collection<int, PaEmbalagem>  $confirmadas
      */
-    private function numeracaoVolumes($confirmadas, int $caixas, int $caixasRev = 0): string
+    private function numeracaoVolumes($confirmadas, int $caixas, int $caixasRev = 0, array $seqEnvio = []): string
     {
+        if ($seqEnvio !== [] && count($seqEnvio) === $caixas) {
+            return NfeVolumeNumeracao::nVol($seqEnvio, $caixas);
+        }
+
         $sequencias = [];
         foreach ($confirmadas as $e) {
             $e->loadMissing('caixas');

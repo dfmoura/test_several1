@@ -130,3 +130,15 @@ No chão, o pedido misto sai junto: a revenda já está no estoque, a etiqueta s
 Quem confirma: `producao.escrever` ou `estoque.escrever`. Editável até a NF-e oficial.
 
 **Proibido nesta emenda:** OP de revenda; fundir A separar com A buscar ou expedição; gravar revenda em `pa_embalagens`; segundo escritor; somar de novo as caixas da OP e da A separar no misto confirmado.
+
+## Emenda 2026-12-26 — etiqueta CX: da caixa de envio
+
+A caixa que sai para o cliente ganha face Elgin 50×40, no mesmo QR `CX:` da embalagem de PA. `VOL:` continua sendo o volume de prateleira da A separar. `BOB:` continua sendo o rolo da OP.
+
+| Caso | Dono da quantidade | Identidade `CX:` |
+|------|--------------------|------------------|
+| Só etiqueta | Embalagem PA | `pa_embalagem_caixas` (inalterado) |
+| Só revenda | A separar, por linha | `pedido_caixas_envio`, sequência do PED |
+| Misto | PED pronto | `pedido_caixas_envio`, quantidade de `caixas_expedicao_pedido` |
+
+A face da revenda declara o SKU. A face mista declara `MISTA` e o conteúdo do envio (rolos + revenda), com `+N` explícito. Sem alocar ainda cada rolo ou SKU a uma caixa. Sem OP de revenda. Sem gravar REV em `pa_embalagens`. Sem MOV. Reimprimir o lote do PED (`/pedidos/:id/embalagem/etiquetas`) cobre PA, revenda e misto.

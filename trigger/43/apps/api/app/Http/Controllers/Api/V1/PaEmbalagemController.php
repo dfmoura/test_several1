@@ -62,8 +62,12 @@ class PaEmbalagemController extends Controller
     {
         $this->authorizeEtiquetas($request);
 
+        $paEmbalagem->loadMissing('ordemProducao');
+        $misto = $paEmbalagem->ordemProducao
+            && $this->service->pedidoMistoDaOp($paEmbalagem->ordemProducao);
+
         return response()->json([
-            'data' => $this->service->etiquetas($this->empresa(), $paEmbalagem),
+            'data' => $this->service->etiquetas($this->empresa(), $paEmbalagem, false, ! $misto),
         ]);
     }
 
@@ -107,7 +111,9 @@ class PaEmbalagemController extends Controller
     /** Impressão BOB/CX no chão ou no kit de saída. */
     private function authorizeEtiquetas(Request $request): void
     {
-        if ($request->user()->can('producao.ler') || $request->user()->can('expedicao.ler')) {
+        if ($request->user()->can('producao.ler')
+            || $request->user()->can('expedicao.ler')
+            || $request->user()->can('estoque.ler')) {
             return;
         }
 

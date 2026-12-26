@@ -26,6 +26,7 @@ class EstoqueSeparacaoRevendaService
         private readonly EstoqueVolumeService $volumes,
         private readonly CaixaExpedicao $caixas,
         private readonly PedidoCaixasPedido $caixasPedido,
+        private readonly PedidoCaixaEnvioService $caixasEnvio,
     ) {}
 
     /**
@@ -286,6 +287,9 @@ class EstoqueSeparacaoRevendaService
             'saldo' => $saldo,
             'retirada' => $retirada,
             'separacao' => $this->separacaoGravada($empresa, $pedido, $item),
+            'etiquetas_envio' => $pedido instanceof Pedido
+                ? $this->caixasEnvio->kitResumo($empresa, $pedido)
+                : null,
         ];
     }
 

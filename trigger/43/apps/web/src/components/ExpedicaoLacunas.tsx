@@ -78,9 +78,19 @@ export function ExpedicaoLacunas({ preview }: { preview: EntregaPreview }) {
             {b}
           </p>
         ))}
-        {!emb ? (
+        {!emb && preview.volumes_origem !== 'REVENDA' && preview.volumes_origem !== 'PEDIDO' ? (
           <p className="form-hint" style={{ marginBottom: 0 }}>
             Embalagem PA ainda sem confirmação na OP — etiquetas BOB/CX ficam para depois.
+          </p>
+        ) : null}
+        {preview.etiquetas_envio && !preview.etiquetas_envio.imprimivel && preview.volumes_origem === 'REVENDA' ? (
+          <p className="form-hint" style={{ marginBottom: 0 }}>
+            Confirme as caixas da revenda em A separar para imprimir as etiquetas de envio.
+          </p>
+        ) : null}
+        {preview.etiquetas_envio && !preview.etiquetas_envio.imprimivel && preview.volumes_origem === 'PEDIDO' ? (
+          <p className="form-hint" style={{ marginBottom: 0 }}>
+            Confirme os rolos na OP e as caixas do pedido para imprimir as etiquetas de envio.
           </p>
         ) : null}
       </div>

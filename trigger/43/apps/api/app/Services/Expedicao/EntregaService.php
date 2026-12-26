@@ -15,6 +15,7 @@ use App\Models\Titulo;
 use App\Services\Codigo\CodigoGenerator;
 use App\Services\Comercial\Orcamento\OrcamentoFreteEstimadoService;
 use App\Services\Estoque\CaixaExpedicao;
+use App\Services\Estoque\PedidoCaixaEnvioService;
 use App\Services\Estoque\PedidoCaixasPedido;
 use App\Services\Fiscal\FiscalHubResolver;
 use App\Services\Producao\PaEmbalagemService;
@@ -35,6 +36,7 @@ class EntregaService
         private readonly CodigoGenerator $codigos,
         private readonly FiscalHubResolver $hubs,
         private readonly PaEmbalagemService $embalagem,
+        private readonly PedidoCaixaEnvioService $caixasEnvio,
     ) {}
 
     /**
@@ -532,6 +534,10 @@ class EntregaService
             $out['titulos_abertos'] = $this->titulosAbertosOut($e);
             $out['nfe'] = $this->nfeSaidaOut($e->faturamento);
             $out['embalagem'] = $this->embalagemSaidaOut($e);
+            $empresaKit = Empresa::query()->find($e->empresa_id);
+            $out['etiquetas_envio'] = $e->pedido && $empresaKit instanceof Empresa
+                ? $this->caixasEnvio->kitResumo($empresaKit, $e->pedido)
+                : null;
             $out['criado_por'] = Entrega::userStampFrom($e->criador);
         }
 
@@ -572,6 +578,7 @@ class EntregaService
             'volumes_eco' => $volumes['eco'],
             'volumes_origem' => $volumes['origem'],
             'embalagem' => $emb,
+            'etiquetas_envio' => $this->caixasEnvio->kitResumo($empresa, $pedido),
             'faturamento' => $fat ? [
                 'id' => $fat->id,
                 'codigo' => $fat->codigo,

@@ -285,7 +285,7 @@ export function PaEmbalagemPanel({ op, canWrite, onChanged, pedidoMisto = false,
                 to={`/ordens-producao/${op.id}/embalagem/etiquetas`}
                 className="btn btn-secondary"
               >
-                Imprimir etiquetas BOB/CX
+                {pedidoMisto ? 'Imprimir etiquetas dos rolos' : 'Imprimir etiquetas BOB/CX'}
               </Link>
               {pedidoMisto && pedidoId ? (
                 <Link to={`/pedidos/${pedidoId}`} className="btn btn-secondary">

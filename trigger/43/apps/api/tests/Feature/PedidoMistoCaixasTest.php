@@ -281,6 +281,23 @@ class PedidoMistoCaixasTest extends TestCase
         $linha = app(PedidoCaixasPedido::class)->linha($this->empresa, $this->pedido->fresh(['itens']));
         $this->assertNotNull($linha);
         $this->assertSame(3, $linha['qtde']);
+
+        $lote = $this->withHeaders($this->h())
+            ->getJson('/api/v1/pedidos/'.$this->pedido->id.'/embalagem/etiquetas');
+        $lote->assertOk();
+        $this->assertCount(3, $lote->json('data.caixas'));
+        $this->assertSame('ENVIO', $lote->json('data.caixas.0.familia'));
+        $this->assertSame('MISTA', $lote->json('data.caixas.0.hero'));
+        $this->assertTrue((bool) $lote->json('data.caixas.0.mista'));
+        $this->assertNull($lote->json('data.caixas.0.produto'));
+        $this->assertNotEmpty($lote->json('data.caixas.0.conteudo_envio'));
+        $this->assertStringStartsWith('CX:', (string) $lote->json('data.caixas.0.qr_payload'));
+        foreach ($lote->json('data.faces') as $face) {
+            if (($face['tipo'] ?? '') === 'CAIXA') {
+                $this->assertSame('ENVIO', $face['familia'] ?? null);
+            }
+        }
+        $this->assertSame('CX01-CX03', $vol['numeracao']);
     }
 
     public function test_misto_embalagem_pa_confirma_rolos_sem_sku_de_caixa(): void
@@ -317,6 +334,13 @@ class PedidoMistoCaixasTest extends TestCase
         $resumo = (string) $preview->json('data.embalagem.resumo');
         $this->assertStringContainsString('etiqueta', $resumo);
         $this->assertStringNotContainsString('caixa', mb_strtolower($resumo));
+
+        $embId = (int) $res->json('data.id');
+        $facesOp = $this->withHeaders($this->h())
+            ->getJson('/api/v1/pa-embalagens/'.$embId.'/etiquetas');
+        $facesOp->assertOk();
+        $this->assertNotEmpty($facesOp->json('data.bobinas'));
+        $this->assertSame([], $facesOp->json('data.caixas'));
     }
 
     public function test_so_revenda_ainda_exige_caixa_na_separacao(): void

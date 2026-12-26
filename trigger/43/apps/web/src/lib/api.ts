@@ -2873,6 +2873,13 @@ export type Pedido = {
     qtde_caixas: number | null;
     em: string | null;
   } | null;
+  /** Faces CX: de envio (só-REV / misto) ou BOB/CX da OP (só etiqueta). */
+  etiquetas_envio?: {
+    imprimivel: boolean;
+    origem: string | null;
+    qtde_caixas: number | null;
+    resumo: string | null;
+  } | null;
   apto_faturar?: boolean;
   faturamento?: {
     id: number;
@@ -3324,6 +3331,12 @@ export type Entrega = {
   }>;
   nfe?: EntregaNfeKit | null;
   embalagem?: PaEmbalagemResumo | null;
+  etiquetas_envio?: {
+    imprimivel: boolean;
+    origem: string | null;
+    qtde_caixas: number | null;
+    resumo: string | null;
+  } | null;
   created_at: string | null;
 };
 
@@ -3420,6 +3433,12 @@ export type EntregaPreview = {
   volumes_eco?: boolean;
   volumes_origem?: 'PEDIDO' | 'EMBALAGEM' | 'REVENDA' | 'ESTIMATIVA' | 'PADRAO';
   embalagem?: PaEmbalagemResumo | null;
+  etiquetas_envio?: {
+    imprimivel: boolean;
+    origem: string | null;
+    qtde_caixas: number | null;
+    resumo: string | null;
+  } | null;
   transportadora_sugerida_id?: number | null;
   faturamento?: {
     id: number;
@@ -3851,6 +3870,12 @@ export type EstoqueSeparacaoDetalhe = {
     qtde_caixas: number | null;
     caixa_produto_codigo: string | null;
     caixa_produto_descricao: string | null;
+  } | null;
+  etiquetas_envio?: {
+    imprimivel: boolean;
+    origem: string | null;
+    qtde_caixas: number | null;
+    resumo: string | null;
   } | null;
 };
 

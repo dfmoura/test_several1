@@ -12,6 +12,7 @@ use App\Models\Produto;
 use App\Services\Codigo\CodigoGenerator;
 use App\Services\Calendario\DiasUteisService;
 use App\Services\Estoque\CaixaExpedicao;
+use App\Services\Estoque\PedidoCaixaEnvioService;
 use App\Services\Estoque\PedidoCaixasPedido;
 use App\Services\Financeiro\AdiantamentoService;
 use App\Services\Fiscal\EmissaoFiscalService;
@@ -37,6 +38,7 @@ class PedidoService
         private readonly OrcamentoContatoFicha $contatoFicha,
         private readonly CaixaExpedicao $caixas,
         private readonly PedidoCaixasPedido $caixasPedido,
+        private readonly PedidoCaixaEnvioService $caixasEnvio,
         private readonly EmissaoFiscalService $emissao,
         private readonly FamiliaFiscalPaResolver $familiaFiscalPa,
     ) {}
@@ -192,7 +194,7 @@ class PedidoService
             $caixa = $this->caixaDaRevenda($empresa, (int) $caixaProdutoId, (int) $qtdeCaixas);
         }
 
-        return DB::transaction(function () use ($pedido, $item, $volumesMarcados, $caixa, $qtdeCaixas, $misto) {
+        return DB::transaction(function () use ($empresa, $pedido, $item, $volumesMarcados, $caixa, $qtdeCaixas, $misto) {
             $qtde = PadraoDecimal::roundHalfUp((string) $item->qtde_pedida, PadraoDecimal::SCALE_QTY);
             if (bccomp($qtde, '0', PadraoDecimal::SCALE_QTY) <= 0) {
                 throw ValidationException::withMessages([
@@ -230,6 +232,7 @@ class PedidoService
             $snap['separacoes_revenda'] = $porItem;
             $pedido->snapshot = $snap;
             $pedido->save();
+            $this->caixasEnvio->sincronizar($empresa, $pedido->fresh(['itens']) ?? $pedido);
 
             return $this->show($pedido->fresh([
                 'itens.produtoPa',
@@ -287,7 +290,7 @@ class PedidoService
 
         $caixa = $this->caixaDaRevenda($empresa, $caixaProdutoId, $qtdeCaixas);
 
-        return DB::transaction(function () use ($pedido, $item, $caixa, $qtdeCaixas) {
+        return DB::transaction(function () use ($empresa, $pedido, $item, $caixa, $qtdeCaixas) {
             $pedido->refresh();
             $snap = is_array($pedido->snapshot) ? $pedido->snapshot : [];
             $registro = $this->caixas->registro($pedido, $item) ?? [
@@ -307,6 +310,7 @@ class PedidoService
             }
             $pedido->snapshot = $snap;
             $pedido->save();
+            $this->caixasEnvio->sincronizar($empresa, $pedido->fresh(['itens']) ?? $pedido);
 
             return $this->show($pedido->fresh([
                 'itens.produtoPa',
@@ -643,6 +647,9 @@ class PedidoService
                 : Empresa::query()->find($p->empresa_id);
             $out['caixas_pedido'] = $empCaixa instanceof Empresa
                 ? $this->caixasPedido->toOut($empCaixa, $p)
+                : null;
+            $out['etiquetas_envio'] = $empCaixa instanceof Empresa
+                ? $this->caixasEnvio->kitResumo($empCaixa, $p)
                 : null;
             if ($out['apto_faturar'] && $empCaixa instanceof Empresa && $this->caixasPedido->ehMisto($p)) {
                 $out['apto_faturar'] = $this->caixasPedido->bloqueios($empCaixa, $p) === [];

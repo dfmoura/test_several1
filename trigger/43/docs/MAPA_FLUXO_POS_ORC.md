@@ -93,7 +93,7 @@ Saldo **somente** via `EstoqueSaldoWriter` + MOV. Isolamento `empresa_id`.
 | ORC `AGUARDA_ADIANTAMENTO` | Copy: pedido operacional após confirmação do sinal (sem CTA PED) |
 | ORC `LIBERADO` + PED | CTA **Ver pedido `PED-…`** + status do PED |
 | PED detalhe | **Andamento operacional** com códigos ORC → PED → OP/OS → materiais/produção → FAT/ENT; REV aponta para **Estoque · A separar**; misto mostra **Caixas do pedido** depois que as linhas estão prontas |
-| Expedição / ENT | Fila → **preparar** (`/expedicao/pedido/:id`: o que falta + Expedição e entrega) → romaneio + kit (nota / cobrança / BOB-CX). **Não** é preparação de materiais. Volumes ecoam as caixas já confirmadas. |
+| Expedição / ENT | Fila → **preparar** (`/expedicao/pedido/:id`: o que falta + Expedição e entrega) → romaneio + kit (nota / cobrança / BOB-CX). **Não** é preparação de materiais. Volumes ecoam as caixas já confirmadas. O lote de etiquetas do PED cobre rolo de PA, caixa de revenda e caixa mista. |
 | OP detalhe | **Ficha da etiqueta**: o que produzir + kit (falta pegar / já saiu / sem estoque) + jornada Pegar → Entregar → Produzir → Devolver sobra → Fechar; um CTA. Baixa só em Retiradas; fechar só em Produção. Depois de concluída: Embalagem PA (rolos; só-etiqueta também escolhe a caixa). Misto: sem caixa de envio na OP. |
 | Estoque · A buscar | Preparação física da OP: títulos do kit + N volumes (local + QR); confirmar = `SAIDA_PRODUCAO` |
 | Estoque · A separar | Preparação física da REV: SKU + N volumes (local + QR); confirmar = snapshot no PED · item `PRODUZIDO` (sem MOV). Só-REV também escolhe a caixa aqui; misto só pega — caixas no PED |

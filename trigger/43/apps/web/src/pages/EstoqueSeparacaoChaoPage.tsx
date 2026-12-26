@@ -434,15 +434,37 @@ export function EstoqueSeparacaoChaoPage() {
                         />
                       </div>
                     </div>
+                    {detalhe.etiquetas_envio?.imprimivel && detalhe.pedido_id ? (
+                      <div className="btn-row" style={{ marginTop: '0.75rem' }}>
+                        <Link
+                          to={`/pedidos/${detalhe.pedido_id}/embalagem/etiquetas`}
+                          className="btn btn-secondary"
+                        >
+                          Imprimir etiquetas das caixas
+                        </Link>
+                      </div>
+                    ) : null}
                   </div>
                 ) : !misto && detalhe.separacao?.caixa_produto_codigo ? (
-                  <p className="muted" style={{ marginBottom: 0 }}>
-                    Caixa {detalhe.separacao.caixa_produto_codigo}
-                    {detalhe.separacao.qtde_caixas
-                      ? ` · ${detalhe.separacao.qtde_caixas} ${detalhe.separacao.qtde_caixas === 1 ? 'caixa' : 'caixas'}`
-                      : ''}
-                    .
-                  </p>
+                  <>
+                    <p className="muted" style={{ marginBottom: 0 }}>
+                      Caixa {detalhe.separacao.caixa_produto_codigo}
+                      {detalhe.separacao.qtde_caixas
+                        ? ` · ${detalhe.separacao.qtde_caixas} ${detalhe.separacao.qtde_caixas === 1 ? 'caixa' : 'caixas'}`
+                        : ''}
+                      .
+                    </p>
+                    {detalhe.etiquetas_envio?.imprimivel && detalhe.pedido_id ? (
+                      <div className="btn-row" style={{ marginTop: '0.75rem' }}>
+                        <Link
+                          to={`/pedidos/${detalhe.pedido_id}/embalagem/etiquetas`}
+                          className="btn btn-secondary"
+                        >
+                          Imprimir etiquetas das caixas
+                        </Link>
+                      </div>
+                    ) : null}
+                  </>
                 ) : null}
               </div>
             </div>

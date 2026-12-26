@@ -84,14 +84,24 @@ export function PedidoCaixasPanel({ pedido, canWrite, onChanged }: Props) {
         {msg ? <p className="alert-success">{msg}</p> : null}
 
         {cx.confirmada ? (
-          <p style={{ marginTop: 0 }}>
-            <strong>
-              {cx.caixa_produto_codigo}
-              {cx.qtde_caixas
-                ? ` · ${cx.qtde_caixas} ${cx.qtde_caixas === 1 ? 'caixa' : 'caixas'}`
-                : ''}
-            </strong>
-          </p>
+          <>
+            <p style={{ marginTop: 0 }}>
+              <strong>
+                {cx.caixa_produto_codigo}
+                {cx.qtde_caixas
+                  ? ` · ${cx.qtde_caixas} ${cx.qtde_caixas === 1 ? 'caixa' : 'caixas'}`
+                  : ''}
+              </strong>
+            </p>
+            <div className="btn-row" style={{ marginBottom: '0.75rem' }}>
+              <Link
+                to={`/pedidos/${pedido.id}/embalagem/etiquetas`}
+                className="btn btn-secondary"
+              >
+                Imprimir etiquetas das caixas
+              </Link>
+            </div>
+          </>
         ) : null}
 
         {cx.faltas.length > 0 ? (

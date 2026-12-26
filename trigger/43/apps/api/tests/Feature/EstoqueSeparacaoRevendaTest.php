@@ -241,6 +241,20 @@ class EstoqueSeparacaoRevendaTest extends TestCase
 
         $fila = $this->withHeaders($this->h())->getJson('/api/v1/estoque/separacoes');
         $fila->assertJsonPath('data.resumo.a_separar', 0);
+
+        $res->assertJsonPath('data.etiquetas_envio.imprimivel', true);
+        $res->assertJsonPath('data.etiquetas_envio.origem', 'REVENDA');
+        $res->assertJsonPath('data.etiquetas_envio.qtde_caixas', 2);
+
+        $lote = $this->withHeaders($this->h())
+            ->getJson('/api/v1/pedidos/'.$this->item->pedido_id.'/embalagem/etiquetas');
+        $lote->assertOk();
+        $this->assertCount(2, $lote->json('data.caixas'));
+        $this->assertCount(0, $lote->json('data.bobinas'));
+        $this->assertSame('CAIXA', $lote->json('data.faces.0.tipo'));
+        $this->assertSame('ENVIO', $lote->json('data.faces.0.familia'));
+        $this->assertStringStartsWith('CX:', (string) $lote->json('data.faces.0.qr_payload'));
+        $this->assertSame(0, EstoqueMovimento::query()->count());
     }
 
     public function test_outra_empresa_nao_ve_a_separacao(): void

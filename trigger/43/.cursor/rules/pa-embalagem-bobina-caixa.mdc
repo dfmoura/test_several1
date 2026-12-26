@@ -46,6 +46,7 @@ OP CONCLUIDA (ENTRADA_PA flat em etiquetas)
 - NF-e com N≥2 artes: um `det` por modelo (`ADR_NFE_ITENS_POR_MODELO`); ROLO exige bobina com `modelo_ordem`. Sem FAT/SKU por arte.
 - Caixa de estoque da etiqueta **só** aqui (pós-`CONCLUIDA`) — não no kit da OP / fichas / A buscar.
 - Pedido misto: só rolos aqui; sem SKU/qtde de caixa de envio. Caixas do envio no PED (`ADR_ORC_ITEM_REVENDA` emenda 2026-12-22).
+- Face `CX:` de envio da revenda e do misto: `pedido_caixas_envio` (`ADR_ORC_ITEM_REVENDA` emenda 2026-12-26). Só-etiqueta continua em `pa_embalagem_caixas`.
 
 ## Não faça
 

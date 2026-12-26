@@ -266,6 +266,7 @@ export function ExpedicaoPedidoPanel({
           nfe={preview.nfe ?? ent?.nfe}
           titulos={preview.titulos_abertos ?? ent?.titulos_abertos}
           embalagem={preview.embalagem ?? ent?.embalagem}
+          etiquetasEnvio={preview.etiquetas_envio ?? ent?.etiquetas_envio}
         />
 
         {canWrite && preview.apto ? (

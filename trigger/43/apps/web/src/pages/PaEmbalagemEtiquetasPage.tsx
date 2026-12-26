@@ -28,10 +28,12 @@ type FaceItem = {
 type Face = {
   id: number;
   tipo: 'BOBINA' | 'CAIXA';
+  familia?: 'PA' | 'ENVIO';
   codigo: string;
   sequencia: number;
   qtde_etiquetas: string;
   qtde_bobinas?: number;
+  qtde_rotulo?: string | null;
   tubete?: string | null;
   qr_payload: string;
   pedido?: string | null;
@@ -51,6 +53,7 @@ type Face = {
   total_caixas?: number | null;
   total_bobinas?: number | null;
   conteudo?: ConteudoCaixa[];
+  conteudo_envio?: Array<{ tipo: string; nome: string; qtde?: string | null; unidade?: string | null }>;
   mista?: boolean;
   item?: FaceItem | null;
 };
@@ -74,6 +77,22 @@ function formatConteudoCaixa(conteudo: ConteudoCaixa[] | undefined): string | nu
   const parts = conteudo.slice(0, max).map((c) => {
     const etiq = formatDecimalBr(Number(c.etiquetas), 0);
     return `${c.modelo.trim()} ${c.bobinas}×${etiq}`;
+  });
+  const extra = conteudo.length - parts.length;
+  if (extra > 0) parts.push(`+${extra}`);
+  return parts.join(' · ');
+}
+
+function formatConteudoEnvio(
+  conteudo: Face['conteudo_envio'],
+): string | null {
+  if (!conteudo || conteudo.length === 0) return null;
+  const max = 4;
+  const parts = conteudo.slice(0, max).map((c) => {
+    const q = c.qtde != null && String(c.qtde).trim() !== ''
+      ? ` ${formatDecimalBr(c.qtde, 4, { stripTrailingZeros: true })}${c.unidade ? ` ${c.unidade}` : ''}`
+      : '';
+    return `${c.nome.trim()}${q}`;
   });
   const extra = conteudo.length - parts.length;
   if (extra > 0) parts.push(`+${extra}`);
@@ -105,11 +124,11 @@ export function PaEmbalagemEtiquetasPage() {
   const [loading, setLoading] = useState(true);
 
   const voltarTo = pedidoId
-    ? '/expedicao'
+    ? `/pedidos/${pedidoId}`
     : id
       ? `/ordens-producao/${id}`
       : '/expedicao';
-  const voltarLabel = id && !pedidoId ? 'Voltar à OP' : 'Voltar à expedição';
+  const voltarLabel = id && !pedidoId ? 'Voltar à OP' : pedidoId ? 'Voltar ao pedido' : 'Voltar à expedição';
 
   useEffect(() => enableVolumeEtiquetaPrintMode(), []);
 
@@ -139,6 +158,8 @@ export function PaEmbalagemEtiquetasPage() {
             setEmbCodigo(resData.embalagem.codigo);
           } else if (resData.embalagens?.[0]?.codigo) {
             setEmbCodigo(resData.embalagens[0].codigo);
+          } else if (resData.pedido?.codigo) {
+            setEmbCodigo(resData.pedido.codigo);
           }
         } else {
           let targetId = embId;
@@ -191,7 +212,7 @@ export function PaEmbalagemEtiquetasPage() {
                 ...(resData.bobinas ?? []).map((b) => ({ ...b, tipo: 'BOBINA' as const })),
               ];
         if (all.length === 0) {
-          setErr('Nenhuma etiqueta BOB/CX confirmada neste pedido.');
+          setErr('Ainda não há etiquetas para imprimir neste pedido. Confirme a embalagem da OP ou as caixas do envio.');
           setFaces([]);
           return;
         }
@@ -217,7 +238,7 @@ export function PaEmbalagemEtiquetasPage() {
   return (
     <div className="page">
       <PageHeader
-        title="Etiquetas de embalagem PA"
+        title="Etiquetas de embalagem"
         description={embCodigo ? `${embCodigo} · ${VOLUME_ETIQUETA_PRINT_HINT}` : VOLUME_ETIQUETA_PRINT_HINT}
         actions={
           <div className="btn-row no-print">
@@ -269,7 +290,11 @@ export function PaEmbalagemEtiquetasPage() {
               ? produto
               : null;
           const conteudoLinha =
-            f.tipo === 'CAIXA' && f.mista ? formatConteudoCaixa(f.conteudo) : null;
+            f.tipo === 'CAIXA' && f.mista
+              ? f.familia === 'ENVIO'
+                ? formatConteudoEnvio(f.conteudo_envio)
+                : formatConteudoCaixa(f.conteudo)
+              : null;
           const itemTxt = itemCurto(f.item);
           const totalBob = f.total_bobinas ?? null;
           const totalCx = f.total_caixas ?? null;
@@ -281,21 +306,26 @@ export function PaEmbalagemEtiquetasPage() {
                     ? ` · CX ${f.caixa_seq}${totalCx ? `/${totalCx}` : ''}`
                     : ''
                 }`;
-          const qtdeTxt = [
-            `${formatDecimalBr(Number(f.qtde_etiquetas), 0)} etiq.`,
-            f.tipo === 'CAIXA' && f.qtde_bobinas != null
-              ? `${f.qtde_bobinas} bob.`
-              : null,
-          ]
-            .filter(Boolean)
-            .join(' · ');
+          const envio = f.familia === 'ENVIO';
+          const qtdeTxt = envio
+            ? (f.qtde_rotulo?.trim() ||
+                formatConteudoEnvio(f.conteudo_envio) ||
+                `CX ${f.sequencia}${totalCx ? `/${totalCx}` : ''}`)
+            : [
+                `${formatDecimalBr(Number(f.qtde_etiquetas), 0)} etiq.`,
+                f.tipo === 'CAIXA' && f.qtde_bobinas != null
+                  ? `${f.qtde_bobinas} bob.`
+                  : null,
+              ]
+                .filter(Boolean)
+                .join(' · ');
           const embTxt = [f.tubete, f.caixa_medida].filter(Boolean).join(' · ');
           const qtdeEmb = embTxt ? `${qtdeTxt} · ${embTxt}` : qtdeTxt;
           const pedOp = [f.pedido, f.op].filter(Boolean).join(' · ') || '—';
 
           return (
             <article
-              key={`${f.tipo}-${f.id}`}
+              key={f.qr_payload}
               className="vol-etiqueta-sheet"
               aria-label={`Etiqueta ${f.tipo} ${f.codigo}`}
             >

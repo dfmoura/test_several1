@@ -1,6 +1,7 @@
 import type { PaEmbalagemResumo } from '../lib/api';
 import {
   embalagensImprimiveis,
+  etiquetasEnvioImprimiveis,
   hrefEtiquetasEmbalagemPedido,
   hrefFichaCobranca,
   hrefFichaNfe,
@@ -21,6 +22,13 @@ type NfeKit = {
   codigo?: string;
 };
 
+type EtiquetasEnvioKit = {
+  imprimivel: boolean;
+  origem: string | null;
+  qtde_caixas: number | null;
+  resumo: string | null;
+};
+
 type Props = {
   pedidoId?: number | null;
   entregaId?: number | null;
@@ -28,6 +36,7 @@ type Props = {
   nfe?: NfeKit | null;
   titulos?: TituloKit[] | null;
   embalagem?: PaEmbalagemResumo | null;
+  etiquetasEnvio?: EtiquetasEnvioKit | null;
 };
 
 /**
@@ -42,12 +51,14 @@ export function DocumentosSaidaKit({
   nfe,
   titulos,
   embalagem,
+  etiquetasEnvio,
 }: Props) {
   const fatId = faturamentoId ?? nfe?.faturamento_id ?? null;
   const cobrancas = fatId ? (titulos ?? []) : [];
   const embImprimir = embalagensImprimiveis(embalagem);
+  const envioOk = etiquetasEnvioImprimiveis(etiquetasEnvio);
   const podeEtiquetas =
-    embImprimir.length > 0 &&
+    (embImprimir.length > 0 || envioOk) &&
     typeof pedidoId === 'number' &&
     Number.isFinite(pedidoId) &&
     pedidoId > 0;
@@ -57,6 +68,7 @@ export function DocumentosSaidaKit({
   }
 
   const hrefEtq = podeEtiquetas ? hrefEtiquetasEmbalagemPedido(pedidoId) : null;
+  const soRevenda = etiquetasEnvio?.origem === 'REVENDA';
 
   return (
     <div className="form-section" style={{ marginTop: '1rem' }}>
@@ -89,12 +101,13 @@ export function DocumentosSaidaKit({
             className="btn btn-secondary"
             onClick={(e) => onAbrirFichaClick(e, hrefEtq)}
             title={
-              embImprimir.length > 1
+              etiquetasEnvio?.resumo ??
+              (embImprimir.length > 1
                 ? embImprimir.map((e) => e.codigo).join(' · ')
-                : embImprimir[0]?.resumo
+                : embImprimir[0]?.resumo)
             }
           >
-            Etiquetas da embalagem
+            {soRevenda ? 'Etiquetas das caixas' : 'Etiquetas da embalagem'}
           </a>
         ) : null}
         {cobrancas.map((t) => (
@@ -110,7 +123,9 @@ export function DocumentosSaidaKit({
         ))}
       </div>
       {!podeEtiquetas ? (
-        <p className="form-hint">Confirme a embalagem na OP para imprimir BOB/CX neste kit.</p>
+        <p className="form-hint">
+          Confirme a embalagem na OP, as caixas da revenda ou as caixas do pedido para imprimir as etiquetas neste kit.
+        </p>
       ) : null}
       {fatId && !nfe ? (
         <p className="form-hint">Nota ainda sem documento neste faturamento.</p>

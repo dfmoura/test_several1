@@ -50,6 +50,12 @@ export function hrefEtiquetasEmbalagemPedido(pedidoId: number): string {
   return `/pedidos/${pedidoId}/embalagem/etiquetas`;
 }
 
+export function etiquetasEnvioImprimiveis(
+  kit: { imprimivel?: boolean } | null | undefined,
+): boolean {
+  return Boolean(kit?.imprimivel);
+}
+
 function embalagemIdValido(id: unknown): id is number {
   return typeof id === 'number' && Number.isFinite(id) && id > 0;
 }

@@ -28,6 +28,7 @@ Módulo `expedicao/`. ENT consulta PED + FAT; não vive dentro do agregado Títu
 - Recusa/cancelamento: motivo; ENT histórica; PED volta a `FATURADO`; novo ENT permitido.
 - Isolar por `empresa_id` do contexto.
 - CTA de recebimento após confirmar se houver TIT aberto — não baixar sozinho.
+- Kit de etiquetas: um CTA do PED (`/pedidos/:id/embalagem/etiquetas`) para BOB de PA, CX de revenda e CX mista.
 
 ## Não faça
 
