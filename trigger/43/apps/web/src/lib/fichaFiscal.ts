@@ -26,6 +26,7 @@ export function finalidadeFiscalLabel(finalidade: string | null | undefined): st
   if (finalidade === 'VENDA_PA') return 'Venda de produção';
   if (finalidade === 'VENDA_REV') return 'Venda de revenda';
   if (finalidade === 'VENDA_MISTA') return 'Venda mista';
+  if (finalidade === 'REMESSA_CONSERTO') return 'Remessa para conserto';
   return finalidade?.trim() || '—';
 }
 
@@ -64,5 +65,6 @@ export function fonteEmissaoLabel(fonte: string, usaFallback: boolean): string {
   if (fonte === 'perfil') return 'Perfil da operação';
   if (fonte === 'defaults' && usaFallback) return 'Fallback — emissão CRT 3 bloqueada';
   if (fonte === 'defaults') return 'Defaults de Simples';
+  if (fonte === 'pendente') return 'Perfil da remessa pendente — o ERP não inventa imposto';
   return fonte || '—';
 }

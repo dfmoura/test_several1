@@ -38,7 +38,8 @@ final class FichaFiscalService
         $exigePerfil = $this->resolver->exigePerfilConfigurado($empresa);
         $emissao = $this->emissaoResolvida($empresa, $uf, $outraUf);
         $usaFallback = $exigePerfil && collect($emissao)->contains(
-            fn (array $linha) => ($linha['fonte'] ?? '') === 'defaults',
+            fn (array $linha) => in_array($linha['finalidade'] ?? '', OperacaoFiscal::FINALIDADES_VENDA, true)
+                && ($linha['fonte'] ?? '') === 'defaults',
         );
 
         $perfisVigentes = PerfilFiscal::query()
@@ -126,7 +127,7 @@ final class FichaFiscalService
                 ['item' => 'SPED e obrigações acessórias', 'situacao' => 'Não gerados por este setup'],
                 ['item' => 'IBS/CBS do Simples Nacional', 'situacao' => 'Fora deste recorte'],
                 ['item' => 'Recálculo do XML de compra', 'situacao' => 'Não ocorre; o XML permanece soberano'],
-                ['item' => 'Amolação de faca', 'situacao' => 'Ciclo no mapa. Retorno e NFS-e ficam nas caixas, sem estoque. Remessa de conserto ainda não sai deste setup'],
+                ['item' => 'Amolação de faca', 'situacao' => 'Ciclo no mapa. Remessa 5915/6915 só com perfil REMESSA_CONSERTO. Retorno 5916/6916 e NFS-e ficam nas caixas, sem estoque e sem OC'],
             ],
             'leitura' => 'Na emissão, CFOP, CST/CSOSN e alíquotas saem do perfil da operação. O SKU guarda NCM. Sem perfil de regime normal, o motor só usa fallback de Simples e a emissão CRT 3 permanece bloqueada.',
         ];
@@ -177,6 +178,37 @@ final class FichaFiscalService
             ];
         }
 
+        foreach (
+            [
+                ['destino' => 'mesma_uf', 'uf_destino' => $uf],
+                ['destino' => 'outra_uf', 'uf_destino' => $outraUf],
+            ] as $caso
+        ) {
+            $trib = $this->resolver->paraRemessa($empresa, $uf, $caso['uf_destino']);
+            $out[] = [
+                'finalidade' => OperacaoFiscal::FINALIDADE_REMESSA_CONSERTO,
+                'familia' => 'FACA',
+                'destino' => $caso['destino'],
+                'uf_destino' => $caso['uf_destino'],
+                'fonte' => $trib['fonte'] ?? 'pendente',
+                'operacao_codigo' => $trib['operacao_codigo'] ?? null,
+                'nat_op' => $trib['nat_op'] ?? 'Remessa para conserto ou reparo',
+                'cfop' => $trib['cfop'] ?? ($caso['destino'] === 'mesma_uf' ? '5915' : '6915'),
+                'csosn' => $trib['csosn'] ?? null,
+                'cst_icms' => $trib['cst_icms'] ?? null,
+                'p_icms' => $trib['p_icms'] ?? '0.0000',
+                'mod_bc' => $trib['mod_bc'] ?? 3,
+                'cst_pis' => $trib['cst_pis'] ?? '',
+                'p_pis' => $trib['p_pis'] ?? '0.0000',
+                'cst_cofins' => $trib['cst_cofins'] ?? '',
+                'p_cofins' => $trib['p_cofins'] ?? '0.0000',
+                'cst_ipi' => $trib['cst_ipi'] ?? null,
+                'c_enq' => $trib['c_enq'] ?? null,
+                'p_ipi' => $trib['p_ipi'] ?? '0.0000',
+                'base_legal_icms' => $trib['base_legal_icms'] ?? null,
+            ];
+        }
+
         return $out;
     }
 
@@ -191,6 +223,9 @@ final class FichaFiscalService
     {
         $porDestino = [];
         foreach ($emissao as $linha) {
+            if (! in_array($linha['finalidade'] ?? '', OperacaoFiscal::FINALIDADES_VENDA, true)) {
+                continue;
+            }
             $porDestino[$linha['destino']][] = $linha;
         }
 

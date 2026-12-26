@@ -30,6 +30,10 @@ if ! grep -Rql 'Enviar para amolar' apps/web/dist/assets/*.js 2>/dev/null; then
   echo "SPA sem o ciclo de amolação — rode make web-build" >&2
   exit 1
 fi
+if ! grep -Rql 'Baixar XML da remessa' apps/web/dist/assets/*.js 2>/dev/null; then
+  echo "SPA sem o ciclo fiscal da remessa — rode make web-build" >&2
+  exit 1
+fi
 
 cat <<'EOF'
 
@@ -50,10 +54,11 @@ Pronto para testar — amolação de faca
 Roteiro
   1. Hard refresh (Ctrl+Shift+R)
   2. Mapa de facas → filtro Em amolação → abrir 10,5X5,1 ESPECIAL
-  3. Buscar documentos nas caixas
-  4. Vincular NFS-e 10536 e NF-e 43401
-  5. Registrar retorno — as duas facas voltam para Na casa
-  6. Conferir: Caixa de NFS-e (período agosto/2026) ainda pede conferência humana; Caixa de NF-e recusa OC no 43401
-  7. Opcional: abrir 10,5X5,1 DESENHADA e Enviar para amolar
+  3. Remessa: CRT 3 só emite depois do perfil REMESSA_CONSERTO em Empresas → Perfil fiscal. Sem perfil, registre a NF emitida fora. Não inventar CST. Com NF autorizada, baixe o XML e cancele em 24h no próprio envio.
+  4. Buscar documentos nas caixas
+  5. Vincular NFS-e 10536 e NF-e 43401
+  6. Registrar retorno — as duas facas voltam para Na casa
+  7. Conferir: Caixa de NFS-e (período agosto/2026) ainda pede conferência humana; Caixa de NF-e recusa OC no 43401
+  8. Opcional: abrir 10,5X5,1 DESENHADA e Enviar para amolar
 
 EOF

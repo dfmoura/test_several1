@@ -80,6 +80,7 @@ class PerfilFiscalController extends Controller
             'cfop_interno' => ['nullable', 'string', 'max:4'],
             'cfop_interestadual' => ['nullable', 'string', 'max:4'],
             'nat_op' => ['nullable', 'string', 'max:60'],
+            'ncm' => ['nullable', 'string', 'max:8'],
             'vigencia_inicio' => ['nullable', 'date'],
             'ativo' => ['sometimes', 'boolean'],
         ]);
@@ -91,6 +92,16 @@ class PerfilFiscalController extends Controller
         }
 
         return response()->json(['data' => $this->service->upsertRegimeNormal($this->empresa(), $data)]);
+    }
+
+    public function upsertRemessaSimples(Request $request): JsonResponse
+    {
+        $this->authorizeWrite($request);
+        $data = $request->validate([
+            'csosn' => ['required', 'string', 'max:4'],
+        ]);
+
+        return response()->json(['data' => $this->service->upsertRemessaSimples($this->empresa(), $data)]);
     }
 
     private function authorizeRead(Request $request): void

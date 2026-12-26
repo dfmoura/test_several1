@@ -175,6 +175,7 @@ Route::prefix('v1')->group(function () {
         Route::get('/perfis-fiscais/aptidao-go-live', [PerfilFiscalController::class, 'aptidaoGoLive']);
         Route::post('/perfis-fiscais/seed-canonicos', [PerfilFiscalController::class, 'seedCanonicos']);
         Route::post('/perfis-fiscais/regime-normal', [PerfilFiscalController::class, 'upsertRegimeNormal']);
+        Route::post('/perfis-fiscais/remessa-simples', [PerfilFiscalController::class, 'upsertRemessaSimples']);
 
         Route::get('/parametros', [ParametroController::class, 'index']);
         Route::put('/parametros', [ParametroController::class, 'upsert']);
@@ -522,6 +523,11 @@ Route::prefix('v1')->group(function () {
         Route::post('/facas/amolacoes/{amolacao}/desvincular-nfse', [FacasAmolacaoController::class, 'desvincularNfse'])->whereNumber('amolacao');
         Route::post('/facas/amolacoes/{amolacao}/vincular-retorno', [FacasAmolacaoController::class, 'vincularRetorno'])->whereNumber('amolacao');
         Route::post('/facas/amolacoes/{amolacao}/desvincular-retorno', [FacasAmolacaoController::class, 'desvincularRetorno'])->whereNumber('amolacao');
+        Route::get('/facas/amolacoes/{amolacao}/remessa/preview', [FacasAmolacaoController::class, 'previewRemessa'])->whereNumber('amolacao');
+        Route::post('/facas/amolacoes/{amolacao}/emitir-remessa', [FacasAmolacaoController::class, 'emitirRemessa'])->whereNumber('amolacao');
+        Route::post('/facas/amolacoes/{amolacao}/registrar-remessa', [FacasAmolacaoController::class, 'registrarRemessa'])->whereNumber('amolacao');
+        Route::get('/facas/amolacoes/{amolacao}/remessa/xml', [FacasAmolacaoController::class, 'downloadRemessaXml'])->whereNumber('amolacao');
+        Route::post('/facas/amolacoes/{amolacao}/cancelar-remessa', [FacasAmolacaoController::class, 'cancelarRemessa'])->whereNumber('amolacao');
         Route::get('/facas', [FacasController::class, 'index']);
         Route::post('/facas', [FacasController::class, 'store']);
         Route::get('/facas/{faca}', [FacasController::class, 'show'])->whereNumber('faca');

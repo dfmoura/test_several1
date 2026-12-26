@@ -147,4 +147,4 @@ Não pular para ST/Difal/matriz UF “porque o concorrente tem”. Não inventar
 - [x] Ficha A4 `/empresas/:id/ficha-fiscal` no padrão das fichas; entrada só em Empresas → Perfil fiscal  
 - [x] Perfis de outro CRT não entram como imposto vigente  
 - [x] Testes `FichaFiscalTest` (resolver, isolamento, permissão, fallback CRT 3)  
-- [x] Limites da ficha declaram a posição da amolação (`ADR_FACA_AMOLACAO.md`): ciclo no mapa; remessa ainda fora deste setup  
+- [x] Limites da ficha declaram a posição da amolação (`ADR_FACA_AMOLACAO.md`): ciclo no mapa; remessa 5915/6915 só com perfil `REMESSA_CONSERTO`; Simples grava CSOSN próprio em `POST /perfis-fiscais/remessa-simples`  

@@ -433,6 +433,7 @@ export function EmpresasPage() {
   const [perfilPainel, setPerfilPainel] = useState<PerfilFiscalPainel | null>(null);
   const [perfilLoading, setPerfilLoading] = useState(false);
   const [perfilSaving, setPerfilSaving] = useState(false);
+  const [csosnRemessa, setCsosnRemessa] = useState('');
 
   useEffect(() => {
     void (async () => {
@@ -501,6 +502,14 @@ export function EmpresasPage() {
         const res = await api.get<{ data: PerfilFiscalPainel }>('/perfis-fiscais', empId);
         if (selectedIdRef.current !== empId) return;
         setPerfilPainel(res.data);
+        const remessaSimples = (res.data.perfis ?? []).find(
+          (p) =>
+            p.ativo &&
+            !p.vigencia_fim &&
+            p.operacao_finalidade === 'REMESSA_CONSERTO' &&
+            p.csosn,
+        );
+        setCsosnRemessa(remessaSimples?.csosn ?? '');
       } catch (err) {
         if (selectedIdRef.current !== empId) return;
         setError(fieldErrors(err));
@@ -1826,8 +1835,9 @@ export function EmpresasPage() {
                     <FormHelp label="Sobre o perfil fiscal">
                       <p>
                         O contador responde três perguntas (ICMS, PIS/COFINS, IPI). O sistema grava
-                        os códigos SEFAZ no perfil da EMP. Simples usa o canônico (CSOSN 102). Regime
-                        normal (CRT 3) exige este cadastro — sem inventar alíquota.
+                        os códigos SEFAZ no perfil da EMP. Venda no Simples usa o canônico (CSOSN
+                        102). Remessa de conserto exige CSOSN próprio. Regime normal (CRT 3) exige
+                        este cadastro — sem inventar alíquota.
                       </p>
                     </FormHelp>
                   </div>
@@ -1910,6 +1920,59 @@ export function EmpresasPage() {
                               </li>
                             ))}
                         </ul>
+                      </div>
+                    ) : null}
+                    {!perfilPainel.diagnostico.exige_perfil && canEdit && selected ? (
+                      <div className="produto-orientacao" style={{ marginBottom: '0.85rem' }}>
+                        <p className="produto-orientacao-lead">
+                          <strong>Remessa para conserto</strong> — CSOSN próprio no Simples
+                        </p>
+                        <p className="form-hint">
+                          A venda continua no CSOSN 102 canônico. A remessa 5915/6915 não copia esse
+                          código: o contador informa o CSOSN da operação.
+                        </p>
+                        <div className="form-grid">
+                          <div className="form-group">
+                            <label>CSOSN da remessa</label>
+                            <input
+                              value={csosnRemessa}
+                              onChange={(e) => setCsosnRemessa(e.target.value)}
+                              maxLength={3}
+                              inputMode="numeric"
+                              placeholder="3 dígitos"
+                            />
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          className="btn btn-primary"
+                          disabled={perfilSaving || csosnRemessa.replace(/\D/g, '').length !== 3}
+                          onClick={() => {
+                            void (async () => {
+                              setPerfilSaving(true);
+                              setError('');
+                              try {
+                                await api.post(
+                                  '/perfis-fiscais/remessa-simples',
+                                  { csosn: csosnRemessa.replace(/\D/g, '') },
+                                  selected.id,
+                                );
+                                setMessage('CSOSN da remessa de conserto gravado.');
+                                const painel = await api.get<{ data: PerfilFiscalPainel }>(
+                                  '/perfis-fiscais',
+                                  selected.id,
+                                );
+                                setPerfilPainel(painel.data);
+                              } catch (err) {
+                                setError(fieldErrors(err));
+                              } finally {
+                                setPerfilSaving(false);
+                              }
+                            })();
+                          }}
+                        >
+                          {perfilSaving ? 'Salvando…' : 'Gravar CSOSN da remessa'}
+                        </button>
                       </div>
                     ) : null}
                     {perfilPainel.diagnostico.exige_perfil && canEdit && selected ? (

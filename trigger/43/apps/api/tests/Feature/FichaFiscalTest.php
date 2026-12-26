@@ -113,6 +113,12 @@ class FichaFiscalTest extends TestCase
             fn (array $l) => $l['finalidade'] === 'VENDA_REV' && $l['destino'] === 'outra_uf',
         );
 
+        $remessaOutra = $emissao->first(
+            fn (array $l) => $l['finalidade'] === 'REMESSA_CONSERTO' && $l['destino'] === 'outra_uf',
+        );
+        $this->assertSame('6915', $remessaOutra['cfop']);
+        $this->assertSame('pendente', $remessaOutra['fonte']);
+
         $this->assertSame('perfil', $paInterna['fonte']);
         $this->assertSame('5101', $paInterna['cfop']);
         $this->assertSame('00', $paInterna['cst_icms']);

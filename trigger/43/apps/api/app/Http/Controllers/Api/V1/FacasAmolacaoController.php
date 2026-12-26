@@ -4,12 +4,17 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Services\Comercial\FacaAmolacaoService;
+use App\Services\Fiscal\FacaRemessaEmissaoService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class FacasAmolacaoController extends Controller
 {
-    public function __construct(private readonly FacaAmolacaoService $amolacoes) {}
+    public function __construct(
+        private readonly FacaAmolacaoService $amolacoes,
+        private readonly FacaRemessaEmissaoService $remessas,
+    ) {}
 
     public function index(Request $request): JsonResponse
     {
@@ -51,8 +56,10 @@ class FacasAmolacaoController extends Controller
             'mapa_faca_ids' => ['required', 'array', 'min:1'],
             'mapa_faca_ids.*' => ['integer', 'min:1'],
             'prestador' => ['required', 'string', 'max:160'],
+            'parceiro_id' => ['nullable', 'integer', 'min:1'],
             'os_prestador' => ['nullable', 'string', 'max:40'],
             'remessa_nf_numero' => ['nullable', 'string', 'max:40'],
+            'remessa_emitida_em' => ['nullable', 'date'],
             'enviado_em' => ['nullable', 'date'],
             'previsao_retorno' => ['nullable', 'date'],
             'obs' => ['nullable', 'string', 'max:500'],
@@ -110,6 +117,58 @@ class FacasAmolacaoController extends Controller
         $this->authorizeEscrever($request);
 
         return response()->json(['data' => $this->amolacoes->desvincularRetorno($amolacao)]);
+    }
+
+    public function previewRemessa(Request $request, int $amolacao): JsonResponse
+    {
+        $this->authorizeLer($request);
+        $data = $request->validate([
+            'parceiro_id' => ['nullable', 'integer', 'min:1'],
+            'ncm' => ['nullable', 'string', 'max:8'],
+            'valor' => ['nullable', 'numeric', 'min:0'],
+        ]);
+
+        return response()->json(['data' => $this->remessas->preview($amolacao, $data)]);
+    }
+
+    public function emitirRemessa(Request $request, int $amolacao): JsonResponse
+    {
+        $this->authorizeEscrever($request);
+        $data = $request->validate([
+            'parceiro_id' => ['nullable', 'integer', 'min:1'],
+            'ncm' => ['nullable', 'string', 'max:8'],
+            'valor' => ['required', 'numeric', 'gt:0'],
+        ]);
+
+        return response()->json(['data' => $this->remessas->emitir($amolacao, $data)]);
+    }
+
+    public function registrarRemessa(Request $request, int $amolacao): JsonResponse
+    {
+        $this->authorizeEscrever($request);
+        $data = $request->validate([
+            'remessa_nf_numero' => ['required', 'string', 'max:40'],
+            'remessa_emitida_em' => ['nullable', 'date'],
+        ]);
+
+        return response()->json(['data' => $this->amolacoes->registrarRemessaExterna($amolacao, $data)]);
+    }
+
+    public function downloadRemessaXml(Request $request, int $amolacao): StreamedResponse
+    {
+        $this->authorizeLer($request);
+
+        return $this->remessas->downloadXml($amolacao);
+    }
+
+    public function cancelarRemessa(Request $request, int $amolacao): JsonResponse
+    {
+        $this->authorizeEscrever($request);
+        $data = $request->validate([
+            'justificativa' => ['required', 'string', 'min:15', 'max:255'],
+        ]);
+
+        return response()->json(['data' => $this->remessas->cancelar($amolacao, (string) $data['justificativa'])]);
     }
 
     private function authorizeLer(Request $request): void

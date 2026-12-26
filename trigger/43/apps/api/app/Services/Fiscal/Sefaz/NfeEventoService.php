@@ -7,6 +7,7 @@ use App\Models\DocumentoFiscalSaidaEvento;
 use App\Models\Empresa;
 use App\Services\Cadastros\EmpresaCertificadoA1Materializer;
 use App\Services\Fiscal\XmlFiscalAcervo;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
@@ -51,6 +52,50 @@ final class NfeEventoService
         $this->aplicarNoEvento($evento, $resultado);
 
         return ['evento' => $evento->fresh(), 'resultado' => $resultado->toArray()];
+    }
+
+    /**
+     * Cancelamento 110111 de NF-e que não passa pelo FAT (remessa de conserto).
+     */
+    public function cancelarPorChave(
+        Empresa $empresa,
+        string $chave,
+        string $protocolo,
+        ?\DateTimeInterface $autorizadoEm,
+        string $justificativa,
+    ): NfeSefazResultado {
+        $justificativa = trim($justificativa);
+        if (mb_strlen($justificativa) < 15) {
+            throw ValidationException::withMessages([
+                'justificativa' => ['Informe a justificativa do cancelamento (mínimo 15 caracteres).'],
+            ]);
+        }
+        $chave = preg_replace('/\D/', '', $chave) ?: '';
+        $protocolo = trim($protocolo);
+        if (strlen($chave) !== 44 || $protocolo === '') {
+            throw ValidationException::withMessages([
+                'remessa' => ['NF-e de remessa sem chave ou protocolo para cancelar.'],
+            ]);
+        }
+        if ($autorizadoEm && Carbon::parse($autorizadoEm)->lt(now()->subHours(24))) {
+            throw ValidationException::withMessages([
+                'justificativa' => ['Prazo legal de cancelamento (24h) expirado para esta NF-e.'],
+            ]);
+        }
+
+        $xml = $this->montarEventoCancelamentoChave($empresa, $chave, $protocolo, $justificativa, 1);
+        $resultado = $this->enviar($empresa, $xml);
+        if (in_array($resultado->status, [NfeSefazResultado::STATUS_AUTORIZADO, NfeSefazResultado::STATUS_CANCELADO], true)) {
+            $this->acervoXml->guardarEventoSaida(
+                (int) $empresa->id,
+                $chave,
+                DocumentoFiscalSaidaEvento::TP_CANCELAMENTO,
+                1,
+                trim((string) ($resultado->xmlRetorno ?: $xml)),
+            );
+        }
+
+        return $resultado;
     }
 
     /**
@@ -173,13 +218,29 @@ final class NfeEventoService
 
     private function montarEventoCancelamento(Empresa $empresa, DocumentoFiscalSaida $doc, string $xJust, int $nSeq): string
     {
+        return $this->montarEventoCancelamentoChave(
+            $empresa,
+            preg_replace('/\D/', '', (string) $doc->chave) ?: '',
+            (string) $doc->protocolo,
+            $xJust,
+            $nSeq,
+        );
+    }
+
+    private function montarEventoCancelamentoChave(
+        Empresa $empresa,
+        string $chave,
+        string $protocolo,
+        string $xJust,
+        int $nSeq,
+    ): string {
         $cnpj = str_pad(preg_replace('/\D/', '', (string) $empresa->cnpj) ?: '0', 14, '0', STR_PAD_LEFT);
-        $chave = preg_replace('/\D/', '', (string) $doc->chave) ?: '';
+        $chave = preg_replace('/\D/', '', $chave) ?: '';
         $tpAmb = $this->autorizacao->tpAmb();
         $cOrgao = $this->urls->cuf((string) $empresa->uf);
         $id = 'ID'.DocumentoFiscalSaidaEvento::TP_CANCELAMENTO.$chave.str_pad((string) $nSeq, 2, '0', STR_PAD_LEFT);
         $dh = now()->timezone('America/Sao_Paulo')->format('Y-m-d\TH:i:sP');
-        $nProt = $this->esc((string) $doc->protocolo);
+        $nProt = $this->esc($protocolo);
 
         $det = '<detEvento versao="1.00">'
             .'<descEvento>Cancelamento</descEvento>'

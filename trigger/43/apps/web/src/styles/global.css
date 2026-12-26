@@ -14580,6 +14580,8 @@ table.data-table.mapa-facas-table tbody tr.is-incomplete.is-selected td {
 .contorno-svg-input {
   display: grid;
   gap: 0.45rem;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .contorno-svg-dropzone {
@@ -14589,6 +14591,9 @@ table.data-table.mapa-facas-table tbody tr.is-incomplete.is-selected td {
   background: color-mix(in srgb, var(--navy) 3%, #fff);
   padding: 0.75rem 0.85rem;
   cursor: pointer;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
   transition:
     border-color 0.15s ease,
     background 0.15s ease;
@@ -14613,6 +14618,10 @@ table.data-table.mapa-facas-table tbody tr.is-incomplete.is-selected td {
   position: absolute;
   width: 0;
   height: 0;
+  max-width: 0;
+  min-width: 0;
+  padding: 0;
+  border: 0;
   opacity: 0;
   pointer-events: none;
 }
@@ -14621,6 +14630,7 @@ table.data-table.mapa-facas-table tbody tr.is-incomplete.is-selected td {
   display: flex;
   align-items: center;
   gap: 0.75rem;
+  min-width: 0;
 }
 
 .contorno-svg-dropzone-icon {
@@ -14737,6 +14747,96 @@ table.data-table.mapa-facas-table tbody tr.is-incomplete.is-selected td {
   padding: 0.75rem 0.85rem;
   border: 1px solid var(--border, #d9d3c7);
   border-radius: 8px;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.mapa-facas-detail-panel .form-grid,
+.mapa-facas-detail-panel .form-group,
+.mapa-facas-detail-panel .btn-row,
+.mapa-facas-detail-panel .hint,
+.mapa-facas-amolacao-form,
+.mapa-facas-amolacao-docs,
+.mapa-facas-amolacao-aberta,
+.mapa-facas-amolacao-fiscal {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.mapa-facas-detail-panel input,
+.mapa-facas-detail-panel select,
+.mapa-facas-detail-panel textarea,
+.mapa-facas-detail-panel .btn {
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.mapa-facas-detail-panel input.contorno-svg-file,
+.mapa-facas-meta-form .form-group input.contorno-svg-file {
+  position: absolute;
+  width: 0;
+  max-width: 0;
+  min-width: 0;
+  height: 0;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+}
+
+.mapa-facas-detail-panel select,
+.mapa-facas-detail-panel input[type='date'] {
+  width: 100%;
+}
+
+.mapa-facas-detail-panel .btn-row {
+  flex-wrap: wrap;
+}
+
+.mapa-facas-detail-panel .btn {
+  white-space: normal;
+  text-align: center;
+}
+
+.mapa-facas-amolacao-form .form-grid,
+.mapa-facas-amolacao-docs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.45rem 0.5rem;
+}
+
+.mapa-facas-amolacao-docs .form-group,
+.mapa-facas-amolacao-docs .span-full,
+.mapa-facas-amolacao-form .span-full {
+  grid-column: 1 / -1;
+}
+
+.mapa-facas-amolacao-fiscal {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0.55rem 0 0;
+  font-size: 0.78rem;
+}
+
+.mapa-facas-amolacao-fiscal dt {
+  font-size: 0.62rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+.mapa-facas-amolacao-fiscal dd {
+  margin: 0 0 0.25rem;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 640px) {
+  .mapa-facas-amolacao-form .form-grid,
+  .mapa-facas-amolacao-docs,
+  .mapa-facas-meta-form .form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .mapa-facas-amolacao-head {
@@ -14782,12 +14882,18 @@ table.data-table.mapa-facas-table tbody tr.is-incomplete.is-selected td {
 
 .mapa-facas-detail-panel {
   width: min(760px, 100%);
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: hidden;
 }
 
 .mapa-facas-detail-panel .mapa-facas-detail-body {
-  overflow: auto;
+  overflow-x: hidden;
+  overflow-y: auto;
   flex: 1;
   min-height: 0;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .mapa-facas-detail-panel .mapa-facas-detail-head {
@@ -14967,7 +15073,7 @@ table.data-table.mapa-facas-table tbody tr.is-incomplete.is-selected td {
   line-height: 1.25;
 }
 
-.mapa-facas-meta-form .form-group input,
+.mapa-facas-meta-form .form-group input:not([type='file']),
 .mapa-facas-meta-form .form-group select,
 .mapa-facas-meta-form .form-group textarea {
   width: 100%;

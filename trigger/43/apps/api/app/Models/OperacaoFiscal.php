@@ -21,8 +21,17 @@ class OperacaoFiscal extends Model
 
     public const FINALIDADE_VENDA_REV = 'VENDA_REV';
 
+    public const FINALIDADE_REMESSA_CONSERTO = 'REMESSA_CONSERTO';
+
     /** @var list<string> */
     public const FINALIDADES = [
+        self::FINALIDADE_VENDA_PA,
+        self::FINALIDADE_VENDA_REV,
+        self::FINALIDADE_REMESSA_CONSERTO,
+    ];
+
+    /** Finalidades da NF-e de venda — go-live e checklist do FAT. */
+    public const FINALIDADES_VENDA = [
         self::FINALIDADE_VENDA_PA,
         self::FINALIDADE_VENDA_REV,
     ];

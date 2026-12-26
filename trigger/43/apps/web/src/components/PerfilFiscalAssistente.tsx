@@ -5,6 +5,7 @@ import {
   applyPisCofinsModo,
   cstIcmsBeneficio,
   defaultPerfilFiscalPayload,
+  impostosRemessaEmBranco,
   inferIcmsModo,
   inferIpiModo,
   inferPisCofinsModo,
@@ -38,10 +39,10 @@ export function PerfilFiscalAssistente({
     defaultPerfilFiscalPayload(pa, regime),
   );
 
-  const icmsModo = inferIcmsModo(form.cst_icms);
-  const pisCofinsModo = inferPisCofinsModo(form.p_pis, form.p_cofins);
-  const ipiModo = inferIpiModo(form.cst_ipi);
-  const exigeIpi = form.finalidade === 'VENDA_PA';
+  const icmsModo = inferIcmsModo(form.cst_icms, form.finalidade);
+  const pisCofinsModo = inferPisCofinsModo(form.p_pis, form.p_cofins, form.cst_pis, form.finalidade);
+  const ipiModo = inferIpiModo(form.cst_ipi, form.finalidade);
+  const exigeIpi = form.finalidade === 'VENDA_PA' || form.finalidade === 'REMESSA_CONSERTO';
 
   return (
     <>
@@ -52,27 +53,40 @@ export function PerfilFiscalAssistente({
 
       <div className="produto-orientacao" style={{ marginBottom: '0.85rem' }}>
         <p className="produto-orientacao-lead">
-          <strong>1. Operação</strong> — produção ou revenda?
+          <strong>1. Operação</strong> — produção, revenda ou remessa para conserto?
         </p>
         <div className="form-grid">
           <div className="form-group span-2">
-            <label>Finalidade da venda</label>
+            <label>Finalidade da operação</label>
             <select
               value={form.finalidade}
               onChange={(e) => {
                 const finalidade = e.target.value;
                 const op = operacoes.find((o) => o.finalidade === finalidade);
-                setForm((f) => ({
-                  ...f,
-                  finalidade,
-                  cfop_interno: op?.cfop_interno ?? f.cfop_interno,
-                  cfop_interestadual: op?.cfop_interestadual ?? f.cfop_interestadual,
-                  nat_op: op?.nat_op ?? f.nat_op,
-                }));
+                setForm(() => {
+                  if (finalidade === 'REMESSA_CONSERTO') {
+                    return {
+                      ...defaultPerfilFiscalPayload(op, regime),
+                      finalidade,
+                      cfop_interno: op?.cfop_interno ?? '5915',
+                      cfop_interestadual: op?.cfop_interestadual ?? '6915',
+                      nat_op: op?.nat_op ?? 'Remessa para conserto ou reparo',
+                      ...impostosRemessaEmBranco(),
+                    };
+                  }
+                  return {
+                    ...defaultPerfilFiscalPayload(op, regime),
+                    finalidade,
+                    cfop_interno: op?.cfop_interno ?? '5101',
+                    cfop_interestadual: op?.cfop_interestadual ?? '6101',
+                    nat_op: op?.nat_op ?? 'VENDA DE PRODUCAO DO ESTABELECIMENTO',
+                  };
+                });
               }}
             >
               <option value="VENDA_PA">Venda de produção (PA)</option>
               <option value="VENDA_REV">Venda de revenda (REV)</option>
+              <option value="REMESSA_CONSERTO">Remessa para conserto ou reparo</option>
             </select>
           </div>
         </div>
@@ -100,13 +114,20 @@ export function PerfilFiscalAssistente({
                 }));
               }}
             >
+              {form.finalidade === 'REMESSA_CONSERTO' ? (
+                <option value="indefinido">Informe conforme o contador</option>
+              ) : null}
               <option value="tributado">Tributado (CST 00 + alíquota)</option>
               <option value="beneficio">
                 Benefício / isento (CST 40, 41 ou 50 + base legal)
               </option>
             </select>
           </div>
-          {icmsModo === 'tributado' ? (
+          {icmsModo === 'indefinido' ? (
+            <p className="form-hint span-2" style={{ margin: 0 }}>
+              O ERP não copia o CST da venda. Escolha tributado ou benefício só depois do parecer.
+            </p>
+          ) : icmsModo === 'tributado' ? (
             <div className="form-group">
               <label>Alíquota ICMS (%)</label>
               <input
@@ -182,15 +203,20 @@ export function PerfilFiscalAssistente({
                 setForm((f) => ({ ...f, ...applyPisCofinsModo(modo) }));
               }}
             >
+              {form.finalidade === 'REMESSA_CONSERTO' ? (
+                <option value="indefinido">Informe conforme o contador</option>
+              ) : null}
               <option value="cumulativo">{PIS_COFINS_PRESETS.cumulativo.label}</option>
               <option value="nao_cumulativo">{PIS_COFINS_PRESETS.nao_cumulativo.label}</option>
             </select>
           </div>
           <p className="form-hint span-2" style={{ margin: 0 }}>
-            Grava CST 01 nos dois, com as alíquotas do regime escolhido.
-            {regime === 'LUCRO_REAL'
+            {pisCofinsModo === 'indefinido'
+              ? 'Remessa exige CST PIS/COFINS próprio. O ERP não copia o da venda.'
+              : 'Grava CST 01 nos dois, com as alíquotas do regime escolhido.'}
+            {pisCofinsModo !== 'indefinido' && regime === 'LUCRO_REAL'
               ? ' Sugestão inicial: não cumulativo (Lucro Real).'
-              : regime === 'LUCRO_PRESUMIDO'
+              : pisCofinsModo !== 'indefinido' && regime === 'LUCRO_PRESUMIDO'
                 ? ' Sugestão inicial: cumulativo (Lucro Presumido).'
                 : ''}
           </p>
@@ -219,10 +245,19 @@ export function PerfilFiscalAssistente({
                   }));
                 }}
               >
+                {form.finalidade === 'REMESSA_CONSERTO' ? (
+                  <option value="indefinido">Informe conforme o contador</option>
+                ) : null}
                 <option value="nao_tributado">Não tributado (CST 53 · alíquota 0)</option>
                 <option value="tributado">Tributado (CST 50 · alíquota TIPI)</option>
               </select>
             </div>
+            {ipiModo === 'indefinido' ? (
+              <p className="form-hint span-2" style={{ margin: 0 }}>
+                Remessa não herda o IPI da venda. Informe CST e cEnq depois do parecer.
+              </p>
+            ) : (
+            <>
             <div className="form-group">
               <label>Código de enquadramento IPI (cEnq)</label>
               <input
@@ -256,6 +291,8 @@ export function PerfilFiscalAssistente({
               cEnq é obrigatório no XML. Use 999 (Outros) só se o contador confirmar esse
               genérico.
             </p>
+            </>
+            )}
           </div>
         </div>
       ) : (

@@ -5,6 +5,7 @@ namespace App\Services\Fiscal;
 use App\Models\Empresa;
 use App\Models\OperacaoFiscal;
 use App\Models\PerfilFiscal;
+use App\Services\Cadastros\EmpresaFiscalRules;
 use App\Support\PadraoDecimal;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -100,10 +101,16 @@ class PerfilFiscalService
     {
         $this->seed->ensureCanonicos($empresa);
 
+        if (! EmpresaFiscalRules::isCrtRegimeNormal((int) ($empresa->crt ?? 0))) {
+            throw ValidationException::withMessages([
+                'finalidade' => 'Perfil CST de regime normal só se aplica a CRT 3. No Simples, a remessa usa CSOSN próprio.',
+            ]);
+        }
+
         $finalidade = (string) ($data['finalidade'] ?? OperacaoFiscal::FINALIDADE_VENDA_PA);
         if (! in_array($finalidade, OperacaoFiscal::FINALIDADES, true)) {
             throw ValidationException::withMessages([
-                'finalidade' => 'Finalidade inválida (VENDA_PA ou VENDA_REV).',
+                'finalidade' => 'Finalidade inválida (VENDA_PA, VENDA_REV ou REMESSA_CONSERTO).',
             ]);
         }
 
@@ -133,7 +140,19 @@ class PerfilFiscalService
 
         $cstIpi = $this->cst2OuNull($data['cst_ipi'] ?? null);
         $cEnq = $this->cEnqOuNull($data['c_enq'] ?? null);
-        if ($finalidade === OperacaoFiscal::FINALIDADE_VENDA_PA) {
+        if ($finalidade === OperacaoFiscal::FINALIDADE_REMESSA_CONSERTO) {
+            $cstPis = preg_replace('/\D/', '', (string) ($data['cst_pis'] ?? '')) ?: '';
+            $cstCofins = preg_replace('/\D/', '', (string) ($data['cst_cofins'] ?? '')) ?: '';
+            if (strlen($cstPis) !== 2 || strlen($cstCofins) !== 2) {
+                throw ValidationException::withMessages([
+                    'cst_pis' => 'Remessa exige CST PIS/COFINS do parecer do contador. O ERP não copia o da venda.',
+                ]);
+            }
+        }
+        if (in_array($finalidade, [
+            OperacaoFiscal::FINALIDADE_VENDA_PA,
+            OperacaoFiscal::FINALIDADE_REMESSA_CONSERTO,
+        ], true)) {
             if ($cstIpi === null) {
                 throw ValidationException::withMessages([
                     'cst_ipi' => 'Informe o CST IPI (2 dígitos). Para saída sem IPI use 53.',
@@ -203,11 +222,11 @@ class PerfilFiscalService
                 'cst_icms' => $cst,
                 'p_icms' => $pIcms,
                 'mod_bc' => isset($data['mod_bc']) ? (int) $data['mod_bc'] : 3,
-                'cst_pis' => $this->cst2($data['cst_pis'] ?? FiscalSaidaDefaults::CST_PIS),
+                'cst_pis' => $this->cst2($data['cst_pis'] ?? ($op->finalidade === OperacaoFiscal::FINALIDADE_REMESSA_CONSERTO ? '' : FiscalSaidaDefaults::CST_PIS)),
                 'p_pis' => isset($data['p_pis'])
                     ? PadraoDecimal::roundHalfUp((string) $data['p_pis'], PadraoDecimal::SCALE_PERCENT)
                     : '0.0000',
-                'cst_cofins' => $this->cst2($data['cst_cofins'] ?? FiscalSaidaDefaults::CST_COFINS),
+                'cst_cofins' => $this->cst2($data['cst_cofins'] ?? ($op->finalidade === OperacaoFiscal::FINALIDADE_REMESSA_CONSERTO ? '' : FiscalSaidaDefaults::CST_COFINS)),
                 'p_cofins' => isset($data['p_cofins'])
                     ? PadraoDecimal::roundHalfUp((string) $data['p_cofins'], PadraoDecimal::SCALE_PERCENT)
                     : '0.0000',
@@ -217,6 +236,89 @@ class PerfilFiscalService
                     ? PadraoDecimal::roundHalfUp((string) $data['p_ipi'], PadraoDecimal::SCALE_PERCENT)
                     : null,
                 'base_legal_icms' => $this->baseLegalOuNull($data['base_legal_icms'] ?? null),
+                'grupo_tributario' => null,
+                'ncm' => null,
+            ]);
+        });
+
+        $perfil->load('operacao');
+
+        return [
+            'perfil' => $this->perfilOut($perfil),
+            'diagnostico' => $this->diagnostico($empresa->fresh()),
+        ];
+    }
+
+    /**
+     * CSOSN da remessa no Simples. Sem copiar o 102 da venda.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    public function upsertRemessaSimples(Empresa $empresa, array $data): array
+    {
+        $this->seed->ensureCanonicos($empresa);
+
+        if (! EmpresaFiscalRules::isCrtSimples((int) ($empresa->crt ?? 0))) {
+            throw ValidationException::withMessages([
+                'csosn' => 'CSOSN da remessa vale para Simples/MEI. Regime normal usa o assistente CST.',
+            ]);
+        }
+
+        $csosn = preg_replace('/\D/', '', (string) ($data['csosn'] ?? '')) ?: '';
+        if (strlen($csosn) !== 3) {
+            throw ValidationException::withMessages([
+                'csosn' => 'Informe o CSOSN de 3 dígitos da remessa conforme o parecer do contador. O ERP não copia o CSOSN da venda.',
+            ]);
+        }
+
+        $op = OperacaoFiscal::query()
+            ->where('empresa_id', $empresa->id)
+            ->where('finalidade', OperacaoFiscal::FINALIDADE_REMESSA_CONSERTO)
+            ->where('ativo', true)
+            ->first();
+        if ($op === null) {
+            throw ValidationException::withMessages([
+                'csosn' => 'Operação fiscal canônica da remessa ausente — execute o seed.',
+            ]);
+        }
+
+        $perfil = DB::transaction(function () use ($empresa, $op, $csosn) {
+            $hoje = now()->toDateString();
+            $crts = [1, 2, 4];
+            $aberto = PerfilFiscal::query()
+                ->where('empresa_id', $empresa->id)
+                ->where('operacao_fiscal_id', $op->id)
+                ->whereNull('ncm')
+                ->where(function ($q) {
+                    $q->whereNull('grupo_tributario')->orWhere('grupo_tributario', '');
+                })
+                ->whereNull('vigencia_fim')
+                ->get()
+                ->first(fn (PerfilFiscal $p) => $p->aplicaCrt(1) || $p->aplicaCrt(2) || $p->aplicaCrt(4));
+
+            if ($aberto) {
+                $aberto->update([
+                    'vigencia_fim' => $hoje,
+                    'ativo' => false,
+                ]);
+            }
+
+            return PerfilFiscal::query()->create([
+                'empresa_id' => $empresa->id,
+                'operacao_fiscal_id' => $op->id,
+                'vigencia_inicio' => $hoje,
+                'vigencia_fim' => null,
+                'ativo' => true,
+                'aplica_crt' => $crts,
+                'csosn' => $csosn,
+                'cst_icms' => null,
+                'p_icms' => null,
+                'mod_bc' => null,
+                'cst_pis' => FiscalSaidaDefaults::CST_PIS,
+                'p_pis' => '0.0000',
+                'cst_cofins' => FiscalSaidaDefaults::CST_COFINS,
+                'p_cofins' => '0.0000',
                 'grupo_tributario' => null,
                 'ncm' => null,
             ]);
@@ -295,7 +397,7 @@ class PerfilFiscalService
     private function mensagemDiagnostico(bool $exige, bool $completoPa, bool $completoRev, int $crt): string
     {
         if (! $exige) {
-            return 'Simples Nacional (CRT 1/2) ou MEI (CRT 4): emissão usa perfil canônico CSOSN 102 — sem alíquota inventada.';
+            return 'Simples Nacional (CRT 1/2) ou MEI (CRT 4): venda usa CSOSN 102 canônico. Remessa de conserto exige CSOSN próprio — o ERP não copia o da venda.';
         }
         if ($completoPa && $completoRev) {
             return 'Perfil fiscal de regime normal ativo para VENDA_PA e VENDA_REV (CRT '.$crt.').';

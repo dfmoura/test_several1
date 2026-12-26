@@ -17,6 +17,12 @@ class OrcFacaAmolacao extends Model
 
     public const SITUACAO_CANCELADA = 'CANCELADA';
 
+    public const REMESSA_AUTORIZADO = 'AUTORIZADO';
+
+    public const REMESSA_CANCELADO = 'CANCELADO';
+
+    public const REMESSA_EMITINDO = 'EMITINDO';
+
     /** @var list<string> */
     public const SITUACOES = [
         self::SITUACAO_ENVIADA,
@@ -30,8 +36,21 @@ class OrcFacaAmolacao extends Model
         'empresa_id',
         'codigo',
         'prestador',
+        'parceiro_id',
         'os_prestador',
         'remessa_nf_numero',
+        'remessa_emitida_em',
+        'remessa_chave',
+        'remessa_protocolo',
+        'remessa_serie',
+        'remessa_status',
+        'remessa_autorizada_em',
+        'remessa_cancelada_em',
+        'remessa_cancel_protocolo',
+        'remessa_cancel_justificativa',
+        'remessa_xml_path',
+        'remessa_ncm',
+        'remessa_valor',
         'enviado_em',
         'previsao_retorno',
         'retornado_em',
@@ -47,7 +66,17 @@ class OrcFacaAmolacao extends Model
             'enviado_em' => 'date',
             'previsao_retorno' => 'date',
             'retornado_em' => 'date',
+            'remessa_emitida_em' => 'date',
+            'remessa_serie' => 'integer',
+            'remessa_valor' => 'decimal:2',
+            'remessa_autorizada_em' => 'datetime',
+            'remessa_cancelada_em' => 'datetime',
         ];
+    }
+
+    public function remessaAutorizada(): bool
+    {
+        return $this->remessa_status === self::REMESSA_AUTORIZADO && filled($this->remessa_chave);
     }
 
     public function empresa(): BelongsTo
@@ -68,5 +97,10 @@ class OrcFacaAmolacao extends Model
     public function dfeDocumento(): BelongsTo
     {
         return $this->belongsTo(DfeDocumento::class, 'dfe_documento_id');
+    }
+
+    public function parceiro(): BelongsTo
+    {
+        return $this->belongsTo(Parceiro::class, 'parceiro_id');
     }
 }

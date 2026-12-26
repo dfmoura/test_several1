@@ -90,6 +90,74 @@ class PerfilFiscalRegimeNormalTest extends TestCase
         $this->assertSame('00', $perfil->cst_icms);
     }
 
+    public function test_remessa_regime_normal_nao_herda_pis_da_venda(): void
+    {
+        Sanctum::actingAs($this->admin);
+
+        $this->withHeader('X-Empresa-Id', (string) $this->empresa->id)
+            ->postJson('/api/v1/perfis-fiscais/regime-normal', [
+                'finalidade' => 'REMESSA_CONSERTO',
+                'cst_icms' => '41',
+                'p_icms' => '0',
+                'cst_ipi' => '53',
+                'c_enq' => '999',
+                'p_ipi' => '0',
+                'base_legal_icms' => 'Art. 7 RICMS/MG',
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['cst_pis']);
+
+        $ok = $this->withHeader('X-Empresa-Id', (string) $this->empresa->id)
+            ->postJson('/api/v1/perfis-fiscais/regime-normal', [
+                'finalidade' => 'REMESSA_CONSERTO',
+                'cst_icms' => '41',
+                'p_icms' => '0',
+                'cst_pis' => '08',
+                'p_pis' => '0',
+                'cst_cofins' => '08',
+                'p_cofins' => '0',
+                'cst_ipi' => '53',
+                'c_enq' => '999',
+                'p_ipi' => '0',
+                'base_legal_icms' => 'Art. 7 RICMS/MG',
+            ])
+            ->assertOk();
+        $this->assertSame('08', $ok->json('data.perfil.cst_pis'));
+        $this->assertSame('REMESSA_CONSERTO', $ok->json('data.perfil.operacao_finalidade'));
+    }
+
+    public function test_simples_grava_csosn_proprio_da_remessa(): void
+    {
+        $this->empresa->update(['crt' => 1, 'regime' => 'SIMPLES_NACIONAL']);
+        Sanctum::actingAs($this->admin);
+
+        $this->withHeader('X-Empresa-Id', (string) $this->empresa->id)
+            ->postJson('/api/v1/perfis-fiscais/regime-normal', [
+                'finalidade' => 'VENDA_PA',
+                'cst_icms' => '00',
+                'p_icms' => '18',
+                'cst_ipi' => '53',
+                'c_enq' => '999',
+            ])
+            ->assertStatus(422);
+
+        $res = $this->withHeader('X-Empresa-Id', (string) $this->empresa->id)
+            ->postJson('/api/v1/perfis-fiscais/remessa-simples', [
+                'csosn' => '400',
+            ])
+            ->assertOk();
+        $this->assertSame('400', $res->json('data.perfil.csosn'));
+        $this->assertSame('REMESSA_CONSERTO', $res->json('data.perfil.operacao_finalidade'));
+
+        $venda = PerfilFiscal::query()
+            ->where('empresa_id', $this->empresa->id)
+            ->whereHas('operacao', fn ($q) => $q->where('finalidade', 'VENDA_PA'))
+            ->where('ativo', true)
+            ->first();
+        $this->assertNotNull($venda);
+        $this->assertSame('102', $venda->csosn);
+    }
+
     public function test_post_regime_normal_sem_cenq_rejeita_com_mensagem_clara(): void
     {
         Sanctum::actingAs($this->admin);

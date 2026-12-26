@@ -184,7 +184,10 @@ class PerfilFiscalResolver
             }
         }
 
-        if ($finalidade === OperacaoFiscal::FINALIDADE_VENDA_PA) {
+        if (in_array($finalidade, [
+            OperacaoFiscal::FINALIDADE_VENDA_PA,
+            OperacaoFiscal::FINALIDADE_REMESSA_CONSERTO,
+        ], true)) {
             $cstIpi = preg_replace('/\D/', '', (string) ($perfil->cst_ipi ?? '')) ?: '';
             $cEnq = preg_replace('/\D/', '', (string) ($perfil->c_enq ?? '')) ?: '';
             if (strlen($cstIpi) !== 2 || strlen($cEnq) !== 3) {
@@ -193,6 +196,49 @@ class PerfilFiscalResolver
         }
 
         return true;
+    }
+
+    /**
+     * Tributação da remessa de conserto. Sem fallback de venda e sem inventar CST/CSOSN.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function paraRemessa(Empresa $empresa, string $ufEmitente, string $ufDestino, ?CarbonInterface $em = null): ?array
+    {
+        $em = $em ?? Carbon::today();
+        $crt = (int) ($empresa->crt ?? 1);
+        $op = $this->operacaoAtiva($empresa, OperacaoFiscal::FINALIDADE_REMESSA_CONSERTO);
+        if ($op === null) {
+            return null;
+        }
+
+        $perfil = $this->escolherPerfil($this->candidatos($empresa, $op, $crt, $em), null, null);
+        if ($perfil === null) {
+            return null;
+        }
+
+        $interno = strtoupper(trim($ufEmitente)) === strtoupper(trim($ufDestino));
+        $ncm = preg_replace('/\D/', '', (string) ($perfil->ncm ?? '')) ?: '';
+
+        return [
+            'fonte' => 'perfil',
+            'operacao_codigo' => $op->codigo,
+            'nat_op' => (string) $op->nat_op,
+            'cfop' => $interno ? (string) $op->cfop_interno : (string) $op->cfop_interestadual,
+            'csosn' => $this->digitsOrNull($perfil->csosn, 3, 4),
+            'cst_icms' => $this->digitsOrNull($perfil->cst_icms, 2, 3),
+            'p_icms' => $this->pct($perfil->p_icms),
+            'mod_bc' => (int) ($perfil->mod_bc ?? 3),
+            'cst_pis' => $this->digitsOrNull($perfil->cst_pis, 2, 2),
+            'p_pis' => $this->pct($perfil->p_pis),
+            'cst_cofins' => $this->digitsOrNull($perfil->cst_cofins, 2, 2),
+            'p_cofins' => $this->pct($perfil->p_cofins),
+            'cst_ipi' => $this->digitsOrNull($perfil->cst_ipi, 2, 2),
+            'c_enq' => $this->digitsOrNull($perfil->c_enq, 3, 3),
+            'p_ipi' => $this->pct($perfil->p_ipi),
+            'base_legal_icms' => $this->textoOuNull($perfil->base_legal_icms),
+            'ncm' => strlen($ncm) === 8 ? $ncm : null,
+        ];
     }
 
     private function textoOuNull(mixed $value): ?string

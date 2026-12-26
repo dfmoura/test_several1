@@ -1,8 +1,8 @@
 /** Presets de UX do perfil fiscal → payload do POST /perfis-fiscais/regime-normal. */
 
-export type IcmsModo = 'tributado' | 'beneficio';
-export type PisCofinsModo = 'cumulativo' | 'nao_cumulativo';
-export type IpiModo = 'nao_tributado' | 'tributado';
+export type IcmsModo = 'tributado' | 'beneficio' | 'indefinido';
+export type PisCofinsModo = 'cumulativo' | 'nao_cumulativo' | 'indefinido';
+export type IpiModo = 'nao_tributado' | 'tributado' | 'indefinido';
 
 export type PerfilFiscalRegimePayload = {
   finalidade: string;
@@ -31,7 +31,7 @@ export type PerfilFiscalOperacaoOpcao = {
 };
 
 export const PIS_COFINS_PRESETS: Record<
-  PisCofinsModo,
+  Exclude<PisCofinsModo, 'indefinido'>,
   { label: string; cst_pis: string; p_pis: string; cst_cofins: string; p_cofins: string }
 > = {
   cumulativo: {
@@ -77,6 +77,9 @@ export function defaultPerfilFiscalPayload(
 export function applyPisCofinsModo(
   modo: PisCofinsModo,
 ): Pick<PerfilFiscalRegimePayload, 'cst_pis' | 'p_pis' | 'cst_cofins' | 'p_cofins'> {
+  if (modo === 'indefinido') {
+    return { cst_pis: '', p_pis: '', cst_cofins: '', p_cofins: '' };
+  }
   const p = PIS_COFINS_PRESETS[modo];
   return {
     cst_pis: p.cst_pis,
@@ -91,6 +94,9 @@ export function applyIpiModo(
   cEnq: string,
   pIpi: string,
 ): Pick<PerfilFiscalRegimePayload, 'cst_ipi' | 'p_ipi' | 'c_enq'> {
+  if (modo === 'indefinido') {
+    return { cst_ipi: '', p_ipi: '', c_enq: '' };
+  }
   if (modo === 'nao_tributado') {
     return { cst_ipi: '53', p_ipi: '0', c_enq: cEnq };
   }
@@ -103,6 +109,9 @@ export function applyIcmsModo(
   cstBeneficio: string,
   baseLegal: string,
 ): Pick<PerfilFiscalRegimePayload, 'cst_icms' | 'p_icms' | 'base_legal_icms'> {
+  if (modo === 'indefinido') {
+    return { cst_icms: '', p_icms: '', base_legal_icms: '' };
+  }
   if (modo === 'tributado') {
     return { cst_icms: '00', p_icms: pIcms, base_legal_icms: '' };
   }
@@ -120,24 +129,61 @@ export function cstIcmsBeneficio(cst: string): string {
   return '40';
 }
 
-export function inferPisCofinsModo(pPis: string, pCofins: string): PisCofinsModo {
+export function inferPisCofinsModo(
+  pPis: string,
+  pCofins: string,
+  cstPis = '',
+  finalidade = '',
+): PisCofinsModo {
+  if (finalidade === 'REMESSA_CONSERTO' && cstPis.replace(/\D/g, '').length !== 2) {
+    return 'indefinido';
+  }
   const pis = pPis.replace(',', '.');
   const cof = pCofins.replace(',', '.');
   if (pis === '1.65' || cof === '7.6' || cof === '7.60') return 'nao_cumulativo';
   return 'cumulativo';
 }
 
-export function inferIpiModo(cstIpi: string): IpiModo {
+export function inferIpiModo(cstIpi: string, finalidade = ''): IpiModo {
   const d = cstIpi.replace(/\D/g, '');
+  if (finalidade === 'REMESSA_CONSERTO' && d.length !== 2) return 'indefinido';
   if (d === '50' || d === '00' || d === '49' || d === '99') return 'tributado';
   return 'nao_tributado';
 }
 
-export function inferIcmsModo(cstIcms: string): IcmsModo {
+export function inferIcmsModo(cstIcms: string, finalidade = ''): IcmsModo {
   const d = cstIcms.replace(/\D/g, '');
+  if (finalidade === 'REMESSA_CONSERTO' && d.length < 2) return 'indefinido';
   const last2 = d.length >= 2 ? d.slice(-2) : d;
   if (last2 === '40' || last2 === '41' || last2 === '50') return 'beneficio';
   return 'tributado';
+}
+
+export function impostosRemessaEmBranco(): Pick<
+  PerfilFiscalRegimePayload,
+  | 'cst_icms'
+  | 'p_icms'
+  | 'base_legal_icms'
+  | 'cst_pis'
+  | 'p_pis'
+  | 'cst_cofins'
+  | 'p_cofins'
+  | 'cst_ipi'
+  | 'c_enq'
+  | 'p_ipi'
+> {
+  return {
+    cst_icms: '',
+    p_icms: '',
+    base_legal_icms: '',
+    cst_pis: '',
+    p_pis: '',
+    cst_cofins: '',
+    p_cofins: '',
+    cst_ipi: '',
+    c_enq: '',
+    p_ipi: '',
+  };
 }
 
 export function resumoPerfilFiscal(p: PerfilFiscalRegimePayload): string[] {
@@ -149,7 +195,7 @@ export function resumoPerfilFiscal(p: PerfilFiscalRegimePayload): string[] {
   lines.push(
     `PIS CST ${p.cst_pis} · ${p.p_pis || '0'}% · COFINS CST ${p.cst_cofins} · ${p.p_cofins || '0'}%`,
   );
-  if (p.finalidade === 'VENDA_PA' || p.cst_ipi || p.c_enq) {
+  if (p.finalidade === 'VENDA_PA' || p.finalidade === 'REMESSA_CONSERTO' || p.cst_ipi || p.c_enq) {
     lines.push(
       `IPI CST ${p.cst_ipi || '—'} · cEnq ${p.c_enq || '—'} · alíquota ${p.p_ipi || '0'}%`,
     );
@@ -162,7 +208,9 @@ export function resumoPerfilFiscal(p: PerfilFiscalRegimePayload): string[] {
 export function validarPerfilFiscalAssistente(p: PerfilFiscalRegimePayload): string | null {
   const cst = p.cst_icms.replace(/\D/g, '');
   if (cst.length < 2 || cst.length > 3) {
-    return 'Informe o CST ICMS (2 ou 3 dígitos).';
+    return p.finalidade === 'REMESSA_CONSERTO'
+      ? 'Informe o CST ICMS da remessa conforme o parecer do contador. O ERP não copia o CST da venda.'
+      : 'Informe o CST ICMS (2 ou 3 dígitos).';
   }
   const cst2 = cst.slice(-2).padStart(2, '0');
   if (['00', '10', '20'].includes(cst2)) {
@@ -174,7 +222,14 @@ export function validarPerfilFiscalAssistente(p: PerfilFiscalRegimePayload): str
   if (['40', '41', '50'].includes(cst2) && !p.base_legal_icms.trim()) {
     return 'CST ' + cst2 + ' exige a base legal (dispositivo RICMS).';
   }
-  if (p.finalidade === 'VENDA_PA') {
+  if (p.finalidade === 'REMESSA_CONSERTO') {
+    const cstPis = p.cst_pis.replace(/\D/g, '');
+    const cstCofins = p.cst_cofins.replace(/\D/g, '');
+    if (cstPis.length !== 2 || cstCofins.length !== 2) {
+      return 'Informe o CST PIS/COFINS da remessa conforme o parecer do contador. O ERP não copia o da venda.';
+    }
+  }
+  if (p.finalidade === 'VENDA_PA' || p.finalidade === 'REMESSA_CONSERTO') {
     const cstIpi = p.cst_ipi.replace(/\D/g, '');
     if (cstIpi.length !== 2) {
       return 'Informe o CST IPI (2 dígitos). Para saída sem IPI use 53.';

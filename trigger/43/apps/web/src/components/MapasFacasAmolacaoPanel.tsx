@@ -17,14 +17,51 @@ type Amolacao = {
   prestador: string;
   os_prestador?: string | null;
   remessa_nf_numero?: string | null;
+  remessa_emitida_em?: string | null;
+  remessa_chave?: string | null;
+  remessa_protocolo?: string | null;
+  remessa_ncm?: string | null;
+  remessa_valor?: string | null;
+  remessa_status?: string | null;
+  remessa_autorizada_em?: string | null;
+  remessa_cancelada_em?: string | null;
   enviado_em?: string | null;
   previsao_retorno?: string | null;
   retornado_em?: string | null;
   situacao: string;
   obs?: string | null;
   facas: Array<{ id: number; medida?: string | null; n_facas?: number | null }>;
-  nfse?: { id: number; numero?: string | null; emit_nome?: string | null; situacao?: string | null } | null;
-  retorno?: { id: number; numero?: string | null; emit_nome?: string | null; cfop?: string | null } | null;
+  nfse?: {
+    id: number;
+    numero?: string | null;
+    emit_nome?: string | null;
+    situacao?: string | null;
+    c_trib_nac?: string | null;
+    x_desc_serv?: string | null;
+  } | null;
+  retorno?: {
+    id: number;
+    numero?: string | null;
+    emit_nome?: string | null;
+    cfop?: string | null;
+    nat_op?: string | null;
+    ncm?: string | null;
+    x_prod?: string | null;
+    csosn?: string | null;
+    remessa_nf_numero?: string | null;
+    remessa_emitida_em?: string | null;
+  } | null;
+};
+
+type RemessaPreview = {
+  apto: boolean;
+  pendencias: string[];
+  cfop?: string | null;
+  nat_op?: string | null;
+  ncm?: string | null;
+  valor?: string | null;
+  ja_emitida?: boolean;
+  avisos?: string[];
 };
 
 type Candidatos = {
@@ -84,13 +121,30 @@ export function MapasFacasAmolacaoPanel({ faca, canWrite, onChanged }: Props) {
   });
   const [nfseId, setNfseId] = useState('');
   const [dfeId, setDfeId] = useState('');
+  const [preview, setPreview] = useState<RemessaPreview | null>(null);
+  const [ncm, setNcm] = useState('');
+  const [valorRemessa, setValorRemessa] = useState('');
+  const [remessaExterna, setRemessaExterna] = useState('');
+  const [justificativaCancel, setJustificativaCancel] = useState('');
 
   const load = useCallback(async () => {
     setErro('');
     try {
       const res = await api.get<{ items: Amolacao[] }>(`/facas/amolacoes?mapa_faca_id=${faca.id}`);
       setItems(res.items ?? []);
-      setAberta((res.items ?? []).find((i) => i.situacao === 'ENVIADA') ?? null);
+      const abertaAgora = (res.items ?? []).find((i) => i.situacao === 'ENVIADA') ?? null;
+      setAberta(abertaAgora);
+      if (abertaAgora) {
+        try {
+          const prev = await api.get<{ data: RemessaPreview }>(`/facas/amolacoes/${abertaAgora.id}/remessa/preview`);
+          setPreview(prev.data);
+          setNcm((atual) => atual || prev.data.ncm || '');
+        } catch {
+          setPreview(null);
+        }
+      } else {
+        setPreview(null);
+      }
     } catch (e) {
       setErro(mensagemErro(e, 'Falha ao carregar amolação.'));
     }
@@ -155,8 +209,8 @@ export function MapasFacasAmolacaoPanel({ faca, canWrite, onChanged }: Props) {
         <StatusPill status={faca.em_amolacao ? 'em amolação' : 'na casa'} />
       </div>
       <p className="hint">
-        Ciclo do ferramental. A NFS-e do serviço continua na Caixa de NFS-e. O retorno da NF-e
-        não entra no estoque.
+        Ciclo do ferramental. Remessa 5915/6915 não é venda. A NFS-e do serviço continua na
+        Caixa de NFS-e. O retorno da NF-e não entra no estoque.
       </p>
       {erro ? <div className="alert alert-error">{erro}</div> : null}
 
@@ -167,6 +221,131 @@ export function MapasFacasAmolacaoPanel({ faca, canWrite, onChanged }: Props) {
             {aberta.os_prestador ? ` · OS ${aberta.os_prestador}` : ''}
             {aberta.enviado_em ? ` · enviada em ${aberta.enviado_em}` : ''}
           </p>
+          <dl className="mapa-facas-amolacao-fiscal">
+            <div>
+              <dt>Remessa</dt>
+              <dd>
+                {aberta.remessa_status === 'CANCELADO'
+                  ? `NF ${aberta.remessa_nf_numero || '—'} cancelada${aberta.remessa_chave ? ' · XML no acervo' : ''}`
+                  : aberta.remessa_nf_numero
+                    ? `NF ${aberta.remessa_nf_numero}${aberta.remessa_emitida_em ? ` · ${aberta.remessa_emitida_em}` : ''}${aberta.remessa_chave ? ` · emitida no ERP${aberta.remessa_protocolo ? ` · prot. ${aberta.remessa_protocolo}` : ''}` : ' · emitida fora'}`
+                    : 'Ainda sem NF-e de remessa'}
+              </dd>
+            </div>
+            {aberta.retorno ? (
+              <div>
+                <dt>Retorno (XML)</dt>
+                <dd>
+                  NF {aberta.retorno.numero} · CFOP {aberta.retorno.cfop || '—'}
+                  {aberta.retorno.ncm ? ` · NCM ${aberta.retorno.ncm}` : ''}
+                  {aberta.retorno.csosn ? ` · CSOSN do prestador ${aberta.retorno.csosn}` : ''}
+                </dd>
+              </div>
+            ) : null}
+            {aberta.nfse ? (
+              <div>
+                <dt>NFS-e</dt>
+                <dd>
+                  {aberta.nfse.numero} · {aberta.nfse.situacao}
+                  {aberta.nfse.c_trib_nac ? ` · ${aberta.nfse.c_trib_nac}` : ''}
+                </dd>
+              </div>
+            ) : null}
+          </dl>
+          {aberta.remessa_chave ? (
+            <div className="btn-row">
+              <button
+                type="button"
+                className="btn btn-ghost"
+                disabled={saving}
+                onClick={() =>
+                  void api
+                    .download(
+                      `/facas/amolacoes/${aberta.id}/remessa/xml`,
+                      `NFe-${aberta.remessa_chave}.xml`,
+                    )
+                    .catch((e) => setErro(mensagemErro(e, 'Falha ao baixar o XML da remessa.')))
+                }
+              >
+                Baixar XML da remessa
+              </button>
+            </div>
+          ) : null}
+          {canWrite && aberta.remessa_status === 'AUTORIZADO' && aberta.remessa_chave ? (
+            <div className="mapa-facas-amolacao-docs">
+              <label className="form-group span-full">
+                <span>Justificativa do cancelamento (mín. 15)</span>
+                <input
+                  value={justificativaCancel}
+                  onChange={(e) => setJustificativaCancel(e.target.value)}
+                  maxLength={255}
+                />
+              </label>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                disabled={saving || justificativaCancel.trim().length < 15}
+                onClick={() =>
+                  void acao(`/facas/amolacoes/${aberta.id}/cancelar-remessa`, {
+                    justificativa: justificativaCancel.trim(),
+                  })
+                }
+              >
+                Cancelar remessa
+              </button>
+            </div>
+          ) : null}
+          {canWrite && (!aberta.remessa_nf_numero || aberta.remessa_status === 'CANCELADO') ? (
+            <div className="mapa-facas-amolacao-docs">
+              <label className="form-group">
+                <span>NCM da faca</span>
+                <input value={ncm} onChange={(e) => setNcm(e.target.value)} maxLength={8} inputMode="numeric" />
+              </label>
+              <label className="form-group">
+                <span>Valor da remessa (R$)</span>
+                <input value={valorRemessa} onChange={(e) => setValorRemessa(e.target.value)} inputMode="decimal" />
+              </label>
+              {preview?.pendencias?.length ? (
+                <p className="hint span-full">{preview.pendencias.join(' ')}</p>
+              ) : preview?.cfop ? (
+                <p className="hint span-full">
+                  CFOP {preview.cfop} · {preview.nat_op}
+                </p>
+              ) : null}
+              {preview?.avisos?.length ? (
+                <p className="hint span-full">{preview.avisos.join(' ')}</p>
+              ) : null}
+              <button
+                type="button"
+                className="btn btn-secondary"
+                disabled={saving || !valorRemessa}
+                onClick={() =>
+                  void acao(`/facas/amolacoes/${aberta.id}/emitir-remessa`, {
+                    ncm: ncm || undefined,
+                    valor: valorRemessa,
+                  })
+                }
+              >
+                Emitir remessa
+              </button>
+              <label className="form-group">
+                <span>Ou registrar NF emitida fora</span>
+                <input value={remessaExterna} onChange={(e) => setRemessaExterna(e.target.value)} maxLength={40} />
+              </label>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                disabled={saving || !remessaExterna.trim()}
+                onClick={() =>
+                  void acao(`/facas/amolacoes/${aberta.id}/registrar-remessa`, {
+                    remessa_nf_numero: remessaExterna.trim(),
+                  })
+                }
+              >
+                Registrar remessa
+              </button>
+            </div>
+          ) : null}
           {canWrite ? (
             <div className="btn-row">
               <button type="button" className="btn btn-primary" disabled={saving} onClick={() => void acao(`/facas/amolacoes/${aberta.id}/retornar`)}>

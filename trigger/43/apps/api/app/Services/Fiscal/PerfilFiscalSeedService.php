@@ -40,6 +40,13 @@ class PerfilFiscalSeedService
                 'cfop_interestadual' => FiscalSaidaDefaults::CFOP_REV_INTERESTADUAL,
             ], $ops);
 
+            $this->ensureOperacao($empresa, OperacaoFiscal::FINALIDADE_REMESSA_CONSERTO, [
+                'nome' => 'Remessa para conserto ou reparo',
+                'nat_op' => 'Remessa para conserto ou reparo',
+                'cfop_interno' => '5915',
+                'cfop_interestadual' => '6915',
+            ], $ops);
+
             $perfis += $this->ensurePerfilSimplesDefault($empresa, $pa);
             $perfis += $this->ensurePerfilSimplesDefault($empresa, $rev);
 

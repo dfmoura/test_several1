@@ -130,9 +130,11 @@ final class FiscalCatalogData
             ['codigo' => '1124', 'descricao' => 'Industrialização efetuada por outra empresa', 'tipo' => 'ENTRADA'],
             ['codigo' => '1403', 'descricao' => 'Compra para industrialização em operação com mercadoria sujeita ao regime ST', 'tipo' => 'ENTRADA'],
             ['codigo' => '1556', 'descricao' => 'Compra de material para uso ou consumo', 'tipo' => 'ENTRADA', 'destaque' => true],
+            ['codigo' => '1916', 'descricao' => 'Retorno de mercadoria ou bem remetido para conserto ou reparo', 'tipo' => 'ENTRADA'],
             ['codigo' => '2101', 'descricao' => 'Compra para industrialização (interestadual)', 'tipo' => 'ENTRADA', 'destaque' => true],
             ['codigo' => '2102', 'descricao' => 'Compra para comercialização (interestadual)', 'tipo' => 'ENTRADA', 'destaque' => true],
             ['codigo' => '2556', 'descricao' => 'Compra de material para uso ou consumo (interestadual)', 'tipo' => 'ENTRADA'],
+            ['codigo' => '2916', 'descricao' => 'Retorno de mercadoria ou bem remetido para conserto ou reparo (interestadual)', 'tipo' => 'ENTRADA'],
             // Saída
             ['codigo' => '5101', 'descricao' => 'Venda de produção do estabelecimento', 'tipo' => 'SAIDA', 'destaque' => true],
             ['codigo' => '5102', 'descricao' => 'Venda de mercadoria adquirida ou recebida de terceiros', 'tipo' => 'SAIDA', 'destaque' => true],
@@ -140,12 +142,15 @@ final class FiscalCatalogData
             ['codigo' => '5901', 'descricao' => 'Remessa para industrialização por encomenda', 'tipo' => 'SAIDA'],
             ['codigo' => '5902', 'descricao' => 'Retorno de mercadoria utilizada na industrialização por encomenda', 'tipo' => 'SAIDA'],
             ['codigo' => '5915', 'descricao' => 'Remessa para conserto ou reparo', 'tipo' => 'SAIDA'],
+            ['codigo' => '5916', 'descricao' => 'Retorno de mercadoria ou bem recebido para conserto ou reparo', 'tipo' => 'SAIDA'],
             ['codigo' => '5949', 'descricao' => 'Outra saída de mercadoria ou prestação de serviço não especificado', 'tipo' => 'SAIDA'],
             ['codigo' => '6101', 'descricao' => 'Venda de produção do estabelecimento (interestadual)', 'tipo' => 'SAIDA', 'destaque' => true],
             ['codigo' => '6102', 'descricao' => 'Venda de mercadoria de terceiros (interestadual)', 'tipo' => 'SAIDA', 'destaque' => true],
             ['codigo' => '6107', 'descricao' => 'Venda de produção a não contribuinte (interestadual)', 'tipo' => 'SAIDA', 'destaque' => true],
             ['codigo' => '6108', 'descricao' => 'Venda de mercadoria de terceiros a não contribuinte (interestadual)', 'tipo' => 'SAIDA'],
             ['codigo' => '6901', 'descricao' => 'Remessa para industrialização por encomenda (interestadual)', 'tipo' => 'SAIDA'],
+            ['codigo' => '6915', 'descricao' => 'Remessa para conserto ou reparo (interestadual)', 'tipo' => 'SAIDA'],
+            ['codigo' => '6916', 'descricao' => 'Retorno de mercadoria ou bem recebido para conserto ou reparo (interestadual)', 'tipo' => 'SAIDA'],
         ];
     }
 

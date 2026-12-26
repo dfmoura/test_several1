@@ -127,8 +127,10 @@ class FacaAmolacaoService
                 'empresa_id' => $empresaId,
                 'codigo' => $this->codigos->nextCode($empresaId, 'AMO-'.$ano, 5),
                 'prestador' => $prestador,
+                'parceiro_id' => $this->parceiroIdDoPrestador($empresaId, $prestador, $data['parceiro_id'] ?? null),
                 'os_prestador' => $this->nullableString($data['os_prestador'] ?? null, 40),
                 'remessa_nf_numero' => $this->nullableString($data['remessa_nf_numero'] ?? null, 40),
+                'remessa_emitida_em' => $data['remessa_emitida_em'] ?? null,
                 'enviado_em' => $data['enviado_em'] ?? now('America/Sao_Paulo')->toDateString(),
                 'previsao_retorno' => $data['previsao_retorno'] ?? null,
                 'situacao' => OrcFacaAmolacao::SITUACAO_ENVIADA,
@@ -184,6 +186,11 @@ class FacaAmolacaoService
         if ($row->nfse_tomada_id || $row->dfe_documento_id) {
             throw ValidationException::withMessages([
                 'situacao' => 'Desvincule a NFS-e e a NF-e de retorno antes de cancelar.',
+            ]);
+        }
+        if ($row->remessaAutorizada() || $row->remessa_status === OrcFacaAmolacao::REMESSA_EMITINDO) {
+            throw ValidationException::withMessages([
+                'situacao' => 'Remessa já autorizada. Cancele a NF-e da remessa antes de cancelar o envio.',
             ]);
         }
 
@@ -303,6 +310,16 @@ class FacaAmolacaoService
 
         $de = $this->toArray($row);
         $row->dfe_documento_id = $doc->id;
+        $snap = FacaRetornoConserto::snapshot($xml);
+        if (! filled($row->remessa_nf_numero) && filled($snap['remessa_nf_numero'])) {
+            $row->remessa_nf_numero = mb_substr((string) $snap['remessa_nf_numero'], 0, 40);
+        }
+        if (! $row->remessa_emitida_em && filled($snap['remessa_emitida_em'])) {
+            $row->remessa_emitida_em = $snap['remessa_emitida_em'];
+        }
+        if (! filled($row->remessa_ncm) && filled($snap['ncm'])) {
+            $row->remessa_ncm = preg_replace('/\D/', '', (string) $snap['ncm']) ?: null;
+        }
         $row->save();
         $out = $this->toArray($row->fresh(['itens.faca', 'nfseTomada', 'dfeDocumento']));
         $this->audit->log('faca_amolacao.vincular_retorno', 'orc_faca_amolacoes', $row->id, $de, $out);
@@ -582,6 +599,64 @@ class FacaAmolacaoService
         return is_string($xml) && trim($xml) !== '' ? $xml : null;
     }
 
+    public function registrarRemessaExterna(int $id, array $data): array
+    {
+        $row = $this->resolver($id);
+        $this->assertCicloVinculavel($row);
+        if ($row->remessaAutorizada() || $row->remessa_status === OrcFacaAmolacao::REMESSA_EMITINDO) {
+            throw ValidationException::withMessages([
+                'remessa_nf_numero' => 'Este envio já tem NF-e de remessa emitida pelo ERP.',
+            ]);
+        }
+        $numero = $this->nullableString($data['remessa_nf_numero'] ?? null, 40);
+        if ($numero === null) {
+            throw ValidationException::withMessages([
+                'remessa_nf_numero' => 'Informe o número da NF-e de remessa emitida fora.',
+            ]);
+        }
+        $de = $this->toArray($row);
+        $row->remessa_nf_numero = $numero;
+        $row->remessa_emitida_em = $data['remessa_emitida_em'] ?? $row->remessa_emitida_em;
+        if ($row->remessa_status === OrcFacaAmolacao::REMESSA_CANCELADO) {
+            $row->remessa_chave = null;
+            $row->remessa_protocolo = null;
+            $row->remessa_serie = null;
+            $row->remessa_status = null;
+            $row->remessa_xml_path = null;
+            $row->remessa_autorizada_em = null;
+        }
+        $row->save();
+        $out = $this->toArray($row->fresh(['itens.faca', 'nfseTomada', 'dfeDocumento']));
+        $this->audit->log('faca_amolacao.registrar_remessa', 'orc_faca_amolacoes', $row->id, $de, $out);
+
+        return $out;
+    }
+
+    private function parceiroIdDoPrestador(int $empresaId, string $prestador, mixed $parceiroId): ?int
+    {
+        $id = (int) $parceiroId;
+        if ($id > 0) {
+            $ok = \App\Models\Parceiro::query()->where('empresa_id', $empresaId)->whereKey($id)->exists();
+
+            return $ok ? $id : null;
+        }
+        $nome = trim($prestador);
+        if ($nome === '') {
+            return null;
+        }
+        $par = \App\Models\Parceiro::query()
+            ->where('empresa_id', $empresaId)
+            ->where(function ($q) use ($nome) {
+                $q->where('razao_social', $nome)
+                    ->orWhere('nome_fantasia', $nome)
+                    ->orWhere('razao_social', 'like', $nome.'%');
+            })
+            ->orderBy('id')
+            ->first();
+
+        return $par?->id;
+    }
+
     private function nullableString(mixed $value, int $max): ?string
     {
         $s = trim((string) ($value ?? ''));
@@ -603,8 +678,18 @@ class FacaAmolacaoService
             'id' => $row->id,
             'codigo' => $row->codigo,
             'prestador' => $row->prestador,
+            'parceiro_id' => $row->parceiro_id,
             'os_prestador' => $row->os_prestador,
             'remessa_nf_numero' => $row->remessa_nf_numero,
+            'remessa_emitida_em' => optional($row->remessa_emitida_em)?->format('Y-m-d'),
+            'remessa_chave' => $row->remessa_chave,
+            'remessa_protocolo' => $row->remessa_protocolo,
+            'remessa_serie' => $row->remessa_serie,
+            'remessa_status' => $row->remessa_status,
+            'remessa_autorizada_em' => optional($row->remessa_autorizada_em)?->toIso8601String(),
+            'remessa_cancelada_em' => optional($row->remessa_cancelada_em)?->toIso8601String(),
+            'remessa_ncm' => $row->remessa_ncm,
+            'remessa_valor' => $row->remessa_valor !== null ? (string) $row->remessa_valor : null,
             'enviado_em' => optional($row->enviado_em)?->format('Y-m-d'),
             'previsao_retorno' => optional($row->previsao_retorno)?->format('Y-m-d'),
             'retornado_em' => optional($row->retornado_em)?->format('Y-m-d'),
@@ -618,13 +703,13 @@ class FacaAmolacaoService
                 'maquina_catalogo' => $item->faca?->maquina_catalogo,
                 'label' => $item->faca?->label,
             ])->all(),
-            'nfse' => $row->nfseTomada ? [
+            'nfse' => $row->nfseTomada ? array_merge([
                 'id' => $row->nfseTomada->id,
                 'numero' => $row->nfseTomada->numero,
                 'emit_nome' => $row->nfseTomada->emit_nome,
                 'valor_total' => $row->nfseTomada->valor_total !== null ? (string) $row->nfseTomada->valor_total : null,
                 'situacao' => $row->nfseTomada->situacao,
-            ] : null,
+            ], FacaRetornoConserto::snapshotNfse(is_string($row->nfseTomada->xml) ? $row->nfseTomada->xml : null)) : null,
             'retorno' => $row->dfeDocumento ? [
                 'id' => $row->dfeDocumento->id,
                 'numero' => $row->dfeDocumento->numero,
@@ -633,6 +718,12 @@ class FacaAmolacaoService
                 'situacao' => $row->dfeDocumento->situacao,
                 'cfop' => $snap['cfop'],
                 'nat_op' => $snap['nat_op'],
+                'ncm' => $snap['ncm'],
+                'x_prod' => $snap['x_prod'],
+                'csosn' => $snap['csosn'],
+                'cst_icms' => $snap['cst_icms'],
+                'remessa_nf_numero' => $snap['remessa_nf_numero'],
+                'remessa_emitida_em' => $snap['remessa_emitida_em'],
             ] : null,
             'created_at' => optional($row->created_at)?->toIso8601String(),
             'updated_at' => optional($row->updated_at)?->toIso8601String(),
