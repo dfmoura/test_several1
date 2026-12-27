@@ -472,8 +472,8 @@ export function EstoqueSeparacaoChaoPage() {
                   <div style={{ marginTop: '1rem' }}>
                     <p className="muted" style={{ marginTop: 0 }}>
                       A caixa é escolhida aqui, antes de faturar, com a quantidade que saiu. Uma
-                      caixa leva a linha inteira. Com mais de uma, confira o que vai em cada volume
-                      no mesmo gesto. Confirmar não baixa o estoque: a caixa sai quando a NF-e fica
+                      caixa leva a linha inteira. Com mais de uma, confira as primeiras; a última
+                      leva o restante. Confirmar não baixa o estoque: a caixa sai quando a NF-e fica
                       oficial, pelo custo médio.
                     </p>
                     <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>

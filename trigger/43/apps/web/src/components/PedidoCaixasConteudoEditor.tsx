@@ -25,6 +25,14 @@ type Props = {
   onRascunhoChange?: (payload: CaixasConteudoPayload, pronto: boolean) => void;
 };
 
+type ModeloGrupo = {
+  key: string;
+  nome: string;
+  bobinas: CaixasEnvioPacking['bobinas'];
+};
+
+type CaixaPacking = CaixasEnvioPacking['caixas'][number];
+
 function qtdeEscala(raw: string | number | null | undefined): number {
   const n = Number(String(raw ?? '0').replace(',', '.'));
   if (!Number.isFinite(n)) return 0;
@@ -37,6 +45,179 @@ function qtdeDeEscala(n: number): number {
 
 function qtdeCanon(n: number): string {
   return (qtdeEscala(n) / 10000).toFixed(4).replace(/\.?0+$/, '') || '0';
+}
+
+function modeloKey(b: CaixasEnvioPacking['bobinas'][number]): string {
+  return `${b.pedido_item_id ?? 0}:${b.modelo_ordem ?? ''}:${b.modelo_nome}`;
+}
+
+function agruparModelos(bobinas: CaixasEnvioPacking['bobinas']): ModeloGrupo[] {
+  const map = new Map<string, ModeloGrupo>();
+  for (const b of bobinas) {
+    const key = modeloKey(b);
+    const atual = map.get(key);
+    if (atual) {
+      atual.bobinas.push(b);
+    } else {
+      map.set(key, { key, nome: b.modelo_nome, bobinas: [b] });
+    }
+  }
+  return [...map.values()];
+}
+
+function contarRolos(
+  packing: CaixasEnvioPacking,
+  modelos: ModeloGrupo[],
+): Record<string, number> {
+  const porChave = new Map(packing.bobinas.map((b) => [b.chave, b]));
+  const counts: Record<string, number> = {};
+  for (const cx of packing.caixas) {
+    for (const modelo of modelos) {
+      counts[`${cx.sequencia}:${modelo.key}`] = 0;
+    }
+    for (const chave of cx.bobina_chaves) {
+      const bobina = porChave.get(chave);
+      if (!bobina) continue;
+      const k = `${cx.sequencia}:${modeloKey(bobina)}`;
+      counts[k] = (counts[k] ?? 0) + 1;
+    }
+  }
+  const vazio = packing.caixas.every((cx) => cx.bobina_chaves.length === 0);
+  if (vazio && packing.caixas.length > 0) {
+    packing.bobinas.forEach((b, i) => {
+      const seq = packing.caixas[i % packing.caixas.length]?.sequencia ?? 1;
+      const k = `${seq}:${modeloKey(b)}`;
+      counts[k] = (counts[k] ?? 0) + 1;
+    });
+  }
+  return counts;
+}
+
+function ultimaSequencia(caixas: CaixaPacking[]): number | null {
+  return caixas.length > 0 ? caixas[caixas.length - 1].sequencia : null;
+}
+
+function aplicarRestanteRolos(
+  modelos: ModeloGrupo[],
+  caixas: CaixaPacking[],
+  rolosCx: Record<string, number>,
+): Record<string, number> {
+  const ultima = ultimaSequencia(caixas);
+  if (ultima == null || caixas.length < 2) return rolosCx;
+  const out = { ...rolosCx };
+  for (const modelo of modelos) {
+    let soma = 0;
+    for (const cx of caixas) {
+      if (cx.sequencia === ultima) continue;
+      soma += Math.max(0, Math.trunc(rolosCx[`${cx.sequencia}:${modelo.key}`] ?? 0));
+    }
+    out[`${ultima}:${modelo.key}`] = modelo.bobinas.length - soma;
+  }
+  return out;
+}
+
+function aplicarRestanteRevMisto(
+  packing: CaixasEnvioPacking,
+  qtdeRev: Record<string, number>,
+): Record<string, number> {
+  const ultima = ultimaSequencia(packing.caixas);
+  if (ultima == null || packing.caixas.length < 2) return qtdeRev;
+  const out = { ...qtdeRev };
+  for (const ln of packing.revenda) {
+    let soma = 0;
+    for (const cx of packing.caixas) {
+      if (cx.sequencia === ultima) continue;
+      soma += qtdeEscala(qtdeRev[`${cx.sequencia}:${ln.pedido_item_id}`] ?? 0);
+    }
+    out[`${ultima}:${ln.pedido_item_id}`] = qtdeDeEscala(qtdeEscala(ln.qtde_pedida) - soma);
+  }
+  return out;
+}
+
+function aplicarRestanteRevenda(
+  packing: CaixasEnvioPacking,
+  caixas: CaixaPacking[],
+  qtdeRev: Record<string, number>,
+): Record<string, number> {
+  const ultima = ultimaSequencia(caixas);
+  if (ultima == null || caixas.length < 2) return qtdeRev;
+  const out = { ...qtdeRev };
+  const itemId = caixas[0]?.pedido_item_id ?? packing.revenda[0]?.pedido_item_id ?? 0;
+  const linha = packing.revenda.find((ln) => ln.pedido_item_id === itemId);
+  const pedido = qtdeEscala(linha?.qtde_pedida ?? 0);
+  let soma = 0;
+  for (const cx of caixas) {
+    if (cx.sequencia === ultima) continue;
+    soma += qtdeEscala(qtdeRev[String(cx.sequencia)] ?? 0);
+  }
+  out[String(ultima)] = qtdeDeEscala(pedido - soma);
+  return out;
+}
+
+function alocarChaves(
+  packing: CaixasEnvioPacking,
+  modelos: ModeloGrupo[],
+  rolosCx: Record<string, number>,
+): Record<string, number> {
+  const atual = new Map<string, number>();
+  for (const cx of packing.caixas) {
+    for (const chave of cx.bobina_chaves) {
+      atual.set(chave, cx.sequencia);
+    }
+  }
+
+  const countsAtuais = contarRolos(packing, modelos);
+  const mesmos =
+    packing.caixas.some((cx) => cx.bobina_chaves.length > 0) &&
+    packing.caixas.every((cx) =>
+      modelos.every(
+        (m) =>
+          (countsAtuais[`${cx.sequencia}:${m.key}`] ?? 0) ===
+          Math.trunc(rolosCx[`${cx.sequencia}:${m.key}`] ?? 0),
+      ),
+    );
+  if (mesmos) {
+    const keep: Record<string, number> = {};
+    for (const [chave, seq] of atual) keep[chave] = seq;
+    return keep;
+  }
+
+  const roloCaixa: Record<string, number> = {};
+  for (const modelo of modelos) {
+    const porCaixa = new Map<number, CaixasEnvioPacking['bobinas']>();
+    const livres: CaixasEnvioPacking['bobinas'] = [];
+    for (const bobina of modelo.bobinas) {
+      const seq = atual.get(bobina.chave);
+      if (seq) {
+        const lista = porCaixa.get(seq) ?? [];
+        lista.push(bobina);
+        porCaixa.set(seq, lista);
+      } else {
+        livres.push(bobina);
+      }
+    }
+    for (const cx of packing.caixas) {
+      const alvo = Math.max(0, Math.trunc(rolosCx[`${cx.sequencia}:${modelo.key}`] ?? 0));
+      const atuais = porCaixa.get(cx.sequencia) ?? [];
+      for (const bobina of atuais.slice(0, alvo)) {
+        roloCaixa[bobina.chave] = cx.sequencia;
+      }
+      livres.push(...atuais.slice(alvo));
+    }
+    for (const cx of packing.caixas) {
+      const alvo = Math.max(0, Math.trunc(rolosCx[`${cx.sequencia}:${modelo.key}`] ?? 0));
+      let falta =
+        alvo -
+        modelo.bobinas.filter((b) => roloCaixa[b.chave] === cx.sequencia).length;
+      while (falta > 0 && livres.length > 0) {
+        const bobina = livres.shift();
+        if (!bobina) break;
+        roloCaixa[bobina.chave] = cx.sequencia;
+        falta -= 1;
+      }
+    }
+  }
+  return roloCaixa;
 }
 
 export function montarPayloadConteudo(
@@ -66,7 +247,8 @@ export function montarPayloadConteudo(
 
 /**
  * Conferência do que vai em cada caixa de envio.
- * A sugestão vem preenchida. A face imprime o conteúdo gravado.
+ * Misto: rolos por modelo e revenda por caixa. Só-REV: quantidade desta linha.
+ * Com mais de uma caixa, a última leva o restante.
  */
 export function PedidoCaixasConteudoEditor({
   pedidoId,
@@ -77,37 +259,27 @@ export function PedidoCaixasConteudoEditor({
   rascunho = false,
   onRascunhoChange,
 }: Props) {
+  const modelos = useMemo(() => agruparModelos(packing.bobinas), [packing.bobinas]);
   const [qtdeRev, setQtdeRev] = useState<Record<string, number>>({});
-  const [roloCaixa, setRoloCaixa] = useState<Record<string, number>>({});
+  const [rolosCx, setRolosCx] = useState<Record<string, number>>({});
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
 
   useEffect(() => {
     const qtdes: Record<string, number> = {};
-    const rolos: Record<string, number> = {};
     for (const cx of packing.caixas) {
       if (packing.misto) {
         for (const ln of packing.revenda) {
           const gravado = cx.revenda.find((r) => r.pedido_item_id === ln.pedido_item_id);
           qtdes[`${cx.sequencia}:${ln.pedido_item_id}`] = qtdeDeEscala(qtdeEscala(gravado?.qtde));
         }
-        for (const chave of cx.bobina_chaves) {
-          rolos[chave] = cx.sequencia;
-        }
       } else {
         qtdes[String(cx.sequencia)] = qtdeDeEscala(qtdeEscala(cx.qtde));
       }
     }
-    if (packing.misto) {
-      packing.bobinas.forEach((b, i) => {
-        if (!rolos[b.chave]) {
-          rolos[b.chave] = packing.caixas[i % packing.caixas.length]?.sequencia ?? 1;
-        }
-      });
-    }
     setQtdeRev(qtdes);
-    setRoloCaixa(rolos);
+    setRolosCx(packing.misto ? contarRolos(packing, agruparModelos(packing.bobinas)) : {});
     setErr(null);
     setMsg(null);
   }, [packing]);
@@ -117,17 +289,53 @@ export function PedidoCaixasConteudoEditor({
     return packing.caixas.filter((cx) => cx.pedido_item_id === pedidoItemId);
   }, [packing.caixas, pedidoItemId]);
 
+  const editavel = canWrite && packing.pode_editar && !busy;
+  const usaRestante = canWrite && packing.pode_editar && caixasVisiveis.length > 1;
+  const ultimaSeq = ultimaSequencia(caixasVisiveis);
+
+  const rolosEfetivos = useMemo(
+    () =>
+      packing.misto && usaRestante
+        ? aplicarRestanteRolos(modelos, packing.caixas, rolosCx)
+        : rolosCx,
+    [packing.misto, packing.caixas, usaRestante, modelos, rolosCx],
+  );
+
+  const qtdeEfetiva = useMemo(() => {
+    if (!usaRestante) return qtdeRev;
+    return packing.misto
+      ? aplicarRestanteRevMisto(packing, qtdeRev)
+      : aplicarRestanteRevenda(packing, caixasVisiveis, qtdeRev);
+  }, [usaRestante, packing, caixasVisiveis, qtdeRev]);
+
+  const roloCaixa = useMemo(
+    () => (packing.misto ? alocarChaves(packing, modelos, rolosEfetivos) : {}),
+    [packing, modelos, rolosEfetivos],
+  );
+
   const faltas = useMemo(() => {
     const msgs: string[] = [];
     if (packing.misto) {
-      for (const b of packing.bobinas) {
-        if (!roloCaixa[b.chave]) {
-          msgs.push(`Falta pôr o rolo ${b.codigo || b.modelo_nome} numa caixa.`);
+      for (const modelo of modelos) {
+        const soma = packing.caixas.reduce(
+          (acc, cx) => acc + Math.trunc(rolosEfetivos[`${cx.sequencia}:${modelo.key}`] ?? 0),
+          0,
+        );
+        if (soma !== modelo.bobinas.length) {
+          msgs.push(
+            `${modelo.nome}: as caixas somam ${soma} ${soma === 1 ? 'rolo' : 'rolos'}; o pedido tem ${modelo.bobinas.length}.`,
+          );
+        }
+        if (ultimaSeq != null) {
+          const resto = Math.trunc(rolosEfetivos[`${ultimaSeq}:${modelo.key}`] ?? 0);
+          if (resto < 0) {
+            msgs.push(`${modelo.nome}: as caixas anteriores já passam dos ${modelo.bobinas.length} rolos.`);
+          }
         }
       }
       for (const ln of packing.revenda) {
         const soma = packing.caixas.reduce(
-          (acc, cx) => acc + qtdeEscala(qtdeRev[`${cx.sequencia}:${ln.pedido_item_id}`] ?? 0),
+          (acc, cx) => acc + qtdeEscala(qtdeEfetiva[`${cx.sequencia}:${ln.pedido_item_id}`] ?? 0),
           0,
         );
         const pedido = qtdeEscala(ln.qtde_pedida);
@@ -136,14 +344,24 @@ export function PedidoCaixasConteudoEditor({
             `${ln.nome}: as caixas somam ${formatDecimalBr(qtdeDeEscala(soma), 4, { stripTrailingZeros: true })} ${ln.unidade}; o pedido é ${formatDecimalBr(qtdeDeEscala(pedido), 4, { stripTrailingZeros: true })} ${ln.unidade}.`,
           );
         }
+        if (ultimaSeq != null) {
+          const resto = qtdeEscala(qtdeEfetiva[`${ultimaSeq}:${ln.pedido_item_id}`] ?? 0);
+          if (resto < 0) {
+            msgs.push(
+              `${ln.nome}: as caixas anteriores já passam de ${formatDecimalBr(ln.qtde_pedida, 4, { stripTrailingZeros: true })} ${ln.unidade}.`,
+            );
+          }
+        }
       }
       for (const cx of packing.caixas) {
-        const temRolo = packing.bobinas.some((b) => roloCaixa[b.chave] === cx.sequencia);
+        const temRolo = modelos.some(
+          (m) => Math.trunc(rolosEfetivos[`${cx.sequencia}:${m.key}`] ?? 0) > 0,
+        );
         const temRev = packing.revenda.some(
-          (ln) => (qtdeRev[`${cx.sequencia}:${ln.pedido_item_id}`] ?? 0) > 0,
+          (ln) => qtdeEscala(qtdeEfetiva[`${cx.sequencia}:${ln.pedido_item_id}`] ?? 0) > 0,
         );
         if (!temRolo && !temRev) {
-          msgs.push(`${cx.codigo} está vazia.`);
+          msgs.push(`Caixa ${cx.sequencia} está vazia.`);
         }
       }
     } else {
@@ -158,9 +376,13 @@ export function PedidoCaixasConteudoEditor({
       }
       for (const cx of packing.caixas) {
         const itemId = cx.pedido_item_id ?? 0;
-        const q = qtdeEscala(qtdeRev[String(cx.sequencia)] ?? 0);
+        const q = qtdeEscala(qtdeEfetiva[String(cx.sequencia)] ?? 0);
         if (q <= 0) {
-          msgs.push(`${cx.codigo} precisa de quantidade.`);
+          msgs.push(
+            usaRestante && cx.sequencia === ultimaSeq
+              ? `Caixa ${cx.sequencia} precisa ficar com o restante.`
+              : `${cx.codigo} precisa de quantidade.`,
+          );
         }
         const row = porItem.get(itemId);
         if (row) row.soma += q;
@@ -174,12 +396,32 @@ export function PedidoCaixasConteudoEditor({
       }
     }
     return msgs;
-  }, [packing, qtdeRev, roloCaixa]);
+  }, [packing, qtdeEfetiva, rolosEfetivos, modelos, ultimaSeq, usaRestante]);
 
   const pronto = faltas.length === 0;
+  const conferencia = useMemo(() => {
+    if (!packing.misto) return '';
+    const partes = modelos.map((m) => {
+      const soma = packing.caixas.reduce(
+        (acc, cx) => acc + Math.max(0, Math.trunc(rolosEfetivos[`${cx.sequencia}:${m.key}`] ?? 0)),
+        0,
+      );
+      return `${m.nome} ${soma}/${m.bobinas.length}`;
+    });
+    for (const ln of packing.revenda) {
+      const soma = packing.caixas.reduce(
+        (acc, cx) => acc + qtdeEscala(qtdeEfetiva[`${cx.sequencia}:${ln.pedido_item_id}`] ?? 0),
+        0,
+      );
+      partes.push(
+        `${ln.nome} ${formatDecimalBr(qtdeDeEscala(soma), 4, { stripTrailingZeros: true })}/${formatDecimalBr(ln.qtde_pedida, 4, { stripTrailingZeros: true })} ${ln.unidade}`,
+      );
+    }
+    return partes.join(' · ');
+  }, [packing, modelos, rolosEfetivos, qtdeEfetiva]);
   const payload = useMemo(
-    () => montarPayloadConteudo(packing, qtdeRev, roloCaixa),
-    [packing, qtdeRev, roloCaixa],
+    () => montarPayloadConteudo(packing, qtdeEfetiva, roloCaixa),
+    [packing, qtdeEfetiva, roloCaixa],
   );
 
   useEffect(() => {
@@ -217,11 +459,15 @@ export function PedidoCaixasConteudoEditor({
   return (
     <div style={{ marginTop: rascunho ? '0.75rem' : '1rem' }}>
       <div className="form-section">
-        <h3>{rascunho ? 'Conteúdo de cada caixa' : 'Conteúdo das caixas'}</h3>
+        <h3>{rascunho ? 'O que vai em cada caixa' : 'Conteúdo das caixas'}</h3>
         <p className="muted" style={{ marginTop: 0 }}>
           {rascunho
-            ? 'A sugestão já vem preenchida. Confira o que vai em cada caixa; a confirmação grava caixa e conteúdo juntos. A etiqueta imprime na hora.'
-            : 'A etiqueta já declara o conteúdo gravado. Se a caixa for diferente, ajuste até a NF — a face passa a descrever aquele volume.'}
+            ? packing.misto
+              ? 'A sugestão já reparte os rolos e a revenda. Ajuste as primeiras caixas; a última leva o restante. A confirmação grava tudo junto.'
+              : 'A sugestão já reparte a quantidade. Ajuste as primeiras caixas; a última leva o restante. A confirmação grava tudo junto.'
+            : usaRestante
+              ? 'A etiqueta declara este conteúdo. Ajuste as primeiras caixas; a última leva o restante. Vale até a NF.'
+              : 'A etiqueta declara este conteúdo. Pode ajustar até a NF.'}
         </p>
       </div>
 
@@ -232,50 +478,74 @@ export function PedidoCaixasConteudoEditor({
       ) : null}
       {msg ? <p className="alert-success">{msg}</p> : null}
 
-      {packing.misto
-        ? packing.bobinas.map((b) => (
-            <div
-              key={b.chave}
-              className="form-group"
-              style={{ display: 'flex', gap: '0.75rem', alignItems: 'center', flexWrap: 'wrap' }}
-            >
-              <label htmlFor={`rolo-${b.chave}`} style={{ minWidth: 180, margin: 0 }}>
-                {b.codigo || `Rolo ${b.sequencia}`} · {b.modelo_nome}
-              </label>
-              <select
-                id={`rolo-${b.chave}`}
-                value={roloCaixa[b.chave] ?? ''}
-                disabled={busy || !canWrite || !packing.pode_editar}
-                onChange={(e) =>
-                  setRoloCaixa((prev) => ({ ...prev, [b.chave]: Number(e.target.value) }))
-                }
-              >
-                {packing.caixas.map((cx) => (
-                  <option key={cx.sequencia} value={cx.sequencia}>
-                    {cx.codigo}
-                  </option>
-                ))}
-              </select>
-            </div>
-          ))
-        : null}
+      {packing.misto ? (
+        <p className="muted" style={{ marginTop: 0 }}>
+          {modelos
+            .map((m) => `${m.nome}: ${m.bobinas.length} ${m.bobinas.length === 1 ? 'rolo' : 'rolos'}`)
+            .join(' · ')}
+          {packing.revenda.length > 0
+            ? ` · ${packing.revenda
+                .map(
+                  (ln) =>
+                    `${ln.nome} ${formatDecimalBr(ln.qtde_pedida, 4, { stripTrailingZeros: true })} ${ln.unidade}`,
+                )
+                .join(' · ')}`
+            : ''}
+        </p>
+      ) : null}
 
-      {caixasVisiveis.map((cx) => (
-        <div key={cx.sequencia} className="card" style={{ marginBottom: '0.75rem' }}>
-          <div className="card-body">
-            <strong>{rascunho ? `Caixa ${cx.sequencia}` : cx.codigo}</strong>
+      {caixasVisiveis.map((cx) => {
+        const restante = usaRestante && cx.sequencia === ultimaSeq;
+        const campoLivre = editavel && !restante;
+        return (
+          <div
+            key={cx.sequencia}
+            style={{
+              marginBottom: '0.75rem',
+              paddingTop: '0.75rem',
+              borderTop: '1px solid var(--border)',
+            }}
+          >
+            <strong>
+              Caixa {cx.sequencia}
+              {!rascunho ? ` · ${cx.codigo}` : ''}
+            </strong>
+            {restante ? (
+              <span className="muted"> · restante</span>
+            ) : null}
             {packing.misto ? (
-              <div style={{ marginTop: '0.5rem' }}>
+              <div className="form-grid" style={{ marginTop: '0.75rem' }}>
+                {modelos.map((m) => (
+                  <div className="form-group" key={`${cx.sequencia}-${m.key}`}>
+                    <label htmlFor={`rolo-${cx.sequencia}-${m.key}`}>{m.nome} · rolos</label>
+                    <NumericInput
+                      id={`rolo-${cx.sequencia}-${m.key}`}
+                      integer
+                      min={restante ? undefined : 0}
+                      max={restante ? undefined : m.bobinas.length}
+                      allowNegative={restante}
+                      value={rolosEfetivos[`${cx.sequencia}:${m.key}`] ?? 0}
+                      disabled={!campoLivre}
+                      emptyCommit={0}
+                      onCommit={(v) =>
+                        setRolosCx((prev) => ({
+                          ...prev,
+                          [`${cx.sequencia}:${m.key}`]: v === '' ? 0 : Math.max(0, Math.trunc(v)),
+                        }))
+                      }
+                    />
+                  </div>
+                ))}
                 {packing.revenda.map((ln) => (
                   <div className="form-group" key={`${cx.sequencia}-${ln.pedido_item_id}`}>
                     <label htmlFor={`rev-${cx.sequencia}-${ln.pedido_item_id}`}>
-                      {ln.codigo ? `${ln.codigo} · ` : ''}
-                      {ln.nome} ({ln.unidade})
+                      {ln.codigo || ln.nome} ({ln.unidade})
                     </label>
                     <NumericInput
                       id={`rev-${cx.sequencia}-${ln.pedido_item_id}`}
-                      value={qtdeRev[`${cx.sequencia}:${ln.pedido_item_id}`] ?? 0}
-                      disabled={busy || !canWrite || !packing.pode_editar}
+                      allowNegative={restante}
+                      value={qtdeEfetiva[`${cx.sequencia}:${ln.pedido_item_id}`] ?? 0}
+                      disabled={!campoLivre}
                       emptyCommit={0}
                       onCommit={(v) =>
                         setQtdeRev((prev) => ({
@@ -294,8 +564,9 @@ export function PedidoCaixasConteudoEditor({
                 </label>
                 <NumericInput
                   id={`qtde-${cx.sequencia}`}
-                  value={qtdeRev[String(cx.sequencia)] ?? 0}
-                  disabled={busy || !canWrite || !packing.pode_editar}
+                  allowNegative={restante}
+                  value={qtdeEfetiva[String(cx.sequencia)] ?? 0}
+                  disabled={!campoLivre}
                   emptyCommit={0}
                   onCommit={(v) =>
                     setQtdeRev((prev) => ({
@@ -307,8 +578,14 @@ export function PedidoCaixasConteudoEditor({
               </div>
             )}
           </div>
-        </div>
-      ))}
+        );
+      })}
+
+      {conferencia ? (
+        <p className={pronto ? 'muted' : 'form-hint'} style={{ marginTop: 0 }}>
+          Conferência: {conferencia}
+        </p>
+      ) : null}
 
       {faltas.length > 0 ? (
         <ul className="form-hint" style={{ marginTop: 0, paddingLeft: '1.1rem' }}>

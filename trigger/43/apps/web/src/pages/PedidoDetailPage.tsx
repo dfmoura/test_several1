@@ -652,7 +652,7 @@ export function PedidoDetailPage() {
                   <h3>Etiquetas das caixas</h3>
                   <p className="muted" style={{ marginTop: 0 }}>
                     A revenda já tem caixa confirmada. A etiqueta declara o conteúdo de cada
-                    volume; o ajuste vale até a NF.
+                    volume. Com mais de uma caixa, a última leva o restante; o ajuste vale até a NF.
                     {pedido.etiquetas_envio.resumo ? ` ${pedido.etiquetas_envio.resumo}.` : ''}
                   </p>
                 </div>

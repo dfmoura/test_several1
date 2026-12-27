@@ -128,11 +128,8 @@ export function PedidoCaixasPanel({ pedido, canWrite, onChanged }: Props) {
         <div className="form-section">
           <h3>Caixas do pedido</h3>
           <p className="muted" style={{ marginTop: 0 }}>
-            Este pedido junta etiqueta sob medida e revenda. Os rolos ficam na ordem de produção.
-            A revenda se pega no estoque. As caixas do envio se confirmam aqui, uma vez, cobrindo o
-            pedido inteiro. A nota usa essa quantidade. Uma caixa leva o pedido inteiro. Com mais
-            de uma, confira o que vai em cada volume no mesmo gesto. A caixa sai quando a NF-e fica
-            oficial, pelo custo médio.
+            Informe o SKU e quantas caixas saem neste envio. Uma caixa leva o pedido inteiro. Com
+            mais de uma, confira as primeiras; a última leva o restante. A NF-e usa essa quantidade.
           </p>
         </div>
 
