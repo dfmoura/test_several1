@@ -14,6 +14,7 @@ use App\Models\NaturezaGerencial;
 use App\Models\Orcamento;
 use App\Models\Parceiro;
 use App\Models\Pedido;
+use App\Models\PedidoCaixaEnvio;
 use App\Models\PedidoItem;
 use App\Models\Produto;
 use App\Services\Cadastros\ParceiroFiscalRules;
@@ -229,11 +230,15 @@ if ($ped === null) {
 }
 
 $snap = is_array($ped->snapshot) ? $ped->snapshot : [];
-unset($snap['separacao_revenda'], $snap['separacoes_revenda']);
+unset($snap['separacao_revenda'], $snap['separacoes_revenda'], $snap['caixas_envio_packing']);
 $ped->status = Pedido::STATUS_LIBERADO;
 $ped->parceiro_id = $par->id;
 $ped->snapshot = $snap;
 $ped->save();
+PedidoCaixaEnvio::query()
+    ->where('empresa_id', $emp->id)
+    ->where('pedido_id', $ped->id)
+    ->delete();
 
 $item = PedidoItem::query()->where('pedido_id', $ped->id)->orderBy('ordem')->first();
 if ($item === null) {

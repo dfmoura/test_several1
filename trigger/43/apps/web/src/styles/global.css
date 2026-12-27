@@ -19732,6 +19732,75 @@ a.linkish.linkish--meta:hover {
   color: #000;
 }
 
+.vol-etiqueta-face--pa .vol-etiqueta-itens {
+  display: flex;
+  flex-direction: column;
+  gap: 0.12mm;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.vol-etiqueta-face--pa .vol-etiqueta-item {
+  display: flex;
+  align-items: baseline;
+  gap: 0.9mm;
+  min-width: 0;
+  font-size: 1.4mm;
+  line-height: 1.12;
+  font-weight: 600;
+  color: #000;
+}
+
+.vol-etiqueta-face--pa .vol-etiqueta-itens--arejado {
+  gap: 0.28mm;
+  margin: 0.12mm 0 0.08mm;
+}
+
+.vol-etiqueta-face--pa .vol-etiqueta-itens--arejado .vol-etiqueta-item {
+  align-items: flex-start;
+  font-size: 1.52mm;
+  line-height: 1.14;
+}
+
+.vol-etiqueta-face--pa .vol-etiqueta-item-q {
+  flex: 0 0 12.2mm;
+  width: 12.2mm;
+  font-weight: 700;
+  white-space: nowrap;
+  letter-spacing: -0.03em;
+}
+
+.vol-etiqueta-face--pa .vol-etiqueta-item-id {
+  min-width: 0;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.02mm;
+}
+
+.vol-etiqueta-face--pa .vol-etiqueta-item-sku {
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vol-etiqueta-face--pa .vol-etiqueta-item-n {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vol-etiqueta-face--pa .vol-etiqueta-itens--arejado .vol-etiqueta-item-n {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  word-break: break-word;
+}
+
 .vol-etiqueta-face--pa .vol-etiqueta-row {
   font-size: 1.45mm;
   line-height: 1.1;

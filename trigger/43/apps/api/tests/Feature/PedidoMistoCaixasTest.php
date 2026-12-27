@@ -295,6 +295,8 @@ class PedidoMistoCaixasTest extends TestCase
         $this->assertTrue((bool) $lote->json('data.caixas.0.mista'));
         $this->assertNotEmpty($lote->json('data.caixas.0.conteudo_envio'));
         $this->assertNotSame('MISTA', $lote->json('data.caixas.0.hero'));
+        $this->assertStringNotContainsString('RIBBON MISTO', (string) $lote->json('data.caixas.0.hero'));
+        $this->assertStringNotContainsString(' + ', (string) $lote->json('data.caixas.0.hero'));
         $tipos = collect($lote->json('data.caixas.0.conteudo_envio'))->pluck('tipo')->all();
         $this->assertContains('PA', $tipos);
         $this->assertContains('REVENDA', $tipos);
@@ -467,6 +469,7 @@ class PedidoMistoCaixasTest extends TestCase
         $paCaixa3 = collect($lote->json('data.caixas.2.conteudo_envio'))->where('tipo', 'PA');
         $this->assertTrue($paCaixa3->isEmpty());
         $this->assertNotSame('MISTA', $lote->json('data.caixas.0.hero'));
+        $this->assertStringNotContainsString('RIBBON MISTO', (string) $lote->json('data.caixas.0.hero'));
 
         $this->withHeaders($this->h())->postJson('/api/v1/pedidos/'.$this->pedido->id.'/caixas/conteudo', [
             'caixas' => [

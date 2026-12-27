@@ -76,45 +76,76 @@ type EtiquetasPayload = {
   faces?: Face[];
 };
 
-/**
- * Conteúdo da caixa compacto (estrutura, não truncagem): `Frente A 3×3.000 · Verso B 2×2.000`.
- * Até 4 artes; depois `+N`. Overflow visual fica no CSS (line-clamp).
- */
-function formatConteudoCaixa(conteudo: ConteudoCaixa[] | undefined): string | null {
-  if (!conteudo || conteudo.length === 0) return null;
-  const max = 4;
-  const parts = conteudo.slice(0, max).map((c) => {
-    const etiq = formatDecimalBr(Number(c.etiquetas), 0);
-    return `${c.modelo.trim()} ${c.bobinas}×${etiq}`;
-  });
-  const extra = conteudo.length - parts.length;
-  if (extra > 0) parts.push(`+${extra}`);
-  return parts.join(' · ');
+function identidadeLinha(ln: LinhaFaceConteudo): string {
+  const codigo = ln.codigo?.trim() || '';
+  const nome = ln.nome.trim();
+  if (codigo && nome && nome !== codigo && !nome.startsWith(codigo)) {
+    return `${codigo} · ${nome}`;
+  }
+  return codigo || nome;
 }
 
 function formatConteudoEnvio(
   conteudo: Face['conteudo_envio'],
 ): string | null {
-  if (!conteudo || conteudo.length === 0) return null;
-  const max = 4;
-  const parts = conteudo.slice(0, max).map((c) => {
+  const linhas = linhasConteudoEnvio(conteudo);
+  if (linhas.length === 0) return null;
+  return linhas.map((ln) => `${ln.qtde} ${identidadeLinha(ln)}`.trim()).join(' · ');
+}
+
+type LinhaFaceConteudo = { qtde: string; nome: string; codigo?: string | null };
+
+function qtdeFaceRevenda(c: NonNullable<Face['conteudo_envio']>[number]): string {
+  if (c.qtde == null || String(c.qtde).trim() === '') return '';
+  const q = formatDecimalBr(c.qtde, 4, { stripTrailingZeros: true });
+  return c.unidade ? `${q} ${c.unidade}` : q;
+}
+
+/** Uma linha por item da caixa: quantidade à esquerda, identidade à direita. */
+function linhasConteudoEnvio(conteudo: Face['conteudo_envio']): LinhaFaceConteudo[] {
+  if (!conteudo || conteudo.length === 0) return [];
+  const max = 3;
+  const linhas = conteudo.slice(0, max).map((c) => {
     if (c.tipo === 'PA' && (c.modelo || c.nome) && c.bobinas != null) {
-      const etiq = c.etiquetas != null && String(c.etiquetas).trim() !== '' && Number(c.etiquetas) > 0
-        ? `×${formatDecimalBr(c.etiquetas, 0)}`
-        : '';
-      return `${(c.modelo || c.nome).trim()} ${c.bobinas}${etiq}`;
+      const etiq =
+        c.etiquetas != null && String(c.etiquetas).trim() !== '' && Number(c.etiquetas) > 0
+          ? `×${formatDecimalBr(c.etiquetas, 0)}`
+          : '';
+      return {
+        qtde: etiq ? `${c.bobinas}${etiq}` : `${c.bobinas} rl`,
+        nome: (c.modelo || c.nome).trim(),
+      };
     }
-    const codigo = c.codigo?.trim();
+    const codigo = c.codigo?.trim() || '';
     const nome = c.nome.trim();
-    const titulo = codigo && !nome.startsWith(codigo) ? `${codigo} ${nome}` : nome;
-    const q = c.qtde != null && String(c.qtde).trim() !== ''
-      ? ` ${formatDecimalBr(c.qtde, 4, { stripTrailingZeros: true })}${c.unidade ? ` ${c.unidade}` : ''}`
-      : '';
-    return `${titulo}${q}`;
+    return {
+      qtde: qtdeFaceRevenda(c),
+      codigo: codigo && nome && codigo !== nome ? codigo : null,
+      nome: nome || codigo,
+    };
   });
-  const extra = conteudo.length - parts.length;
-  if (extra > 0) parts.push(`+${extra}`);
-  return parts.join(' · ');
+  const extra = conteudo.length - Math.min(conteudo.length, max);
+  if (extra > 0) linhas.push({ qtde: `+${extra}`, nome: extra === 1 ? 'item' : 'itens' });
+  return linhas;
+}
+
+function linhasConteudoPa(conteudo: ConteudoCaixa[] | undefined): LinhaFaceConteudo[] {
+  if (!conteudo || conteudo.length === 0) return [];
+  const max = 3;
+  const linhas = conteudo.slice(0, max).map((c) => ({
+    qtde: `${c.bobinas}×${formatDecimalBr(Number(c.etiquetas), 0)}`,
+    nome: c.modelo.trim(),
+  }));
+  const extra = conteudo.length - linhas.length;
+  if (extra > 0) linhas.push({ qtde: `+${extra}`, nome: extra === 1 ? 'modelo' : 'modelos' });
+  return linhas;
+}
+
+function skuRevendaFace(conteudo: Face['conteudo_envio']): string | null {
+  const rev = (conteudo ?? []).filter((c) => c.tipo === 'REVENDA');
+  if (rev.length !== 1) return null;
+  const codigo = rev[0].codigo?.trim();
+  return codigo || null;
 }
 
 /** Só índice do item no PED multi — descrição completa já está em produto/modelo. */
@@ -285,7 +316,7 @@ export function PaEmbalagemEtiquetasPage() {
           const produto = f.produto?.trim() || null;
           const desc = f.descricao?.trim() || null;
           // Bobina: produto no hero · arte na linha Mod. (não misturar).
-          // Caixa: hero API (mista/pura) · Mod. só se pura · conteúdo se mista.
+          // Caixa: hero API (mista/pura) · Mod. só se pura · mista = uma linha por item.
           const modeloLinha =
             f.tipo === 'BOBINA'
               ? modeloNome
@@ -311,12 +342,17 @@ export function PaEmbalagemEtiquetasPage() {
             f.tipo === 'CAIXA' && mistaFace && produto && produto !== titulo
               ? produto
               : null;
-          const conteudoLinha =
-            f.tipo === 'CAIXA' && (mistaFace || envio)
+          const conteudoLinhas =
+            f.tipo === 'CAIXA' && mistaFace
               ? envio
-                ? formatConteudoEnvio(f.conteudo_envio)
-                : formatConteudoCaixa(f.conteudo)
-              : null;
+                ? linhasConteudoEnvio(f.conteudo_envio)
+                : linhasConteudoPa(f.conteudo)
+              : [];
+          const conteudoArejado = conteudoLinhas.length > 0 && conteudoLinhas.length <= 2;
+          const skuProduto =
+            envio && !mistaFace ? skuRevendaFace(f.conteudo_envio) : null;
+          const skuProdutoLinha =
+            skuProduto && skuProduto !== titulo ? skuProduto : null;
           const itemTxt = itemCurto(f.item);
           const totalBob = f.total_bobinas ?? null;
           const totalCx = f.total_caixas ?? null;
@@ -385,19 +421,38 @@ export function PaEmbalagemEtiquetasPage() {
                       {produtoLinha}
                     </div>
                   ) : null}
-                  {conteudoLinha ? (
+                  {skuProdutoLinha ? (
+                    <div className="vol-etiqueta-row" title={skuProdutoLinha}>
+                      <span className="vol-etiqueta-k">SKU</span> {skuProdutoLinha}
+                    </div>
+                  ) : null}
+                  {conteudoLinhas.length > 0 ? (
                     <div
-                      className="vol-etiqueta-desc vol-etiqueta-conteudo"
-                      title={
-                        f.conteudo
-                          ?.map(
-                            (c) =>
-                              `${c.modelo}: ${c.bobinas} bob · ${formatDecimalBr(Number(c.etiquetas), 0)}`,
-                          )
-                          .join(' | ') ?? conteudoLinha
-                      }
+                      className={`vol-etiqueta-itens${conteudoArejado ? ' vol-etiqueta-itens--arejado' : ''}`}
+                      title={conteudoLinhas
+                        .map((ln) => `${ln.qtde} ${identidadeLinha(ln)}`.trim())
+                        .join(' | ')}
                     >
-                      {conteudoLinha}
+                      {conteudoLinhas.map((ln) => {
+                        const codigo = ln.codigo?.trim() || '';
+                        const empilhar = conteudoArejado && Boolean(codigo);
+                        return (
+                          <div
+                            className="vol-etiqueta-item"
+                            key={`${ln.qtde}-${codigo}-${ln.nome}`}
+                          >
+                            {ln.qtde ? <span className="vol-etiqueta-item-q">{ln.qtde}</span> : null}
+                            <span className="vol-etiqueta-item-id">
+                              {empilhar ? (
+                                <span className="vol-etiqueta-item-sku">{codigo}</span>
+                              ) : null}
+                              <span className="vol-etiqueta-item-n">
+                                {empilhar ? ln.nome : identidadeLinha(ln)}
+                              </span>
+                            </span>
+                          </div>
+                        );
+                      })}
                     </div>
                   ) : null}
                   {itemTxt ? (

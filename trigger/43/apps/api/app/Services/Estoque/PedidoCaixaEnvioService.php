@@ -950,15 +950,18 @@ final class PedidoCaixaEnvioService
         if (count($nomes) === 1) {
             return $nomes[0];
         }
-        $todos = implode(' + ', $nomes);
-        if (mb_strlen($todos) <= 42) {
-            return $todos;
-        }
+        // Mista PA + revenda: o título é a etiqueta da caixa; a lista declara o interior.
         if ($nomesPa !== [] && count($nomesPa) < count($nomes)) {
             $heroPa = implode(' + ', $nomesPa);
             if (mb_strlen($heroPa) <= 42) {
                 return $heroPa;
             }
+
+            return count($nomesPa).' modelos';
+        }
+        $todos = implode(' + ', $nomes);
+        if (mb_strlen($todos) <= 42) {
+            return $todos;
         }
         $joined = implode(' + ', array_slice($nomes, 0, 2));
         if (count($nomes) > 2) {
