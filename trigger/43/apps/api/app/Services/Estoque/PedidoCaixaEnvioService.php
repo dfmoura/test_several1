@@ -12,6 +12,7 @@ use App\Models\Produto;
 use App\Services\Producao\PaEmbalagemService;
 use App\Support\CaixaMedida;
 use App\Support\PadraoDecimal;
+use App\Support\UnidadesMedida;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -495,6 +496,7 @@ final class PedidoCaixaEnvioService
         $soma = PadraoDecimal::roundHalfUp('0', PadraoDecimal::SCALE_QTY);
         foreach ($qtdes as $raw) {
             $qtde = $this->qtdeInformada($raw, 'conteudo_caixas');
+            $this->assertQtdeInteiraPacking($qtde, $item->unidade ?: 'UN', 'conteudo_caixas');
             if (bccomp($qtde, '0', PadraoDecimal::SCALE_QTY) <= 0) {
                 throw ValidationException::withMessages([
                     'conteudo_caixas' => ['Cada caixa precisa de quantidade maior que zero.'],
@@ -505,6 +507,7 @@ final class PedidoCaixaEnvioService
         }
 
         $pedidoQtde = PadraoDecimal::roundHalfUp((string) $item->qtde_pedida, PadraoDecimal::SCALE_QTY);
+        $this->assertPackingCabeNaLinha($item, $n, $pedidoQtde, $item->unidade ?: 'UN');
         if (bccomp($soma, $pedidoQtde, PadraoDecimal::SCALE_QTY) !== 0) {
             throw ValidationException::withMessages([
                 'conteudo_caixas' => ['A soma das caixas precisa fechar '.$pedidoQtde.' '.($item->unidade ?: 'UN').'.'],
@@ -669,9 +672,10 @@ final class PedidoCaixaEnvioService
             $n = count($indices);
             $total = PadraoDecimal::roundHalfUp((string) $item->qtde_pedida, PadraoDecimal::SCALE_QTY);
             $unidade = $item->unidade ?: 'UN';
+            $this->assertPackingCabeNaLinha($item, $n, $total, $unidade);
             $declaradas = $this->qtdesDeclaradas($pedido, $item, $n);
             foreach ($indices as $k => $slotIdx) {
-                $qtde = $declaradas[$k] ?? $this->repartirQtde($total, $n, $k);
+                $qtde = $declaradas[$k] ?? $this->repartirQtde($total, $n, $k, $unidade);
                 $linha = $this->linhaRevenda($item, $qtde, $unidade);
                 $out[$slotIdx] = [
                     'qtde' => $qtde,
@@ -703,8 +707,9 @@ final class PedidoCaixaEnvioService
             }
             $total = PadraoDecimal::roundHalfUp((string) $item->qtde_pedida, PadraoDecimal::SCALE_QTY);
             $unidade = $item->unidade ?: 'UN';
+            $this->assertQtdeInteiraPacking($total, $unidade, 'caixas');
             for ($i = 0; $i < $n; $i++) {
-                $qtde = $this->repartirQtde($total, $n, $i);
+                $qtde = $this->repartirQtde($total, $n, $i, $unidade);
                 if (bccomp($qtde, '0', PadraoDecimal::SCALE_QTY) <= 0) {
                     continue;
                 }
@@ -854,11 +859,23 @@ final class PedidoCaixaEnvioService
         ];
     }
 
-    private function repartirQtde(string $total, int $n, int $indice): string
+    /**
+     * Reparte a quantidade. Peça e rolo saem inteiros; o resto vai nas primeiras caixas.
+     */
+    private function repartirQtde(string $total, int $n, int $indice, ?string $unidade = null): string
     {
         $total = PadraoDecimal::roundHalfUp($total, PadraoDecimal::SCALE_QTY);
         if ($n <= 1) {
             return $total;
+        }
+        if (UnidadesMedida::inteiraNoPacking($unidade)) {
+            $this->assertQtdeInteiraPacking($total, (string) $unidade, 'caixas');
+            $inteiro = (int) bcadd($total, '0', 0);
+            $base = intdiv($inteiro, $n);
+            $extra = $inteiro % $n;
+            $parte = $indice < $extra ? $base + 1 : $base;
+
+            return PadraoDecimal::roundHalfUp((string) $parte, PadraoDecimal::SCALE_QTY);
         }
         $parte = bcdiv($total, (string) $n, PadraoDecimal::SCALE_QTY);
         if ($indice < $n - 1) {
@@ -867,6 +884,45 @@ final class PedidoCaixaEnvioService
         $usado = bcmul($parte, (string) ($n - 1), PadraoDecimal::SCALE_QTY);
 
         return bcsub($total, $usado, PadraoDecimal::SCALE_QTY);
+    }
+
+    private function assertQtdeInteiraPacking(string $qtde, string $unidade, string $campo): void
+    {
+        if (! UnidadesMedida::inteiraNoPacking($unidade)) {
+            return;
+        }
+        $trunc = bcadd($qtde, '0', 0);
+        if (bccomp($qtde, $trunc, PadraoDecimal::SCALE_QTY) === 0) {
+            return;
+        }
+        $un = strtoupper(trim($unidade));
+        throw ValidationException::withMessages([
+            $campo => [
+                $un === 'RL'
+                    ? 'O rolo sai inteiro. Informe quantidade inteira em RL.'
+                    : 'A quantidade em '.$un.' sai inteira.',
+            ],
+        ]);
+    }
+
+    private function assertPackingCabeNaLinha(PedidoItem $item, int $n, string $total, string $unidade): void
+    {
+        $this->assertQtdeInteiraPacking($total, $unidade, 'qtde_caixas');
+        if (! UnidadesMedida::inteiraNoPacking($unidade) || $n <= 1) {
+            return;
+        }
+        $inteiro = (int) bcadd($total, '0', 0);
+        if ($n <= $inteiro) {
+            return;
+        }
+        $un = strtoupper(trim($unidade));
+        throw ValidationException::withMessages([
+            'qtde_caixas' => [
+                $un === 'RL'
+                    ? 'Com rolo inteiro, as caixas desta linha não passam de '.$inteiro.'.'
+                    : 'As caixas desta linha não passam de '.$inteiro.' '.$un.'.',
+            ],
+        ]);
     }
 
     /**
@@ -1096,6 +1152,7 @@ final class PedidoCaixaEnvioService
             'nome' => $this->heroRevenda($item, $produto) ?? (string) $item->descricao,
             'qtde_pedida' => PadraoDecimal::roundHalfUp((string) $item->qtde_pedida, PadraoDecimal::SCALE_QTY),
             'unidade' => $item->unidade ?: 'UN',
+            'qtde_inteira' => UnidadesMedida::inteiraNoPacking($item->unidade ?: 'UN'),
         ]];
     }
 
@@ -1186,6 +1243,7 @@ final class PedidoCaixaEnvioService
                 'nome' => $this->heroRevenda($item, $produto) ?? (string) $item->descricao,
                 'qtde_pedida' => PadraoDecimal::roundHalfUp((string) $item->qtde_pedida, PadraoDecimal::SCALE_QTY),
                 'unidade' => $item->unidade ?: 'UN',
+                'qtde_inteira' => UnidadesMedida::inteiraNoPacking($item->unidade ?: 'UN'),
             ];
         }
 
@@ -1217,12 +1275,13 @@ final class PedidoCaixaEnvioService
                 ]);
             }
             $qtde = $this->qtdeInformada($in['qtde'] ?? null, 'caixas');
+            $unidade = $item->unidade ?: 'UN';
+            $this->assertQtdeInteiraPacking($qtde, $unidade, 'caixas');
             if (bccomp($qtde, '0', PadraoDecimal::SCALE_QTY) <= 0) {
                 throw ValidationException::withMessages([
                     'caixas' => ['Cada caixa precisa de quantidade maior que zero.'],
                 ]);
             }
-            $unidade = $item->unidade ?: 'UN';
             $somas[$itemId] = bcadd($somas[$itemId] ?? '0', $qtde, PadraoDecimal::SCALE_QTY);
             $out[] = [
                 'qtde' => $qtde,
@@ -1311,10 +1370,11 @@ final class PedidoCaixaEnvioService
                         'caixas' => ['Quantidade de revenda inválida.'],
                     ]);
                 }
+                $unidade = $item->unidade ?: 'UN';
+                $this->assertQtdeInteiraPacking($qtde, $unidade, 'caixas');
                 if (bccomp($qtde, '0', PadraoDecimal::SCALE_QTY) === 0) {
                     continue;
                 }
-                $unidade = $item->unidade ?: 'UN';
                 $somasRev[$itemId] = bcadd($somasRev[$itemId] ?? '0', $qtde, PadraoDecimal::SCALE_QTY);
                 $revLinhas[] = $this->linhaRevenda($item, $qtde, $unidade);
             }

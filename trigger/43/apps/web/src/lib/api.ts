@@ -2837,6 +2837,7 @@ export type CaixasEnvioPacking = {
     nome: string;
     qtde_pedida: string;
     unidade: string;
+    qtde_inteira?: boolean;
   }>;
 };
 

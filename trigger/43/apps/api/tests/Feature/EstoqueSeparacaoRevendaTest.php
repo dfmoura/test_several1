@@ -517,7 +517,19 @@ class EstoqueSeparacaoRevendaTest extends TestCase
         $this->assertCount(2, $preview->json('data.caixas'));
         $this->assertSame('2.0000', $preview->json('data.caixas.0.qtde'));
         $this->assertSame('2.0000', $preview->json('data.caixas.1.qtde'));
+        $this->assertTrue((bool) $preview->json('data.revenda.0.qtde_inteira'));
         $this->assertSame(0, PedidoCaixaEnvio::query()->count());
+
+        $tres = $this->withHeaders($this->h())
+            ->getJson('/api/v1/estoque/separacoes/'.$this->item->id.'/caixas/sugestao?qtde_caixas=3');
+        $tres->assertOk();
+        $this->assertSame('2.0000', $tres->json('data.caixas.0.qtde'));
+        $this->assertSame('1.0000', $tres->json('data.caixas.1.qtde'));
+        $this->assertSame('1.0000', $tres->json('data.caixas.2.qtde'));
+
+        $this->withHeaders($this->h())
+            ->getJson('/api/v1/estoque/separacoes/'.$this->item->id.'/caixas/sugestao?qtde_caixas=5')
+            ->assertStatus(422);
 
         $this->withHeaders($this->h())
             ->postJson(

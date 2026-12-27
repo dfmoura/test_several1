@@ -300,7 +300,11 @@ class PedidoMistoCaixasTest extends TestCase
         $this->assertContains('REVENDA', $tipos);
         $rev = collect($lote->json('data.caixas.0.conteudo_envio'))->firstWhere('tipo', 'REVENDA');
         $this->assertSame('REV-MIX-01', $rev['codigo'] ?? null);
-        $this->assertSame('1.3333', $rev['qtde'] ?? null);
+        $this->assertSame('2.0000', $rev['qtde'] ?? null);
+        $rev2 = collect($lote->json('data.caixas.1.conteudo_envio'))->firstWhere('tipo', 'REVENDA');
+        $rev3 = collect($lote->json('data.caixas.2.conteudo_envio'))->firstWhere('tipo', 'REVENDA');
+        $this->assertSame('1.0000', $rev2['qtde'] ?? null);
+        $this->assertSame('1.0000', $rev3['qtde'] ?? null);
         $this->assertStringStartsWith('CX:', (string) $lote->json('data.caixas.0.qr_payload'));
         $paBobinas = collect($lote->json('data.caixas'))->sum(
             fn ($cx) => collect($cx['conteudo_envio'] ?? [])
@@ -423,6 +427,10 @@ class PedidoMistoCaixasTest extends TestCase
         $this->assertTrue((bool) $preview->json('data.misto'));
         $chaves = collect($preview->json('data.bobinas'))->pluck('chave')->all();
         $this->assertCount(2, $chaves);
+        $this->assertSame('2.0000', $preview->json('data.caixas.0.revenda.0.qtde'));
+        $this->assertSame('1.0000', $preview->json('data.caixas.1.revenda.0.qtde'));
+        $this->assertSame('1.0000', $preview->json('data.caixas.2.revenda.0.qtde'));
+        $this->assertTrue((bool) $preview->json('data.revenda.0.qtde_inteira'));
         $this->assertSame(0, PedidoCaixaEnvio::query()->where('pedido_id', $this->pedido->id)->count());
 
         $itemRev = (int) $this->revenda->id;
@@ -459,5 +467,25 @@ class PedidoMistoCaixasTest extends TestCase
         $paCaixa3 = collect($lote->json('data.caixas.2.conteudo_envio'))->where('tipo', 'PA');
         $this->assertTrue($paCaixa3->isEmpty());
         $this->assertNotSame('MISTA', $lote->json('data.caixas.0.hero'));
+
+        $this->withHeaders($this->h())->postJson('/api/v1/pedidos/'.$this->pedido->id.'/caixas/conteudo', [
+            'caixas' => [
+                [
+                    'sequencia' => 1,
+                    'bobina_chaves' => [$chaves[0]],
+                    'revenda' => [['pedido_item_id' => $itemRev, 'qtde' => '1.3333']],
+                ],
+                [
+                    'sequencia' => 2,
+                    'bobina_chaves' => [$chaves[1]],
+                    'revenda' => [['pedido_item_id' => $itemRev, 'qtde' => '1.3333']],
+                ],
+                [
+                    'sequencia' => 3,
+                    'bobina_chaves' => [],
+                    'revenda' => [['pedido_item_id' => $itemRev, 'qtde' => '1.3334']],
+                ],
+            ],
+        ])->assertStatus(422);
     }
 }

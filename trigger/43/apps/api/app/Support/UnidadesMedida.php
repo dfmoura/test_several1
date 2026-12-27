@@ -99,6 +99,17 @@ final class UnidadesMedida
     }
 
     /**
+     * Peça que a caixa de envio não fraciona: rolo, unidade, caixa, pacote.
+     * RL entra aqui porque o volume de revenda sai inteiro.
+     */
+    public static function inteiraNoPacking(?string $codigo): bool
+    {
+        $un = strtoupper(trim((string) $codigo));
+
+        return self::contada($un) || in_array($un, ['RL', 'PCT'], true);
+    }
+
+    /**
      * Catálogo para API de consulta (mesmo shape dos demais selects estáticos).
      *
      * @return list<array{codigo: string, descricao: string, uso: string}>

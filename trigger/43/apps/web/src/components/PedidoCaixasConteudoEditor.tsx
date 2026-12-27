@@ -97,6 +97,14 @@ function ultimaSequencia(caixas: CaixaPacking[]): number | null {
   return caixas.length > 0 ? caixas[caixas.length - 1].sequencia : null;
 }
 
+function qtdePackingInteira(ln: { unidade?: string | null; qtde_inteira?: boolean }): boolean {
+  if (typeof ln.qtde_inteira === 'boolean') return ln.qtde_inteira;
+  const un = String(ln.unidade ?? '')
+    .trim()
+    .toUpperCase();
+  return un === 'UN' || un === 'RL' || un === 'CX' || un === 'PCT' || un === 'PC';
+}
+
 function aplicarRestanteRolos(
   modelos: ModeloGrupo[],
   caixas: CaixaPacking[],
@@ -463,8 +471,8 @@ export function PedidoCaixasConteudoEditor({
         <p className="muted" style={{ marginTop: 0 }}>
           {rascunho
             ? packing.misto
-              ? 'A sugestão já reparte os rolos e a revenda. Ajuste as primeiras caixas; a última leva o restante. A confirmação grava tudo junto.'
-              : 'A sugestão já reparte a quantidade. Ajuste as primeiras caixas; a última leva o restante. A confirmação grava tudo junto.'
+              ? 'A sugestão já reparte os rolos e a revenda em peça inteira. Ajuste as primeiras caixas; a última leva o restante. A confirmação grava tudo junto.'
+              : 'A sugestão já reparte a quantidade em peça inteira. Ajuste as primeiras caixas; a última leva o restante. A confirmação grava tudo junto.'
             : usaRestante
               ? 'A etiqueta declara este conteúdo. Ajuste as primeiras caixas; a última leva o restante. Vale até a NF.'
               : 'A etiqueta declara este conteúdo. Pode ajustar até a NF.'}
@@ -543,6 +551,7 @@ export function PedidoCaixasConteudoEditor({
                     </label>
                     <NumericInput
                       id={`rev-${cx.sequencia}-${ln.pedido_item_id}`}
+                      integer={qtdePackingInteira(ln)}
                       allowNegative={restante}
                       value={qtdeEfetiva[`${cx.sequencia}:${ln.pedido_item_id}`] ?? 0}
                       disabled={!campoLivre}
@@ -550,7 +559,8 @@ export function PedidoCaixasConteudoEditor({
                       onCommit={(v) =>
                         setQtdeRev((prev) => ({
                           ...prev,
-                          [`${cx.sequencia}:${ln.pedido_item_id}`]: v === '' ? 0 : v,
+                          [`${cx.sequencia}:${ln.pedido_item_id}`]:
+                            v === '' ? 0 : qtdePackingInteira(ln) ? Math.max(0, Math.trunc(v)) : v,
                         }))
                       }
                     />
@@ -564,16 +574,19 @@ export function PedidoCaixasConteudoEditor({
                 </label>
                 <NumericInput
                   id={`qtde-${cx.sequencia}`}
+                  integer={qtdePackingInteira(packing.revenda[0] ?? { unidade: cx.unidade })}
                   allowNegative={restante}
                   value={qtdeEfetiva[String(cx.sequencia)] ?? 0}
                   disabled={!campoLivre}
                   emptyCommit={0}
-                  onCommit={(v) =>
+                  onCommit={(v) => {
+                    const inteira = qtdePackingInteira(packing.revenda[0] ?? { unidade: cx.unidade });
                     setQtdeRev((prev) => ({
                       ...prev,
-                      [String(cx.sequencia)]: v === '' ? 0 : v,
-                    }))
-                  }
+                      [String(cx.sequencia)]:
+                        v === '' ? 0 : inteira ? Math.max(0, Math.trunc(v)) : v,
+                    }));
+                  }}
                 />
               </div>
             )}
