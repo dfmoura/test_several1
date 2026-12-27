@@ -414,12 +414,12 @@ function OrcPubFaixasTabela({
         <thead>
           <tr>
             {selecionavel ? <th className="orc-pub-faixas-sel" aria-label="Seleção" /> : null}
+            <th className="orc-pub-num">Etiquetas</th>
             <th className="orc-pub-num" title="Etiquetas por rolo">
-              Qtd
-              <span className="orc-pub-faixas-th-sub">etiq./rolo</span>
+              Etiq.
+              <span className="orc-pub-faixas-th-sub">por rolo</span>
             </th>
             <th className="orc-pub-num">Rolos</th>
-            <th className="orc-pub-num">Etiquetas</th>
             <th className="orc-pub-num">Matriz</th>
             <th className="orc-pub-num">Arte</th>
             <th className="orc-pub-num">Frete</th>
@@ -454,23 +454,23 @@ function OrcPubFaixasTabela({
                 onClick={selecionavel ? () => onFaixaChange?.(fx.index) : undefined}
               >
                 {selecionavel ? (
-                    <td className="orc-pub-faixas-sel">
-                      <input
-                        type="radio"
-                        name={radioName}
-                        checked={selected}
-                        onChange={() => onFaixaChange?.(fx.index)}
-                        onClick={(e) => e.stopPropagation()}
-                      />
-                    </td>
-                  ) : null}
-                  <td className="orc-pub-num">
-                    {etiqRolo != null ? etiqRolo.toLocaleString('pt-BR') : '—'}
+                  <td className="orc-pub-faixas-sel">
+                    <input
+                      type="radio"
+                      name={radioName}
+                      checked={selected}
+                      onChange={() => onFaixaChange?.(fx.index)}
+                      onClick={(e) => e.stopPropagation()}
+                    />
+                  </td>
+                ) : null}
+                <td className="orc-pub-num">{q.toLocaleString('pt-BR')}</td>
+                <td className="orc-pub-num">
+                  {etiqRolo != null ? etiqRolo.toLocaleString('pt-BR') : '—'}
                 </td>
                 <td className="orc-pub-num">
                   {rolos > 0 ? Math.round(rolos).toLocaleString('pt-BR') : '—'}
                 </td>
-                <td className="orc-pub-num">{q.toLocaleString('pt-BR')}</td>
                 <td className="orc-pub-num">
                   {(fx.valor_matriz ?? 0) > 0 ? formatCurrency(fx.valor_matriz) : '—'}
                 </td>

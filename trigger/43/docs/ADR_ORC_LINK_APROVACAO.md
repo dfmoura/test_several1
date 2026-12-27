@@ -104,6 +104,10 @@ Após recusar, GET do token responde **indisponível**. Após aprovar: se o PIX 
 
 A ficha do cliente e a prévia autenticada (`GET …/proposta-comercial`) trocam o título para **Proposta aprovada** (ou recusada) e a faixa da pessoa passa a dizer **Aprovado por**, com nome, função e data. É o mesmo lugar de “Aos cuidados de”; se o aprovador for outra pessoa, as duas linhas permanecem. Sem card novo, sem alterar a tabela. Sem IP, navegador, custo ou gordura. O link público não reabre a proposta; só a janela de PIX ou de complemento fiscal, quando couber.
 
+## Emenda 2026-12-27 — primeira coluna Etiquetas
+
+Na ficha do cliente e no link enviado, a tabela de faixas da etiqueta sob medida começa por **Etiquetas** (quantidade da faixa). **Etiq. / por rolo** e **Rolos** continuam como leitura de embalagem. Serviço e revenda seguem com **Qtd**. Sem mudança de preço, aceite ou motor.
+
 ## API
 
 **Autenticada** (`orcamento.escrever` / `orcamento.ler`):

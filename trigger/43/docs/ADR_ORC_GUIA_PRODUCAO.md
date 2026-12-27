@@ -43,6 +43,7 @@ input_snapshot + result_snapshot.faixas[i]
 ### UX
 
 - Tab pill existente; default continua **Proposta comercial**.
+- Na tabela de faixas da etiqueta sob medida, a primeira coluna é **Etiquetas** (quantidade da faixa). Embalagem segue em **Etiq. / por rolo** e **Rolos**.
 - Tabela legível (item · especificação · qtde/unidade · nota).
 - Hint curto: estimativa do orçamento; baixa real fica na OP futura.
 - **Sequência alinhada à Composição comercial** (`buildParametrosAjusteLinhas`):

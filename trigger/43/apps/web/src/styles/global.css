@@ -6522,7 +6522,7 @@ table.data-table td.acoes {
 /**
  * Faixas da Proposta comercial (staff) — densifica no mesmo idioma da
  * `.orc-pub-faixas-table` (cliente), sem alterar o `data-table` global.
- * Objetivo: caber Etiq./rolo → Total sem scroll horizontal em viewport típico.
+ * Objetivo: caber Etiquetas → Total sem scroll horizontal em viewport típico.
  */
 table.data-table.orc-faixas-comerciais-table {
   font-size: 0.8rem;

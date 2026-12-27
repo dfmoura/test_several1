@@ -1060,6 +1060,16 @@ function ComercialFaixasTable({
         <thead>
           <tr>
             <SortableTh
+              column="etiquetas"
+              sorts={sorts}
+              sortKey={sortKey}
+              sortDir={sortDir}
+              onSort={requestSort}
+              className="num"
+            >
+              Etiquetas
+            </SortableTh>
+            <SortableTh
               column="etiq_por_rolo"
               sorts={sorts}
               sortKey={sortKey}
@@ -1082,16 +1092,6 @@ function ComercialFaixasTable({
               className="num"
             >
               Rolos
-            </SortableTh>
-            <SortableTh
-              column="etiquetas"
-              sorts={sorts}
-              sortKey={sortKey}
-              sortDir={sortDir}
-              onSort={requestSort}
-              className="num"
-            >
-              Etiquetas
             </SortableTh>
             <SortableTh
               column="total_etiquetas"
@@ -1178,13 +1178,13 @@ function ComercialFaixasTable({
             const total = totalPropostaFaixa(fx, facaNova, valorFacaNova, valorArtes);
             return (
               <tr key={i}>
+                <td className="num">{q.toLocaleString('pt-BR')}</td>
                 <td className="num">
                   {etiqFaixa != null ? etiqFaixa.toLocaleString('pt-BR') : '—'}
                 </td>
                 <td className="num">
                   {rolos > 0 ? Math.round(rolos).toLocaleString('pt-BR') : '—'}
                 </td>
-                <td className="num">{q.toLocaleString('pt-BR')}</td>
                 <td className="num">{formatCurrency(et)}</td>
                 <td className="num">{formatCurrency(et / q)}</td>
                 <td className="num">
