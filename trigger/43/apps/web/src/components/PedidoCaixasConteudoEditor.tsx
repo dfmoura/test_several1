@@ -522,7 +522,7 @@ export function PedidoCaixasConteudoEditor({
               <span className="muted"> · restante</span>
             ) : null}
             {packing.misto ? (
-              <div className="form-grid" style={{ marginTop: '0.75rem' }}>
+              <div className="ped-caixas-conteudo-grid">
                 {modelos.map((m) => (
                   <div className="form-group" key={`${cx.sequencia}-${m.key}`}>
                     <label htmlFor={`rolo-${cx.sequencia}-${m.key}`}>{m.nome} · rolos</label>

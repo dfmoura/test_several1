@@ -336,9 +336,9 @@ export function PaEmbalagemPanel({ op, canWrite, onChanged, pedidoMisto = false,
 
         {canWrite ? (
           <div style={{ marginTop: '1rem' }}>
-            <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>
+            <div className="ped-caixas-campos">
               {pedidoMisto ? null : (
-                <div className="form-group" style={{ minWidth: 280, flex: '1 1 280px' }}>
+                <div className="form-group ped-caixas-sku">
                   <InsumoSkuCombobox
                     slot="caixa"
                     label="Caixa *"
@@ -349,7 +349,7 @@ export function PaEmbalagemPanel({ op, canWrite, onChanged, pedidoMisto = false,
                   />
                 </div>
               )}
-              <div className="form-group">
+              <div className="form-group ped-caixas-qtde">
                 <label htmlFor="emb-rolos">Rolos reais</label>
                 <input
                   id="emb-rolos"
@@ -363,7 +363,7 @@ export function PaEmbalagemPanel({ op, canWrite, onChanged, pedidoMisto = false,
                 />
               </div>
               {pedidoMisto ? null : (
-                <div className="form-group">
+                <div className="form-group ped-caixas-qtde">
                   <label htmlFor="emb-caixas">Caixas do envio</label>
                   <input
                     id="emb-caixas"

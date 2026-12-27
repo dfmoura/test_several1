@@ -476,8 +476,8 @@ export function EstoqueSeparacaoChaoPage() {
                       leva o restante. Confirmar não baixa o estoque: a caixa sai quando a NF-e fica
                       oficial, pelo custo médio.
                     </p>
-                    <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>
-                      <div className="form-group" style={{ minWidth: 280, flex: '1 1 280px' }}>
+                    <div className="ped-caixas-campos">
+                      <div className="form-group ped-caixas-sku">
                         <InsumoSkuCombobox
                           slot="caixa"
                           label="Caixa *"
@@ -487,7 +487,7 @@ export function EstoqueSeparacaoChaoPage() {
                           onChange={setCaixaSku}
                         />
                       </div>
-                      <div className="form-group">
+                      <div className="form-group ped-caixas-qtde">
                         <label htmlFor="rev-caixas">Caixas</label>
                         <input
                           id="rev-caixas"

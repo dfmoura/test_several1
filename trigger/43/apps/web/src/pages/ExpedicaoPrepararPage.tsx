@@ -47,7 +47,7 @@ export function ExpedicaoPrepararPage() {
   const status = preview?.pedido?.status ?? '';
 
   return (
-    <>
+    <div className="exp-preparar-page">
       <PageHeader
         title={preview ? `Expedição · ${codigo}` : 'Expedição'}
         description={
@@ -86,6 +86,6 @@ export function ExpedicaoPrepararPage() {
           />
         </>
       ) : null}
-    </>
+    </div>
   );
 }

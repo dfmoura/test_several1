@@ -71,7 +71,7 @@ export function DocumentosSaidaKit({
   const soRevenda = etiquetasEnvio?.origem === 'REVENDA';
 
   return (
-    <div className="form-section" style={{ marginTop: '1rem' }}>
+    <div className="form-section doc-saida-kit" style={{ marginTop: '1rem' }}>
       <h3>Documentos da saída</h3>
       <p className="muted" style={{ marginTop: 0 }}>
         Embalagem no volume, nota e cobrança no envelope. Confirmar a entrega não quita o título.

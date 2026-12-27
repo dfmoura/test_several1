@@ -209,11 +209,11 @@ export function ExpedicaoPedidoPanel({
             <span>Modo</span>
             <strong>{modoEntregaLabel(preview.modo)}</strong>
           </div>
-          <div>
+          <div className="exp-meta-destino">
             <span>Destino</span>
             <strong>
               {preview.destino?.label ?? '—'}
-              <div className="muted" style={{ fontSize: '0.85em', fontWeight: 400 }}>
+              <div className="muted exp-destino-linha">
                 {formatDestinoLinha(preview.destino)}
               </div>
             </strong>
@@ -235,11 +235,10 @@ export function ExpedicaoPedidoPanel({
           {ent ? (
             <div>
               <span>Romaneio</span>
-              <strong>
+              <strong className="exp-romaneio-meta">
                 <Link to={`/expedicao/${ent.id}`} state={pedidoReturn}>
                   {ent.codigo}
                 </Link>
-                {' · '}
                 <StatusPill status={entStatusLabel(ent.status)} />
               </strong>
             </div>
@@ -270,9 +269,9 @@ export function ExpedicaoPedidoPanel({
         />
 
         {canWrite && preview.apto ? (
-          <form onSubmit={(e) => void expedir(e)} style={{ marginTop: '1rem' }}>
-            <div className="btn-row" style={{ alignItems: 'flex-end', flexWrap: 'wrap' }}>
-              <div className="form-group" style={{ minWidth: 140 }}>
+          <form onSubmit={(e) => void expedir(e)} className="exp-acao-form">
+            <div className="form-grid">
+              <div className="form-group exp-acao-volumes">
                 <label htmlFor="exp-volumes">Volumes</label>
                 <input
                   id="exp-volumes"
@@ -281,15 +280,16 @@ export function ExpedicaoPedidoPanel({
                   inputMode="numeric"
                   readOnly={volumesEco}
                 />
-                <p className="form-hint" style={{ marginBottom: 0 }}>
-                  {volumesHint}
-                </p>
               </div>
               {preview.modo === 'ENTREGAR' ? (
                 <>
-                  <div className="form-group" style={{ minWidth: 180 }}>
-                    <label>Como sai</label>
-                    <select value={tipoSaida} onChange={(e) => setTipoSaida(e.target.value)}>
+                  <div className="form-group">
+                    <label htmlFor="exp-tipo-saida">Como sai</label>
+                    <select
+                      id="exp-tipo-saida"
+                      value={tipoSaida}
+                      onChange={(e) => setTipoSaida(e.target.value)}
+                    >
                       <option value="FROTA">Frota própria</option>
                       <option value="TRANSPORTADORA">Transportadora</option>
                       <option value="OUTRO">Outro</option>
@@ -297,9 +297,10 @@ export function ExpedicaoPedidoPanel({
                   </div>
                   {tipoSaida === 'TRANSPORTADORA' ? (
                     <>
-                      <div className="form-group" style={{ minWidth: 220 }}>
-                        <label>Transportadora</label>
+                      <div className="form-group">
+                        <label htmlFor="exp-transportadora">Transportadora</label>
                         <select
+                          id="exp-transportadora"
                           value={transportadoraId}
                           onChange={(e) => setTransportadoraId(e.target.value)}
                           required
@@ -312,9 +313,10 @@ export function ExpedicaoPedidoPanel({
                           ))}
                         </select>
                       </div>
-                      <div className="form-group" style={{ minWidth: 180 }}>
-                        <label>Rastreio</label>
+                      <div className="form-group">
+                        <label htmlFor="exp-rastreio">Rastreio</label>
                         <input
+                          id="exp-rastreio"
                           value={rastreio}
                           onChange={(e) => setRastreio(e.target.value)}
                           placeholder="Código"
@@ -325,6 +327,9 @@ export function ExpedicaoPedidoPanel({
                   ) : null}
                 </>
               ) : null}
+            </div>
+            <p className="form-hint exp-acao-hint">{volumesHint}</p>
+            <div className="btn-row">
               <button type="submit" className="btn btn-primary" disabled={busy}>
                 {preview.modo === 'RETIRAR' ? 'Preparar para retirada' : 'Despachar'}
               </button>
@@ -333,54 +338,60 @@ export function ExpedicaoPedidoPanel({
         ) : null}
 
         {canWrite && preview.pode_confirmar && ent ? (
-          <form onSubmit={(e) => void confirmar(e)} style={{ marginTop: '1rem' }}>
+          <form onSubmit={(e) => void confirmar(e)} className="exp-acao-form">
             {preview.modo === 'RETIRAR' ? (
-              <div className="btn-row" style={{ alignItems: 'flex-end', flexWrap: 'wrap' }}>
-                <div className="form-group" style={{ minWidth: 220 }}>
-                  <label>Quem retirou</label>
+              <div className="form-grid">
+                <div className="form-group">
+                  <label htmlFor="exp-prova-nome">Quem retirou</label>
                   <input
+                    id="exp-prova-nome"
                     value={provaNome}
                     onChange={(e) => setProvaNome(e.target.value)}
                     placeholder="Nome"
                     required
                   />
                 </div>
-                <div className="form-group" style={{ minWidth: 160 }}>
-                  <label>Documento</label>
+                <div className="form-group">
+                  <label htmlFor="exp-prova-doc">Documento</label>
                   <input
+                    id="exp-prova-doc"
                     value={provaDoc}
                     onChange={(e) => setProvaDoc(e.target.value)}
                     placeholder="Opcional"
                   />
                 </div>
-                <button type="submit" className="btn btn-primary" disabled={busy}>
-                  Confirmar retirada
-                </button>
               </div>
             ) : (
-              <div className="btn-row" style={{ alignItems: 'flex-end', flexWrap: 'wrap' }}>
-                <div className="form-group" style={{ minWidth: 160 }}>
-                  <label>Prova</label>
-                  <select value={provaTipo} onChange={(e) => setProvaTipo(e.target.value)}>
+              <div className="form-grid">
+                <div className="form-group">
+                  <label htmlFor="exp-prova-tipo">Prova</label>
+                  <select
+                    id="exp-prova-tipo"
+                    value={provaTipo}
+                    onChange={(e) => setProvaTipo(e.target.value)}
+                  >
                     <option value="CANHOTO">Canhoto</option>
                     <option value="RASTREIO">Rastreio</option>
                     <option value="OUTRO">Outra</option>
                   </select>
                 </div>
-                <div className="form-group" style={{ minWidth: 240 }}>
-                  <label>Registro</label>
+                <div className="form-group span-2">
+                  <label htmlFor="exp-prova-obs">Registro</label>
                   <input
+                    id="exp-prova-obs"
                     value={provaObs}
                     onChange={(e) => setProvaObs(e.target.value)}
                     placeholder="Protocolo ou observação"
                     required
                   />
                 </div>
-                <button type="submit" className="btn btn-primary" disabled={busy}>
-                  Confirmar entrega
-                </button>
               </div>
             )}
+            <div className="btn-row">
+              <button type="submit" className="btn btn-primary" disabled={busy}>
+                {preview.modo === 'RETIRAR' ? 'Confirmar retirada' : 'Confirmar entrega'}
+              </button>
+            </div>
             <p className="form-hint">
               Romaneio {ent.codigo}
               {ent.tipo_saida ? ` · ${tipoSaidaLabel(ent.tipo_saida)}` : ''}.{' '}

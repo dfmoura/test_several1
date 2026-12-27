@@ -308,7 +308,7 @@ export function PedidoDetailPage() {
   const totalPedido = fechamentoPedido.total;
 
   return (
-    <>
+    <div className="ped-detail-page">
       <PageHeader
         title={pedido?.codigo ?? 'Pedido'}
         description={
@@ -1066,6 +1066,6 @@ export function PedidoDetailPage() {
           <ComissaoPedidoPanel pedidoId={pedido.id} pedidoStatus={pedido.status} />
         </>
       )}
-    </>
+    </div>
   );
 }

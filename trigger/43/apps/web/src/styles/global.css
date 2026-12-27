@@ -7351,6 +7351,115 @@ table.data-table.orc-faixas-comerciais-table .th-sort-label {
   color: var(--navy-dark);
 }
 
+/* Ficha do pedido / preparação da expedição: a tabela não alarga a página.
+   Mesmo contenção já usada no resultado do orçamento. */
+.app-main:has(.ped-detail-page),
+.app-content:has(.ped-detail-page),
+.app-main:has(.exp-preparar-page),
+.app-content:has(.exp-preparar-page) {
+  min-width: 0;
+}
+
+.ped-detail-page,
+.exp-preparar-page,
+.ped-detail-page > .card,
+.exp-preparar-page > .card,
+.ped-detail-page .card-body,
+.exp-preparar-page .card-body,
+.ped-detail-page .table-wrap,
+.exp-preparar-page .table-wrap,
+.doc-saida-kit {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.ped-caixas-campos {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.75rem 1rem;
+}
+
+.ped-caixas-sku {
+  flex: 1 1 16rem;
+  min-width: min(100%, 16rem);
+}
+
+.ped-caixas-sku .fiscal-combo {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.ped-caixas-qtde {
+  flex: 0 0 8.5rem;
+  width: 8.5rem;
+  max-width: 100%;
+}
+
+.ped-caixas-qtde input {
+  width: 100%;
+}
+
+.ped-caixas-conteudo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.5rem), 1fr));
+  gap: 0.75rem 1rem;
+  align-items: end;
+  margin-top: 0.75rem;
+}
+
+.ped-caixas-conteudo-grid .form-group {
+  min-width: 0;
+}
+
+.ped-caixas-conteudo-grid .form-group input {
+  width: 100%;
+}
+
+.exp-acao-form {
+  margin-top: 1rem;
+}
+
+.exp-acao-form .form-grid {
+  align-items: start;
+}
+
+.exp-acao-form .form-group,
+.exp-acao-form .form-group input,
+.exp-acao-form .form-group select {
+  min-width: 0;
+  width: 100%;
+}
+
+.exp-acao-hint {
+  margin: 0.55rem 0 0;
+}
+
+.exp-acao-form .btn-row {
+  margin-top: 0.75rem;
+}
+
+.exp-meta-destino {
+  grid-column: 1 / -1;
+}
+
+.exp-destino-linha {
+  font-size: 0.85em;
+  font-weight: 400;
+}
+
+.exp-romaneio-meta {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.5rem;
+}
+
+.detail-meta > .exp-meta-destino strong {
+  min-width: 0;
+}
+
 .ped-itens-tabela tbody.ped-itens-grupo + tbody.ped-itens-grupo {
   border-top: 2px solid color-mix(in srgb, var(--navy, #1a3568) 14%, var(--border));
 }
