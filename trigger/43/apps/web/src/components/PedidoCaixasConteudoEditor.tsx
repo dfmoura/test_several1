@@ -4,6 +4,15 @@ import { api, type CaixasEnvioPacking } from '../lib/api';
 import { formatDecimalBr } from '../lib/format';
 import { NumericInput } from './NumericInput';
 
+export type CaixasConteudoPayload = Array<
+  | {
+      sequencia: number;
+      bobina_chaves: string[];
+      revenda: Array<{ pedido_item_id: number; qtde: string }>;
+    }
+  | { sequencia: number; qtde: string }
+>;
+
 type Props = {
   pedidoId: number;
   packing: CaixasEnvioPacking;
@@ -11,6 +20,9 @@ type Props = {
   onChanged: () => void;
   /** A separar: mostra só as caixas desta linha de revenda. */
   pedidoItemId?: number | null;
+  /** Antes de gravar as caixas: a sugestão entra no mesmo gesto da confirmação. */
+  rascunho?: boolean;
+  onRascunhoChange?: (payload: CaixasConteudoPayload, pronto: boolean) => void;
 };
 
 function qtdeEscala(raw: string | number | null | undefined): number {
@@ -27,9 +39,34 @@ function qtdeCanon(n: number): string {
   return (qtdeEscala(n) / 10000).toFixed(4).replace(/\.?0+$/, '') || '0';
 }
 
+export function montarPayloadConteudo(
+  packing: CaixasEnvioPacking,
+  qtdeRev: Record<string, number>,
+  roloCaixa: Record<string, number>,
+): CaixasConteudoPayload {
+  return packing.caixas.map((cx) => {
+    if (packing.misto) {
+      return {
+        sequencia: cx.sequencia,
+        bobina_chaves: packing.bobinas
+          .filter((b) => roloCaixa[b.chave] === cx.sequencia)
+          .map((b) => b.chave),
+        revenda: packing.revenda.map((ln) => ({
+          pedido_item_id: ln.pedido_item_id,
+          qtde: qtdeCanon(qtdeRev[`${cx.sequencia}:${ln.pedido_item_id}`] ?? 0),
+        })),
+      };
+    }
+    return {
+      sequencia: cx.sequencia,
+      qtde: qtdeCanon(qtdeRev[String(cx.sequencia)] ?? 0),
+    };
+  });
+}
+
 /**
  * Conferência do que vai em cada caixa de envio.
- * A sugestão vem preenchida; a face imprime só o que foi confirmado.
+ * A sugestão vem preenchida. A face imprime o conteúdo gravado.
  */
 export function PedidoCaixasConteudoEditor({
   pedidoId,
@@ -37,6 +74,8 @@ export function PedidoCaixasConteudoEditor({
   canWrite,
   onChanged,
   pedidoItemId = null,
+  rascunho = false,
+  onRascunhoChange,
 }: Props) {
   const [qtdeRev, setQtdeRev] = useState<Record<string, number>>({});
   const [roloCaixa, setRoloCaixa] = useState<Record<string, number>>({});
@@ -138,6 +177,15 @@ export function PedidoCaixasConteudoEditor({
   }, [packing, qtdeRev, roloCaixa]);
 
   const pronto = faltas.length === 0;
+  const payload = useMemo(
+    () => montarPayloadConteudo(packing, qtdeRev, roloCaixa),
+    [packing, qtdeRev, roloCaixa],
+  );
+
+  useEffect(() => {
+    if (!rascunho || !onRascunhoChange) return;
+    onRascunhoChange(payload, pronto);
+  }, [rascunho, onRascunhoChange, payload, pronto]);
 
   const salvar = async () => {
     if (!canWrite || !packing.pode_editar) return;
@@ -145,26 +193,8 @@ export function PedidoCaixasConteudoEditor({
     setErr(null);
     setMsg(null);
     try {
-      const caixas = packing.caixas.map((cx) => {
-        if (packing.misto) {
-          return {
-            sequencia: cx.sequencia,
-            bobina_chaves: packing.bobinas
-              .filter((b) => roloCaixa[b.chave] === cx.sequencia)
-              .map((b) => b.chave),
-            revenda: packing.revenda.map((ln) => ({
-              pedido_item_id: ln.pedido_item_id,
-              qtde: qtdeCanon(qtdeRev[`${cx.sequencia}:${ln.pedido_item_id}`] ?? 0),
-            })),
-          };
-        }
-        return {
-          sequencia: cx.sequencia,
-          qtde: qtdeCanon(qtdeRev[String(cx.sequencia)] ?? 0),
-        };
-      });
-      await api.post(`/pedidos/${pedidoId}/caixas/conteudo`, { caixas });
-      setMsg('Conteúdo das caixas confirmado. A etiqueta declara o que vai em cada volume.');
+      await api.post(`/pedidos/${pedidoId}/caixas/conteudo`, { caixas: payload });
+      setMsg('Conteúdo das caixas gravado. A etiqueta declara o que vai em cada volume.');
       onChanged();
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Não foi possível gravar o conteúdo das caixas.');
@@ -173,14 +203,25 @@ export function PedidoCaixasConteudoEditor({
     }
   };
 
+  const umaCaixa = packing.caixas.length === 1;
+  if (!rascunho && umaCaixa) {
+    return (
+      <div className="btn-row" style={{ marginTop: '1rem' }}>
+        <Link to={`/pedidos/${pedidoId}/embalagem/etiquetas`} className="btn btn-secondary">
+          Imprimir etiquetas das caixas
+        </Link>
+      </div>
+    );
+  }
+
   return (
-    <div style={{ marginTop: '1rem' }}>
+    <div style={{ marginTop: rascunho ? '0.75rem' : '1rem' }}>
       <div className="form-section">
-        <h3>Conteúdo das caixas</h3>
+        <h3>{rascunho ? 'Conteúdo de cada caixa' : 'Conteúdo das caixas'}</h3>
         <p className="muted" style={{ marginTop: 0 }}>
-          {packing.confirmado
-            ? 'Cada etiqueta declara o que vai naquela caixa. Você pode ajustar até a NF-e oficial.'
-            : 'A sugestão já está preenchida. Confira o que vai em cada caixa e confirme — a etiqueta só sai depois disso.'}
+          {rascunho
+            ? 'A sugestão já vem preenchida. Confira o que vai em cada caixa; a confirmação grava caixa e conteúdo juntos. A etiqueta imprime na hora.'
+            : 'A etiqueta já declara o conteúdo gravado. Se a caixa for diferente, ajuste até a NF — a face passa a descrever aquele volume.'}
         </p>
       </div>
 
@@ -220,9 +261,9 @@ export function PedidoCaixasConteudoEditor({
         : null}
 
       {caixasVisiveis.map((cx) => (
-        <div key={cx.id} className="card" style={{ marginBottom: '0.75rem' }}>
+        <div key={cx.sequencia} className="card" style={{ marginBottom: '0.75rem' }}>
           <div className="card-body">
-            <strong>{cx.codigo}</strong>
+            <strong>{rascunho ? `Caixa ${cx.sequencia}` : cx.codigo}</strong>
             {packing.misto ? (
               <div style={{ marginTop: '0.5rem' }}>
                 {packing.revenda.map((ln) => (
@@ -277,7 +318,7 @@ export function PedidoCaixasConteudoEditor({
         </ul>
       ) : null}
 
-      {canWrite && packing.pode_editar ? (
+      {!rascunho && canWrite && packing.pode_editar ? (
         <div className="btn-row">
           <button
             type="button"
@@ -285,29 +326,19 @@ export function PedidoCaixasConteudoEditor({
             disabled={busy || !pronto}
             onClick={() => void salvar()}
           >
-            {packing.confirmado ? 'Atualizar conteúdo das caixas' : 'Confirmar conteúdo das caixas'}
+            Gravar conteúdo das caixas
           </button>
-          {packing.confirmado ? (
-            <Link
-              to={`/pedidos/${pedidoId}/embalagem/etiquetas`}
-              className="btn btn-secondary"
-            >
-              Imprimir etiquetas das caixas
-            </Link>
-          ) : null}
-        </div>
-      ) : packing.confirmado ? (
-        <div className="btn-row">
-          <Link
-            to={`/pedidos/${pedidoId}/embalagem/etiquetas`}
-            className="btn btn-secondary"
-          >
+          <Link to={`/pedidos/${pedidoId}/embalagem/etiquetas`} className="btn btn-secondary">
             Imprimir etiquetas das caixas
           </Link>
         </div>
-      ) : (
-        <p className="muted">Quem confirma o conteúdo é quem escreve no estoque ou na produção.</p>
-      )}
+      ) : !rascunho ? (
+        <div className="btn-row">
+          <Link to={`/pedidos/${pedidoId}/embalagem/etiquetas`} className="btn btn-secondary">
+            Imprimir etiquetas das caixas
+          </Link>
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -15,6 +15,7 @@ use App\Services\Producao\RastreioInsumosService;
 use App\Support\ListPeriodo;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 
 class PedidoController extends Controller
 {
@@ -106,6 +107,8 @@ class PedidoController extends Controller
             'pedido_item_id' => ['required', 'integer'],
             'caixa_produto_id' => ['nullable', 'integer', 'min:1'],
             'qtde_caixas' => ['nullable', 'integer', 'min:1', 'max:9999'],
+            'conteudo_caixas' => ['nullable', 'array'],
+            'conteudo_caixas.*' => \App\Support\PadraoDecimal::rules(\App\Support\PadraoDecimal::SCALE_QTY, true),
         ]);
 
         $item = PedidoItem::query()
@@ -121,6 +124,31 @@ class PedidoController extends Controller
                 [],
                 isset($data['caixa_produto_id']) ? (int) $data['caixa_produto_id'] : null,
                 isset($data['qtde_caixas']) ? (int) $data['qtde_caixas'] : null,
+                is_array($data['conteudo_caixas'] ?? null) ? array_values($data['conteudo_caixas']) : null,
+            ),
+        ]);
+    }
+
+    public function sugerirCaixasPedido(Request $request, Pedido $pedido): JsonResponse
+    {
+        $this->authorizeCaixasPedidoRead($request);
+        $this->assertEmpresa($pedido);
+
+        $data = $request->validate([
+            'qtde_caixas' => ['required', 'integer', 'min:1', 'max:9999'],
+        ]);
+
+        if (! $this->caixasPedido->ehMisto($pedido)) {
+            throw ValidationException::withMessages([
+                'pedido' => ['A sugestão de caixa desta revenda fica em A separar.'],
+            ]);
+        }
+
+        return response()->json([
+            'data' => $this->caixasEnvio->sugerirPacking(
+                $this->empresa(),
+                $pedido,
+                (int) $data['qtde_caixas'],
             ),
         ]);
     }
@@ -133,6 +161,14 @@ class PedidoController extends Controller
         $data = $request->validate([
             'caixa_produto_id' => ['required', 'integer', 'min:1'],
             'qtde_caixas' => ['required', 'integer', 'min:1', 'max:9999'],
+            'caixas' => ['nullable', 'array', 'min:1'],
+            'caixas.*.sequencia' => ['required', 'integer', 'min:1'],
+            'caixas.*.qtde' => \App\Support\PadraoDecimal::rules(\App\Support\PadraoDecimal::SCALE_QTY, true),
+            'caixas.*.bobina_chaves' => ['nullable', 'array'],
+            'caixas.*.bobina_chaves.*' => ['string', 'max:40'],
+            'caixas.*.revenda' => ['nullable', 'array'],
+            'caixas.*.revenda.*.pedido_item_id' => ['required', 'integer', 'min:1'],
+            'caixas.*.revenda.*.qtde' => \App\Support\PadraoDecimal::rules(\App\Support\PadraoDecimal::SCALE_QTY, true),
         ]);
 
         $this->caixasPedido->confirmar(
@@ -141,7 +177,15 @@ class PedidoController extends Controller
             (int) $data['caixa_produto_id'],
             (int) $data['qtde_caixas'],
         );
-        $this->caixasEnvio->sincronizar($this->empresa(), $pedido->fresh(['itens']) ?? $pedido);
+        $pedidoFresh = $pedido->fresh(['itens']) ?? $pedido;
+        $this->caixasEnvio->sincronizar($this->empresa(), $pedidoFresh);
+        if (is_array($data['caixas'] ?? null) && $data['caixas'] !== []) {
+            $this->caixasEnvio->confirmarConteudo(
+                $this->empresa(),
+                $pedidoFresh->fresh(['itens']) ?? $pedidoFresh,
+                $data['caixas'],
+            );
+        }
 
         $dataOut = $this->pedidos->show($pedido->fresh());
         $dataOut['rastreio'] = $this->rastreio->paraPedido($this->empresa(), $pedido);
@@ -233,6 +277,14 @@ class PedidoController extends Controller
     {
         $user = $request->user();
         if (! $user?->can('producao.escrever') && ! $user?->can('estoque.escrever')) {
+            abort(403);
+        }
+    }
+
+    private function authorizeCaixasPedidoRead(Request $request): void
+    {
+        $user = $request->user();
+        if (! $user?->can('producao.ler') && ! $user?->can('orcamento.ler') && ! $user?->can('estoque.ler')) {
             abort(403);
         }
     }

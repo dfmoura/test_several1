@@ -1,13 +1,17 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ListHomeLink } from '../components/ListHomeLink';
 import { InsumoSkuCombobox, type InsumoSkuOpcao } from '../components/InsumoSkuCombobox';
-import { PedidoCaixasConteudoEditor } from '../components/PedidoCaixasConteudoEditor';
+import {
+  PedidoCaixasConteudoEditor,
+  type CaixasConteudoPayload,
+} from '../components/PedidoCaixasConteudoEditor';
 import { PedidoItemFichaCabecalho } from '../components/PedidoFichaSheet';
 import { SeparacaoVolumesOverlay } from '../components/SeparacaoVolumesOverlay';
 import {
   ApiError,
   api,
+  type CaixasEnvioPacking,
   type EstoqueSeparacaoDetalhe,
   type OpRetiradaVolume,
   type Pedido,
@@ -48,6 +52,9 @@ export function EstoqueSeparacaoChaoPage() {
   const [msg, setMsg] = useState<string | null>(null);
   const [caixaSku, setCaixaSku] = useState<InsumoSkuOpcao | null>(null);
   const [caixas, setCaixas] = useState('');
+  const [sugestao, setSugestao] = useState<CaixasEnvioPacking | null>(null);
+  const [rascunho, setRascunho] = useState<CaixasConteudoPayload>([]);
+  const [rascunhoPronto, setRascunhoPronto] = useState(false);
 
   const load = async () => {
     if (!id) return;
@@ -164,12 +171,67 @@ export function EstoqueSeparacaoChaoPage() {
 
   const nCaixas = Number.parseInt(caixas, 10);
   const misto = Boolean(detalhe?.pedido_misto);
+  const trocaCaixa = Boolean(
+    detalhe?.pode_informar_caixa &&
+      (nCaixas !== (detalhe.separacao?.qtde_caixas ?? 0) ||
+        (caixaSku?.id ?? 0) !== (detalhe.separacao?.caixa_produto_id ?? 0)),
+  );
+  const precisaPacking = Boolean(
+    !misto &&
+      Number.isInteger(nCaixas) &&
+      nCaixas > 1 &&
+      (detalhe?.pode_confirmar || trocaCaixa),
+  );
+
+  useEffect(() => {
+    if (!id || !precisaPacking) {
+      setSugestao(null);
+      setRascunho([]);
+      setRascunhoPronto(false);
+      return;
+    }
+    let vivo = true;
+    void api
+      .get<{ data: CaixasEnvioPacking }>(
+        `/estoque/separacoes/${id}/caixas/sugestao?qtde_caixas=${nCaixas}`,
+      )
+      .then((res) => {
+        if (vivo) setSugestao(res.data);
+      })
+      .catch((e) => {
+        if (vivo) {
+          setSugestao(null);
+          setErr(e instanceof Error ? e.message : 'Não foi possível sugerir o conteúdo das caixas.');
+        }
+      });
+    return () => {
+      vivo = false;
+    };
+  }, [id, precisaPacking, nCaixas]);
+
+  const onRascunhoChange = useCallback((payload: CaixasConteudoPayload, pronto: boolean) => {
+    setRascunho(payload);
+    setRascunhoPronto(pronto);
+  }, []);
+
   const caixaPronta =
-    misto || Boolean(caixaSku && caixaSku.id > 0 && Number.isInteger(nCaixas) && nCaixas >= 1);
+    misto ||
+    Boolean(
+      caixaSku &&
+        caixaSku.id > 0 &&
+        Number.isInteger(nCaixas) &&
+        nCaixas >= 1 &&
+        (!precisaPacking || Boolean(sugestao && rascunhoPronto)),
+    );
 
   const payloadCaixa = () => ({
     caixa_produto_id: caixaSku?.id,
     qtde_caixas: nCaixas,
+    ...(precisaPacking
+      ? {
+          conteudo_caixas: rascunho.map((cx) => ('qtde' in cx ? cx.qtde : '0')),
+        }
+      : {}),
   });
 
   const confirmar = async () => {
@@ -196,7 +258,7 @@ export function EstoqueSeparacaoChaoPage() {
       setMsg(
         misto
           ? 'Separação confirmada. As caixas do envio se fecham no pedido, quando tudo estiver pronto.'
-          : 'Separação confirmada. A caixa sai na NF-e oficial.',
+          : 'Separação confirmada. A etiqueta declara o conteúdo de cada caixa.',
       );
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Não foi possível confirmar.');
@@ -216,7 +278,7 @@ export function EstoqueSeparacaoChaoPage() {
         payloadCaixa(),
       );
       setDetalhe(res.data);
-      setMsg('Caixa registrada. Ela sai na NF-e oficial.');
+      setMsg('Caixa registrada. A etiqueta declara o conteúdo de cada volume.');
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Não foi possível registrar a caixa.');
     } finally {
@@ -409,9 +471,10 @@ export function EstoqueSeparacaoChaoPage() {
                 {!misto && (detalhe.pode_confirmar || detalhe.pode_informar_caixa) ? (
                   <div style={{ marginTop: '1rem' }}>
                     <p className="muted" style={{ marginTop: 0 }}>
-                      A caixa é escolhida aqui, antes de faturar, com a quantidade que saiu.
-                      Confirmar não baixa o estoque: a caixa sai quando a NF-e fica oficial, pelo
-                      custo médio.
+                      A caixa é escolhida aqui, antes de faturar, com a quantidade que saiu. Uma
+                      caixa leva a linha inteira. Com mais de uma, confira o que vai em cada volume
+                      no mesmo gesto. Confirmar não baixa o estoque: a caixa sai quando a NF-e fica
+                      oficial, pelo custo médio.
                     </p>
                     <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>
                       <div className="form-group" style={{ minWidth: 280, flex: '1 1 280px' }}>
@@ -435,7 +498,18 @@ export function EstoqueSeparacaoChaoPage() {
                         />
                       </div>
                     </div>
-                    {detalhe.caixas_envio_packing && detalhe.pedido_id ? (
+                    {precisaPacking && sugestao && detalhe.pedido_id ? (
+                      <PedidoCaixasConteudoEditor
+                        pedidoId={detalhe.pedido_id}
+                        packing={sugestao}
+                        canWrite={podeEscrever}
+                        pedidoItemId={detalhe.pedido_item_id}
+                        rascunho
+                        onRascunhoChange={onRascunhoChange}
+                        onChanged={() => undefined}
+                      />
+                    ) : null}
+                    {!precisaPacking && detalhe.caixas_envio_packing && detalhe.pedido_id ? (
                       <PedidoCaixasConteudoEditor
                         pedidoId={detalhe.pedido_id}
                         packing={detalhe.caixas_envio_packing}

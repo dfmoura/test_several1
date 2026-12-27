@@ -362,6 +362,7 @@ Route::prefix('v1')->group(function () {
         Route::get('/estoque/separacoes', [EstoqueSeparacaoRevendaController::class, 'index']);
         Route::get('/estoque/separacoes/{pedidoItem}', [EstoqueSeparacaoRevendaController::class, 'show']);
         Route::get('/estoque/separacoes/{pedidoItem}/volume', [EstoqueSeparacaoRevendaController::class, 'resolverVolume']);
+        Route::get('/estoque/separacoes/{pedidoItem}/caixas/sugestao', [EstoqueSeparacaoRevendaController::class, 'sugerirCaixas']);
         Route::post('/estoque/separacoes/{pedidoItem}/confirmar', [EstoqueSeparacaoRevendaController::class, 'confirmar']);
         Route::post('/estoque/separacoes/{pedidoItem}/caixa', [EstoqueSeparacaoRevendaController::class, 'informarCaixa']);
         Route::get('/estoque/movimentos', [EstoqueController::class, 'movimentos']);
@@ -438,6 +439,7 @@ Route::prefix('v1')->group(function () {
         Route::post('/pedidos/{pedido}/abrir-op', [PedidoController::class, 'abrirOp']);
         Route::post('/pedidos/{pedido}/abrir-os', [PedidoController::class, 'abrirOs']);
         Route::post('/pedidos/{pedido}/separar-revenda', [PedidoController::class, 'separarRevenda']);
+        Route::get('/pedidos/{pedido}/caixas/sugestao', [PedidoController::class, 'sugerirCaixasPedido']);
         Route::post('/pedidos/{pedido}/caixas', [PedidoController::class, 'confirmarCaixasPedido']);
         Route::post('/pedidos/{pedido}/caixas/conteudo', [PedidoController::class, 'confirmarConteudoCaixas']);
         Route::get('/ordens-producao', [OrdemProducaoController::class, 'index']);

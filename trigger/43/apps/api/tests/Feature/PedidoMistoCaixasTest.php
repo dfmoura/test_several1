@@ -9,6 +9,7 @@ use App\Models\OrdemProducao;
 use App\Models\PaEmbalagem;
 use App\Models\Parceiro;
 use App\Models\Pedido;
+use App\Models\PedidoCaixaEnvio;
 use App\Models\PedidoItem;
 use App\Models\Produto;
 use App\Models\User;
@@ -282,30 +283,9 @@ class PedidoMistoCaixasTest extends TestCase
         $this->assertNotNull($linha);
         $this->assertSame(3, $linha['qtde']);
 
-        $ok->assertJsonPath('data.etiquetas_envio.imprimivel', false);
-        $ok->assertJsonPath('data.caixas_envio_packing.confirmado', false);
-        $antes = $this->withHeaders($this->h())
-            ->getJson('/api/v1/pedidos/'.$this->pedido->id.'/embalagem/etiquetas');
-        $antes->assertOk();
-        $this->assertCount(0, $antes->json('data.caixas'));
-
+        $ok->assertJsonPath('data.etiquetas_envio.imprimivel', true);
         $pack = $ok->json('data.caixas_envio_packing');
         $this->assertIsArray($pack);
-        $payload = [];
-        foreach ($pack['caixas'] as $cx) {
-            $payload[] = [
-                'sequencia' => $cx['sequencia'],
-                'bobina_chaves' => $cx['bobina_chaves'],
-                'revenda' => $cx['revenda'],
-            ];
-        }
-        $conf = $this->withHeaders($this->h())
-            ->postJson('/api/v1/pedidos/'.$this->pedido->id.'/caixas/conteudo', [
-                'caixas' => $payload,
-            ]);
-        $conf->assertOk();
-        $conf->assertJsonPath('data.caixas_envio_packing.confirmado', true);
-        $conf->assertJsonPath('data.etiquetas_envio.imprimivel', true);
 
         $lote = $this->withHeaders($this->h())
             ->getJson('/api/v1/pedidos/'.$this->pedido->id.'/embalagem/etiquetas');
@@ -426,5 +406,58 @@ class PedidoMistoCaixasTest extends TestCase
         $this->withHeaders($this->h())
             ->postJson('/api/v1/estoque/separacoes/'.$this->revenda->id.'/confirmar', [])
             ->assertStatus(422);
+    }
+
+    public function test_misto_grava_conteudo_no_mesmo_gesto_das_caixas(): void
+    {
+        Sanctum::actingAs($this->user);
+
+        $this->withHeaders($this->h())
+            ->postJson('/api/v1/estoque/separacoes/'.$this->revenda->id.'/confirmar', [])
+            ->assertOk();
+
+        $preview = $this->withHeaders($this->h())
+            ->getJson('/api/v1/pedidos/'.$this->pedido->id.'/caixas/sugestao?qtde_caixas=3');
+        $preview->assertOk();
+        $this->assertCount(3, $preview->json('data.caixas'));
+        $this->assertTrue((bool) $preview->json('data.misto'));
+        $chaves = collect($preview->json('data.bobinas'))->pluck('chave')->all();
+        $this->assertCount(2, $chaves);
+        $this->assertSame(0, PedidoCaixaEnvio::query()->where('pedido_id', $this->pedido->id)->count());
+
+        $itemRev = (int) $this->revenda->id;
+        $ok = $this->withHeaders($this->h())->postJson('/api/v1/pedidos/'.$this->pedido->id.'/caixas', [
+            'caixa_produto_id' => $this->caixa->id,
+            'qtde_caixas' => 3,
+            'caixas' => [
+                [
+                    'sequencia' => 1,
+                    'bobina_chaves' => [$chaves[0]],
+                    'revenda' => [['pedido_item_id' => $itemRev, 'qtde' => '2.0000']],
+                ],
+                [
+                    'sequencia' => 2,
+                    'bobina_chaves' => [$chaves[1]],
+                    'revenda' => [['pedido_item_id' => $itemRev, 'qtde' => '1.0000']],
+                ],
+                [
+                    'sequencia' => 3,
+                    'bobina_chaves' => [],
+                    'revenda' => [['pedido_item_id' => $itemRev, 'qtde' => '1.0000']],
+                ],
+            ],
+        ]);
+        $ok->assertOk();
+        $ok->assertJsonPath('data.etiquetas_envio.imprimivel', true);
+        $ok->assertJsonPath('data.caixas_envio_packing.confirmado', true);
+
+        $lote = $this->withHeaders($this->h())
+            ->getJson('/api/v1/pedidos/'.$this->pedido->id.'/embalagem/etiquetas');
+        $lote->assertOk();
+        $rev1 = collect($lote->json('data.caixas.0.conteudo_envio'))->firstWhere('tipo', 'REVENDA');
+        $this->assertSame('2.0000', $rev1['qtde'] ?? null);
+        $paCaixa3 = collect($lote->json('data.caixas.2.conteudo_envio'))->where('tipo', 'PA');
+        $this->assertTrue($paCaixa3->isEmpty());
+        $this->assertNotSame('MISTA', $lote->json('data.caixas.0.hero'));
     }
 }

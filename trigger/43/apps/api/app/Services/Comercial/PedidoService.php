@@ -164,6 +164,7 @@ class PedidoService
         array $volumesMarcados,
         ?int $caixaProdutoId = null,
         ?int $qtdeCaixas = null,
+        ?array $conteudoCaixas = null,
     ): array
     {
         if ($pedido->empresa_id !== $empresa->id || $item->pedido_id !== $pedido->id) {
@@ -194,7 +195,12 @@ class PedidoService
             $caixa = $this->caixaDaRevenda($empresa, (int) $caixaProdutoId, (int) $qtdeCaixas);
         }
 
-        return DB::transaction(function () use ($empresa, $pedido, $item, $volumesMarcados, $caixa, $qtdeCaixas, $misto) {
+        $conteudoLinha = null;
+        if (! $misto && $caixa instanceof Produto && is_array($conteudoCaixas) && (int) $qtdeCaixas > 1) {
+            $conteudoLinha = $this->caixasEnvio->normalizarConteudoLinha($item, (int) $qtdeCaixas, $conteudoCaixas);
+        }
+
+        return DB::transaction(function () use ($empresa, $pedido, $item, $volumesMarcados, $caixa, $qtdeCaixas, $misto, $conteudoLinha) {
             $qtde = PadraoDecimal::roundHalfUp((string) $item->qtde_pedida, PadraoDecimal::SCALE_QTY);
             if (bccomp($qtde, '0', PadraoDecimal::SCALE_QTY) <= 0) {
                 throw ValidationException::withMessages([
@@ -225,6 +231,9 @@ class PedidoService
             if (! $misto && $caixa instanceof Produto) {
                 $registro['caixa_produto_id'] = $caixa->id;
                 $registro['qtde_caixas'] = $qtdeCaixas;
+                if (is_array($conteudoLinha)) {
+                    $registro['conteudo_caixas'] = $conteudoLinha;
+                }
             }
             $snap['separacao_revenda'] = $registro;
             $porItem = is_array($snap['separacoes_revenda'] ?? null) ? $snap['separacoes_revenda'] : [];
@@ -258,6 +267,7 @@ class PedidoService
         PedidoItem $item,
         int $caixaProdutoId,
         int $qtdeCaixas,
+        ?array $conteudoCaixas = null,
     ): array {
         if ($pedido->empresa_id !== $empresa->id || $item->pedido_id !== $pedido->id) {
             abort(404);
@@ -289,8 +299,12 @@ class PedidoService
         }
 
         $caixa = $this->caixaDaRevenda($empresa, $caixaProdutoId, $qtdeCaixas);
+        $conteudoLinha = null;
+        if (is_array($conteudoCaixas) && $qtdeCaixas > 1) {
+            $conteudoLinha = $this->caixasEnvio->normalizarConteudoLinha($item, $qtdeCaixas, $conteudoCaixas);
+        }
 
-        return DB::transaction(function () use ($empresa, $pedido, $item, $caixa, $qtdeCaixas) {
+        return DB::transaction(function () use ($empresa, $pedido, $item, $caixa, $qtdeCaixas, $conteudoLinha) {
             $pedido->refresh();
             $snap = is_array($pedido->snapshot) ? $pedido->snapshot : [];
             $registro = $this->caixas->registro($pedido, $item) ?? [
@@ -301,6 +315,11 @@ class PedidoService
             ];
             $registro['caixa_produto_id'] = $caixa->id;
             $registro['qtde_caixas'] = $qtdeCaixas;
+            if (is_array($conteudoLinha)) {
+                $registro['conteudo_caixas'] = $conteudoLinha;
+            } else {
+                unset($registro['conteudo_caixas']);
+            }
             $porItem = is_array($snap['separacoes_revenda'] ?? null) ? $snap['separacoes_revenda'] : [];
             $porItem[(string) $item->id] = $registro;
             $snap['separacoes_revenda'] = $porItem;

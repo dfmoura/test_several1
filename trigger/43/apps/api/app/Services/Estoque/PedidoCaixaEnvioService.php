@@ -116,7 +116,7 @@ final class PedidoCaixaEnvioService
         $this->sincronizar($empresa, $pedido);
         $envio = $this->doPedido($empresa, $pedido);
         if ($envio->isNotEmpty()) {
-            return $this->conteudoConfirmado($pedido, $envio->count());
+            return true;
         }
 
         return $this->soEtiquetaComEmbalagem($empresa, $pedido);
@@ -148,7 +148,7 @@ final class PedidoCaixaEnvioService
             $confirmado = $this->conteudoConfirmado($pedido, $n);
 
             return [
-                'imprimivel' => $confirmado,
+                'imprimivel' => true,
                 'origem' => $origem,
                 'qtde_caixas' => $n,
                 'resumo' => $n.' caixa'.($n === 1 ? '' : 's').' de envio',
@@ -189,7 +189,7 @@ final class PedidoCaixaEnvioService
     {
         $this->sincronizar($empresa, $pedido);
         $caixas = $this->doPedido($empresa, $pedido);
-        if ($caixas->isEmpty() || ! $this->conteudoConfirmado($pedido->fresh() ?? $pedido, $caixas->count())) {
+        if ($caixas->isEmpty()) {
             return [];
         }
 
@@ -389,6 +389,132 @@ final class PedidoCaixaEnvioService
     }
 
     /**
+     * Sugestão de packing para N caixas, sem gravar identidade.
+     * Misto: o pedido inteiro. Só-REV: as caixas desta linha.
+     *
+     * @return array<string, mixed>
+     */
+    public function sugerirPacking(Empresa $empresa, Pedido $pedido, int $qtdeCaixas, ?PedidoItem $item = null): array
+    {
+        if ((int) $pedido->empresa_id !== (int) $empresa->id) {
+            abort(404);
+        }
+        if ($qtdeCaixas < 1 || $qtdeCaixas > 9999) {
+            throw ValidationException::withMessages([
+                'qtde_caixas' => ['Informe quantas caixas saíram.'],
+            ]);
+        }
+
+        $pedido->loadMissing(['itens.produtoPa']);
+        $misto = $this->caixasPedido->ehMisto($pedido);
+
+        if ($misto) {
+            if ($item instanceof PedidoItem) {
+                throw ValidationException::withMessages([
+                    'pedido' => ['Pedido misto: as caixas do envio se confirmam no pedido.'],
+                ]);
+            }
+            $slots = [];
+            for ($i = 1; $i <= $qtdeCaixas; $i++) {
+                $slots[] = [
+                    'sequencia' => $i,
+                    'pedido_item_id' => null,
+                    'caixa_produto_id' => null,
+                    'origem' => PedidoCaixaEnvio::ORIGEM_MISTO,
+                ];
+            }
+        } else {
+            if (! $item instanceof PedidoItem
+                || (int) $item->pedido_id !== (int) $pedido->id
+                || $item->necessidade !== PedidoItem::NEC_REVENDA
+                || $item->status === PedidoItem::STATUS_CANCELADO) {
+                throw ValidationException::withMessages([
+                    'pedido_item_id' => ['Só item de revenda leva caixa nesta separação.'],
+                ]);
+            }
+            $slots = [];
+            for ($i = 1; $i <= $qtdeCaixas; $i++) {
+                $slots[] = [
+                    'sequencia' => $i,
+                    'pedido_item_id' => (int) $item->id,
+                    'caixa_produto_id' => null,
+                    'origem' => PedidoCaixaEnvio::ORIGEM_REVENDA,
+                ];
+            }
+        }
+
+        $pacotes = $this->empacotar($empresa, $pedido, $slots);
+        $oficial = $this->caixas->notaOficial($empresa, (int) $pedido->id);
+
+        return [
+            'pode_editar' => ! $oficial,
+            'confirmado' => false,
+            'origem' => $misto ? PedidoCaixaEnvio::ORIGEM_MISTO : PedidoCaixaEnvio::ORIGEM_REVENDA,
+            'misto' => $misto,
+            'caixas' => array_map(function (array $slot, int $i) use ($pedido, $pacotes) {
+                $pack = $pacotes[$i] ?? ['qtde' => null, 'unidade' => null, 'conteudo' => []];
+                $conteudo = is_array($pack['conteudo'] ?? null) ? $pack['conteudo'] : [];
+
+                return [
+                    'id' => $slot['sequencia'],
+                    'sequencia' => $slot['sequencia'],
+                    'codigo' => sprintf('%s-CX%02d', $pedido->codigo, $slot['sequencia']),
+                    'pedido_item_id' => $slot['pedido_item_id'],
+                    'qtde' => $pack['qtde'],
+                    'unidade' => $pack['unidade'],
+                    'conteudo' => $conteudo,
+                    'bobina_chaves' => $this->chavesDoConteudo($conteudo),
+                    'revenda' => $this->revendaDoConteudo($conteudo),
+                ];
+            }, $slots, array_keys($slots)),
+            'bobinas' => $misto ? $this->bobinasOut($empresa, $pedido) : [],
+            'revenda' => $misto ? $this->revendaOut($pedido) : $this->revendaOutItem($item),
+        ];
+    }
+
+    /**
+     * Quantidades desta linha, uma por caixa. Fecha a quantidade pedida.
+     *
+     * @param  list<mixed>  $qtdes
+     * @return list<string>
+     */
+    public function normalizarConteudoLinha(PedidoItem $item, int $n, array $qtdes): array
+    {
+        if ($n < 1) {
+            throw ValidationException::withMessages([
+                'qtde_caixas' => ['Informe quantas caixas saíram.'],
+            ]);
+        }
+        if (count($qtdes) !== $n) {
+            throw ValidationException::withMessages([
+                'conteudo_caixas' => ['Informe a quantidade de cada caixa desta linha.'],
+            ]);
+        }
+
+        $out = [];
+        $soma = PadraoDecimal::roundHalfUp('0', PadraoDecimal::SCALE_QTY);
+        foreach ($qtdes as $raw) {
+            $qtde = $this->qtdeInformada($raw, 'conteudo_caixas');
+            if (bccomp($qtde, '0', PadraoDecimal::SCALE_QTY) <= 0) {
+                throw ValidationException::withMessages([
+                    'conteudo_caixas' => ['Cada caixa precisa de quantidade maior que zero.'],
+                ]);
+            }
+            $out[] = $qtde;
+            $soma = bcadd($soma, $qtde, PadraoDecimal::SCALE_QTY);
+        }
+
+        $pedidoQtde = PadraoDecimal::roundHalfUp((string) $item->qtde_pedida, PadraoDecimal::SCALE_QTY);
+        if (bccomp($soma, $pedidoQtde, PadraoDecimal::SCALE_QTY) !== 0) {
+            throw ValidationException::withMessages([
+                'conteudo_caixas' => ['A soma das caixas precisa fechar '.$pedidoQtde.' '.($item->unidade ?: 'UN').'.'],
+            ]);
+        }
+
+        return $out;
+    }
+
+    /**
      * Grava o conteúdo conferido de cada caixa. Não mexe em saldo.
      *
      * @param  list<array<string, mixed>>  $caixasIn
@@ -543,8 +669,9 @@ final class PedidoCaixaEnvioService
             $n = count($indices);
             $total = PadraoDecimal::roundHalfUp((string) $item->qtde_pedida, PadraoDecimal::SCALE_QTY);
             $unidade = $item->unidade ?: 'UN';
+            $declaradas = $this->qtdesDeclaradas($pedido, $item, $n);
             foreach ($indices as $k => $slotIdx) {
-                $qtde = $this->repartirQtde($total, $n, $k);
+                $qtde = $declaradas[$k] ?? $this->repartirQtde($total, $n, $k);
                 $linha = $this->linhaRevenda($item, $qtde, $unidade);
                 $out[$slotIdx] = [
                     'qtde' => $qtde,
@@ -748,18 +875,34 @@ final class PedidoCaixaEnvioService
     private function heroDoConteudo(array $conteudo, PedidoCaixaEnvio $cx): ?string
     {
         $nomes = [];
+        $nomesPa = [];
         foreach ($conteudo as $linha) {
-            $nome = trim((string) ($linha['nome'] ?? ''));
-            if ($nome !== '') {
-                $nomes[] = $nome;
+            $nome = trim((string) ($linha['nome'] ?? $linha['modelo'] ?? ''));
+            if ($nome === '') {
+                continue;
+            }
+            $nomes[] = $nome;
+            if (($linha['tipo'] ?? '') === 'PA') {
+                $nomesPa[] = $nome;
             }
         }
         $nomes = array_values(array_unique($nomes));
+        $nomesPa = array_values(array_unique($nomesPa));
         if ($nomes === []) {
             return $cx->pedidoItem?->descricao;
         }
         if (count($nomes) === 1) {
             return $nomes[0];
+        }
+        $todos = implode(' + ', $nomes);
+        if (mb_strlen($todos) <= 42) {
+            return $todos;
+        }
+        if ($nomesPa !== [] && count($nomesPa) < count($nomes)) {
+            $heroPa = implode(' + ', $nomesPa);
+            if (mb_strlen($heroPa) <= 42) {
+                return $heroPa;
+            }
         }
         $joined = implode(' + ', array_slice($nomes, 0, 2));
         if (count($nomes) > 2) {
@@ -889,6 +1032,73 @@ final class PedidoCaixaEnvioService
         return is_string($rotulo) && $rotulo !== '' ? $rotulo : $caixa->codigo;
     }
 
+    /**
+     * @return list<string>|null
+     */
+    private function qtdesDeclaradas(Pedido $pedido, PedidoItem $item, int $n): ?array
+    {
+        $reg = $this->caixas->registro($pedido, $item);
+        $raw = is_array($reg) ? ($reg['conteudo_caixas'] ?? null) : null;
+        if (! is_array($raw) || count($raw) !== $n) {
+            return null;
+        }
+
+        try {
+            return $this->normalizarConteudoLinha($item, $n, array_values($raw));
+        } catch (ValidationException) {
+            return null;
+        }
+    }
+
+    private function packingDeclaradoNasLinhas(Pedido $pedido): bool
+    {
+        if ($this->caixasPedido->ehMisto($pedido)) {
+            return false;
+        }
+        $pedido->loadMissing('itens');
+        $viu = false;
+        foreach ($pedido->itens as $item) {
+            if (! $item instanceof PedidoItem
+                || $item->necessidade !== PedidoItem::NEC_REVENDA
+                || $item->status === PedidoItem::STATUS_CANCELADO) {
+                continue;
+            }
+            $viu = true;
+            $reg = $this->caixas->registro($pedido, $item);
+            $n = (int) ($reg['qtde_caixas'] ?? 0);
+            if ($n < 1) {
+                return false;
+            }
+            if ($n === 1) {
+                continue;
+            }
+            if ($this->qtdesDeclaradas($pedido, $item, $n) === null) {
+                return false;
+            }
+        }
+
+        return $viu;
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function revendaOutItem(?PedidoItem $item): array
+    {
+        if (! $item instanceof PedidoItem) {
+            return [];
+        }
+        $produto = $item->produtoPa;
+
+        return [[
+            'pedido_item_id' => (int) $item->id,
+            'codigo' => $produto instanceof Produto ? $produto->codigo : null,
+            'nome' => $this->heroRevenda($item, $produto) ?? (string) $item->descricao,
+            'qtde_pedida' => PadraoDecimal::roundHalfUp((string) $item->qtde_pedida, PadraoDecimal::SCALE_QTY),
+            'unidade' => $item->unidade ?: 'UN',
+        ]];
+    }
+
     private function conteudoConfirmado(Pedido $pedido, int $n): bool
     {
         if ($n < 1) {
@@ -913,7 +1123,8 @@ final class PedidoCaixaEnvioService
 
             return;
         }
-        if ($n === 1 || $confirmar) {
+        $declarado = $n === 1 || $confirmar || $this->packingDeclaradoNasLinhas($pedido);
+        if ($declarado) {
             $snap[self::SNAP_PACKING] = [
                 'confirmado' => true,
                 'em' => now()->toIso8601String(),

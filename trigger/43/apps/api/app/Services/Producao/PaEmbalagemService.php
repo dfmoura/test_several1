@@ -504,11 +504,6 @@ class PaEmbalagemService
         $envio = app(PedidoCaixaEnvioService::class);
         $misto = (new PedidoCaixasPedido(new CaixaExpedicao()))->ehMisto($pedido);
         $temEnvio = $envio->temCaixasEnvio($empresa, $pedido);
-        if ($temEnvio && ! $envio->conteudoConfirmadoAgora($empresa, $pedido) && ! $misto) {
-            throw ValidationException::withMessages([
-                'caixas' => ['Confirme o conteúdo de cada caixa antes de imprimir as etiquetas.'],
-            ]);
-        }
         $facesEnvio = $envio->faces($empresa, $pedido);
         $soRevenda = $temEnvio && ! $misto && $this->confirmadasDoPedido($empresa, $pedido)->isEmpty();
 

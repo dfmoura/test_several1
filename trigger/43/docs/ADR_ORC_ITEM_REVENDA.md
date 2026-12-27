@@ -146,7 +146,7 @@ A face descreve o **volume na mão**, no mesmo princípio da embalagem PA.
 | Face | O que declara |
 |------|----------------|
 | `VOL:` de SKU `REV` | SKU, descrição comercial, lote e quantidade. Sem `Dim.` nem `NF` vazios de bobina. |
-| `CX:` só-REV | SKU + quantidade **desta** caixa, depois da conferência. |
+| `CX:` só-REV | SKU + quantidade **desta** caixa. |
 | `CX:` mista | Modelos dos rolos desta caixa (`Frente A 1×1.000`) + SKU de revenda com a quantidade desta caixa. Hero = nomes, no padrão da caixa PA. `MISTA` quando há mais de um conteúdo. |
 
-Ao confirmar a quantidade de caixas, o sistema **sugere** o packing (repartição da revenda; rolos em rodízio no misto). A pessoa confere e pode ajustar no mesmo gesto da caixa: A separar (só-REV) ou o painel de caixas do PED (misto). Uma caixa só não exige decisão — o conteúdo é o pedido. Com duas ou mais, a face `CX:` só imprime o packing **confirmado**. Reimprimir não reescreve o que foi conferido. Trocar SKU ou quantidade de caixas pede nova conferência. Sem OP de revenda. Sem gravar REV em `pa_embalagens`. Sem MOV. Reimprimir o lote do PED (`/pedidos/:id/embalagem/etiquetas`) cobre PA, revenda e misto.
+Ao informar a quantidade de caixas, a tela pede a sugestão de packing (repartição da revenda; rolos em rodízio no misto) sem gravar identidade. Com uma caixa, o volume leva o pedido inteiro e não há campo extra. Com mais de uma, o conteúdo sugerido entra no mesmo gesto da confirmação: A separar (só-REV) ou o painel de caixas do PED (misto). A face `CX:` imprime na hora o conteúdo gravado. Sem segundo aceite para liberar impressão. Depois da confirmação, o conteúdo continua editável até a NF. Reimprimir não reescreve o packing gravado. Trocar SKU ou quantidade de caixas gera nova sugestão. Sem OP de revenda. Sem gravar REV em `pa_embalagens`. Sem MOV. Reimprimir o lote do PED (`/pedidos/:id/embalagem/etiquetas`) cobre PA, revenda e misto.

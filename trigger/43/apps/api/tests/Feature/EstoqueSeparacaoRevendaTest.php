@@ -10,6 +10,7 @@ use App\Models\EstoqueSaldo;
 use App\Models\Orcamento;
 use App\Models\Parceiro;
 use App\Models\Pedido;
+use App\Models\PedidoCaixaEnvio;
 use App\Models\PedidoItem;
 use App\Models\Produto;
 use App\Models\User;
@@ -242,16 +243,16 @@ class EstoqueSeparacaoRevendaTest extends TestCase
         $fila = $this->withHeaders($this->h())->getJson('/api/v1/estoque/separacoes');
         $fila->assertJsonPath('data.resumo.a_separar', 0);
 
-        $res->assertJsonPath('data.etiquetas_envio.imprimivel', false);
+        $res->assertJsonPath('data.etiquetas_envio.imprimivel', true);
         $res->assertJsonPath('data.etiquetas_envio.origem', 'REVENDA');
         $res->assertJsonPath('data.etiquetas_envio.qtde_caixas', 2);
-        $res->assertJsonPath('data.etiquetas_envio.conteudo_confirmado', false);
-        $res->assertJsonPath('data.caixas_envio_packing.confirmado', false);
         $this->assertSame('2.0000', $res->json('data.caixas_envio_packing.caixas.0.qtde'));
 
-        $this->withHeaders($this->h())
-            ->getJson('/api/v1/pedidos/'.$this->item->pedido_id.'/embalagem/etiquetas')
-            ->assertStatus(422);
+        $sugestao = $this->withHeaders($this->h())
+            ->getJson('/api/v1/pedidos/'.$this->item->pedido_id.'/embalagem/etiquetas');
+        $sugestao->assertOk();
+        $this->assertSame('2 UN', $sugestao->json('data.faces.0.qtde_rotulo'));
+        $this->assertSame('2 UN', $sugestao->json('data.faces.1.qtde_rotulo'));
 
         $this->withHeaders($this->h())
             ->postJson('/api/v1/pedidos/'.$this->item->pedido_id.'/caixas/conteudo', [
@@ -504,5 +505,49 @@ class EstoqueSeparacaoRevendaTest extends TestCase
 
         $this->assertSame(0, EstoqueMovimento::query()->count());
         $this->assertSame('5.0000', (string) EstoqueSaldo::query()->where('produto_id', $troca->id)->value('qtde'));
+    }
+
+    public function test_sugestao_e_conteudo_entram_no_mesmo_gesto_da_caixa(): void
+    {
+        Sanctum::actingAs($this->user);
+
+        $preview = $this->withHeaders($this->h())
+            ->getJson('/api/v1/estoque/separacoes/'.$this->item->id.'/caixas/sugestao?qtde_caixas=2');
+        $preview->assertOk();
+        $this->assertCount(2, $preview->json('data.caixas'));
+        $this->assertSame('2.0000', $preview->json('data.caixas.0.qtde'));
+        $this->assertSame('2.0000', $preview->json('data.caixas.1.qtde'));
+        $this->assertSame(0, PedidoCaixaEnvio::query()->count());
+
+        $this->withHeaders($this->h())
+            ->postJson(
+                '/api/v1/estoque/separacoes/'.$this->item->id.'/confirmar',
+                array_merge(
+                    ['volumes' => [['lote_id' => $this->lote->id, 'qtde' => '4.0000']]],
+                    $this->caixaPayload(),
+                    ['conteudo_caixas' => ['3.0000', '1.0000']],
+                ),
+            )
+            ->assertOk()
+            ->assertJsonPath('data.etiquetas_envio.imprimivel', true)
+            ->assertJsonPath('data.caixas_envio_packing.confirmado', true)
+            ->assertJsonPath('data.caixas_envio_packing.caixas.0.qtde', '3.0000')
+            ->assertJsonPath('data.caixas_envio_packing.caixas.1.qtde', '1.0000');
+
+        $lote = $this->withHeaders($this->h())
+            ->getJson('/api/v1/pedidos/'.$this->item->pedido_id.'/embalagem/etiquetas');
+        $lote->assertOk();
+        $this->assertSame('3 UN', $lote->json('data.faces.0.qtde_rotulo'));
+        $this->assertSame('1 UN', $lote->json('data.faces.1.qtde_rotulo'));
+
+        $this->withHeaders($this->h())
+            ->postJson('/api/v1/estoque/separacoes/'.$this->item->id.'/caixa', [
+                'caixa_produto_id' => $this->caixa->id,
+                'qtde_caixas' => 2,
+                'conteudo_caixas' => ['2.0000', '1.0000'],
+            ])
+            ->assertStatus(422);
+
+        $this->assertSame(0, EstoqueMovimento::query()->count());
     }
 }

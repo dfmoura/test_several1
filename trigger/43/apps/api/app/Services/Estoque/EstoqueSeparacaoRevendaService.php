@@ -110,6 +110,7 @@ class EstoqueSeparacaoRevendaService
         array $volumes,
         ?int $caixaProdutoId,
         ?int $qtdeCaixas,
+        ?array $conteudoCaixas = null,
     ): array {
         $item = $this->itemDaEmpresa($empresa, $item);
         $pedido = $item->pedido;
@@ -119,9 +120,28 @@ class EstoqueSeparacaoRevendaService
 
         $marcados = $this->normalizarVolumes($empresa, $item, $volumes);
         $this->exigirVolumeQuandoHaSaldo($empresa, $item, $marcados);
-        $this->pedidos->separarRevenda($empresa, $pedido, $item, $marcados, $caixaProdutoId, $qtdeCaixas);
+        $this->pedidos->separarRevenda($empresa, $pedido, $item, $marcados, $caixaProdutoId, $qtdeCaixas, $conteudoCaixas);
 
         return $this->show($empresa, $item->fresh());
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function sugerirCaixas(Empresa $empresa, PedidoItem $item, int $qtdeCaixas): array
+    {
+        $item = $this->itemDaEmpresa($empresa, $item);
+        $pedido = $item->pedido;
+        if (! $pedido instanceof Pedido || $pedido->empresa_id !== $empresa->id) {
+            abort(404);
+        }
+        if ($this->caixasPedido->ehMisto($pedido)) {
+            throw ValidationException::withMessages([
+                'pedido' => ['Pedido misto: as caixas do envio se confirmam no pedido.'],
+            ]);
+        }
+
+        return $this->caixasEnvio->sugerirPacking($empresa, $pedido, $qtdeCaixas, $item);
     }
 
     /**
@@ -132,6 +152,7 @@ class EstoqueSeparacaoRevendaService
         PedidoItem $item,
         int $caixaProdutoId,
         int $qtdeCaixas,
+        ?array $conteudoCaixas = null,
     ): array {
         $item = $this->itemDaEmpresa($empresa, $item);
         $pedido = $item->pedido;
@@ -139,7 +160,7 @@ class EstoqueSeparacaoRevendaService
             abort(404);
         }
 
-        $this->pedidos->informarCaixaRevenda($empresa, $pedido, $item, $caixaProdutoId, $qtdeCaixas);
+        $this->pedidos->informarCaixaRevenda($empresa, $pedido, $item, $caixaProdutoId, $qtdeCaixas, $conteudoCaixas);
 
         return $this->show($empresa, $item->fresh());
     }

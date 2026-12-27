@@ -85,12 +85,12 @@ export function ExpedicaoLacunas({ preview }: { preview: EntregaPreview }) {
         ) : null}
         {preview.etiquetas_envio && !preview.etiquetas_envio.imprimivel && preview.volumes_origem === 'REVENDA' ? (
           <p className="form-hint" style={{ marginBottom: 0 }}>
-            Confirme as caixas da revenda e o conteúdo de cada uma em A separar para imprimir as etiquetas de envio.
+            Confirme as caixas da revenda em A separar para imprimir as etiquetas de envio.
           </p>
         ) : null}
         {preview.etiquetas_envio && !preview.etiquetas_envio.imprimivel && preview.volumes_origem === 'PEDIDO' ? (
           <p className="form-hint" style={{ marginBottom: 0 }}>
-            Confirme os rolos na OP, as caixas do pedido e o conteúdo de cada uma para imprimir as etiquetas de envio.
+            Confirme os rolos na OP e as caixas do pedido para imprimir as etiquetas de envio.
           </p>
         ) : null}
       </div>

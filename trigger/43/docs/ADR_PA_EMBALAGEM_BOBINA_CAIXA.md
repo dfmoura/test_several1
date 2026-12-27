@@ -225,4 +225,4 @@ Faturamento e expedição **não** escolhem de novo o SKU nem a quantidade das c
 
 ## Emenda 2026-12-26 — CX: de envio também na revenda e no misto
 
-`BOB:` permanece o rolo desta embalagem. No pedido só de etiqueta, `CX:` continua nascendo aqui. No misto, a OP imprime os rolos; a caixa de envio (que pode levar etiqueta e revenda) nasce no PED, com identidade em `pedido_caixas_envio`. A face da caixa de envio declara o conteúdo conferido daquela caixa (modelos dos rolos + revenda). Norma: `ADR_ORC_ITEM_REVENDA` emenda 2026-12-26.
+`BOB:` permanece o rolo desta embalagem. No pedido só de etiqueta, `CX:` continua nascendo aqui. No misto, a OP imprime os rolos; a caixa de envio (que pode levar etiqueta e revenda) nasce no PED, com identidade em `pedido_caixas_envio`. A face da caixa de envio declara o conteúdo daquela caixa (modelos dos rolos + revenda). Norma: `ADR_ORC_ITEM_REVENDA` emenda 2026-12-26.

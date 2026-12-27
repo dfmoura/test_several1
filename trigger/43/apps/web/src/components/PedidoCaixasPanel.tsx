@@ -1,8 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { api, type Pedido } from '../lib/api';
+import { api, type CaixasEnvioPacking, type Pedido } from '../lib/api';
 import { InsumoSkuCombobox, type InsumoSkuOpcao } from './InsumoSkuCombobox';
-import { PedidoCaixasConteudoEditor } from './PedidoCaixasConteudoEditor';
+import {
+  PedidoCaixasConteudoEditor,
+  type CaixasConteudoPayload,
+} from './PedidoCaixasConteudoEditor';
 
 type Props = {
   pedido: Pedido;
@@ -21,6 +24,9 @@ export function PedidoCaixasPanel({ pedido, canWrite, onChanged }: Props) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
+  const [sugestao, setSugestao] = useState<CaixasEnvioPacking | null>(null);
+  const [rascunho, setRascunho] = useState<CaixasConteudoPayload>([]);
+  const [rascunhoPronto, setRascunhoPronto] = useState(false);
 
   useEffect(() => {
     if (!cx?.caixa_produto_id) {
@@ -38,12 +44,61 @@ export function PedidoCaixasPanel({ pedido, canWrite, onChanged }: Props) {
     setCaixas(cx.qtde_caixas ? String(cx.qtde_caixas) : '');
   }, [cx?.caixa_produto_id, cx?.qtde_caixas, cx?.caixa_produto_codigo, cx?.caixa_produto_descricao]);
 
+  const nCaixas = Number.parseInt(caixas, 10);
+  const trocaCaixa = Boolean(
+    cx?.confirmada &&
+      (nCaixas !== (cx.qtde_caixas ?? 0) || (caixaSku?.id ?? 0) !== (cx.caixa_produto_id ?? 0)),
+  );
+  const precisaPacking = Boolean(
+    cx?.misto &&
+      cx.pode_confirmar &&
+      Number.isInteger(nCaixas) &&
+      nCaixas > 1 &&
+      (!cx.confirmada || trocaCaixa),
+  );
+
+  useEffect(() => {
+    if (!precisaPacking) {
+      setSugestao(null);
+      setRascunho([]);
+      setRascunhoPronto(false);
+      return;
+    }
+    let vivo = true;
+    void api
+      .get<{ data: CaixasEnvioPacking }>(
+        `/pedidos/${pedido.id}/caixas/sugestao?qtde_caixas=${nCaixas}`,
+      )
+      .then((res) => {
+        if (vivo) setSugestao(res.data);
+      })
+      .catch((e) => {
+        if (vivo) {
+          setSugestao(null);
+          setErr(e instanceof Error ? e.message : 'Não foi possível sugerir o conteúdo das caixas.');
+        }
+      });
+    return () => {
+      vivo = false;
+    };
+  }, [precisaPacking, pedido.id, nCaixas]);
+
+  const onRascunhoChange = useCallback((payload: CaixasConteudoPayload, pronto: boolean) => {
+    setRascunho(payload);
+    setRascunhoPronto(pronto);
+  }, []);
+
   if (!cx?.misto) {
     return null;
   }
 
-  const nCaixas = Number.parseInt(caixas, 10);
-  const pronto = Boolean(caixaSku && caixaSku.id > 0 && Number.isInteger(nCaixas) && nCaixas >= 1);
+  const pronto = Boolean(
+    caixaSku &&
+      caixaSku.id > 0 &&
+      Number.isInteger(nCaixas) &&
+      nCaixas >= 1 &&
+      (!precisaPacking || Boolean(sugestao && rascunhoPronto)),
+  );
 
   const confirmar = async () => {
     if (!pronto || !caixaSku) return;
@@ -54,8 +109,9 @@ export function PedidoCaixasPanel({ pedido, canWrite, onChanged }: Props) {
       await api.post(`/pedidos/${pedido.id}/caixas`, {
         caixa_produto_id: caixaSku.id,
         qtde_caixas: nCaixas,
+        ...(precisaPacking ? { caixas: rascunho } : {}),
       });
-      setMsg('Caixas do pedido confirmadas. Elas saem na NF-e oficial.');
+      setMsg('Caixas do pedido confirmadas. A etiqueta declara o conteúdo de cada volume.');
       onChanged();
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Não foi possível confirmar as caixas.');
@@ -63,6 +119,8 @@ export function PedidoCaixasPanel({ pedido, canWrite, onChanged }: Props) {
       setBusy(false);
     }
   };
+
+  const packingGravado = pedido.caixas_envio_packing;
 
   return (
     <div className="card" style={{ marginBottom: '1rem' }}>
@@ -72,8 +130,9 @@ export function PedidoCaixasPanel({ pedido, canWrite, onChanged }: Props) {
           <p className="muted" style={{ marginTop: 0 }}>
             Este pedido junta etiqueta sob medida e revenda. Os rolos ficam na ordem de produção.
             A revenda se pega no estoque. As caixas do envio se confirmam aqui, uma vez, cobrindo o
-            pedido inteiro. A nota usa essa quantidade. Depois, confira o que vai em cada caixa.
-            A caixa sai quando a NF-e fica oficial, pelo custo médio.
+            pedido inteiro. A nota usa essa quantidade. Uma caixa leva o pedido inteiro. Com mais
+            de uma, confira o que vai em cada volume no mesmo gesto. A caixa sai quando a NF-e fica
+            oficial, pelo custo médio.
           </p>
         </div>
 
@@ -94,10 +153,10 @@ export function PedidoCaixasPanel({ pedido, canWrite, onChanged }: Props) {
                   : ''}
               </strong>
             </p>
-            {pedido.caixas_envio_packing ? (
+            {packingGravado ? (
               <PedidoCaixasConteudoEditor
                 pedidoId={pedido.id}
-                packing={pedido.caixas_envio_packing}
+                packing={packingGravado}
                 canWrite={canWrite}
                 onChanged={onChanged}
               />
@@ -144,6 +203,16 @@ export function PedidoCaixasPanel({ pedido, canWrite, onChanged }: Props) {
                 />
               </div>
             </div>
+            {cx.pode_confirmar && precisaPacking && sugestao ? (
+              <PedidoCaixasConteudoEditor
+                pedidoId={pedido.id}
+                packing={sugestao}
+                canWrite={canWrite}
+                onChanged={() => undefined}
+                rascunho
+                onRascunhoChange={onRascunhoChange}
+              />
+            ) : null}
             {cx.pode_confirmar ? (
               <div className="btn-row">
                 <button
