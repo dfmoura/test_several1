@@ -7,6 +7,7 @@ import {
   type FaixaForm,
   type ModeloComposicaoForm,
 } from '../lib/orcamentoForm';
+import { decisaoModeloCliente } from '../lib/modeloDecisao';
 import { modeloArteCaptionFromMedida, ModeloArteTrigger } from './ModeloArteOverlay';
 import { ModeloDecisaoSelo } from './ModeloDecisaoSelo';
 import { ModeloTintasInput } from './ModeloTintasInput';
@@ -96,6 +97,10 @@ export function ModelosComposicaoEditor({
   const singleModel = modelos.length === 1;
   const somaArtes = somaValorArteModelos(modelos);
   const allOk = faixasOk.length === 0 || faixasOk.every((fx) => fx.ok);
+  /** Eco da decisão do cliente — só depois que alguma arte já foi aprovada ou reprovada. */
+  const exibirDecisao = modelos.some((row) => decisaoModeloCliente(row.decisao) != null);
+  /** # · Fig. · Modelo · Natureza · (Cliente) — Cores da arte e Vlr. Arte têm célula própria no rodapé. */
+  const leadingCols = 4 + (exibirDecisao ? 1 : 0);
 
   return (
     <div className="orc-modelos-composicao-editor">
@@ -151,9 +156,11 @@ export function ModelosComposicaoEditor({
               >
                 Natureza
               </th>
-              <th className="orc-modelo-decisao-col" title="Decisão do cliente neste modelo">
-                Cliente
-              </th>
+              {exibirDecisao ? (
+                <th className="orc-modelo-decisao-col" title="Decisão do cliente neste modelo">
+                  Cliente
+                </th>
+              ) : null}
               <th
                 className="orc-modelo-tintas-col"
                 title="Cores nomeadas desta arte — não altera o preço nem as estações"
@@ -234,16 +241,11 @@ export function ModelosComposicaoEditor({
                       ))}
                     </select>
                   </td>
-                  <td className="orc-modelo-decisao-col">
-                    <ModeloDecisaoSelo
-                      decisao={m.decisao}
-                      pendente={modelos.some((row) => row.decisao === 'APROVADO' || row.decisao === 'REPROVADO')}
-                    />
-                    {m.decisao == null &&
-                    !modelos.some((row) => row.decisao === 'APROVADO' || row.decisao === 'REPROVADO') ? (
-                      <span className="muted">—</span>
-                    ) : null}
-                  </td>
+                  {exibirDecisao ? (
+                    <td className="orc-modelo-decisao-col">
+                      <ModeloDecisaoSelo decisao={m.decisao} pendente />
+                    </td>
+                  ) : null}
                   <td className="orc-modelo-tintas-col">
                     <ModeloTintasInput
                       value={m.tintas}
@@ -332,9 +334,10 @@ export function ModelosComposicaoEditor({
           </tbody>
           <tfoot>
             <tr className="orc-modelos-editor-total">
-              <td colSpan={5}>
+              <td colSpan={leadingCols}>
                 {faixasOk.length > 0 ? 'Totais' : 'Total artes'}
               </td>
+              <td className="orc-modelo-tintas-col" />
               <td className="orc-modelo-arte-col orc-modelos-total-cell">
                 <span className="orc-modelos-total-val">{formatMoney(somaArtes)}</span>
               </td>

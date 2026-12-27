@@ -1279,6 +1279,7 @@ export function OrcamentoDetailPage() {
                     <SaidaEtiquetaBadge
                       code={String(inputItem.saida_etiqueta)}
                       variant="dense"
+                      previewable
                     />
                   ) : (
                     '—'

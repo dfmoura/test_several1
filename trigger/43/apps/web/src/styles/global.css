@@ -5486,9 +5486,8 @@ table.data-table td.acoes {
 }
 
 .orc-modelos-editor-table {
-  width: 100%;
-  min-width: min(100%, 28rem);
-  max-width: min(64rem, 100%);
+  width: max-content;
+  min-width: 100%;
   font-size: 0.88rem;
 }
 
@@ -6343,6 +6342,14 @@ table.data-table td.acoes {
   font-weight: 600;
   color: var(--text-muted);
   line-height: 1.2;
+}
+
+.orc-modelos-editor-table th.orc-modelo-qtd-col,
+.orc-modelos-editor-table td.orc-modelo-qtd-col {
+  min-width: 6.5rem;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .orc-modelos-editor-table th.orc-modelo-qtd-col.is-active,

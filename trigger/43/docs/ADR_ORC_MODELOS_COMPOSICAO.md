@@ -57,7 +57,7 @@ modelos_composicao_quantidades[faixa][modelo]  →  PED/OP (fonte da verdade)
 ### UX
 
 - Campo **Modelos** continua na especificação técnica (custo / setup).
-- No formulário comercial, **faixas (escada)** e **composição dos modelos** formam **uma seção** (“Quantidades — escada e artes”), com colunas: # · **Fig.** · Modelo (arte) · **Cores da arte** · **Valor da arte** · Qtd por faixa.
+- No formulário comercial, **faixas (escada)** e **composição dos modelos** formam **uma seção** (“Quantidades — escada e artes”), com colunas: # · **Fig.** · Modelo (arte) · Natureza · **Cores da arte** · **Valor da arte** · uma coluna de quantidade por faixa (N faixas).
 - **Fig.:** overlay (arrastar/buscar SVG/PNG) por linha — opcional; proposta/ficha do cliente: miniatura clicável → overlay de leitura.
 - Soma ao vivo das artes no rodapé; % travado em 100% se N=1.
 - Detalhe, ficha interna, aba **Proposta comercial** e **link público** mostram a tabela (valor da arte só se algum > 0; figura só se `arte_url`).
@@ -119,7 +119,7 @@ Cada linha nomeada de `modelos_composicao` pode levar `decisao` (`APROVADO` | `R
 |------|--------|
 | Cliente no `/p/:token` | `POST …/modelos/decidir` grava só a decisão. Não consome o link. Pode trocar até decidir a proposta. |
 | Modal da arte | Botões só nesse link. Ficha, prévia e detalhe mostram o selo. |
-| Comercial na edição | Coluna Cliente somente leitura. Nome, figura ou cores da linha apagam a decisão. Preço e quantidade preservam. |
+| Comercial na edição | Coluna Cliente somente leitura, e só quando alguma arte já foi aprovada ou reprovada. Nome, figura ou cores da linha apagam a decisão. Preço e quantidade preservam. |
 | Lista Orçamentos | Contagem só com proposta enviada, visualizada, aprovada ou reprovada. |
 
 Aceite da proposta (servidor e tela):
@@ -173,6 +173,10 @@ O overlay da arte (`ModeloArteOverlay`) mostra o tamanho do arquivo **já gravad
 | SVG só com `viewBox` | `largura × altura` do desenho, sem chamar de px |
 
 Peso em B / KB / MB, lido dos bytes servidos. **Não** grava medida nem peso em `modelos_composicao`, **não** entra no motor, no preço nem na prontidão de envio. Trocar ou remover a arte atualiza ou apaga a linha.
+
+## Emenda 2026-12-27 — rodapé da composição alinhado a N faixas
+
+O rodapé do editor segue as colunas reais da tabela, no mesmo contrato da tabela de leitura: **Totais** cobre # até Natureza (e Cliente, se visível); **Cores da arte** fica vazia; **Vlr. Arte** soma na própria coluna; cada faixa tem o total na coluna da faixa. A tabela cresce com N faixas e rola na horizontal dentro do card. Sem mudança de rateio, motor ou snapshot.
 
 ## Rastreio
 

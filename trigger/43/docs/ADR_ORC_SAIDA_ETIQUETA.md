@@ -76,6 +76,10 @@ Na janela da arte (`ModeloArteOverlay`), arte e saída formam **uma imagem só**
 
 O badge da saída sai do cabeçalho da janela; a medida fica. Ficha da OP impressa: `ADR_OP_FICHA_KIT.md` emenda 2026-12-23. Só apresentação: sem campo novo, API, motor ou preço.
 
+## Emenda 2026-12-27 — ampliar a saída no detalhe do ORC
+
+No detalhe do orçamento salvo, o badge **Saída** usa o mesmo `previewable` da proposta e do pedido: clique ou teclado abre a figura; Esc fecha. Ficha impressa permanece sem overlay. Sem campo novo, API, motor ou preço.
+
 ---
 
 ## Consequências
