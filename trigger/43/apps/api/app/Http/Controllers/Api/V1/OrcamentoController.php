@@ -6,13 +6,17 @@ use App\Http\Controllers\Controller;
 use App\Models\Empresa;
 use App\Models\Orcamento;
 use App\Services\Comercial\OrcamentoService;
+use App\Services\WhatsApp\PreOrcamentoService;
 use App\Support\OrcamentoValidationRules;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class OrcamentoController extends Controller
 {
-    public function __construct(private readonly OrcamentoService $orcamentoService) {}
+    public function __construct(
+        private readonly OrcamentoService $orcamentoService,
+        private readonly PreOrcamentoService $preOrcamentos,
+    ) {}
 
     public function catalog(Request $request): JsonResponse
     {
@@ -121,7 +125,15 @@ class OrcamentoController extends Controller
         $data = $this->validatedCalculo($request);
         $orcamento = $this->orcamentoService->create(app('empresa'), $data);
 
-        return response()->json(['data' => $orcamento], 201);
+        $preId = $request->integer('pre_orcamento_id');
+        $aviso = $preId > 0
+            ? $this->preOrcamentos->vincularAposCriar($preId, Orcamento::query()->findOrFail((int) $orcamento['id']))
+            : null;
+
+        return response()->json(array_filter([
+            'data' => $orcamento,
+            'aviso' => $aviso,
+        ], fn ($v) => $v !== null), 201);
     }
 
     public function update(Request $request, Orcamento $orcamento): JsonResponse

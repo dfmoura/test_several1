@@ -213,6 +213,26 @@ return [
         'timeout_sec' => (int) env('VIAZAP_TIMEOUT_SEC', 10),
     ],
 
+    // Atendimento WhatsApp → pré-orçamento (docs/ADR_WHATSAPP_ATENDIMENTO.md).
+    'whatsapp_atendimento' => [
+        // desligado | teste | ativo
+        'modo' => env('WHATSAPP_ATENDIMENTO_MODO', 'desligado'),
+        'numeros_teste' => env('WHATSAPP_NUMEROS_TESTE', ''),
+        'numeros_ignorados' => env('WHATSAPP_NUMEROS_IGNORADOS', ''),
+        'webhook_secret' => env('WHATSAPP_WEBHOOK_SECRET', ''),
+        // Vazio = usa VIAZAP_BASE_URL / VIAZAP_TOKEN.
+        'gateway_url' => env('WHATSAPP_GATEWAY_URL', ''),
+        'gateway_token' => env('WHATSAPP_GATEWAY_TOKEN', ''),
+        'empresa_codigo' => env('WHATSAPP_EMPRESA_CODIGO', env('DEFAULT_EMPRESA_CODIGO', 'EMP-00001')),
+        'ia' => filter_var(env('WHATSAPP_IA', true), FILTER_VALIDATE_BOOL),
+        'ia_timeout_sec' => (float) env('WHATSAPP_IA_TIMEOUT_SEC', 12),
+        'pausa_horas' => (int) env('WHATSAPP_PAUSA_HORAS', 12),
+        'respostas_por_minuto' => (int) env('WHATSAPP_RESPOSTAS_POR_MINUTO', 20),
+        'horario_inicio' => (int) env('WHATSAPP_HORARIO_INICIO', 8),
+        'horario_fim' => (int) env('WHATSAPP_HORARIO_FIM', 18),
+        'retencao_dias' => (int) env('WHATSAPP_RETENCAO_DIAS', 90),
+    ],
+
     /*
     |--------------------------------------------------------------------------
     | FLEXORC (chave config) — fatia comercial desta instalação

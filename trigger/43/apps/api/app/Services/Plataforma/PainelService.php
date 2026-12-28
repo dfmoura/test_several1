@@ -11,6 +11,7 @@ use App\Models\Orcamento;
 use App\Models\OrdemCompra;
 use App\Models\OrdemProducao;
 use App\Models\Parceiro;
+use App\Models\PreOrcamento;
 use App\Models\Pedido;
 use App\Models\Titulo;
 use App\Models\User;
@@ -90,6 +91,14 @@ class PainelService
                 $orcCliente > 0,
             );
             $this->fila($filas, 'orc_cliente', 'Aguardando cliente', 'Proposta enviada, ainda sem aceite', $orcCliente, '/orcamentos');
+
+            if (FlexorcSuperficie::expoePreOrcamentos()) {
+                $preAbertos = PreOrcamento::query()
+                    ->where('empresa_id', $empresa->id)
+                    ->where('status', PreOrcamento::STATUS_ABERTO)
+                    ->count();
+                $this->fila($filas, 'pre_orcamento', 'Pré-orçamentos do WhatsApp', 'Pedido recebido, ainda sem orçamento', $preAbertos, '/pre-orcamentos');
+            }
 
             $clientes = Parceiro::query()
                 ->where('empresa_id', $empresa->id)

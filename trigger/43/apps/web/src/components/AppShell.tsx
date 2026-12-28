@@ -37,6 +37,8 @@ type NavItem = {
   icon: ComponentType<{ className?: string }>;
   end?: boolean;
   permission: string | null;
+  /** Só aparece com o atendimento WhatsApp ligado nesta empresa. */
+  requerPreOrcamentos?: boolean;
   /** Qualquer uma das permissões (OR). Ignorado se `permission` for null. */
   permissionsAny?: string[];
   /** Exige permissão no `/me` (sem bypass ADMIN) — reservado a gates especiais. */
@@ -76,6 +78,15 @@ const NAV_GROUPS: NavGroup[] = [
   {
     label: 'Comercial',
     items: [
+      {
+        to: '/pre-orcamentos',
+        label: 'Pré-orçamentos',
+        icon: IconOrcamento,
+        permission: 'orcamento.ler',
+        requerPreOrcamentos: true,
+        isActivePath: (pathname) =>
+          pathname === '/pre-orcamentos' || pathname.startsWith('/pre-orcamentos/'),
+      },
       {
         to: '/orcamentos',
         label: 'Orçamentos',
@@ -308,6 +319,7 @@ export function AppShell() {
   const visibleGroups = NAV_GROUPS.map((group) => ({
     ...group,
     items: group.items.filter((item) => {
+      if (item.requerPreOrcamentos && !produtoFlexorc.pre_orcamentos) return false;
       if (!item.permission) return true;
       if (item.permissionsAny?.length) {
         const check = item.exactPermission ? hasGrantedPermission : hasPermission;

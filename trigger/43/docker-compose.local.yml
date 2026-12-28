@@ -9,6 +9,12 @@ services:
   app:
     ports:
       - "${API_PORT:-8040}:8000"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  whatsapp-worker:
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
 
   web:
     ports:

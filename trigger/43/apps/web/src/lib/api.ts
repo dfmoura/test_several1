@@ -413,6 +413,7 @@ export type ProdutoFlexorcSuperficie = {
   ate_envio_link: boolean;
   sinal: boolean;
   financeiro: boolean;
+  pre_orcamentos?: boolean;
 };
 
 export type BillingAviso = {

@@ -27,6 +27,7 @@ class EmpresaService
      */
     private const BLOQUEIOS_OPERACIONAIS = [
         ['table' => 'orcamentos', 'label' => 'orçamentos'],
+        ['table' => 'pre_orcamentos', 'label' => 'pré-orçamentos'],
         ['table' => 'pedidos', 'label' => 'pedidos'],
         ['table' => 'ordens_producao', 'label' => 'ordens de produção'],
         ['table' => 'ordens_servico', 'label' => 'ordens de serviço'],
@@ -78,6 +79,9 @@ class EmpresaService
         'pedido_itens',
         'pedidos',
         'orcamento_itens',
+        'pre_orcamentos',
+        'whatsapp_mensagens',
+        'whatsapp_conversas',
         'orcamentos',
         'cessoes_bem',
         'estoque_movimento_itens',

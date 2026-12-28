@@ -30,6 +30,7 @@ const SUPERFICIE_PADRAO: ProdutoFlexorcSuperficie = {
   ate_envio_link: false,
   sinal: true,
   financeiro: true,
+  pre_orcamentos: false,
 };
 
 type AuthState = {

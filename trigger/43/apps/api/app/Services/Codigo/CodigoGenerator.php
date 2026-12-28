@@ -116,6 +116,10 @@ class CodigoGenerator
             return ['table' => 'orcamentos', 'column' => 'codigo', 'scoped' => true];
         }
 
+        if (preg_match('/^PRE-\d{4}$/', $prefix) === 1) {
+            return ['table' => 'pre_orcamentos', 'column' => 'codigo', 'scoped' => true];
+        }
+
         // BL-033 — NEC/COT/OC/MOV/TIT/BX com ano (ex.: NEC-2026)
         // BL-034 — COB-AAAA
         // BL-044 — PED/OP/OS-AAAA

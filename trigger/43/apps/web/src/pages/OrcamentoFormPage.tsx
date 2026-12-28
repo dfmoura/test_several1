@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import type { PreOrcamento } from './PreOrcamentosPage';
 import { VoltarLink } from '../components/VoltarLink';
 import { CondicaoPagamentoInput } from '../components/CondicaoPagamentoInput';
 import { CondicaoPagamentoPreview } from '../components/CondicaoPagamentoPreview';
@@ -185,6 +186,10 @@ export function OrcamentoFormPage() {
       : '';
   })();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const preOrcamentoId = searchParams.get('pre_orcamento_id');
+  const [preOrcamento, setPreOrcamento] = useState<PreOrcamento | null>(null);
+  const [avisoVinculo, setAvisoVinculo] = useState<string | null>(null);
   const { hasPermission } = useAuth();
   const canWrite = hasPermission('orcamento.escrever');
 
@@ -352,6 +357,49 @@ export function OrcamentoFormPage() {
       cancelled = true;
     };
   }, [id, isNew, navigate]);
+
+  useEffect(() => {
+    if (!isNew || !preOrcamentoId || loading) return;
+    let cancelled = false;
+    api
+      .get<{ data: PreOrcamento }>(`/pre-orcamentos/${preOrcamentoId}`)
+      .then(async (res) => {
+        if (cancelled) return;
+        const pre = res.data;
+        setPreOrcamento(pre);
+        const qtd = pre.quantidade_rolos ? pre.quantidade_rolos * pre.etiq_por_rolo : 0;
+        const nota = [
+          `Pré-orçamento ${pre.codigo}`,
+          pre.uso_etiqueta ? `Uso: ${pre.uso_etiqueta}` : null,
+          pre.tamanho_texto ? `Tamanho informado: ${pre.tamanho_texto}` : null,
+          pre.quantidade_rolos ? `Quantidade: ${pre.quantidade_rolos} rolos` : null,
+        ]
+          .filter(Boolean)
+          .join(' · ');
+        setItens((prev) =>
+          prev.map((item, index) => ({
+            ...item,
+            observacao: item.observacao || nota,
+            faixas:
+              index === 0 && qtd > 0 && (item.faixas[0]?.quantidade ?? 0) === 0
+                ? item.faixas.map((faixa, i) => (i === 0 ? { ...faixa, quantidade: qtd } : faixa))
+                : item.faixas,
+          })),
+        );
+        if (pre.parceiro?.id) {
+          const par = await api.get<{ data: Parceiro }>(`/parceiros/${pre.parceiro.id}`);
+          if (!cancelled) aplicarParceiro(par.data);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setErro('Não foi possível carregar o pré-orçamento. Selecione o cliente manualmente.');
+      });
+    return () => {
+      cancelled = true;
+    };
+    // aplicarParceiro muda a cada render; o pré-orçamento é carregado uma vez, depois do formulário.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isNew, preOrcamentoId, loading]);
 
   const selecionarPosicao = (index: number) => {
     setAtivo(index);
@@ -1074,9 +1122,16 @@ export function OrcamentoFormPage() {
     setErro(null);
     try {
       const body = payloadFromFormDocumento(itens, rotulos);
-      const res = isNew
-        ? await api.post<{ data: Orcamento }>('/orcamentos', body)
-        : await api.put<{ data: Orcamento }>(`/orcamentos/${id}`, body);
+      if (isNew) {
+        const res = await api.post<{ data: Orcamento; aviso?: string }>('/orcamentos', {
+          ...body,
+          ...(preOrcamentoId ? { pre_orcamento_id: Number(preOrcamentoId) } : {}),
+        });
+        if (res.aviso) setAvisoVinculo(res.aviso);
+        navigate(`/orcamentos/${res.data.id}`, res.aviso ? { state: { aviso: res.aviso } } : undefined);
+        return;
+      }
+      const res = await api.put<{ data: Orcamento }>(`/orcamentos/${id}`, body);
       navigate(`/orcamentos/${res.data.id}`);
     } catch (e) {
       setErro(e instanceof ApiError ? e.message : 'Falha ao salvar');
@@ -1121,6 +1176,17 @@ export function OrcamentoFormPage() {
       />
 
       {erro ? <p className="form-error">{erro}</p> : null}
+      {avisoVinculo ? <p className="form-error">{avisoVinculo}</p> : null}
+
+      {preOrcamento ? (
+        <p className="orc-copia-aviso">
+          Montando a partir do pré-orçamento {preOrcamento.codigo}
+          {preOrcamento.tamanho_texto ? ` · ${preOrcamento.tamanho_texto}` : ''}
+          {preOrcamento.quantidade_rolos ? ` · ${preOrcamento.quantidade_rolos} rolos` : ''}.
+          Complete faca, papel e acabamento antes de calcular.
+          {!preOrcamento.parceiro ? ' O cadastro deste cliente ainda precisa ser conferido.' : ''}
+        </p>
+      ) : null}
 
       {linhagemAviso ? (
         <p className="orc-copia-aviso">

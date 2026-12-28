@@ -32,6 +32,8 @@ import { OrcamentoFichaClientePage } from './pages/OrcamentoFichaClientePage';
 import { OrcamentoFormPage } from './pages/OrcamentoFormPage';
 import { OrcamentoPublicoPage } from './pages/OrcamentoPublicoPage';
 import { OrcamentosPage } from './pages/OrcamentosPage';
+import { PreOrcamentoDetailPage } from './pages/PreOrcamentoDetailPage';
+import { PreOrcamentosPage } from './pages/PreOrcamentosPage';
 import { ParametrosPage } from './pages/ParametrosPage';
 import { PatrimonioFichaPage } from './pages/PatrimonioFichaPage';
 import { PatrimonioFormPage } from './pages/PatrimonioFormPage';
@@ -635,6 +637,22 @@ export default function App() {
           }
         />
 
+        <Route
+          path="pre-orcamentos"
+          element={
+            <PermissionRoute permission="orcamento.ler">
+              <PreOrcamentosPage />
+            </PermissionRoute>
+          }
+        />
+        <Route
+          path="pre-orcamentos/:id"
+          element={
+            <PermissionRoute permission="orcamento.ler">
+              <PreOrcamentoDetailPage />
+            </PermissionRoute>
+          }
+        />
         <Route
           path="orcamentos"
           element={

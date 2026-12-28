@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { VoltarLink } from '../components/VoltarLink';
 import {
   facaDesenhoFromSnapshot,
@@ -163,6 +163,11 @@ function modelosFromSnap(snap: Record<string, unknown>): ModeloCompSnap[] {
 export function OrcamentoDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
+  const avisoVinculo =
+    location.state && typeof location.state === 'object' && 'aviso' in location.state && typeof location.state.aviso === 'string'
+      ? location.state.aviso
+      : null;
   const { hasPermission, produtoFlexorc } = useAuth();
   const canWrite = hasPermission('orcamento.escrever');
   const canCompletarCadastro = canWrite && hasPermission('parceiro.escrever');
@@ -605,6 +610,7 @@ export function OrcamentoDetailPage() {
       <RegistroMetaStrip registro={orc} />
 
       {erro ? <p className="form-error">{erro}</p> : null}
+      {avisoVinculo ? <p className="form-error">{avisoVinculo}</p> : null}
 
       {orc.aguardando_cliente && orc.link_aprovacao?.url && !envio ? (
         <div className="card orc-share-card" style={{ marginBottom: '1rem' }}>

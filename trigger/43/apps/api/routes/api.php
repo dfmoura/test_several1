@@ -32,6 +32,8 @@ use App\Http\Controllers\Api\V1\FacasController;
 use App\Http\Controllers\Api\V1\FaturamentoController;
 use App\Http\Controllers\Api\V1\FiscalHubController;
 use App\Http\Controllers\Api\V1\HealthController;
+use App\Http\Controllers\Api\V1\WhatsAppAtendimentoController;
+use App\Http\Controllers\Api\V1\PreOrcamentoController;
 use App\Http\Controllers\Api\V1\ImplantacaoController;
 use App\Http\Controllers\Api\V1\IaProvedorController;
 use App\Http\Controllers\Api\V1\NaturezaGerencialController;
@@ -112,6 +114,10 @@ Route::prefix('v1')->group(function () {
     // Validação de saque ASAAS — URL distinta (registrar antes do {provider}).
     Route::post('/webhooks/bancarios/asaas/autorizar-saque', WebhookAsaasAutorizacaoSaqueController::class)
         ->middleware('throttle:60,1');
+
+    // Gateway WhatsApp (whatsapp-gateway/) — assinatura HMAC no controller.
+    Route::post('/webhooks/whatsapp', [WhatsAppAtendimentoController::class, 'webhook'])
+        ->middleware('throttle:240,1');
 
     // Webhooks bancários (BankProvider) — sem Sanctum; idempotência no inbox.
     Route::post('/webhooks/bancarios/{provider}', WebhookBancarioController::class)
@@ -419,6 +425,18 @@ Route::prefix('v1')->group(function () {
         Route::get('/orc-arte-modelos/{empresa}/{arquivo}', [OrcArteModeloController::class, 'show'])
             ->where(['empresa' => '[0-9]+', 'arquivo' => '[0-9a-fA-F\\-]+\\.(svg|png|jpe?g|webp)'])
             ->middleware('throttle:120,1');
+        Route::get('/whatsapp-atendimento', [WhatsAppAtendimentoController::class, 'painel']);
+        Route::post('/whatsapp-atendimento/conectar', [WhatsAppAtendimentoController::class, 'conectar']);
+        Route::post('/whatsapp-atendimento/conversas/{conversa}/pausar', [WhatsAppAtendimentoController::class, 'pausar']);
+        Route::post('/whatsapp-atendimento/conversas/{conversa}/retomar', [WhatsAppAtendimentoController::class, 'retomar']);
+        Route::get('/pre-orcamentos', [PreOrcamentoController::class, 'index']);
+        Route::get('/pre-orcamentos/{preOrcamento}', [PreOrcamentoController::class, 'show']);
+        Route::post('/pre-orcamentos/{preOrcamento}/vincular', [PreOrcamentoController::class, 'vincular']);
+        Route::post('/pre-orcamentos/{preOrcamento}/assumir', [PreOrcamentoController::class, 'assumir']);
+        Route::post('/pre-orcamentos/{preOrcamento}/encerrar', [PreOrcamentoController::class, 'encerrar']);
+        Route::post('/pre-orcamentos/{preOrcamento}/cancelar', [PreOrcamentoController::class, 'cancelar']);
+        Route::get('/pre-orcamentos/{preOrcamento}/arte', [PreOrcamentoController::class, 'arte']);
+
         Route::get('/orcamentos', [OrcamentoController::class, 'index']);
         Route::post('/orcamentos', [OrcamentoController::class, 'store']);
         Route::get('/orcamentos/{orcamento}', [OrcamentoController::class, 'show'])->withTrashed();

@@ -24,6 +24,7 @@ class ParceiroExclusaoService
      */
     public const VINCULOS = [
         ['table' => 'orcamentos', 'column' => 'parceiro_id', 'label' => 'orçamento(s)'],
+        ['table' => 'pre_orcamentos', 'column' => 'parceiro_id', 'label' => 'pré-orçamento(s)'],
         ['table' => 'orcamentos', 'column' => 'vendedor_parceiro_id', 'label' => 'orçamento(s) como vendedor'],
         ['table' => 'pedidos', 'column' => 'parceiro_id', 'label' => 'pedido(s)'],
         ['table' => 'pedidos', 'column' => 'vendedor_parceiro_id', 'label' => 'pedido(s) como vendedor'],
@@ -55,6 +56,8 @@ class ParceiroExclusaoService
         'parceiro_contas_bancarias',
         'parceiro_enderecos_entrega',
         'parceiro_fiscal_historicos',
+        // Conversa temporária do atendimento WhatsApp.
+        'whatsapp_conversas',
     ];
 
     public function __construct(

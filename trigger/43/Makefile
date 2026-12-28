@@ -5,17 +5,20 @@
 COMPOSE_LOCAL := docker compose -f docker-compose.yml -f docker-compose.local.yml
 COMPOSE_AWS   := docker compose -f docker-compose.yml -f docker-compose.aws.yml --env-file .env.aws
 
+# Worker do atendimento WhatsApp só sobe quando o atendimento está ligado.
+WHATSAPP_PROFILE = $$(grep -qE '^WHATSAPP_ATENDIMENTO_MODO=(teste|ativo)' $(1) apps/api/.env 2>/dev/null && echo --profile whatsapp)
+
 up:
 	cp -n .env.example .env 2>/dev/null || true
 	$(MAKE) stage-web-context
-	$(COMPOSE_LOCAL) --env-file .env up -d --build
+	$(COMPOSE_LOCAL) --env-file .env $(call WHATSAPP_PROFILE,.env) up -d --build
 	@echo ""
 	@echo "→ http://localhost:8043  (SPA + API)  [ERP_STAGE=local]"
 	@echo "→ http://localhost:8043/api/v1/health"
 	@echo "Login: /login  ·  conta master: plataforma:criar-conta  ·  alinhar: make alinhar-primeiro-cadastro EMAIL=…"
 
 down:
-	$(COMPOSE_LOCAL) --env-file .env down
+	$(COMPOSE_LOCAL) --env-file .env --profile whatsapp down
 
 # Diagnóstico rápido: Docker + portas publicadas + health (evita chase de ERR_CONNECTION_REFUSED)
 doctor:
@@ -32,13 +35,13 @@ doctor:
 up-aws:
 	@test -f .env.aws || (echo "Crie .env.aws (cp .env.aws.homolog.example .env.aws) e rode make aws-check"; exit 1)
 	./scripts/aws-ready-check.sh .env.aws
-	$(COMPOSE_AWS) up -d --build
+	$(COMPOSE_AWS) $(call WHATSAPP_PROFILE,.env.aws) up -d --build
 	@echo ""
 	@echo "→ Stack AWS no ar. Health: curl -sS http://127.0.0.1:$${WEB_PORT:-80}/api/v1/health"
 
 down-aws:
 	@test -f .env.aws || (echo "Falta .env.aws"; exit 1)
-	$(COMPOSE_AWS) down
+	$(COMPOSE_AWS) --profile whatsapp down
 
 aws-check:
 	./scripts/aws-ready-check.sh $${ERP_ENV_FILE:-.env.aws}

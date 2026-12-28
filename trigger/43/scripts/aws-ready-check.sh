@@ -165,6 +165,30 @@ else
   warn "ORCAMENTO_WHATSAPP_AUTO=false — WhatsApp automático desligado"
 fi
 
+WA_MODO="$(get WHATSAPP_ATENDIMENTO_MODO)"
+case "${WA_MODO:-desligado}" in
+  desligado) ;;
+  teste|ativo)
+    WA_SECRET="$(get WHATSAPP_WEBHOOK_SECRET)"
+    WA_URL="$(get WHATSAPP_GATEWAY_URL)"
+    WA_TOK="$(get WHATSAPP_GATEWAY_TOKEN)"
+    if [[ ${#WA_SECRET} -lt 32 ]]; then
+      bad "WHATSAPP_WEBHOOK_SECRET precisa de pelo menos 32 caracteres"
+    fi
+    if [[ "$WA_MODO" == "teste" && -z "$(get WHATSAPP_NUMEROS_TESTE)" ]]; then
+      bad "WHATSAPP_ATENDIMENTO_MODO=teste sem WHATSAPP_NUMEROS_TESTE"
+    fi
+    if [[ -n "$WA_URL" && ( "$WA_URL" != https://* || -z "$WA_TOK" ) ]]; then
+      bad "WHATSAPP_GATEWAY_URL deve ser https:// e ter WHATSAPP_GATEWAY_TOKEN"
+    fi
+    if [[ -z "$WA_URL" && ( -z "$VIAZAP_URL" || -z "$VIAZAP_TOK" ) ]]; then
+      bad "Atendimento WhatsApp sem gateway (WHATSAPP_GATEWAY_URL ou VIAZAP_BASE_URL)"
+    fi
+    ok "Atendimento WhatsApp em modo $WA_MODO"
+    ;;
+  *) bad "WHATSAPP_ATENDIMENTO_MODO inválido: $WA_MODO (use desligado, teste ou ativo)" ;;
+esac
+
 # Mensalidade e webhook. DNS/TLS/login continuam checklist humano (ADR host).
 BILLING="$(get BILLING_PROVIDER)"
 ASAAS_KEY="$(get ASAAS_API_KEY)"

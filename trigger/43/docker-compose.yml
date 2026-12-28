@@ -118,6 +118,15 @@ services:
       VIAZAP_BASE_URL: ${VIAZAP_BASE_URL:-}
       VIAZAP_TOKEN: ${VIAZAP_TOKEN:-}
       VIAZAP_TIMEOUT_SEC: ${VIAZAP_TIMEOUT_SEC:-10}
+      # Atendimento WhatsApp (ADR_WHATSAPP_ATENDIMENTO). Vazio = desligado.
+      WHATSAPP_ATENDIMENTO_MODO: ${WHATSAPP_ATENDIMENTO_MODO:-}
+      WHATSAPP_NUMEROS_TESTE: ${WHATSAPP_NUMEROS_TESTE:-}
+      WHATSAPP_NUMEROS_IGNORADOS: ${WHATSAPP_NUMEROS_IGNORADOS:-}
+      WHATSAPP_WEBHOOK_SECRET: ${WHATSAPP_WEBHOOK_SECRET:-}
+      WHATSAPP_GATEWAY_URL: ${WHATSAPP_GATEWAY_URL:-}
+      WHATSAPP_GATEWAY_TOKEN: ${WHATSAPP_GATEWAY_TOKEN:-}
+      WHATSAPP_EMPRESA_CODIGO: ${WHATSAPP_EMPRESA_CODIGO:-}
+      WHATSAPP_IA: ${WHATSAPP_IA:-}
     depends_on:
       mysql:
         condition: service_healthy
@@ -196,6 +205,46 @@ services:
         condition: service_started
     restart: unless-stopped
     mem_limit: 256m
+
+  # Fila própria do atendimento WhatsApp. Só sobe com o perfil whatsapp
+  # (make up / make up-aws ativam quando WHATSAPP_ATENDIMENTO_MODO=teste|ativo).
+  whatsapp-worker:
+    profiles: ["whatsapp"]
+    build:
+      context: ./docker/php
+      dockerfile: Dockerfile
+    container_name: erp43_whatsapp
+    working_dir: /var/www/html
+    volumes:
+      - ./apps/api:/var/www/html
+      - ./branding:/var/www/branding:ro
+      - ./docker/php/php.ini:/usr/local/etc/php/conf.d/99-erp.ini:ro
+      - ./docker/php/openssl.cnf:/usr/local/etc/ssl/openssl-erp.cnf:ro
+      - ./docker/php/entrypoint.sh:/usr/local/bin/erp-entrypoint:ro
+    environment:
+      <<: *app_env
+      SEED_ON_BOOT: "false"
+    command:
+      [
+        "php",
+        "-d",
+        "memory_limit=128M",
+        "artisan",
+        "queue:work",
+        "database",
+        "--queue=whatsapp",
+        "--sleep=1",
+        "--tries=1",
+        "--timeout=80",
+        "--max-time=3600",
+      ]
+    depends_on:
+      mysql:
+        condition: service_healthy
+      app:
+        condition: service_started
+    restart: unless-stopped
+    mem_limit: 160m
 
   web:
     image: 43-web

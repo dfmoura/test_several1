@@ -53,7 +53,11 @@ class LimparDadosOperacionais extends Command
         'ordens_servico',
         'pedido_itens',
         'pedidos',
+        'pre_orcamentos',
+        'whatsapp_mensagens',
+        'whatsapp_conversas',
         'orcamentos',
+
         'cessoes_bem',
         'estoque_movimento_itens',
         'nfe_entrada_itens',
@@ -257,6 +261,9 @@ class LimparDadosOperacionais extends Command
             'ordens_servico',
             'pedido_itens',
             'pedidos',
+            'pre_orcamentos',
+            'whatsapp_mensagens',
+            'whatsapp_conversas',
             'orcamentos',
             'cessoes_bem',
             'estoque_movimento_itens',
@@ -289,6 +296,12 @@ class LimparDadosOperacionais extends Command
         if (Storage::disk('local')->exists('nfe-saidas')) {
             Storage::disk('local')->deleteDirectory('nfe-saidas');
             $this->line('· storage nfe-saidas removido');
+        }
+        foreach (['whatsapp-artes', 'pre-orc-artes'] as $dir) {
+            if (Storage::disk('local')->exists($dir)) {
+                Storage::disk('local')->deleteDirectory($dir);
+                $this->line("· storage {$dir} removido");
+            }
         }
     }
 

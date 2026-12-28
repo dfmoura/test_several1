@@ -11,6 +11,7 @@ export type NavReturn = {
 /** Prefixos internos aceitos em returnTo (path absoluto do SPA). */
 const ALLOWED_PREFIXES = [
   '/pedidos',
+  '/pre-orcamentos',
   '/orcamentos',
   '/ordens-producao',
   '/ordens-servico',

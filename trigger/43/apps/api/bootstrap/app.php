@@ -34,6 +34,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $schedule->command('dfe:sync-delta')->dailyAt('06:15')->withoutOverlapping(10);
         // Transportador já no cofre — fora do GET da lista. Sem SEFAZ.
         $schedule->command('dfe:hidratar-transporte')->dailyAt('06:20')->withoutOverlapping(10);
+        // Retenção das mensagens do atendimento WhatsApp.
+        $schedule->command('whatsapp:limpar')->dailyAt('03:30')->withoutOverlapping(10);
     })
     ->withMiddleware(function (Middleware $middleware) {
         // Auth por Bearer token (Sanctum personal access) — sem cookie/CSRF SPA.
