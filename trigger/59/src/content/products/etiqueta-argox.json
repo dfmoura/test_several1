@@ -1,0 +1,25 @@
+{
+  "slug": "etiqueta-argox",
+  "group": "Etiquetas",
+  "seoTitle": "Etiqueta Argox | Reta Etiquetas",
+  "seoDescription": "Etiquetas para impressoras Argox (OS-214 Plus, X-2000 e outras) direto da distribuidora Reta Etiquetas.",
+  "eyebrow": "Etiquetas por impressora",
+  "title": "Etiqueta Argox",
+  "lead": "Etiquetas produzidas sob medida para todos os modelos de impressora Argox, com alta qualidade de adesivação.",
+  "image": "etiqueta-balanca.png",
+  "sections": [
+    {
+      "heading": "Modelos compatíveis",
+      "body": "OS-214 Plus, OS214 TT, X-2000, X2300, entre outros. Produzimos no tamanho certo para cada cabeça de impressão."
+    },
+    {
+      "heading": "Além da etiqueta",
+      "body": "Rastreabilidade de lote por pedido, visitas técnicas e comerciais e treinamentos para a operação da sua empresa."
+    }
+  ],
+  "related": [
+    "etiqueta-zebra",
+    "etiqueta-datamax",
+    "ribbon-argox"
+  ]
+}

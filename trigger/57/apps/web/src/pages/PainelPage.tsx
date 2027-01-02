@@ -55,6 +55,7 @@ const EMPRESA_APTIDAO_LABELS: Record<string, string> = {
   email: 'E-mail',
   telefone: 'Telefone',
   serie_nfe: 'Série NF-e padrão',
+  setup_fiscal: 'Setup fiscal',
   certificado_a1: 'Certificado A1',
 }
 
@@ -342,11 +343,12 @@ export function PainelPage({ user }: Props = {}) {
   ).filter((k) => k.show)
 
   return (
-    <div className="page page-painel">
+    <div className="page page-painel desk-page">
       <PageHeader title="Painel" description="Compra → estoque → venda → NF-e." />
 
       {error && <p className="err">{error}</p>}
 
+      <div className="page-painel-body">
       <section className="panel hero-panel">
         {next ? (
           <div className="hero-next">
@@ -472,6 +474,7 @@ export function PainelPage({ user }: Props = {}) {
           )}
         </section>
       )}
+      </div>
     </div>
   )
 }

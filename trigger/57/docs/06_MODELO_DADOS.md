@@ -112,6 +112,10 @@ Catálogo compartilhado entre SKUs. Na Receber NF: escolher existente ou cadastr
 - `documento_fiscal_saidas`: PLANEJADO → … → AUTORIZADO (ou REJEITADO/ERRO).
 - `titulos` (`ABERTO`\|`BAIXADO`\|`CANCELADO`; `baixa_origem` `PRE_RECEBIMENTO`\|`MANUAL`) — COB/BX dedicados ficam para fatia futura; pré-recebimento Inter vive na VEN.
 
+### Backlog (ADR-031)
+
+- `backlog_itens`: `BLG-` · demanda · `iniciado_em` · `concluido_em` · `observacao_conclusao` · situação derivada. Sem `empresa_id`. Tempo desconta 23:10–05:30. Tela só leitura; escrita por comando.
+
 ## 3. Índices mínimos
 
 - `parceiros(cnpj_cpf)` unique quando preenchido
@@ -122,6 +126,7 @@ Catálogo compartilhado entre SKUs. Na Receber NF: escolher existente ou cadastr
 - `estoque_movimentos(produto_id, created_at)`
 - `vendas(status, created_at)`
 - `titulos(tipo, status, vencimento)`
+- `backlog_itens(codigo)` unique · `iniciado_em` · `concluido_em`
 
 ## 4. Decimal e unidades
 

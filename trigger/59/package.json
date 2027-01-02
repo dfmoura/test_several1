@@ -1,0 +1,31 @@
+{
+  "name": "reta-etiquetas",
+  "private": true,
+  "type": "module",
+  "version": "1.0.0",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "check": "astro check",
+    "astro": "astro",
+    "docker:up": "docker compose up --build -d",
+    "docker:dev": "docker compose --profile dev up --build dev",
+    "docker:down": "docker compose --profile dev down"
+  },
+  "dependencies": {
+    "@astrojs/sitemap": "^3.7.8",
+    "@fontsource-variable/epilogue": "^6.0.1",
+    "@fontsource-variable/open-sans": "^6.0.1",
+    "@tailwindcss/vite": "^4.3.5",
+    "astro": "^7.5.5",
+    "tailwindcss": "^4.3.5"
+  },
+  "devDependencies": {
+    "@astrojs/check": "^0.9.12",
+    "typescript": "^6.0.3"
+  }
+}

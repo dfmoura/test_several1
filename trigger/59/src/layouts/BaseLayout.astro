@@ -1,0 +1,105 @@
+---
+import { getImage } from 'astro:assets';
+import factory from '../assets/images/fabrica.jpg';
+import Footer from '../components/Footer.astro';
+import Header from '../components/Header.astro';
+import { company, yearsInMarket } from '../data/company';
+import { publicPath } from '../lib/paths';
+import '../styles/global.css';
+
+interface Props {
+  title: string;
+  description: string;
+  image?: string;
+  noindex?: boolean;
+}
+
+const { title, description, image, noindex = false } = Astro.props;
+const canonical = new URL(publicPath(Astro.url.pathname), Astro.site);
+const defaultOg = await getImage({ src: factory, width: 1200, format: 'jpg' });
+const ogImage = new URL(image ?? defaultOg.src, Astro.site);
+
+const years = yearsInMarket();
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'LocalBusiness',
+  name: company.name,
+  legalName: company.legalName,
+  taxID: company.cnpj,
+  foundingDate: company.foundedOn,
+  description: `Fábrica de etiquetas adesivas, rótulos e ribbons em Uberlândia/MG. Produção sob medida há ${years} anos.`,
+  telephone: company.phones.landline.tel,
+  email: company.email,
+  areaServed: 'Uberlândia e região, MG',
+  address: {
+    '@type': 'PostalAddress',
+    streetAddress: `${company.address.street}, ${company.address.district}`,
+    addressLocality: company.address.city,
+    addressRegion: company.address.region,
+    postalCode: company.address.postalCode,
+    addressCountry: 'BR',
+  },
+  openingHours: 'Mo-Fr 08:00-18:00',
+  url: canonical.href,
+};
+---
+
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <meta name="author" content={company.name} />
+    <meta name="theme-color" content="#004FC6" />
+    <link rel="canonical" href={canonical.href} />
+    <link rel="sitemap" href="/sitemap-index.xml" />
+    <link rel="icon" href="/favicon.ico" sizes="48x48" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/favicon-32x32.png" type="image/png" sizes="32x32" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/site.webmanifest" />
+    {noindex && <meta name="robots" content="noindex, follow" />}
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="pt_BR" />
+    <meta property="og:url" content={canonical.href} />
+    <meta property="og:image" content={ogImage.href} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />
+  </head>
+  <body class="flex min-h-screen flex-col bg-background text-foreground antialiased">
+    <a
+      href="#conteudo"
+      class="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-[60] focus:rounded-md focus:bg-white focus:px-4 focus:py-2"
+    >
+      Ir para o conteúdo
+    </a>
+    <Header />
+    <main id="conteudo" class="flex-1">
+      <slot />
+    </main>
+    <Footer />
+    <script>
+      import { currentYear, yearsSince } from '../lib/calendar';
+      import { company } from '../data/company';
+
+      const years = String(yearsSince(company.foundedOn));
+      document.querySelectorAll('[data-years-in-market]').forEach((node) => {
+        node.textContent = years;
+      });
+      document.querySelectorAll<HTMLElement>('[data-years-count]').forEach((node) => {
+        node.dataset.count = years;
+        node.textContent = years;
+      });
+
+      const year = String(currentYear());
+      document.querySelectorAll('[data-current-year]').forEach((node) => {
+        node.textContent = year;
+      });
+    </script>
+  </body>
+</html>

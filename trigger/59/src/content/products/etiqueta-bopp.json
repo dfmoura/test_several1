@@ -1,0 +1,48 @@
+{
+  "slug": "etiqueta-bopp",
+  "group": "Etiquetas",
+  "seoTitle": "Etiqueta BOPP | Reta Etiquetas",
+  "seoDescription": "Etiqueta adesiva BOPP resistente a água e umidade, ideal para congelados e ambientes úmidos. Frontal fosco, perolado ou transparente.",
+  "eyebrow": "Etiquetas",
+  "title": "Etiqueta BOPP",
+  "lead": "Filme de polipropileno que combina baixo custo com alta resistência à água. A melhor escolha para produtos que enfrentam umidade e refrigeração.",
+  "image": "etiqueta-bopp.png",
+  "sections": [
+    {
+      "heading": "Por que escolher o BOPP",
+      "bullets": [
+        "Resistente à água: não absorve umidade nem muda de aparência",
+        "Estável em baixas temperaturas, ideal para congelados",
+        "Boa impressão: superfície regular, alta definição",
+        "Adesivo permanente com forte aderência"
+      ]
+    },
+    {
+      "heading": "Aplicações comuns",
+      "body": "Embalagens de alimentos, produtos de beleza, químicos, maquinário e uso interno permanente."
+    },
+    {
+      "heading": "Bom saber",
+      "body": "O BOPP tem baixa resistência a raios UV, por isso indicamos uso interno. Para durabilidade máxima em condições severas, combine com Ribbon Resina."
+    }
+  ],
+  "specs": [
+    {
+      "label": "Frontais",
+      "value": "Fosco, Perolado, Transparente"
+    },
+    {
+      "label": "Mínimo",
+      "value": "250 etiquetas por rolo"
+    },
+    {
+      "label": "Impressoras",
+      "value": "Argox, Zebra, Datamax, Elgin, Brother"
+    }
+  ],
+  "related": [
+    "etiqueta-congelados",
+    "etiquetas-adesivas",
+    "ribbon-resina"
+  ]
+}

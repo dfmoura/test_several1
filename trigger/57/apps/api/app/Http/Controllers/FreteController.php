@@ -26,6 +26,8 @@ class FreteController extends Controller
     {
         $data = $request->validate([
             'parceiro_id' => ['required', 'integer', 'exists:parceiros,id'],
+            'endereco_entrega_id' => ['nullable', 'integer', 'min:1'],
+            'venda_id' => ['nullable', 'integer', 'min:1'],
             'n_rolos' => ['nullable', 'integer', 'min:1'],
             'volume_ids' => ['sometimes', 'array'],
             'volume_ids.*' => ['integer', 'min:1'],
@@ -38,6 +40,24 @@ class FreteController extends Controller
         ]);
 
         return response()->json($this->cotacao->cotar($data));
+    }
+
+    /**
+     * Estimativa de frete sem cliente e sem venda. Não persiste.
+     */
+    public function simular(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'destino_cep' => ['required', 'string', 'max:9'],
+            'n_rolos' => ['required', 'integer', 'min:1'],
+            'insurance_value' => ['nullable', 'numeric', 'min:0'],
+            'rolo_altura_cm' => ['nullable', 'numeric', 'min:1', 'max:200'],
+            'rolo_largura_cm' => ['nullable', 'numeric', 'min:1', 'max:200'],
+            'rolo_comprimento_cm' => ['nullable', 'numeric', 'min:1', 'max:200'],
+            'rolo_peso_kg' => ['nullable', 'numeric', 'min:0.1', 'max:100'],
+        ]);
+
+        return response()->json($this->cotacao->simular($data));
     }
 
     /**

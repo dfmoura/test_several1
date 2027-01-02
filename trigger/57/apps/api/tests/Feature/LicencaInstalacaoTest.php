@@ -134,6 +134,42 @@ class LicencaInstalacaoTest extends TestCase
         $this->spaPost('/api/v1/plataforma/licenca/faturas', ['incluir_verbas' => false])
             ->assertStatus(422);
 
+        $this->spaPost('/api/v1/plataforma/licenca/verbas', [
+            'descricao' => 'Hospedagem VM',
+            'valor' => 81,
+            'categoria' => 'NUVEM',
+        ])->assertCreated();
+
+        $codigo = $fatura->codigo;
+        $vencimento = $fatura->vencimento?->toDateString();
+        $pixAntes = (string) $fatura->pix_copia_cola;
+        $totalAntes = (float) $fatura->total;
+
+        $this->spaPost("/api/v1/plataforma/licenca/faturas/{$fatura->id}/recompor")
+            ->assertOk()
+            ->assertJsonPath('fatura.codigo', $codigo)
+            ->assertJsonPath('fatura.status', 'ABERTA')
+            ->assertJsonPath('fatura.vencimento', $vencimento);
+
+        $recomposta = $fatura->fresh(['itens']);
+        $this->assertNotNull($recomposta);
+        $this->assertSame($codigo, $recomposta->codigo);
+        $this->assertSame(1, LicencaFatura::query()->where('status', LicencaFatura::STATUS_ABERTA)->count());
+        $this->assertEqualsWithDelta($totalAntes + 81, (float) $recomposta->total, 0.001);
+        $this->assertTrue($recomposta->itens->contains(
+            fn ($i) => $i->tipo === 'VERBA' && str_contains((string) $i->descricao, 'Hospedagem VM')
+        ));
+        $this->assertTrue($recomposta->itens->contains(
+            fn ($i) => $i->tipo === 'VERBA' && str_contains((string) $i->descricao, '50 funcionalidades')
+        ));
+        $this->assertNotSame($pixAntes, (string) $recomposta->pix_copia_cola);
+        $this->assertFalse(
+            (bool) \App\Models\LicencaVerba::query()->where('descricao', 'like', '%Hospedagem VM%')->value('pendente')
+        );
+
+        $this->spaPost("/api/v1/plataforma/licenca/faturas/{$fatura->id}/recompor")
+            ->assertStatus(422);
+
         $this->novoNavegador();
         $this->loginOk($admin->email);
         $this->spaGet('/api/v1/plataforma/licenca')->assertStatus(403);

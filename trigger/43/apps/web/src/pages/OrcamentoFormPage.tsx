@@ -367,25 +367,70 @@ export function OrcamentoFormPage() {
         if (cancelled) return;
         const pre = res.data;
         setPreOrcamento(pre);
-        const qtd = pre.quantidade_rolos ? pre.quantidade_rolos * pre.etiq_por_rolo : 0;
-        const nota = [
-          `Pré-orçamento ${pre.codigo}`,
-          pre.uso_etiqueta ? `Uso: ${pre.uso_etiqueta}` : null,
-          pre.tamanho_texto ? `Tamanho informado: ${pre.tamanho_texto}` : null,
-          pre.quantidade_rolos ? `Quantidade: ${pre.quantidade_rolos} rolos` : null,
-        ]
-          .filter(Boolean)
-          .join(' · ');
-        setItens((prev) =>
-          prev.map((item, index) => ({
-            ...item,
-            observacao: item.observacao || nota,
-            faixas:
-              index === 0 && qtd > 0 && (item.faixas[0]?.quantidade ?? 0) === 0
-                ? item.faixas.map((faixa, i) => (i === 0 ? { ...faixa, quantidade: qtd } : faixa))
-                : item.faixas,
-          })),
-        );
+        const etiquetas = pre.itens && pre.itens.length > 0 ? pre.itens : [];
+        const origem = etiquetas.length > 0 ? etiquetas : [null];
+        setRotulos(origem.map(() => null));
+        setItens((prev) => {
+          const base = prev[0] ?? defaultOrcForm(catalog);
+          return origem.map((etiqueta, index) => {
+            const atual = index === 0 ? base : blankOrcFormItem(base, catalog);
+            const modelos = etiqueta?.modelos ?? [];
+            const quantidades = modelos.map((modelo) => modelo.quantidade_etiquetas ?? 0);
+            const total = etiqueta?.quantidade_etiquetas ?? (index === 0 ? pre.quantidade_etiquetas ?? 0 : 0);
+            const nota = [
+              `Pré-orçamento ${pre.codigo}`,
+              etiqueta?.uso_etiqueta || pre.uso_etiqueta ? `Uso: ${etiqueta?.uso_etiqueta || pre.uso_etiqueta}` : null,
+              etiqueta?.tamanho_texto || pre.tamanho_texto
+                ? `Tamanho informado: ${etiqueta?.tamanho_texto || pre.tamanho_texto}`
+                : null,
+              (etiqueta?.material || pre.material)
+                ? `Material: ${(etiqueta?.material || pre.material) === 'plastico' ? 'plástico' : 'papel'}`
+                : null,
+              (etiqueta?.cores || pre.cores) ? `Cores: ${etiqueta?.cores || pre.cores}` : null,
+              etiqueta?.acabamento === true || pre.acabamento === true
+                ? `Acabamento: ${etiqueta?.acabamento_texto || pre.acabamento_texto || 'sim'}`
+                : etiqueta?.acabamento === false || pre.acabamento === false
+                  ? 'Acabamento: não'
+                  : null,
+              etiqueta?.quantidade_rotulo || pre.quantidade_rotulo
+                ? `Quantidade: ${etiqueta?.quantidade_rotulo || pre.quantidade_rotulo}`
+                : null,
+              ...modelos.map((modelo) =>
+                modelo.quantidade_rotulo ? `${modelo.nome}: ${modelo.quantidade_rotulo}` : null,
+              ),
+            ]
+              .filter(Boolean)
+              .join(' · ');
+            const nModelos = Math.max(1, modelos.length);
+            const composicao = syncModelosComposicao(
+              modelos.map((modelo, ordem) => ({
+                ordem: ordem + 1,
+                nome: modelo.nome,
+                percentual: 0,
+                valor_arte: 0,
+              })),
+              nModelos,
+            );
+            const faixas =
+              total > 0
+                ? atual.faixas.map((faixa, i) => (i === 0 ? { ...faixa, quantidade: total } : faixa))
+                : atual.faixas;
+            const matriz =
+              quantidades.length > 0 && quantidades.every((qtd) => qtd > 0)
+                ? [quantidades]
+                : syncModelosComposicaoQuantidades(atual.modelos_composicao_quantidades, faixas, nModelos);
+
+            return {
+              ...atual,
+              medida: etiqueta?.tamanho_texto || (index === 0 ? pre.tamanho_texto || atual.medida : atual.medida),
+              observacao: atual.observacao || nota,
+              modelos: nModelos,
+              modelos_composicao: composicao,
+              faixas,
+              modelos_composicao_quantidades: matriz,
+            };
+          });
+        });
         if (pre.parceiro?.id) {
           const par = await api.get<{ data: Parceiro }>(`/parceiros/${pre.parceiro.id}`);
           if (!cancelled) aplicarParceiro(par.data);
@@ -1182,7 +1227,15 @@ export function OrcamentoFormPage() {
         <p className="orc-copia-aviso">
           Montando a partir do pré-orçamento {preOrcamento.codigo}
           {preOrcamento.tamanho_texto ? ` · ${preOrcamento.tamanho_texto}` : ''}
-          {preOrcamento.quantidade_rolos ? ` · ${preOrcamento.quantidade_rolos} rolos` : ''}.
+          {preOrcamento.material ? ` · ${preOrcamento.material === 'plastico' ? 'plástico' : 'papel'}` : ''}
+          {preOrcamento.cores ? ` · ${preOrcamento.cores} ${preOrcamento.cores === 1 ? 'cor' : 'cores'}` : ''}
+          {preOrcamento.acabamento === true
+            ? ` · acabamento: ${preOrcamento.acabamento_texto || 'sim'}`
+            : preOrcamento.acabamento === false
+              ? ' · sem acabamento'
+              : ''}
+          {(preOrcamento.itens?.length ?? 0) > 1 ? ` · ${preOrcamento.itens?.length} etiquetas` : ''}
+          {preOrcamento.quantidade_rotulo ? ` · ${preOrcamento.quantidade_rotulo}` : ''}.
           Complete faca, papel e acabamento antes de calcular.
           {!preOrcamento.parceiro ? ' O cadastro deste cliente ainda precisa ser conferido.' : ''}
         </p>

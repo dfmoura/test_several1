@@ -1,7 +1,12 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { CadastroTabs } from '../components/CadastroTabs'
+import { useConfirmacao } from '../components/Confirmacao'
 import { PageHeader } from '../components/PageHeader'
+import { StatusIcone } from '../components/StatusIcone'
+import { VincularExtratoAoTitulo, VincularTituloAoExtrato } from '../components/VinculoExtrato'
+import type { MovResumo } from '../lib/extrato'
 import { api, can, type User } from '../lib/api'
+import { hojeIso, situacaoTitulo, tomTitulo } from '../lib/status'
 
 type Titulo = {
   id: number
@@ -16,6 +21,7 @@ type Titulo = {
   natureza?: string | null
   faturamento?: string | null
   baixa_origem?: string | null
+  extrato?: MovResumo[]
 }
 
 type Natureza = { id: number; codigo: string; nome: string; grupo: string; ativo?: boolean; sistema?: boolean }
@@ -52,12 +58,13 @@ type Mov = {
   titulos?: number[]
   vinculos?: Vinculo[]
   sugestoes?: Sugestao[]
+  venda_reservada?: string | null
 }
 type VisaoConferir = 'dia' | 'conciliado' | 'gerencial'
 type ConcSortKey = 'data' | 'descricao' | 'conta' | 'valor' | 'natureza' | 'vinculo'
 type TituloSortKey = 'codigo' | 'parceiro' | 'natureza' | 'origem' | 'vencimento' | 'valor' | 'status'
 type NfePend = { id: number; codigo: string; numero?: string | null; emitente_nome?: string | null; valor_total: string }
-type Sugestao = { titulo_id: number; codigo: string; parceiro?: string | null; valor: string; status?: string; motivo: string }
+type Sugestao = { titulo_id: number; codigo: string; parceiro?: string | null; valor: string; status?: string; motivo: string; movimento_ids?: number[] | null }
 type Resultado = {
   receitas: string
   despesas: string
@@ -82,6 +89,20 @@ function reais(valor: string | number) {
   return Number(valor).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 }
 
+/** Soma em centavos os saldos já formatados com 2 casas, para o total bater com cada linha. */
+function somaSaldos(valores: string[]): string {
+  let cents = 0
+  for (const v of valores) {
+    const m = /^(-?)(\d+)(?:\.(\d{1,2}))?$/.exec(v.trim())
+    if (!m) continue
+    const n = Number(m[2]) * 100 + Number((m[3] ?? '').padEnd(2, '0'))
+    cents += m[1] === '-' ? -n : n
+  }
+  const sign = cents < 0 ? '-' : ''
+  const abs = Math.abs(cents)
+  return `${sign}${Math.floor(abs / 100)}.${String(abs % 100).padStart(2, '0')}`
+}
+
 function dataBr(iso: string) {
   const [ano, mes, dia] = iso.slice(0, 10).split('-')
   return dia && mes && ano ? `${dia}/${mes}/${ano}` : iso
@@ -94,25 +115,13 @@ function situacaoMov(status: string) {
   return status
 }
 
-function hojeIso() {
-  const d = new Date()
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+function situacaoTituloLista(status: string, vencimento?: string | null) {
+  if (status === 'ABERTO' && vencimento && vencimento.slice(0, 10) < hojeIso()) return 'Vencido'
+  return situacaoTitulo(status)
 }
 
-function situacaoTitulo(status: string) {
-  if (status === 'ABERTO') return 'Em aberto'
-  if (status === 'BAIXADO') return 'Baixado'
-  if (status === 'QUITADO') return 'Quitado'
-  if (status === 'CANCELADO') return 'Cancelado'
-  if (status === 'ESTORNADO') return 'Estornado'
-  return status
-}
-
-function tomTitulo(status: string, vencimento?: string | null): 'ok' | 'warn' | 'danger' | 'muted' {
-  if (status === 'BAIXADO' || status === 'QUITADO') return 'ok'
-  if (status === 'ABERTO' && vencimento && vencimento.slice(0, 10) < hojeIso()) return 'danger'
-  if (status === 'ABERTO') return 'warn'
-  return 'muted'
+function tituloVencido(status: string, vencimento?: string | null) {
+  return status === 'ABERTO' && Boolean(vencimento && vencimento.slice(0, 10) < hojeIso())
 }
 
 function tomSituacao(status: string): 'ok' | 'warn' | 'muted' {
@@ -133,6 +142,7 @@ function vinculoTexto(m: Mov) {
     .map((v) => [v.codigo, v.parceiro].filter(Boolean).join(' · '))
     .filter(Boolean)
   if (ligados.length > 0) return ligados.join(', ')
+  if (m.venda_reservada) return `Reservado para ${m.venda_reservada}`
   if (m.status === 'PENDENTE' && (m.sugestoes?.length ?? 0) > 0) {
     const s = m.sugestoes![0]
     return `Sugestão: ${s.parceiro || s.codigo}`
@@ -236,6 +246,17 @@ function IconConfirmar() {
   return (
     <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden>
       <path fill="currentColor" d="M9.2 16.2 5.5 12.5l-1.4 1.4 5.1 5.1 10.7-10.7-1.4-1.4z" />
+    </svg>
+  )
+}
+
+function IconVincular() {
+  return (
+    <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden>
+      <path
+        fill="currentColor"
+        d="M3.9 12a3.1 3.1 0 0 1 3.1-3.1h4V7H7a5 5 0 0 0 0 10h4v-1.9H7A3.1 3.1 0 0 1 3.9 12zM8 13h8v-2H8v2zm9-6h-4v1.9h4a3.1 3.1 0 0 1 0 6.2h-4V17h4a5 5 0 0 0 0-10z"
+      />
     </svg>
   )
 }
@@ -344,50 +365,6 @@ function IconProxima() {
     <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden>
       <path fill="currentColor" d="M8.6 5.4 10 4l8 8-8 8-1.4-1.4L15.2 12z" />
     </svg>
-  )
-}
-
-function IconStatus({ kind }: { kind: string }) {
-  if (kind === 'ok') {
-    return (
-      <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden>
-        <path fill="currentColor" d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm-1.1 14.2-3.6-3.6 1.4-1.4 2.2 2.2 5-5 1.4 1.4-6.4 6.4z" />
-      </svg>
-    )
-  }
-  if (kind === 'warn') {
-    return (
-      <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden>
-        <path fill="currentColor" d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm1 11H7v-2h4V6h2v7z" />
-      </svg>
-    )
-  }
-  if (kind === 'danger') {
-    return (
-      <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden>
-        <path fill="currentColor" d="M12 2 2 21h20L12 2zm1 14h-2v2h2v-2zm0-7h-2v5h2V9z" />
-      </svg>
-    )
-  }
-  if (kind === 'info') {
-    return (
-      <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden>
-        <path fill="currentColor" d="M7 7h7l-2-2 1.4-1.4L18.8 8 13.4 13.4 12 12l2-2H7V7zm10 10H10l2 2-1.4 1.4L5.2 16l5.4-5.4L12 12l-2 2h7v3z" />
-      </svg>
-    )
-  }
-  return (
-    <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden>
-      <path fill="currentColor" d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm4 11H8v-2h8v2z" />
-    </svg>
-  )
-}
-
-function StatusIcone({ label, tone }: { label: string; tone: 'ok' | 'warn' | 'danger' | 'muted' | 'info' }) {
-  return (
-    <span className={`fin-status-ico is-${tone}`} title={label} aria-label={label} role="img">
-      <IconStatus kind={tone} />
-    </span>
   )
 }
 
@@ -593,6 +570,7 @@ function FragmentDia({
   onNatureza,
   onSugestao,
   onConfirmar,
+  onVincular,
   onClassificar,
   onIgnorar,
   onDesfazer,
@@ -605,7 +583,8 @@ function FragmentDia({
   sugestaoMov: Record<number, string>
   onNatureza: (id: number, valor: string) => void
   onSugestao: (id: number, valor: string) => void
-  onConfirmar: (movId: number, tituloId: number) => void
+  onConfirmar: (movId: number, sugestao: Sugestao) => void
+  onVincular: (mov: Mov) => void
   onClassificar: (movId: number) => void
   onIgnorar: (movId: number) => void
   onDesfazer: (movId: number) => void
@@ -646,7 +625,9 @@ function FragmentDia({
               {vinculoTexto(m)}
             </td>
             <td className="nf-col-acoes">
-              {escreve && m.status === 'PENDENTE' ? (
+              {escreve && m.status === 'PENDENTE' && m.venda_reservada ? (
+                <StatusIcone label={`Reservado para ${m.venda_reservada}. Será vinculado ao faturar.`} tone="info" />
+              ) : escreve && m.status === 'PENDENTE' ? (
                 <div className="fin-conf-acoes">
                   {sugestoes.length > 1 ? (
                     <select
@@ -668,14 +649,17 @@ function FragmentDia({
                   ) : null}
                   {sugestao ? (
                     <AcaoIcone
-                      label={`Confirmar ${sugestao.parceiro || sugestao.codigo} · ${sugestao.codigo} · ${reais(sugestao.valor)}${sugestao.status === 'BAIXADO' ? ' · já baixado' : ''}`}
+                      label={`Confirmar ${sugestao.parceiro || sugestao.codigo} · ${sugestao.codigo} · ${reais(sugestao.valor)}${sugestao.status === 'BAIXADO' ? ' · já baixado' : ''} (${sugestao.motivo})`}
                       tone="primary"
                       disabled={busy || !escolhida}
-                      onClick={() => onConfirmar(m.id, escolhida)}
+                      onClick={() => onConfirmar(m.id, sugestao)}
                     >
                       <IconConfirmar />
                     </AcaoIcone>
                   ) : null}
+                  <AcaoIcone label="Vincular título" disabled={busy} onClick={() => onVincular(m)}>
+                    <IconVincular />
+                  </AcaoIcone>
                   <NaturezaSelect
                     className="fin-conf-tipo"
                     ariaLabel="Tipo deste lançamento"
@@ -722,6 +706,7 @@ function FragmentDia({
 }
 
 export function FinanceiroPage({ user }: { user?: User | null }) {
+  const pedirConfirmacao = useConfirmacao()
   const escreve = can(user, 'financeiro.escrever')
   const [tab, setTab] = useState('Receber')
   const [titulos, setTitulos] = useState<Titulo[]>([])
@@ -734,6 +719,8 @@ export function FinanceiroPage({ user }: { user?: User | null }) {
   const [resultado, setResultado] = useState<Resultado | null>(null)
   const [naturezaMov, setNaturezaMov] = useState<Record<number, string>>({})
   const [sugestaoMov, setSugestaoMov] = useState<Record<number, string>>({})
+  const [movVinculo, setMovVinculo] = useState<Mov | null>(null)
+  const [tituloVinculo, setTituloVinculo] = useState<Titulo | null>(null)
   const [ajuda, setAjuda] = useState<string | null>(null)
   const [filtroTituloStatus, setFiltroTituloStatus] = useState('')
   const [filtroTituloBusca, setFiltroTituloBusca] = useState('')
@@ -806,16 +793,15 @@ export function FinanceiroPage({ user }: { user?: User | null }) {
     if (!lista.some((n) => String(n.id) === naturezaId)) setNaturezaId(String(lista[0].id))
   }, [tipoAvulso, naturezas, naturezaId])
 
-  async function baixar(id: number) {
-    setBusy(true)
+  async function concluirVinculo(mensagem: string) {
+    setMovVinculo(null)
+    setTituloVinculo(null)
     setError(null)
+    setMsg(mensagem)
     try {
-      await api(`/api/v1/financeiro/titulos/${id}/baixar`, { method: 'POST', body: '{}' })
       await refresh()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Falha ao baixar')
-    } finally {
-      setBusy(false)
+      setError(err instanceof Error ? err.message : 'Falha ao atualizar')
     }
   }
 
@@ -885,6 +871,15 @@ export function FinanceiroPage({ user }: { user?: User | null }) {
 
   async function alternarNatureza(n: Natureza) {
     if (n.sistema) return
+    const desativar = n.ativo !== false
+    const ok = await pedirConfirmacao({
+      titulo: desativar ? 'Desativar natureza' : 'Reativar natureza',
+      mensagem: desativar
+        ? `Desativar ${n.codigo} · ${n.nome}? Ela sai dos selects novos. O histórico permanece.`
+        : `Reativar ${n.codigo} · ${n.nome}? Ela volta a aparecer nos selects.`,
+      tom: desativar ? 'danger' : 'primary',
+    })
+    if (!ok) return
     setBusy(true)
     setError(null)
     try {
@@ -902,6 +897,12 @@ export function FinanceiroPage({ user }: { user?: User | null }) {
   }
 
   async function pagarNfe(id: number) {
+    const nfe = nfes.find((d) => d.id === id)
+    const ok = await pedirConfirmacao({
+      titulo: 'Gerar a pagar',
+      mensagem: `Gerar contas a pagar de ${nfe?.codigo || 'esta NF-e'}${nfe?.valor_total ? ` · ${reais(nfe.valor_total)}` : ''}?`,
+    })
+    if (!ok) return
     setBusy(true)
     setError(null)
     try {
@@ -973,23 +974,43 @@ export function FinanceiroPage({ user }: { user?: User | null }) {
     }
   }
 
-  async function conciliar(movId: number, tituloId?: number) {
+  async function conciliar(movId: number, sugestao?: Sugestao) {
     const natureza = Number(naturezaMov[movId] || 0)
+    const tituloId = sugestao?.titulo_id
+    const grupo = sugestao?.movimento_ids ?? []
     if (!tituloId && !natureza) {
       setError('Escolha o tipo deste lançamento antes de classificar.')
       return
     }
+    const naturezaNome = naturezas.find((n) => n.id === natureza)?.nome
+    const receitaSemTitulo = !tituloId && naturezas.find((n) => n.id === natureza)?.codigo === 'REC-VENDA'
+    const ok = await pedirConfirmacao({
+      titulo: tituloId ? 'Confirmar vínculo' : 'Classificar lançamento',
+      mensagem: tituloId
+        ? `${grupo.length > 1 ? `Vincular ${grupo.length} lançamentos deste dia` : 'Confirmar este lançamento'} a ${sugestao?.codigo || 'a conta'} (${reais(sugestao?.valor || 0)})? Se a conta ainda estiver em aberto, ela é baixada.`
+        : receitaSemTitulo
+          ? 'Classificar como receita de venda sem título? Se este recebimento for virar NF-e, prefira “Vincular título” ou “Criar venda”.'
+          : `Classificar este lançamento${naturezaNome ? ` como ${naturezaNome}` : ''}? Ele sai da conferência.`,
+    })
+    if (!ok) return
     setBusy(true)
     setError(null)
     try {
       // Tipo escolhido no seletor tem prioridade; sem escolha, o backend herda do título.
-      await api(`/api/v1/financeiro/movimentos/${movId}/conciliar`, {
-        method: 'POST',
-        body: JSON.stringify({
-          titulo_ids: tituloId ? [tituloId] : [],
-          natureza_id: natureza > 0 ? natureza : null,
-        }),
-      })
+      if (tituloId && grupo.length > 1) {
+        await api(`/api/v1/financeiro/titulos/${tituloId}/vincular`, {
+          method: 'POST',
+          body: JSON.stringify({ movimento_ids: grupo, natureza_id: natureza > 0 ? natureza : null }),
+        })
+      } else {
+        await api(`/api/v1/financeiro/movimentos/${movId}/conciliar`, {
+          method: 'POST',
+          body: JSON.stringify({
+            titulo_ids: tituloId ? [tituloId] : [],
+            natureza_id: natureza > 0 ? natureza : null,
+          }),
+        })
+      }
       setMsg(tituloId ? 'Lançamento conferido com a conta.' : 'Lançamento classificado.')
       setNaturezaMov((prev) => {
         const next = { ...prev }
@@ -1005,9 +1026,12 @@ export function FinanceiroPage({ user }: { user?: User | null }) {
   }
 
   async function desfazerMov(id: number) {
-    if (!window.confirm('Reverter este lançamento? Ele volta para conferência. Se a baixa foi feita neste vínculo, a conta retorna para em aberto.')) {
-      return
-    }
+    const ok = await pedirConfirmacao({
+      titulo: 'Reverter lançamento',
+      mensagem: 'Reverter este lançamento? Ele volta para conferência. Se a baixa foi feita neste vínculo, a conta retorna para em aberto.',
+      tom: 'danger',
+    })
+    if (!ok) return
     setBusy(true)
     setError(null)
     try {
@@ -1022,6 +1046,12 @@ export function FinanceiroPage({ user }: { user?: User | null }) {
   }
 
   async function ignorarMov(id: number) {
+    const ok = await pedirConfirmacao({
+      titulo: 'Ignorar lançamento',
+      mensagem: 'Ignorar este lançamento? Ele não entra no resultado.',
+      tom: 'danger',
+    })
+    if (!ok) return
     setBusy(true)
     setError(null)
     try {
@@ -1055,7 +1085,9 @@ export function FinanceiroPage({ user }: { user?: User | null }) {
   const titulosFiltrados = useMemo(() => {
     const busca = filtroTituloBusca.trim().toLocaleLowerCase('pt-BR')
     const rows = titulosDaAba.filter((t) => {
-      if (filtroTituloStatus && t.status !== filtroTituloStatus) return false
+      if (filtroTituloStatus === 'SEM_EXTRATO') {
+        if (t.status !== 'BAIXADO' || (t.extrato?.length ?? 0) > 0) return false
+      } else if (filtroTituloStatus && t.status !== filtroTituloStatus) return false
       const venc = (t.vencimento || '').slice(0, 10)
       if (filtroTituloDe && venc && venc < filtroTituloDe) return false
       if (filtroTituloAte && venc && venc > filtroTituloAte) return false
@@ -1256,7 +1288,7 @@ export function FinanceiroPage({ user }: { user?: User | null }) {
   }
 
   return (
-    <div className="page fin-page">
+    <div className="page fin-page desk-page">
       <PageHeader
         title="Financeiro"
         description={`Receber em aberto ${reais(resumo.receber_aberto)} · Pagar em aberto ${reais(resumo.pagar_aberto)}`}
@@ -1361,7 +1393,7 @@ export function FinanceiroPage({ user }: { user?: User | null }) {
             </section>
           ) : null}
 
-          <section className="panel fin-bloco nf-lista-panel">
+          <section className="panel fin-bloco nf-lista-panel desk-lista">
             <div className="fin-conferir-head">
               <h2>{tab === 'Pagar' ? 'Contas a pagar' : 'Contas a receber'}</h2>
               <HintAjuda
@@ -1370,7 +1402,7 @@ export function FinanceiroPage({ user }: { user?: User | null }) {
                 titulo={tab === 'Pagar' ? 'Contas a pagar' : 'Contas a receber'}
                 onToggle={() => setAjuda((v) => (v === 'titulos' ? null : 'titulos'))}
               >
-                <span className="muted">O relógio marca conta em aberto. O alerta marca conta vencida. O visto marca conta baixada. Use o ícone de confirmação para baixar uma conta em aberto.</span>
+                <span className="muted">O relógio marca conta em aberto. O alerta marca conta vencida. O visto marca conta baixada. Use o ícone de confirmação para baixar uma conta em aberto pelo extrato. Contas baixadas sem extrato podem ser vinculadas depois pelo ícone de vínculo.</span>
               </HintAjuda>
             </div>
             <div className="fin-filtros">
@@ -1380,6 +1412,7 @@ export function FinanceiroPage({ user }: { user?: User | null }) {
                   <option value="">Todas</option>
                   <option value="ABERTO">Em aberto</option>
                   <option value="BAIXADO">Baixado</option>
+                  <option value="SEM_EXTRATO">Baixado sem extrato</option>
                   <option value="CANCELADO">Cancelado</option>
                 </select>
               </label>
@@ -1450,7 +1483,7 @@ export function FinanceiroPage({ user }: { user?: User | null }) {
                     ).map(([key, label]) => (
                       <th
                         key={key}
-                        className={key === 'valor' ? 'num' : undefined}
+                        className={key === 'valor' ? 'num' : key === 'status' ? 'fin-col-situacao' : undefined}
                         aria-sort={tituloSort.key === key ? (tituloSort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}
                       >
                         <button type="button" className="nf-th-btn" onClick={() => alternarTituloSort(key)}>
@@ -1484,20 +1517,40 @@ export function FinanceiroPage({ user }: { user?: User | null }) {
                         </td>
                         <td className="nf-cell-data">{t.vencimento ? dataBr(t.vencimento) : '—'}</td>
                         <td className="num">{reais(t.valor)}</td>
-                        <td>
-                          <StatusIcone
-                            label={
-                              t.status === 'ABERTO' && t.vencimento && t.vencimento.slice(0, 10) < hojeIso()
-                                ? 'Em aberto e vencido'
-                                : situacaoTitulo(t.status)
-                            }
-                            tone={tomTitulo(t.status, t.vencimento)}
-                          />
+                        <td className="fin-col-situacao">
+                          <span className="fin-situacao">
+                            <StatusIcone
+                              label={
+                                tituloVencido(t.status, t.vencimento)
+                                  ? 'Em aberto e vencido'
+                                  : situacaoTitulo(t.status)
+                              }
+                              tone={tomTitulo(t.status, t.vencimento)}
+                            />
+                            <span className="fin-situacao-texto">{situacaoTituloLista(t.status, t.vencimento)}</span>
+                            {t.status === 'BAIXADO' ? (
+                              (t.extrato?.length ?? 0) > 0 ? (
+                                <span
+                                  className="vinc-selo"
+                                  title={t.extrato!.map((m) => `${dataBr(m.data)} · ${m.conta || 'Banco'} · ${m.descricao || ''} · ${reais(m.valor)}`).join('\n')}
+                                >
+                                  Extrato {dataBr(t.extrato![0].data)}
+                                  {t.extrato!.length > 1 ? ` +${t.extrato!.length - 1}` : ''}
+                                </span>
+                              ) : (
+                                <span className="vinc-selo is-falta">Sem extrato</span>
+                              )
+                            ) : null}
+                          </span>
                         </td>
                         <td className="nf-col-acoes">
                           {escreve && t.status === 'ABERTO' ? (
-                            <AcaoIcone label="Baixar" tone="primary" disabled={busy} onClick={() => void baixar(t.id)}>
+                            <AcaoIcone label="Baixar" tone="primary" disabled={busy} onClick={() => setTituloVinculo(t)}>
                               <IconBaixar />
+                            </AcaoIcone>
+                          ) : escreve && t.status === 'BAIXADO' && (t.extrato?.length ?? 0) === 0 ? (
+                            <AcaoIcone label="Vincular ao extrato" disabled={busy} onClick={() => setTituloVinculo(t)}>
+                              <IconVincular />
                             </AcaoIcone>
                           ) : (
                             <StatusIcone label={situacaoTitulo(t.status)} tone={tomTitulo(t.status, t.vencimento)} />
@@ -1523,7 +1576,7 @@ export function FinanceiroPage({ user }: { user?: User | null }) {
       )}
 
       {tab === 'Bancos' && (
-        <section className="panel fin-bloco">
+        <section className="panel fin-bloco desk-lista">
           <div className="fin-conferir-head">
             <h2>Bancos</h2>
             <HintAjuda
@@ -1595,6 +1648,14 @@ export function FinanceiroPage({ user }: { user?: User | null }) {
                   ))
                 )}
               </tbody>
+              {contas.length > 0 ? (
+                <tfoot>
+                  <tr className="fin-bancos-total">
+                    <td colSpan={3}>Total</td>
+                    <td className="num">{reais(somaSaldos(contas.map((c) => c.saldo)))}</td>
+                  </tr>
+                </tfoot>
+              ) : null}
             </table>
           </div>
           {escreve ? (
@@ -1637,7 +1698,7 @@ export function FinanceiroPage({ user }: { user?: User | null }) {
       )}
 
       {tab === 'Conferir extrato' && (
-        <section className="panel fin-conferir">
+        <section className="panel fin-conferir desk-lista">
           <div className="fin-conferir-head">
             <h2>Conferir extrato</h2>
             <HintAjuda
@@ -1650,7 +1711,8 @@ export function FinanceiroPage({ user }: { user?: User | null }) {
                 <li>Em Bancos, puxe o extrato do Inter ou importe o arquivo OFX.</li>
                 <li>Cada linha do banco aparece aqui.</li>
                 <li>Se o sistema achar a conta certa, clique em Confirmar. Se a conta ainda estiver em aberto, ela é baixada.</li>
-                <li>Se não houver conta, escolha o tipo do lançamento e clique em Classificar.</li>
+                <li>Se a sugestão não aparecer, use Vincular título para procurar a conta. Por ali também dá para somar pagamentos em partes ou criar uma venda a partir do recebimento.</li>
+                <li>Se não houver conta e não haverá nota, escolha o tipo do lançamento e clique em Classificar.</li>
                 <li>Se a linha não deve entrar no financeiro, clique em Ignorar.</li>
                 <li>Se um vínculo ou uma classificação ficou errado, use Reverter. A linha volta para conferência.</li>
               </ol>
@@ -1789,7 +1851,8 @@ export function FinanceiroPage({ user }: { user?: User | null }) {
                           sugestaoMov={sugestaoMov}
                           onNatureza={(id, valor) => setNaturezaMov((prev) => ({ ...prev, [id]: valor }))}
                           onSugestao={(id, valor) => setSugestaoMov((prev) => ({ ...prev, [id]: valor }))}
-                          onConfirmar={(movId, tituloId) => void conciliar(movId, tituloId)}
+                          onConfirmar={(movId, sugestao) => void conciliar(movId, sugestao)}
+                          onVincular={setMovVinculo}
                           onClassificar={(movId) => void conciliar(movId)}
                           onIgnorar={(movId) => void ignorarMov(movId)}
                           onDesfazer={(movId) => void desfazerMov(movId)}
@@ -1992,7 +2055,7 @@ export function FinanceiroPage({ user }: { user?: User | null }) {
       )}
 
       {tab === 'Resultado' && (
-        <section className="panel fin-bloco">
+        <section className="panel fin-bloco desk-lista desk-ficha">
           <div className="fin-conferir-head">
             <h2>Resultado</h2>
             <HintAjuda
@@ -2001,7 +2064,7 @@ export function FinanceiroPage({ user }: { user?: User | null }) {
               titulo="Resultado"
               onToggle={() => setAjuda((v) => (v === 'resultado' ? null : 'resultado'))}
             >
-              <span className="muted">Leitura dedutiva: receitas, depois despesas, depois o resultado. O Tipo vem do extrato quando houver vínculo; senão, da conta baixada. Transferências não entram no resultado.</span>
+              <span className="muted">Leitura dedutiva: receitas, depois despesas, depois o resultado. O Tipo e a data vêm do extrato quando houver vínculo; senão, da conta baixada. Transferências não entram no resultado.</span>
             </HintAjuda>
           </div>
           <div className="fin-filtros fin-form-linha">
@@ -2102,7 +2165,7 @@ export function FinanceiroPage({ user }: { user?: User | null }) {
       )}
 
       {tab === 'Naturezas' && (
-        <section className="panel fin-bloco">
+        <section className="panel fin-bloco desk-lista">
           <div className="fin-conferir-head">
             <h2>Naturezas</h2>
             <HintAjuda
@@ -2182,6 +2245,22 @@ export function FinanceiroPage({ user }: { user?: User | null }) {
           </div>
         </section>
       )}
+      {movVinculo ? (
+        <VincularExtratoAoTitulo
+          mov={{ ...movVinculo, entrada: Number(movVinculo.valor) > 0 }}
+          naturezaId={Number(naturezaMov[movVinculo.id] || 0) || null}
+          podeVender={can(user, 'vendas.escrever')}
+          onFechar={() => setMovVinculo(null)}
+          onConcluir={(m) => void concluirVinculo(m)}
+        />
+      ) : null}
+      {tituloVinculo ? (
+        <VincularTituloAoExtrato
+          titulo={tituloVinculo}
+          onFechar={() => setTituloVinculo(null)}
+          onConcluir={(m) => void concluirVinculo(m)}
+        />
+      ) : null}
     </div>
   )
 }

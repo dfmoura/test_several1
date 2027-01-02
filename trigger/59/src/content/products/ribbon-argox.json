@@ -1,0 +1,29 @@
+{
+  "slug": "ribbon-argox",
+  "group": "Ribbons",
+  "seoTitle": "Ribbon Argox | Reta Etiquetas",
+  "seoDescription": "Ribbon para impressoras Argox (OS 214, iX4, G Series) em cera, misto e resina. Diversos tamanhos.",
+  "eyebrow": "Ribbons por impressora",
+  "title": "Ribbon Argox",
+  "lead": "Ribbons para todas as impressoras Argox, nas modalidades cera, misto e resina.",
+  "image": "ribbons.jpg",
+  "sections": [
+    {
+      "heading": "Compatibilidade",
+      "body": "OS 14, OS 14 Plus, OS 214 Plus, iX4 Series, G Series e outros. Tamanhos como 110x74 e 110x90."
+    },
+    {
+      "heading": "Modalidades",
+      "bullets": [
+        "Cera: uso geral",
+        "Misto: resistência média",
+        "Resina: alta resistência"
+      ]
+    }
+  ],
+  "related": [
+    "ribbon-cera",
+    "ribbon-zebra",
+    "etiqueta-argox"
+  ]
+}

@@ -11,8 +11,10 @@ use App\Models\User;
 use App\Models\Venda;
 use App\Models\VendaItem;
 use App\Services\Checkout\CheckoutLinkService;
+use App\Services\Financeiro\ConciliacaoService;
 use App\Services\Parceiros\ClienteAptidao;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -25,6 +27,7 @@ final class FaturamentoService
     public function __construct(
         private readonly ClienteAptidao $aptidao,
         private readonly CheckoutLinkService $checkout,
+        private readonly ConciliacaoService $conciliacao,
     ) {}
 
     /**
@@ -82,6 +85,16 @@ final class FaturamentoService
                 ]);
             }
 
+            $recebidos = $this->conciliacao->reservaDaVenda($venda);
+            if ($recebidos !== []) {
+                if ($parcelas !== 1) {
+                    throw ValidationException::withMessages(['parcelas' => 'Venda já recebida no extrato deve ser faturada em parcela única.']);
+                }
+                if (! $user->canPermission('financeiro.escrever')) {
+                    throw ValidationException::withMessages(['recebimento' => 'Faturar venda já recebida no extrato exige permissão do financeiro.']);
+                }
+            }
+
             $fat = Faturamento::query()->create([
                 'codigo' => $this->nextCodigo('FAT-', Faturamento::class),
                 'venda_id' => $venda->id,
@@ -114,6 +127,11 @@ final class FaturamentoService
                     'baixado_em' => $liq['baixado_em'],
                     'baixa_origem' => $liq['baixa_origem'],
                 ]);
+            }
+
+            if ($recebidos !== []) {
+                $tituloId = (int) Titulo::query()->where('faturamento_id', $fat->id)->value('id');
+                $this->conciliacao->vincular($recebidos, [$tituloId], $user, null, (int) $venda->id);
             }
 
             DocumentoFiscalSaida::query()->create([
@@ -166,6 +184,8 @@ final class FaturamentoService
             $fat->motivo_estorno = $motivo ?: 'Estorno comercial';
             $fat->save();
 
+            $this->conciliacao->devolverParaVenda($fat, $user);
+
             // Estorno comercial cancela o espelho financeiro (ABERTO ou já liquidado no pré-recebimento).
             Titulo::query()
                 ->where('faturamento_id', $fat->id)
@@ -193,25 +213,28 @@ final class FaturamentoService
     }
 
     /**
-     * @return array{items: \Illuminate\Support\Collection<int, Faturamento>, meta: array{page: int, per_page: int, total: int, last_page: int}}
+     * @param  array{q?: ?string, de?: ?string, ate?: ?string, nf?: ?string, pagamento?: ?string, fat?: ?string}  $filtros
+     * @return array{items: \Illuminate\Support\Collection<int, Faturamento>, meta: array{page: int, per_page: int, total: int, last_page: int}, resumo: array{total_geral: int, qtd: int, a_emitir: int, autorizadas: int, total_faturamento: string, total_estornado: string}}
      */
-    public function listar(int $page = 1, int $perPage = 50): array
+    public function listar(int $page = 1, int $perPage = 50, array $filtros = []): array
     {
         $page = max(1, $page);
         $perPage = min(100, max(1, $perPage));
-        $p = Faturamento::query()
+        $base = $this->consultaLista($filtros);
+        $p = (clone $base)
             ->with([
                 'cliente:id,codigo,nome,documento',
                 'dfs',
-                'titulos',
+                'titulos.conciliacoes.movimento:id,data',
                 'venda:id,codigo,status,tipo_entrega,frete_valor,frete_origem,frete_servico_id,frete_servico_nome,frete_etiqueta_id,frete_etiqueta_status,frete_tracking,frete_etiqueta_job,frete_etiqueta_erro,frete_etiqueta_job_em,frete_etiqueta_print_url',
             ])
-            ->orderByDesc('id')
-            ->paginate($perPage, ['*'], 'page', $page);
+            ->orderByDesc('faturamentos.id')
+            ->paginate($perPage, ['faturamentos.*'], 'page', $page);
 
         return [
             'items' => collect($p->items()),
             'meta' => \App\Support\Paginacao::meta($p),
+            'resumo' => $this->resumoLista($base),
         ];
     }
 
@@ -236,6 +259,106 @@ final class FaturamentoService
         ];
     }
 
+    /**
+     * @param  array{q?: ?string, de?: ?string, ate?: ?string, nf?: ?string, pagamento?: ?string, fat?: ?string}  $filtros
+     * @return Builder<Faturamento>
+     */
+    private function consultaLista(array $filtros): Builder
+    {
+        $q = Faturamento::query()
+            ->leftJoin('documentos_fiscais_saida as dfs_emissao', 'dfs_emissao.faturamento_id', '=', 'faturamentos.id')
+            ->select('faturamentos.*');
+
+        $fat = strtoupper(trim((string) ($filtros['fat'] ?? '')));
+        if (in_array($fat, ['CONFIRMADO', 'ESTORNADO'], true)) {
+            $q->where('faturamentos.status', $fat);
+        }
+
+        $nf = strtoupper(trim((string) ($filtros['nf'] ?? '')));
+        if (in_array($nf, ['PLANEJADO', 'AUTORIZADO', 'PROCESSANDO', 'REJEITADO', 'ERRO', 'CANCELADO', 'STUB'], true)) {
+            $q->where('dfs_emissao.status', $nf);
+        }
+
+        $pagamento = strtoupper(trim((string) ($filtros['pagamento'] ?? '')));
+        $hoje = now('America/Sao_Paulo')->toDateString();
+        if ($pagamento === 'ABERTO') {
+            $q->whereHas('titulos', fn (Builder $t) => $t->where('status', 'ABERTO'));
+        } elseif ($pagamento === 'BAIXADO') {
+            $q->whereHas('titulos', fn (Builder $t) => $t->where('status', '!=', 'CANCELADO'))
+                ->whereDoesntHave('titulos', fn (Builder $t) => $t->where('status', 'ABERTO'));
+        } elseif ($pagamento === 'VENCIDO') {
+            $q->whereHas('titulos', fn (Builder $t) => $t->where('status', 'ABERTO')->whereDate('vencimento', '<', $hoje));
+        } elseif ($pagamento === 'SEM_EXTRATO') {
+            $q->whereHas('titulos', fn (Builder $t) => $t->where('status', 'BAIXADO')->whereDoesntHave('conciliacoes'));
+        }
+
+        [$inicio, $fim] = $this->intervaloEmissaoUtc(
+            isset($filtros['de']) ? (string) $filtros['de'] : null,
+            isset($filtros['ate']) ? (string) $filtros['ate'] : null,
+        );
+        if ($inicio !== null) {
+            $q->whereRaw('COALESCE(dfs_emissao.autorizado_em, faturamentos.confirmado_em) >= ?', [$inicio]);
+        }
+        if ($fim !== null) {
+            $q->whereRaw('COALESCE(dfs_emissao.autorizado_em, faturamentos.confirmado_em) <= ?', [$fim]);
+        }
+
+        $busca = trim((string) ($filtros['q'] ?? ''));
+        if ($busca !== '') {
+            $like = '%'.addcslashes($busca, '%_\\').'%';
+            $q->where(function (Builder $w) use ($busca, $like) {
+                $w->where('faturamentos.codigo', 'like', $like)
+                    ->orWhereHas('cliente', function (Builder $c) use ($like) {
+                        $c->where('nome', 'like', $like)->orWhere('documento', 'like', $like);
+                    })
+                    ->orWhereHas('venda', fn (Builder $v) => $v->where('codigo', 'like', $like))
+                    ->orWhere('dfs_emissao.codigo', 'like', $like);
+                if (ctype_digit($busca)) {
+                    $w->orWhere('dfs_emissao.numero', (int) $busca);
+                }
+            });
+        }
+
+        return $q;
+    }
+
+    /**
+     * @param  Builder<Faturamento>  $base
+     * @return array{total_geral: int, qtd: int, a_emitir: int, autorizadas: int, total_faturamento: string, total_estornado: string}
+     */
+    private function resumoLista(Builder $base): array
+    {
+        $filtrado = clone $base;
+
+        return [
+            'total_geral' => Faturamento::query()->count(),
+            'qtd' => (clone $filtrado)->count(),
+            'a_emitir' => (clone $filtrado)->where(function (Builder $w) {
+                $w->whereNull('dfs_emissao.status')->orWhere('dfs_emissao.status', 'PLANEJADO');
+            })->count(),
+            'autorizadas' => (clone $filtrado)->where('dfs_emissao.status', 'AUTORIZADO')->count(),
+            'total_faturamento' => $this->dinheiro((clone $filtrado)->where('faturamentos.status', 'CONFIRMADO')->sum('faturamentos.total')),
+            'total_estornado' => $this->dinheiro((clone $filtrado)->where('faturamentos.status', 'ESTORNADO')->sum('faturamentos.total')),
+        ];
+    }
+
+    /** @return array{0: ?string, 1: ?string} */
+    private function intervaloEmissaoUtc(?string $de, ?string $ate): array
+    {
+        $de = is_string($de) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $de) === 1 ? $de : null;
+        $ate = is_string($ate) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $ate) === 1 ? $ate : null;
+
+        return [
+            $de ? Carbon::parse($de, 'America/Sao_Paulo')->startOfDay()->utc()->format('Y-m-d H:i:s') : null,
+            $ate ? Carbon::parse($ate, 'America/Sao_Paulo')->endOfDay()->utc()->format('Y-m-d H:i:s') : null,
+        ];
+    }
+
+    private function dinheiro(mixed $valor): string
+    {
+        return number_format((float) $valor, 2, '.', '');
+    }
+
     private function load(int $id): Faturamento
     {
         return Faturamento::query()
@@ -246,7 +369,7 @@ final class FaturamentoService
                 'venda:id,codigo,status,total,n_caixas,rolos_por_caixa,especie_volume,parceiro_id,tipo_entrega,frete_valor,frete_origem,frete_servico_id,frete_servico_nome,frete_transportadora,frete_transportador_parceiro_id,frete_transportador_cnpj,frete_prazo_dias,frete_altura,frete_largura,frete_comprimento,frete_peso_kg,frete_etiqueta_id,frete_etiqueta_status,frete_tracking,frete_etiqueta_job,frete_etiqueta_erro,frete_etiqueta_job_em,frete_etiqueta_print_url',
                 'venda.itens.produto',
                 'venda.itens.volumesVinculo.volume',
-                'titulos',
+                'titulos.conciliacoes.movimento:id,data',
                 'dfs',
             ])
             ->findOrFail($id);

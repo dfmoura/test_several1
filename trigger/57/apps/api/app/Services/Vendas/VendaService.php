@@ -12,7 +12,11 @@ use App\Models\VendaItem;
 use App\Models\VendaItemVolume;
 use App\Services\Checkout\CheckoutLinkService;
 use App\Services\Estoque\EstoqueVolumeService;
+use App\Services\Financeiro\ConciliacaoService;
+use App\Services\Parceiros\EnderecoEntregaService;
 use App\Support\Cnpj;
+use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -27,6 +31,8 @@ final class VendaService
     public function __construct(
         private readonly EstoqueVolumeService $volumes,
         private readonly CheckoutLinkService $checkout,
+        private readonly ConciliacaoService $conciliacao,
+        private readonly EnderecoEntregaService $enderecosEntrega,
     ) {}
 
     /**
@@ -59,11 +65,13 @@ final class VendaService
                 'parceiro_id' => $cliente->id,
                 'status' => 'RASCUNHO',
                 'total' => '0',
+                'ajuste' => $this->normalizarAjuste($input['ajuste'] ?? '0'),
                 'observacao' => $this->nullIfEmpty($input['observacao'] ?? null),
                 'n_caixas' => $this->intOrNull($input['n_caixas'] ?? null),
                 'rolos_por_caixa' => $this->intOrNull($input['rolos_por_caixa'] ?? null),
                 'especie_volume' => $this->nullIfEmpty($input['especie_volume'] ?? null) ?: null,
                 'tipo_entrega' => $tipo,
+                'endereco_entrega_json' => $this->snapshotEntrega($cliente, $tipo, $input['endereco_entrega_id'] ?? null),
                 'frete_valor' => '0.00',
                 'cobranca_status' => 'NENHUMA',
                 'created_by' => $user->id,
@@ -74,6 +82,10 @@ final class VendaService
             $this->aplicarFrete($venda, $tipo, $input['frete'] ?? null);
             $venda->total = $this->totalComFrete($venda);
             $venda->save();
+
+            if (! empty($input['recebimento_ids'])) {
+                $this->conciliacao->reservarParaVenda($venda, $input['recebimento_ids'], $user);
+            }
 
             return $this->load($venda->id);
         });
@@ -110,12 +122,22 @@ final class VendaService
             $cobranca = strtoupper((string) ($venda->cobranca_status ?: 'NENHUMA'));
             $alteraValor = isset($input['itens'])
                 || array_key_exists('frete', $input)
-                || array_key_exists('tipo_entrega', $input);
+                || array_key_exists('tipo_entrega', $input)
+                || array_key_exists('ajuste', $input);
             if ($alteraValor && in_array($cobranca, ['PENDENTE', 'PAGA'], true)) {
                 throw ValidationException::withMessages([
                     'cobranca' => 'Venda com cobrança '.$cobranca.' — não altere itens/frete/total. Cancele a cobrança ou a venda antes.',
                 ]);
             }
+
+            $trocaEntrega = array_key_exists('endereco_entrega_id', $input);
+            if ($trocaEntrega && in_array($cobranca, ['PENDENTE', 'PAGA'], true)) {
+                throw ValidationException::withMessages([
+                    'endereco_entrega_id' => 'Venda com cobrança '.$cobranca.' — o endereço de entrega não pode mudar.',
+                ]);
+            }
+            $entregaAnterior = $venda->enderecoEntrega();
+            $clienteAnterior = (int) $venda->parceiro_id;
 
             if (isset($input['parceiro_id'])) {
                 $cliente = $this->assertCliente((int) $input['parceiro_id']);
@@ -133,6 +155,9 @@ final class VendaService
             if (array_key_exists('especie_volume', $input)) {
                 $venda->especie_volume = $this->nullIfEmpty($input['especie_volume']);
             }
+            if (array_key_exists('ajuste', $input)) {
+                $venda->ajuste = $this->normalizarAjuste($input['ajuste']);
+            }
             if (isset($input['itens'])) {
                 $itens = $this->normalizeItens($input['itens'], (int) $venda->id);
                 $this->assertSaldoDisponivel($itens);
@@ -144,12 +169,30 @@ final class VendaService
                 ? $this->normalizeTipoEntrega($input['tipo_entrega'])
                 : ($venda->tipo_entrega ?: Venda::ENTREGA_RETIRAR);
             $venda->tipo_entrega = $tipo;
+
+            if ($trocaEntrega) {
+                $cliente = Parceiro::query()->findOrFail($venda->parceiro_id);
+                $venda->endereco_entrega_json = $this->snapshotEntrega($cliente, $tipo, $input['endereco_entrega_id']);
+            } elseif ($tipo === Venda::ENTREGA_RETIRAR || (int) $venda->parceiro_id !== $clienteAnterior) {
+                $venda->endereco_entrega_json = null;
+            }
+            if ($entregaAnterior != $venda->enderecoEntrega() && $tipo === Venda::ENTREGA_TERCEIROS) {
+                // Cotação anterior era para outro destino.
+                if (! $venda->freteManual()) {
+                    $this->limparSnapshotFrete($venda);
+                }
+                $venda->checkout_frete_token = null;
+                $venda->checkout_frete_opcoes_json = null;
+                $venda->checkout_frete_expira_em = null;
+            }
+
             if (array_key_exists('frete', $input) || array_key_exists('tipo_entrega', $input)) {
                 $this->aplicarFrete($venda, $tipo, $input['frete'] ?? null);
             }
 
             $venda->total = $this->totalComFrete($venda);
             $venda->save();
+            $this->assertRecebimentoFecha($venda);
 
             return $this->load($venda->id);
         });
@@ -183,6 +226,8 @@ final class VendaService
                     'cobranca' => 'Defina a cobrança: pague o Bolepix (PAGA) ou use “Seguir sem cobrança” (DISPENSADA) antes de Confirmar venda.',
                 ]);
             }
+
+            $this->conciliacao->reservaDaVenda($venda);
 
             $itens = $venda->itens->map(fn (VendaItem $i) => [
                 'produto_id' => (int) $i->produto_id,
@@ -247,6 +292,8 @@ final class VendaService
                 VendaItemVolume::query()->whereIn('venda_item_id', $itemIds)->delete();
             }
 
+            $this->conciliacao->soltarReserva((int) $venda->id);
+
             $venda->status = 'CANCELADA';
             $venda->cancelado_em = now();
             $venda->cancelado_by = $user->id;
@@ -262,27 +309,152 @@ final class VendaService
     }
 
     /**
-     * @return array{items: list<Venda>, meta: array{page: int, per_page: int, total: int, last_page: int}}
+     * @param  array{q?: ?string, de?: ?string, ate?: ?string, status?: ?string, cobranca?: ?string}  $filtros
+     * @return array{items: list<Venda>, meta: array{page: int, per_page: int, total: int, last_page: int}, resumo: array{total_geral: int, qtd: int, em_aberto: int, nf_pendente: int, total: string, total_cancelado: string}}
      */
-    public function listar(int $page = 1, int $perPage = 50): array
+    public function listar(int $page = 1, int $perPage = 50, array $filtros = []): array
     {
         $page = max(1, $page);
         $perPage = min(100, max(1, $perPage));
-        $p = Venda::query()
+        $base = $this->consultaLista($filtros);
+        $p = (clone $base)
             ->with([
                 'cliente:id,codigo,nome,documento',
                 'itens.produto:id,codigo,descricao,unidade_interna,modelo_id',
                 'itens.produto.modelo:id,codigo,nome',
                 'itens.volumesVinculo.volume.modelo:id,codigo,nome',
                 'faturamento.dfs:id,faturamento_id,codigo,status',
+                'recebimentos.conta:id,nome',
             ])
-            ->orderByDesc('id')
-            ->paginate($perPage, ['*'], 'page', $page);
+            ->orderByDesc('vendas.id')
+            ->paginate($perPage, ['vendas.*'], 'page', $page);
 
         return [
             'items' => array_values($p->items()),
             'meta' => \App\Support\Paginacao::meta($p),
+            'resumo' => $this->resumoLista($base),
         ];
+    }
+
+    /**
+     * @param  array{q?: ?string, de?: ?string, ate?: ?string, status?: ?string, cobranca?: ?string}  $filtros
+     * @return Builder<Venda>
+     */
+    private function consultaLista(array $filtros): Builder
+    {
+        $q = Venda::query();
+
+        $status = strtoupper(trim((string) ($filtros['status'] ?? '')));
+        match ($status) {
+            'RASCUNHO', 'CONFIRMADA', 'CANCELADA' => $q->where('vendas.status', $status),
+            'FATURADA_NF_OK' => $this->whereNfStatus($q, ['AUTORIZADO']),
+            'FATURADA_NF_REJEITADA' => $this->whereNfStatus($q, ['REJEITADO']),
+            'FATURADA_NF_CANCELADA' => $this->whereNfStatus($q, ['CANCELADO']),
+            'FATURADA_NF_ERRO' => $this->whereNfStatus($q, ['ERRO']),
+            'FATURADA_NF_PENDENTE' => $this->whereNfPendente($q),
+            default => null,
+        };
+
+        $cobranca = strtoupper(trim((string) ($filtros['cobranca'] ?? '')));
+        if (in_array($cobranca, ['PENDENTE', 'PAGA', 'DISPENSADA'], true)) {
+            $q->where('vendas.cobranca_status', $cobranca);
+        } elseif ($cobranca === 'NENHUMA') {
+            $q->where(function (Builder $w) {
+                $w->whereNull('vendas.cobranca_status')
+                    ->orWhere('vendas.cobranca_status', '')
+                    ->orWhere('vendas.cobranca_status', 'NENHUMA');
+            });
+        }
+
+        [$inicio, $fim] = $this->intervaloCriacaoUtc(
+            isset($filtros['de']) ? (string) $filtros['de'] : null,
+            isset($filtros['ate']) ? (string) $filtros['ate'] : null,
+        );
+        if ($inicio !== null) {
+            $q->where('vendas.created_at', '>=', $inicio);
+        }
+        if ($fim !== null) {
+            $q->where('vendas.created_at', '<=', $fim);
+        }
+
+        $busca = trim((string) ($filtros['q'] ?? ''));
+        if ($busca !== '') {
+            $like = '%'.addcslashes($busca, '%_\\').'%';
+            $q->where(function (Builder $w) use ($like) {
+                $w->where('vendas.codigo', 'like', $like)
+                    ->orWhereHas('cliente', function (Builder $c) use ($like) {
+                        $c->where('nome', 'like', $like)->orWhere('documento', 'like', $like);
+                    });
+            });
+        }
+
+        return $q;
+    }
+
+    /**
+     * @param  Builder<Venda>  $base
+     * @return array{total_geral: int, qtd: int, em_aberto: int, nf_pendente: int, total: string, total_cancelado: string}
+     */
+    private function resumoLista(Builder $base): array
+    {
+        $filtrado = clone $base;
+        $pendente = clone $filtrado;
+        $this->whereNfPendente($pendente);
+
+        return [
+            'total_geral' => Venda::query()->count(),
+            'qtd' => (clone $filtrado)->count(),
+            'em_aberto' => (clone $filtrado)->whereIn('vendas.status', ['RASCUNHO', 'CONFIRMADA'])->count(),
+            'nf_pendente' => $pendente->count(),
+            'total' => $this->dinheiro((clone $filtrado)->where('vendas.status', '!=', 'CANCELADA')->sum('vendas.total')),
+            'total_cancelado' => $this->dinheiro((clone $filtrado)->where('vendas.status', 'CANCELADA')->sum('vendas.total')),
+        ];
+    }
+
+    /**
+     * NF do último faturamento da venda — o mesmo recorte da lista.
+     *
+     * @param  Builder<Venda>  $q
+     * @param  list<string>  $statuses
+     */
+    private function whereNfStatus(Builder $q, array $statuses): void
+    {
+        $q->where('vendas.status', 'FATURADA')
+            ->whereHas('faturamento.dfs', fn (Builder $d) => $d->whereIn('status', $statuses));
+    }
+
+    /** @param  Builder<Venda>  $q */
+    private function whereNfPendente(Builder $q): void
+    {
+        $q->where('vendas.status', 'FATURADA')
+            ->where(function (Builder $w) {
+                $w->whereDoesntHave('faturamento')
+                    ->orWhereHas('faturamento', function (Builder $f) {
+                        $f->whereDoesntHave('dfs')
+                            ->orWhereHas('dfs', function (Builder $d) {
+                                $d->whereIn('status', ['PLANEJADO', 'PROCESSANDO'])
+                                    ->orWhereNull('status')
+                                    ->orWhere('status', '');
+                            });
+                    });
+            });
+    }
+
+    /** @return array{0: ?string, 1: ?string} */
+    private function intervaloCriacaoUtc(?string $de, ?string $ate): array
+    {
+        $de = is_string($de) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $de) === 1 ? $de : null;
+        $ate = is_string($ate) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $ate) === 1 ? $ate : null;
+
+        return [
+            $de ? Carbon::parse($de, 'America/Sao_Paulo')->startOfDay()->utc()->format('Y-m-d H:i:s') : null,
+            $ate ? Carbon::parse($ate, 'America/Sao_Paulo')->endOfDay()->utc()->format('Y-m-d H:i:s') : null,
+        ];
+    }
+
+    private function dinheiro(mixed $valor): string
+    {
+        return number_format((float) $valor, 2, '.', '');
     }
 
     /**
@@ -312,6 +484,7 @@ final class VendaService
                 'itens.produto.modelo:id,codigo,nome',
                 'itens.volumesVinculo.volume.modelo:id,codigo,nome',
                 'faturamento.dfs:id,faturamento_id,codigo,status',
+                'recebimentos.conta:id,nome',
             ])
             ->findOrFail($id);
     }
@@ -516,12 +689,53 @@ final class VendaService
 
     private function totalComFrete(Venda $venda): string
     {
-        $itens = $this->sumItens($venda);
-        if (($venda->tipo_entrega ?? Venda::ENTREGA_RETIRAR) !== Venda::ENTREGA_TERCEIROS) {
-            return $itens;
+        $venda->unsetRelation('itens');
+        $total = $venda->totalComAjuste();
+        if (bccomp($total, '0.00', 2) <= 0) {
+            throw ValidationException::withMessages([
+                'ajuste' => 'O total da venda precisa continuar maior que zero.',
+            ]);
         }
 
-        return bcadd($itens, (string) ($venda->frete_valor ?? '0'), 2);
+        return $total;
+    }
+
+    private function normalizarAjuste(mixed $valor): string
+    {
+        if ($valor === null || $valor === '') {
+            return '0.00';
+        }
+        if (! is_numeric($valor)) {
+            throw ValidationException::withMessages([
+                'ajuste' => 'Informe o ajuste em reais, com até dois centavos.',
+            ]);
+        }
+        $ajuste = number_format((float) $valor, 2, '.', '');
+        $abs = str_starts_with($ajuste, '-') ? substr($ajuste, 1) : $ajuste;
+        if (bccomp($abs, Venda::AJUSTE_LIMITE, 2) > 0) {
+            throw ValidationException::withMessages([
+                'ajuste' => 'O ajuste da venda fica entre -0,99 e 0,99.',
+            ]);
+        }
+
+        return $ajuste;
+    }
+
+    private function assertRecebimentoFecha(Venda $venda): void
+    {
+        $venda->loadMissing('recebimentos');
+        if ($venda->recebimentos->isEmpty()) {
+            return;
+        }
+        $soma = '0.00';
+        foreach ($venda->recebimentos as $mov) {
+            $soma = bcadd($soma, (string) $mov->valor, 2);
+        }
+        if (bccomp($soma, (string) $venda->total, 2) !== 0) {
+            throw ValidationException::withMessages([
+                'ajuste' => 'O total da venda precisa fechar com o recebimento do extrato.',
+            ]);
+        }
     }
 
     private function normalizeTipoEntrega(mixed $v): string
@@ -534,6 +748,16 @@ final class VendaService
         }
 
         return $s;
+    }
+
+    /** @return array<string, mixed>|null */
+    private function snapshotEntrega(Parceiro $cliente, string $tipo, mixed $id): ?array
+    {
+        if ($tipo === Venda::ENTREGA_RETIRAR || empty($id)) {
+            return null;
+        }
+
+        return $this->enderecosEntrega->doCliente($cliente, (int) $id)->snapshot();
     }
 
     /**

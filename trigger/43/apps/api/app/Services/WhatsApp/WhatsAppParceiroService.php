@@ -61,6 +61,11 @@ class WhatsAppParceiroService
 
         $lista = $encontrados->map(fn (Parceiro $p) => $this->resumo($p))->values()->all();
 
+        // No modo teste, colaboradores e fornecedores simulam um cliente novo.
+        if (strtolower(trim((string) config('erp.whatsapp_atendimento.modo'))) === 'teste') {
+            $lista = array_values(array_filter($lista, fn (array $p) => $p['comercial']));
+        }
+
         return [
             'situacao' => $lista === [] ? 'novo' : (count($lista) > 1 ? 'ambiguo' : 'existente'),
             'parceiros' => $lista,

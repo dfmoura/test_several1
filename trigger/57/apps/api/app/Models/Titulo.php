@@ -12,6 +12,8 @@ class Titulo extends Model
 
     public const BAIXA_MANUAL = 'MANUAL';
 
+    public const BAIXA_CONCILIACAO = 'CONCILIACAO';
+
     protected $fillable = [
         'codigo',
         'tipo',

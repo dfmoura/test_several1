@@ -1,0 +1,118 @@
+{
+  "fonte": {
+    "origem": "Portal Conformidade Fácil SVRS",
+    "url": "https://dfe-portal.svrs.rs.gov.br/CFF/ClassificacaoTributaria",
+    "informe": "IT 2025.002",
+    "capturado_em": "2027-01-01"
+  },
+  "itens": [
+    {
+      "codigo": "000",
+      "descricao": "Tributação integral",
+      "grupo": "IBS_CBS",
+      "destaque": true
+    },
+    {
+      "codigo": "010",
+      "descricao": "Tributação com alíquotas uniformes",
+      "grupo": "IBS_CBS",
+      "destaque": false
+    },
+    {
+      "codigo": "011",
+      "descricao": "Tributação com alíquotas uniformes reduzidas",
+      "grupo": "IBS_CBS",
+      "destaque": false
+    },
+    {
+      "codigo": "200",
+      "descricao": "Alíquota reduzida",
+      "grupo": "IBS_CBS",
+      "destaque": false
+    },
+    {
+      "codigo": "220",
+      "descricao": "Alíquota fixa",
+      "grupo": "IBS_CBS",
+      "destaque": false
+    },
+    {
+      "codigo": "221",
+      "descricao": "Alíquota fixa proporcional",
+      "grupo": "IBS_CBS",
+      "destaque": false
+    },
+    {
+      "codigo": "222",
+      "descricao": "Redução de Base de Cálculo",
+      "grupo": "IBS_CBS",
+      "destaque": false
+    },
+    {
+      "codigo": "400",
+      "descricao": "Isenção",
+      "grupo": "IBS_CBS",
+      "destaque": false
+    },
+    {
+      "codigo": "410",
+      "descricao": "Imunidade e não incidência",
+      "grupo": "IBS_CBS",
+      "destaque": false
+    },
+    {
+      "codigo": "510",
+      "descricao": "Diferimento",
+      "grupo": "IBS_CBS",
+      "destaque": false
+    },
+    {
+      "codigo": "515",
+      "descricao": "Diferimento com redução de alíquota",
+      "grupo": "IBS_CBS",
+      "destaque": false
+    },
+    {
+      "codigo": "550",
+      "descricao": "Suspensão",
+      "grupo": "IBS_CBS",
+      "destaque": false
+    },
+    {
+      "codigo": "620",
+      "descricao": "Tributação Monofásica",
+      "grupo": "IBS_CBS",
+      "destaque": false
+    },
+    {
+      "codigo": "800",
+      "descricao": "Transferência de crédito",
+      "grupo": "IBS_CBS",
+      "destaque": false
+    },
+    {
+      "codigo": "810",
+      "descricao": "Ajuste de IBS na ZFM",
+      "grupo": "IBS_CBS",
+      "destaque": false
+    },
+    {
+      "codigo": "811",
+      "descricao": "Ajustes",
+      "grupo": "IBS_CBS",
+      "destaque": false
+    },
+    {
+      "codigo": "820",
+      "descricao": "Tributação em documento específico",
+      "grupo": "IBS_CBS",
+      "destaque": false
+    },
+    {
+      "codigo": "830",
+      "descricao": "Exclusão da Base de Cálculo",
+      "grupo": "IBS_CBS",
+      "destaque": false
+    }
+  ]
+}

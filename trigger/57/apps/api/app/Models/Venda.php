@@ -49,11 +49,13 @@ class Venda extends Model
         'parceiro_id',
         'status',
         'total',
+        'ajuste',
         'observacao',
         'n_caixas',
         'rolos_por_caixa',
         'especie_volume',
         'tipo_entrega',
+        'endereco_entrega_json',
         'frete_valor',
         'frete_origem',
         'frete_servico_id',
@@ -100,12 +102,14 @@ class Venda extends Model
     {
         return [
             'total' => 'decimal:2',
+            'ajuste' => 'decimal:2',
             'frete_valor' => 'decimal:2',
             'frete_altura' => 'decimal:2',
             'frete_largura' => 'decimal:2',
             'frete_comprimento' => 'decimal:2',
             'frete_peso_kg' => 'decimal:3',
             'frete_cotacao_json' => 'array',
+            'endereco_entrega_json' => 'array',
             'cobranca_valor' => 'decimal:2',
             'cobranca_payload_json' => 'array',
             'checkout_frete_opcoes_json' => 'array',
@@ -133,10 +137,57 @@ class Venda extends Model
         return $this->hasMany(VendaItem::class)->orderBy('n_item');
     }
 
+    /** Recebimentos do extrato reservados até o faturamento (ADR-023). */
+    public function recebimentos(): HasMany
+    {
+        return $this->hasMany(FinanceiroMovimento::class, 'venda_id')->orderBy('data')->orderBy('id');
+    }
+
     /** Último FAT da venda (lista/status fiscal). */
     public function faturamento(): HasOne
     {
         return $this->hasOne(Faturamento::class)->latestOfMany();
+    }
+
+    /**
+     * Endereço de entrega alternativo copiado na venda (ADR-024).
+     * Null = endereço principal do cliente.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function enderecoEntrega(): ?array
+    {
+        if (($this->tipo_entrega ?? self::ENTREGA_RETIRAR) === self::ENTREGA_RETIRAR) {
+            return null;
+        }
+        $e = $this->endereco_entrega_json;
+
+        return is_array($e) && $e !== [] ? $e : null;
+    }
+
+    /** Limite do ajuste comercial: só centavos, para mais ou para menos. */
+    public const AJUSTE_LIMITE = '0.99';
+
+    public function ajusteValor(): string
+    {
+        return number_format((float) ($this->ajuste ?? 0), 2, '.', '');
+    }
+
+    /**
+     * Total = itens + frete de terceiros + ajuste de centavos.
+     */
+    public function totalComAjuste(): string
+    {
+        $this->loadMissing('itens');
+        $itens = '0.00';
+        foreach ($this->itens as $item) {
+            $itens = bcadd($itens, (string) $item->total, 2);
+        }
+        $frete = ($this->tipo_entrega ?? self::ENTREGA_RETIRAR) === self::ENTREGA_TERCEIROS
+            ? number_format((float) ($this->frete_valor ?? 0), 2, '.', '')
+            : '0.00';
+
+        return bcadd(bcadd($itens, $frete, 2), $this->ajusteValor(), 2);
     }
 
     public function temFreteTerceiros(): bool

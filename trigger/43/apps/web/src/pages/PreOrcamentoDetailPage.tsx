@@ -127,37 +127,76 @@ export function PreOrcamentoDetailPage() {
           <p>
             <strong>WhatsApp:</strong> {formatPhone(item.whatsapp)}
           </p>
-          <p>
-            <strong>Uso:</strong> {item.uso_etiqueta || '—'}
-          </p>
-          <p>
-            <strong>Tamanho informado:</strong> {item.tamanho_texto || '—'}
-          </p>
-          <p>
-            <strong>Quantidade:</strong>{' '}
-            {item.quantidade_rolos
-              ? `${item.quantidade_rolos} rolos (${item.quantidade_rolos * item.etiq_por_rolo} etiquetas)`
-              : '—'}
-          </p>
-          <p>
-            <strong>Arte:</strong>{' '}
-            {item.tem_arte ? (
-              <button
-                type="button"
-                className="btn btn-secondary"
-                onClick={() => {
-                  api
-                    .fetchBlobUrl(`/pre-orcamentos/${item.id}/arte`)
-                    .then((url) => window.open(url, '_blank', 'noopener'))
-                    .catch(() => setErro('Não foi possível abrir a arte'));
-                }}
-              >
-                {item.arte_nome || 'Abrir arte'}
-              </button>
-            ) : (
-              item.arte_link || '—'
-            )}
-          </p>
+          {(item.itens && item.itens.length > 0
+            ? item.itens
+            : [
+                {
+                  ordem: 1,
+                  uso_etiqueta: item.uso_etiqueta,
+                  tamanho_texto: item.tamanho_texto,
+                  largura_mm: null,
+                  altura_mm: null,
+                  material: item.material,
+                  cores: item.cores,
+                  acabamento: item.acabamento,
+                  acabamento_texto: item.acabamento_texto,
+                  quantidade_rotulo: item.quantidade_rotulo,
+                  quantidade_etiquetas: item.quantidade_etiquetas,
+                  modelos: [],
+                },
+              ]
+          ).map((etiqueta) => (
+            <div key={etiqueta.ordem} style={{ marginBottom: '1rem' }}>
+              <p>
+                <strong>Etiqueta {etiqueta.ordem}:</strong> {etiqueta.uso_etiqueta || '—'}
+              </p>
+              <p>
+                <strong>Tamanho informado:</strong> {etiqueta.tamanho_texto || '—'}
+              </p>
+              <p>
+                <strong>Material:</strong>{' '}
+                {etiqueta.material === 'plastico' ? 'Plástico' : etiqueta.material === 'papel' ? 'Papel' : 'A confirmar'}
+              </p>
+              <p>
+                <strong>Cores:</strong> {etiqueta.cores ?? 'A confirmar'}
+              </p>
+              <p>
+                <strong>Acabamento:</strong>{' '}
+                {etiqueta.acabamento === null || etiqueta.acabamento === undefined
+                  ? 'A confirmar'
+                  : etiqueta.acabamento
+                    ? etiqueta.acabamento_texto || 'Sim'
+                    : 'Não'}
+              </p>
+              <p>
+                <strong>Quantidade:</strong> {etiqueta.quantidade_rotulo || '—'}
+              </p>
+              {(etiqueta.modelos || []).map((modelo, indice) => (
+                <p key={modelo.ordem}>
+                  <strong>{modelo.nome || `Arte ${modelo.ordem}`}:</strong> {modelo.quantidade_rotulo || '—'}
+                  {' · '}
+                  {modelo.tem_arte ? (
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      onClick={() => {
+                        api
+                          .fetchBlobUrl(
+                            `/pre-orcamentos/${item.id}/arte?item=${etiqueta.ordem - 1}&modelo=${indice}`,
+                          )
+                          .then((url) => window.open(url, '_blank', 'noopener'))
+                          .catch(() => setErro('Não foi possível abrir a arte'));
+                      }}
+                    >
+                      {modelo.arte_nome || 'Abrir arte'}
+                    </button>
+                  ) : (
+                    modelo.arte_link || modelo.arte_pendente || '—'
+                  )}
+                </p>
+              ))}
+            </div>
+          ))}
           {item.orcamento ? (
             <p>
               <strong>Orçamento:</strong>{' '}

@@ -108,11 +108,58 @@ class ConsultaFiscalController extends Controller
     {
         $v = $request->validate([
             'q' => ['nullable', 'string', 'max:120'],
+            'cst' => ['nullable', 'string', 'max:3'],
+            'nfe' => ['nullable', 'boolean'],
+            'limit' => ['nullable', 'integer', 'min:1', 'max:40'],
+        ]);
+
+        $somenteNfe = array_key_exists('nfe', $v) ? (bool) $v['nfe'] : null;
+
+        return response()->json([
+            'data' => $this->catalog->searchCClassTrib(
+                $v['q'] ?? null,
+                (int) ($v['limit'] ?? 20),
+                $v['cst'] ?? null,
+                $somenteNfe
+            ),
+        ]);
+    }
+
+    public function cstIpi(Request $request): JsonResponse
+    {
+        $v = $request->validate([
+            'q' => ['nullable', 'string', 'max:120'],
+            'tipo' => ['nullable', 'string', 'in:ENTRADA,SAIDA,entrada,saida'],
+            'modo' => ['nullable', 'string', 'in:tributado,nao_tributado'],
+            'limit' => ['nullable', 'integer', 'min:1', 'max:40'],
+        ]);
+
+        $tipo = isset($v['tipo']) ? strtoupper($v['tipo']) : null;
+
+        return response()->json([
+            'data' => $this->catalog->searchCstIpi(
+                $v['q'] ?? null,
+                (int) ($v['limit'] ?? 20),
+                $tipo,
+                $v['modo'] ?? null
+            ),
+        ]);
+    }
+
+    public function cEnqIpi(Request $request): JsonResponse
+    {
+        $v = $request->validate([
+            'q' => ['nullable', 'string', 'max:120'],
+            'cst_ipi' => ['nullable', 'string', 'max:2'],
             'limit' => ['nullable', 'integer', 'min:1', 'max:40'],
         ]);
 
         return response()->json([
-            'data' => $this->catalog->searchCClassTrib($v['q'] ?? null, (int) ($v['limit'] ?? 20)),
+            'data' => $this->catalog->searchCEnqIpi(
+                $v['q'] ?? null,
+                (int) ($v['limit'] ?? 20),
+                $v['cst_ipi'] ?? null
+            ),
         ]);
     }
 

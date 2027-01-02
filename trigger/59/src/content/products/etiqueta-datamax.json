@@ -1,0 +1,30 @@
+{
+  "slug": "etiqueta-datamax",
+  "group": "Etiquetas",
+  "seoTitle": "Etiqueta Datamax | Reta Etiquetas",
+  "seoDescription": "Etiquetas para impressoras Datamax (Allegro Flex, M4206, I4212E) em couchê, BOPP ou térmica.",
+  "eyebrow": "Etiquetas por impressora",
+  "title": "Etiqueta Datamax",
+  "lead": "Etiquetas em rolo para impressoras Datamax, no material que a sua aplicação pedir.",
+  "image": "etiqueta-balanca.png",
+  "sections": [
+    {
+      "heading": "Modelos e materiais",
+      "body": "Compatível com Allegro Flex, M4206, I4212E e outros. Disponível em couchê, BOPP e térmica."
+    },
+    {
+      "heading": "Segmentos atendidos",
+      "bullets": [
+        "Automotivo",
+        "Hospitalar e laboratórios",
+        "Farmacêutico",
+        "Logística e transporte"
+      ]
+    }
+  ],
+  "related": [
+    "etiqueta-argox",
+    "etiqueta-zebra",
+    "etiquetas-adesivas"
+  ]
+}

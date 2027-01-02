@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
+import { useConfirmacao } from '../components/Confirmacao'
 import { api } from '../lib/api'
 
 type Certificado = {
@@ -22,6 +23,7 @@ type Certificado = {
 }
 
 export function CertificadoA1Page() {
+  const pedirConfirmacao = useConfirmacao()
   const [cert, setCert] = useState<Certificado | null>(null)
   const [senha, setSenha] = useState('')
   const [arquivo, setArquivo] = useState<File | null>(null)
@@ -76,7 +78,12 @@ export function CertificadoA1Page() {
   }
 
   async function remover() {
-    if (!confirm('Remover o certificado A1 do cofre?')) return
+    const ok = await pedirConfirmacao({
+      titulo: 'Remover certificado A1',
+      mensagem: 'Remover o certificado A1 do cofre? A emissão e a consulta ao fisco ficam indisponíveis até enviar outro.',
+      tom: 'danger',
+    })
+    if (!ok) return
     setBusy(true)
     setError(null)
     try {
@@ -91,12 +98,13 @@ export function CertificadoA1Page() {
   }
 
   return (
-    <div className="page">
+    <div className="page desk-page">
       <header className="page-head">
         <h1>Certificado A1</h1>
         <p className="muted">Sem download do certificado · validade visível.</p>
       </header>
 
+      <div className="desk-stack">
       {cert && (
         <section className="panel">
           <h2>Situação do certificado</h2>
@@ -169,6 +177,7 @@ export function CertificadoA1Page() {
           {busy ? 'Enviando…' : 'Guardar no cofre'}
         </button>
       </form>
+      </div>
     </div>
   )
 }

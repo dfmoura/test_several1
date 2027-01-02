@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
+import { CadastroTabs } from '../components/CadastroTabs'
 import { FiscalCombobox, formatCest, formatNcm } from '../components/FiscalCombobox'
 import { PageHeader } from '../components/PageHeader'
 import { api, can, fiscalConsulta, type FiscalCatalogItem, type User } from '../lib/api'
@@ -53,8 +54,6 @@ type FormState = {
   ativo: boolean
 }
 
-const ALIQ_CBS_PADRAO = '0.9000'
-
 const empty: FormState = {
   descricao: '',
   ncm: '',
@@ -72,7 +71,7 @@ const empty: FormState = {
   aliquota_cofins: '',
   cst_cbs: '',
   cclass_trib: '',
-  aliquota_cbs: ALIQ_CBS_PADRAO,
+  aliquota_cbs: '',
   estoqueavel: true,
   ativo: true,
 }
@@ -95,6 +94,7 @@ export function ProdutosPage({ user }: Props = {}) {
   const [lista, setLista] = useState<Produto[]>([])
   const [form, setForm] = useState<FormState>(empty)
   const [editId, setEditId] = useState<number | null>(null)
+  const [vista, setVista] = useState('Lista')
   const [msg, setMsg] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -137,17 +137,19 @@ export function ProdutosPage({ user }: Props = {}) {
       aliquota_cofins: p.aliquota_cofins ?? '',
       cst_cbs: p.cst_cbs ?? '',
       cclass_trib: p.cclass_trib ?? '',
-      aliquota_cbs: p.aliquota_cbs?.trim() ? p.aliquota_cbs : ALIQ_CBS_PADRAO,
+      aliquota_cbs: p.aliquota_cbs?.trim() ? p.aliquota_cbs : '',
       estoqueavel: p.estoqueavel,
       ativo: p.ativo,
     })
     setMsg(null)
     setError(null)
+    setVista('Novo produto')
   }
 
   function resetForm() {
     setEditId(null)
     setForm(empty)
+    setVista('Novo produto')
   }
 
   function setField<K extends keyof FormState>(key: K, value: FormState[K]) {
@@ -209,7 +211,7 @@ export function ProdutosPage({ user }: Props = {}) {
   }, [])
 
   const searchCClassTrib = useCallback(async (q: string) => {
-    const res = await fiscalConsulta.cClassTrib(q)
+    const res = await fiscalConsulta.cClassTrib(q, 40)
     return res.data
   }, [])
 
@@ -237,8 +239,7 @@ export function ProdutosPage({ user }: Props = {}) {
       aliquota_cofins: form.aliquota_cofins.trim() !== '' ? Number(form.aliquota_cofins) : null,
       cst_cbs: form.cst_cbs.trim() || null,
       cclass_trib: form.cclass_trib.trim() || null,
-      aliquota_cbs:
-        form.aliquota_cbs.trim() !== '' ? Number(form.aliquota_cbs) : Number(ALIQ_CBS_PADRAO),
+      aliquota_cbs: form.aliquota_cbs.trim() !== '' ? Number(form.aliquota_cbs) : null,
       estoqueavel: form.estoqueavel,
       ativo: form.ativo,
     }
@@ -266,7 +267,7 @@ export function ProdutosPage({ user }: Props = {}) {
   }
 
   return (
-    <div className="page">
+    <div className="page desk-page">
       <PageHeader
         title="Produtos"
         description="Cadastro fiscal do SKU."
@@ -279,31 +280,77 @@ export function ProdutosPage({ user }: Props = {}) {
       {error && <p className="err">{error}</p>}
       {msg && <p className="ok">{msg}</p>}
 
-      <div className="produtos-layout">
-        <section className="panel">
-          <h2>Lista</h2>
-          {lista.length === 0 ? (
-            <p className="muted">Nenhum produto. Cadastre ao lado ou confirme uma NF de compra.</p>
-          ) : (
-            <ul className="list-plain">
-              {lista.map((p) => (
-                <li key={p.id}>
-                  <button type="button" className="linkish" onClick={() => pick(p)}>
-                    {p.codigo}
-                  </button>{' '}
-                  <span className="muted">
-                    {p.descricao}
-                    {p.ncm ? ` · NCM ${p.ncm}` : ' · sem NCM'}
-                    {!p.ativo ? ' · inativo' : ''}
-                    {p.saldo ? ` · saldo ${p.saldo.qtde}` : ''}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
+      <CadastroTabs
+        tabs={['Lista', 'Novo produto']}
+        active={vista}
+        onChange={setVista}
+        counts={{ Lista: lista.length }}
+      />
 
-        <form className="panel produto-fiscal-form" onSubmit={submit}>
+      {vista === 'Lista' ? (
+        <section className="panel desk-lista">
+          <div className="vendas-lista-head">
+            <h2>Lista</h2>
+            {lista.length > 0 ? <p className="muted vendas-lista-meta">{lista.length} produto(s)</p> : null}
+          </div>
+          {lista.length === 0 ? (
+            <p className="muted">Nenhum produto. Use a aba Novo produto ou confirme uma NF de compra.</p>
+          ) : (
+            <div className="produtos-lista-scroll">
+              <table className="itens produtos-lista-table">
+                <thead>
+                  <tr>
+                    <th>Código</th>
+                    <th>Descrição</th>
+                    <th>NCM</th>
+                    <th>Unidade</th>
+                    <th className="num">Saldo</th>
+                    <th>Situação</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {lista.map((p) => (
+                    <tr
+                      key={p.id}
+                      className={editId === p.id ? 'is-selected' : undefined}
+                      onClick={() => pick(p)}
+                    >
+                      <td className="mono">
+                        <button
+                          type="button"
+                          className="linkish"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            pick(p)
+                          }}
+                        >
+                          {p.codigo}
+                        </button>
+                      </td>
+                      <td>{p.descricao}</td>
+                      <td className="mono">{p.ncm || 'sem NCM'}</td>
+                      <td>{p.unidade_comercial}</td>
+                      <td className="num">{p.saldo ? p.saldo.qtde : '—'}</td>
+                      <td>{p.ativo ? 'ativo' : 'inativo'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          <button
+            type="button"
+            className="btn secondary"
+            onClick={() => {
+              resetForm()
+            }}
+          >
+            Novo produto
+          </button>
+        </section>
+      ) : (
+        <form className="panel produto-fiscal-form desk-ficha" onSubmit={submit}>
+          <div className="desk-ficha-scroll">
           <div className="produto-form-head">
             <h2>{editId ? 'Editar produto' : 'Novo produto'}</h2>
             {!canWrite && <p className="muted">Sem permissão para escrever produtos.</p>}
@@ -417,7 +464,7 @@ export function ProdutosPage({ user }: Props = {}) {
           <section className="fiscal-section">
             <h3 className="fiscal-section-title">Tributação de saída</h3>
             <p className="fiscal-section-lead">
-              Simples: CSOSN 102. Regime normal: CST 00. Campos vazios usam o padrão da empresa.
+              Campos vazios usam o setup fiscal da empresa. Preencha só quando o SKU for exceção.
             </p>
             <div className="fiscal-grid">
               <FiscalCombobox
@@ -479,9 +526,9 @@ export function ProdutosPage({ user }: Props = {}) {
                   disabled={!canWrite || busy}
                   value={form.aliquota_icms}
                   onChange={(e) => setField('aliquota_icms', e.target.value)}
-                  placeholder="12.0000"
+                  placeholder="Setup da empresa"
                 />
-                <span className="fiscal-combo-hint">Só CRT 2/3. Vazio = padrão.</span>
+                <span className="fiscal-combo-hint">Só CRT 2/3. Vazio = setup fiscal da empresa.</span>
               </label>
               <label>
                 Alíq. PIS %
@@ -489,7 +536,7 @@ export function ProdutosPage({ user }: Props = {}) {
                   disabled={!canWrite || busy}
                   value={form.aliquota_pis}
                   onChange={(e) => setField('aliquota_pis', e.target.value)}
-                  placeholder="1.6500"
+                  placeholder="Setup da empresa"
                 />
                 <span className="fiscal-combo-hint">Só CST PIS 01/02.</span>
               </label>
@@ -499,7 +546,7 @@ export function ProdutosPage({ user }: Props = {}) {
                   disabled={!canWrite || busy}
                   value={form.aliquota_cofins}
                   onChange={(e) => setField('aliquota_cofins', e.target.value)}
-                  placeholder="7.6500"
+                  placeholder="Setup da empresa"
                 />
                 <span className="fiscal-combo-hint">Só CST COFINS 01/02.</span>
               </label>
@@ -509,7 +556,9 @@ export function ProdutosPage({ user }: Props = {}) {
           <section className="fiscal-section">
             <h3 className="fiscal-section-title">Reforma tributária (IBS/CBS)</h3>
             <p className="fiscal-section-lead">
-              CBS já vem com alíquota padrão. Em mercadoria use cClassTrib 000001.
+              Vazio usa o setup da empresa. No CRT 3, a alíquota da CBS sai da tabela legal do ano,
+              salvo exceção com parecer. No Simples “puro”, a partir de 01/03/2027, CST e cClassTrib
+              do produto só entram quando forem exceção; as alíquotas efetivas ficam no setup.
             </p>
             <div className="fiscal-grid">
               <div className="span-2">
@@ -519,14 +568,14 @@ export function ProdutosPage({ user }: Props = {}) {
                   disabled={!canWrite || busy}
                   digitsOnly
                   maxLength={6}
-                  hint="Padrão: 000001 (preenche CST CBS)."
+                  hint="Opcional. Os 3 primeiros dígitos preenchem o CST CBS."
                   search={searchCClassTrib}
                   onChange={(codigo) => {
                     setForm((prev) => ({
                       ...prev,
                       cclass_trib: codigo,
                       cst_cbs: codigo.length >= 3 ? codigo.slice(0, 3) : prev.cst_cbs,
-                      aliquota_cbs: prev.aliquota_cbs.trim() ? prev.aliquota_cbs : ALIQ_CBS_PADRAO,
+                      aliquota_cbs: prev.aliquota_cbs,
                     }))
                   }}
                 />
@@ -546,14 +595,15 @@ export function ProdutosPage({ user }: Props = {}) {
                   disabled={!canWrite || busy}
                   value={form.aliquota_cbs}
                   onChange={(e) => setField('aliquota_cbs', e.target.value)}
-                  placeholder={ALIQ_CBS_PADRAO}
+                  placeholder="Tabela do ano"
                 />
                 <span className="fiscal-combo-hint">
-                  Padrão {ALIQ_CBS_PADRAO}% — altere só com orientação contábil.
+                  Vazio = tabela legal do ano. Preencha só com orientação contábil.
                 </span>
               </label>
             </div>
           </section>
+          </div>
 
           <div className="produto-form-actions">
             <button type="submit" className="btn" disabled={!canWrite || busy}>
@@ -566,7 +616,7 @@ export function ProdutosPage({ user }: Props = {}) {
             ) : null}
           </div>
         </form>
-      </div>
+      )}
     </div>
   )
 }

@@ -28,6 +28,7 @@ type CheckoutDto = {
     frete_transportadora?: string | null
   }
   cliente?: { nome?: string | null }
+  entrega?: string | null
   frete_opcoes: FreteOpcao[]
   cobranca: {
     status: string
@@ -300,6 +301,11 @@ export function CheckoutPublicPage() {
                     <h2 id="checkout-frete-heading" className="checkout-frete-heading">
                       Opções de entrega
                     </h2>
+                    {data.entrega ? (
+                      <p className="checkout-frete-hint">
+                        Entrega em <strong>{data.entrega}</strong>. Se o destino estiver errado, fale com a loja.
+                      </p>
+                    ) : null}
                     <p className="muted checkout-frete-hint">
                       Compare preço e prazo. Ao escolher, seguimos para o pagamento.
                     </p>

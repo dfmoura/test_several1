@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Parceiro extends Model
@@ -47,6 +48,11 @@ class Parceiro extends Model
             'consumidor_final' => 'boolean',
             'cnaes_secundarios' => 'array',
         ];
+    }
+
+    public function enderecosEntrega(): HasMany
+    {
+        return $this->hasMany(ParceiroEnderecoEntrega::class)->orderBy('id');
     }
 }
 

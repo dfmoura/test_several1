@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { CadastroTabs } from '../components/CadastroTabs'
+import { useConfirmacao } from '../components/Confirmacao'
 import { CepLookupField } from '../components/CepLookupField'
 import { CnaesAtividadesPanel } from '../components/CnaesAtividadesPanel'
+import { MaiusculasButton } from '../components/MaiusculasButton'
 import { QsaSociosPanel } from '../components/QsaSociosPanel'
 import {
   api,
@@ -9,7 +11,19 @@ import {
   type CnpjConsultaDados,
   type SocioQsa,
 } from '../lib/api'
+import { EnderecosEntregaPanel } from '../components/EnderecoEntrega'
+import { useCadastroTexto, type MaiusculasExtras } from '../lib/cadastroTexto'
+import {
+  enderecoMaiusculas,
+  enderecoTemMinusculas,
+  faltaNoEnderecoEntrega,
+  formEnderecoEntrega,
+  payloadEnderecoEntrega,
+  type EnderecoEntrega,
+  type EnderecoEntregaForm,
+} from '../lib/enderecoEntrega'
 import { patchEnderecoFromCep } from '../lib/cepConsulta'
+import { CONTATO_PADRAO, contatosSubstituidos, xmlAcompanhaEmail } from '../lib/contatoCliente'
 import { normalizeCnaesSecundarios, normalizeQsa } from '../lib/cnpjConsulta'
 
 type Aptidao = {
@@ -44,6 +58,7 @@ type Cliente = {
   municipio?: string | null
   municipio_ibge?: string | null
   uf?: string | null
+  enderecos_entrega?: EnderecoEntrega[]
   aptidao: Aptidao
 }
 
@@ -70,9 +85,16 @@ type FormState = {
   municipio: string
   municipio_ibge: string
   uf: string
+  enderecos_entrega: EnderecoEntregaForm[]
 }
 
-const TABS = ['Identificação', 'Atividades', 'Sócios'] as const
+const TABS = ['Identificação', 'Entrega', 'Atividades', 'Sócios'] as const
+
+const MAIUSCULAS_ENTREGA: MaiusculasExtras<FormState> = {
+  pendente: (f) => f.enderecos_entrega.some(enderecoTemMinusculas),
+  converter: (f) => ({ enderecos_entrega: f.enderecos_entrega.map(enderecoMaiusculas) }),
+  capturar: (f) => ({ enderecos_entrega: f.enderecos_entrega }),
+}
 
 const LISTA_PAGE_SIZE = 15
 
@@ -126,9 +148,9 @@ const empty: FormState = {
   cnae: '',
   cnae_descricao: '',
   cnaes_secundarios: [],
-  email: '',
-  email_xml: '',
-  telefone: '',
+  email: CONTATO_PADRAO.email,
+  email_xml: CONTATO_PADRAO.email,
+  telefone: CONTATO_PADRAO.telefone,
   cep: '',
   logradouro: '',
   numero: '',
@@ -137,6 +159,7 @@ const empty: FormState = {
   municipio: '',
   municipio_ibge: '',
   uf: '',
+  enderecos_entrega: [],
 }
 
 const LABELS: Record<string, string> = {
@@ -191,17 +214,24 @@ function fromCliente(c: Cliente): FormState {
     municipio: c.municipio ?? '',
     municipio_ibge: c.municipio_ibge ?? '',
     uf: c.uf ?? '',
+    enderecos_entrega: (c.enderecos_entrega ?? []).map(formEnderecoEntrega),
   }
 }
 
 export function ClientesPage() {
+  const pedirConfirmacao = useConfirmacao()
   const [lista, setLista] = useState<Cliente[]>([])
   const [form, setForm] = useState<FormState>(empty)
+  const texto = useCadastroTexto(form, setForm, MAIUSCULAS_ENTREGA)
+  const [entregasIniciais, setEntregasIniciais] = useState<EnderecoEntregaForm[]>(empty.enderecos_entrega)
+  const [entregasDoc, setEntregasDoc] = useState('')
+  const [xmlAcompanha, setXmlAcompanha] = useState(true)
   const [aptidao, setAptidao] = useState<Aptidao | null>(null)
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [tab, setTab] = useState<string>('Identificação')
+  const [vista, setVista] = useState('Cadastrados')
   const [socios, setSocios] = useState<SocioQsa[]>([])
   const [busca, setBusca] = useState('')
   const [situacao, setSituacao] = useState<SituacaoFiltro>('todos')
@@ -298,8 +328,13 @@ export function ClientesPage() {
   }, [])
 
   function setField<K extends keyof FormState>(key: K, value: FormState[K]) {
+    texto.alterarCampo(key, value)
+    if (key === 'email_xml') setXmlAcompanha(false)
     setForm((prev) => {
       const next = { ...prev, [key]: value }
+      if (key === 'email' && xmlAcompanha && typeof value === 'string') {
+        next.email_xml = value
+      }
       if (key === 'finalidade' && value === 'USO_CONSUMO') {
         next.consumidor_final = true
       }
@@ -322,8 +357,7 @@ export function ClientesPage() {
       setForm((prev) => ({
         ...prev,
         documento: d.documento || prev.documento,
-        nome: d.nome || prev.nome,
-        nome_fantasia: d.nome_fantasia || prev.nome_fantasia,
+        ...texto.nomesDaConsulta(prev, d),
         cnae: d.cnae || prev.cnae,
         cnae_descricao: d.cnae_descricao || prev.cnae_descricao,
         cnaes_secundarios: sec.length > 0 ? sec : prev.cnaes_secundarios,
@@ -339,6 +373,8 @@ export function ClientesPage() {
         municipio_ibge: d.municipio_ibge || prev.municipio_ibge,
         uf: d.uf || prev.uf,
       }))
+      texto.registrarConsulta(d)
+      if (d.email) setXmlAcompanha(xmlAcompanhaEmail({ email: d.email, email_xml: d.email }))
       if (d.cep) cepMarkRef.current?.(d.cep)
       setSocios(qsa)
       setMsg(
@@ -353,6 +389,30 @@ export function ClientesPage() {
 
   async function salvar(e: FormEvent) {
     e.preventDefault()
+    const { enderecos_entrega: entregas, ...dados } = form
+    const entregasMudaram = entregas !== entregasIniciais
+    const doc = digitsOnly(form.documento)
+    const outroCliente = doc !== entregasDoc && lista.some((c) => digitsOnly(c.documento) === doc && c.enderecos_entrega?.length)
+    const falta = !entregasMudaram
+      ? null
+      : outroCliente
+        ? 'Este cliente já tem endereços de entrega. Abra o cadastro dele na lista para alterá-los.'
+        : entregas.map((x) => faltaNoEnderecoEntrega(x, form.uf)).find(Boolean)
+    if (falta) {
+      setMsg(null)
+      setError(falta)
+      setTab('Entrega')
+      return
+    }
+    const existente = doc !== entregasDoc ? lista.find((c) => digitsOnly(c.documento) === doc) : undefined
+    const trocados = existente ? contatosSubstituidos(existente, form) : []
+    if (existente && trocados.length > 0) {
+      const ok = await pedirConfirmacao({
+        titulo: 'Atualizar cliente',
+        mensagem: `${existente.nome} já está cadastrado. Salvar vai trocar ${trocados.join(', ')} pelo contato padrão. Continuar?`,
+      })
+      if (!ok) return
+    }
     setBusy(true)
     setError(null)
     setMsg(null)
@@ -360,7 +420,8 @@ export function ClientesPage() {
       const res = await api<Cliente>('/api/v1/clientes', {
         method: 'POST',
         body: JSON.stringify({
-          ...form,
+          ...dados,
+          enderecos_entrega: entregasMudaram ? entregas.map(payloadEnderecoEntrega) : undefined,
           ind_ie_dest: indDerivado,
           finalidade: form.finalidade || null,
           consumidor_final: form.consumidor_final,
@@ -370,7 +431,11 @@ export function ClientesPage() {
           cnaes_secundarios: form.cnaes_secundarios,
         }),
       })
-      setForm(fromCliente(res))
+      const salvo = texto.salvo(fromCliente(res))
+      setForm(salvo)
+      setXmlAcompanha(xmlAcompanhaEmail(salvo))
+      setEntregasIniciais(salvo.enderecos_entrega)
+      setEntregasDoc(digitsOnly(res.documento))
       setAptidao(res.aptidao)
       setMsg(res.aptidao.apto ? 'Cliente salvo e apto a NF-e.' : 'Cliente salvo — complete o checklist.')
       await load()
@@ -387,33 +452,51 @@ export function ClientesPage() {
   }
 
   function editar(c: Cliente) {
-    setForm(fromCliente(c))
+    const aberto = texto.abrir(fromCliente(c))
+    setForm(aberto)
+    setXmlAcompanha(xmlAcompanhaEmail(aberto))
+    setEntregasIniciais(aberto.enderecos_entrega)
+    setEntregasDoc(digitsOnly(c.documento))
     setAptidao(c.aptidao)
     setSocios([])
     setTab('Identificação')
     setSelecionadoId(c.id)
+    setVista('Novo / corrigir')
     setMsg(null)
     setError(null)
   }
 
   function novo() {
     setForm(empty)
+    setXmlAcompanha(true)
+    setEntregasIniciais(empty.enderecos_entrega)
+    setEntregasDoc('')
+    texto.novo()
     setAptidao(null)
     setSocios([])
     setTab('Identificação')
     setSelecionadoId(null)
+    setVista('Novo / corrigir')
     setMsg(null)
     setError(null)
   }
 
   return (
-    <div className="page">
+    <div className="page desk-page">
       <header className="page-head">
         <h1>Clientes</h1>
         <p className="muted">Destinatário da NF-e. Indicador de IE sai da inscrição estadual.</p>
       </header>
 
-      <section className="panel">
+      <CadastroTabs
+        tabs={['Cadastrados', 'Novo / corrigir']}
+        active={vista}
+        onChange={setVista}
+        counts={{ Cadastrados: lista.length }}
+      />
+
+      {vista === 'Cadastrados' ? (
+      <section className="panel desk-lista">
         <div className="vendas-lista-head">
           <h2>Cadastrados</h2>
           {lista.length > 0 && (
@@ -557,18 +640,26 @@ export function ClientesPage() {
           Novo cliente
         </button>
       </section>
+      ) : null}
 
-      <form className="panel cadastro-ficha" onSubmit={salvar}>
-        <CadastroTabs
-          tabs={[...TABS]}
-          active={tab}
-          onChange={setTab}
-          counts={{
-            Atividades: form.cnaes_secundarios.length + (form.cnae ? 1 : 0),
-            Sócios: socios.length,
-          }}
-        />
+      {vista === 'Novo / corrigir' ? (
+      <div className="desk-stack">
+      <form className="panel cadastro-ficha desk-ficha" onSubmit={salvar}>
+        <div className="cadastro-tabs-bar">
+          <CadastroTabs
+            tabs={[...TABS]}
+            active={tab}
+            onChange={setTab}
+            counts={{
+              Entrega: form.enderecos_entrega.length,
+              Atividades: form.cnaes_secundarios.length + (form.cnae ? 1 : 0),
+              Sócios: socios.length,
+            }}
+          />
+          <MaiusculasButton acao={texto.maiusculas} disabled={busy} />
+        </div>
 
+        <div className="desk-ficha-scroll">
         {tab === 'Identificação' && (
           <div className="form-grid">
             <div className="row cnpj-row">
@@ -715,6 +806,18 @@ export function ClientesPage() {
           </div>
         )}
 
+        {tab === 'Entrega' && (
+          <EnderecosEntregaPanel
+            principal={form}
+            lista={form.enderecos_entrega}
+            disabled={busy}
+            onChange={(fn) => setForm((prev) => ({ ...prev, enderecos_entrega: fn(prev.enderecos_entrega) }))}
+            onErr={(m) => {
+              if (m) setError(m)
+            }}
+          />
+        )}
+
         {tab === 'Atividades' && (
           <CnaesAtividadesPanel
             cnae={form.cnae}
@@ -733,11 +836,15 @@ export function ClientesPage() {
           />
         )}
 
-        {msg && <p className="ok">{msg}</p>}
-        {error && <p className="err">{error}</p>}
-        <button type="submit" className="btn" disabled={busy}>
-          {busy ? 'Salvando…' : 'Salvar cliente'}
-        </button>
+        </div>
+
+        <div className="desk-ficha-actions">
+          {msg && <p className="ok">{msg}</p>}
+          {error && <p className="err">{error}</p>}
+          <button type="submit" className="btn" disabled={busy}>
+            {busy ? 'Salvando…' : 'Salvar cliente'}
+          </button>
+        </div>
       </form>
 
       {aptidao && (
@@ -755,6 +862,8 @@ export function ClientesPage() {
           </p>
         </section>
       )}
+      </div>
+      ) : null}
     </div>
   )
 }

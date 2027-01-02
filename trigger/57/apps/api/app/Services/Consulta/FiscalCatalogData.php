@@ -4,10 +4,14 @@ namespace App\Services\Consulta;
 
 /**
  * Catálogos fiscais estáticos + seed curado de NCM/CEST para revenda lite.
- * CSOSN/CFOP/CST/CBS: arrays PHP. NCM/CEST: seed → DB (BrasilAPI complementa NCM).
+ * CSOSN/CFOP/CST ICMS/PIS: arrays PHP. NCM/CEST: seed → DB (BrasilAPI complementa NCM).
+ * CST/cClassTrib IBS/CBS, CST IPI e cEnq: JSON da fonte oficial em resources/fiscal.
  */
 final class FiscalCatalogData
 {
+    /** @var array<string, list<array<string, mixed>>> */
+    private static array $jsonCache = [];
+
     /**
      * NCMs comuns de mercadoria de revenda (seed inicial — ampliado via BrasilAPI).
      *
@@ -167,56 +171,98 @@ final class FiscalCatalogData
     }
 
     /**
-     * @return list<array{codigo: string, descricao: string, grupo: string, destaque?: bool}>
+     * CST IBS/CBS — tabela oficial do Portal Conformidade Fácil (SVRS / IT 2025.002).
+     *
+     * @return list<array<string, mixed>>
      */
     public static function cstCbs(): array
     {
-        // Destaque só no 000: padrão seguro para NF-e (modelo 55). CST 010/011
-        // costumam ter cClassTrib com indNFe=0 → rejeição SEFAZ 1025.
-        return [
-            ['codigo' => '000', 'descricao' => 'Tributação integral (padrão NF-e mercadoria)', 'grupo' => 'CBS', 'destaque' => true],
-            ['codigo' => '010', 'descricao' => 'Tributação com alíquotas uniformes (conferir indNFe)', 'grupo' => 'CBS'],
-            ['codigo' => '011', 'descricao' => 'Tributação com alíquotas uniformes reduzidas (conferir indNFe)', 'grupo' => 'CBS'],
-            ['codigo' => '200', 'descricao' => 'Alíquota zero', 'grupo' => 'CBS'],
-            ['codigo' => '210', 'descricao' => 'Alíquota reduzida (demais hipóteses)', 'grupo' => 'CBS'],
-            ['codigo' => '220', 'descricao' => 'Alíquota fixa', 'grupo' => 'CBS'],
-            ['codigo' => '400', 'descricao' => 'Isenção', 'grupo' => 'CBS'],
-            ['codigo' => '410', 'descricao' => 'Imunidade e não incidência', 'grupo' => 'CBS'],
-            ['codigo' => '510', 'descricao' => 'Diferimento', 'grupo' => 'CBS'],
-            ['codigo' => '550', 'descricao' => 'Suspensão', 'grupo' => 'CBS'],
-            ['codigo' => '620', 'descricao' => 'Tributação monofásica', 'grupo' => 'CBS'],
-            ['codigo' => '800', 'descricao' => 'Transferência de crédito', 'grupo' => 'CBS'],
-            ['codigo' => '820', 'descricao' => 'Tributação em documento específico', 'grupo' => 'CBS'],
-            ['codigo' => '830', 'descricao' => 'Exclusão da base de cálculo', 'grupo' => 'CBS'],
-        ];
+        return self::jsonItens('cst-ibs-cbs.json');
     }
 
     /**
-     * cClassTrib — 3 primeiros dígitos = CST CBS (IT 2025.002 / LC 214).
-     * Destaque em 000001: permitido em NF-e (modelo 55). Evitar destacar 010xxx —
-     * vários códigos da família 010 têm indNFe=0 (rejeição 1025).
+     * cClassTrib — 3 primeiros dígitos = CST IBS/CBS. Fonte: SVRS, 182 códigos.
      *
-     * @return list<array{codigo: string, descricao: string, grupo: string, destaque?: bool}>
+     * @return list<array<string, mixed>>
      */
     public static function cClassTrib(): array
     {
-        return [
-            ['codigo' => '000001', 'descricao' => 'Tributação integral IBS/CBS — padrão NF-e mercadoria', 'grupo' => 'CBS', 'destaque' => true],
-            ['codigo' => '010001', 'descricao' => 'Alíquotas uniformes — conferir indNFe (pode rejeitar em NF-e)', 'grupo' => 'CBS'],
-            ['codigo' => '010002', 'descricao' => 'Alíquotas uniformes — hipótese específica LC (conferir indNFe)', 'grupo' => 'CBS'],
-            ['codigo' => '011001', 'descricao' => 'Alíquotas uniformes reduzidas (conferir indNFe)', 'grupo' => 'CBS'],
-            ['codigo' => '200001', 'descricao' => 'Operações com alíquota zero', 'grupo' => 'CBS'],
-            ['codigo' => '210001', 'descricao' => 'Redução de alíquota — hipóteses legais', 'grupo' => 'CBS'],
-            ['codigo' => '220001', 'descricao' => 'Alíquota fixa', 'grupo' => 'CBS'],
-            ['codigo' => '400001', 'descricao' => 'Isenção do IBS e da CBS', 'grupo' => 'CBS'],
-            ['codigo' => '410001', 'descricao' => 'Imunidade / não incidência', 'grupo' => 'CBS'],
-            ['codigo' => '510001', 'descricao' => 'Diferimento', 'grupo' => 'CBS'],
-            ['codigo' => '550001', 'descricao' => 'Suspensão', 'grupo' => 'CBS'],
-            ['codigo' => '620001', 'descricao' => 'Tributação monofásica', 'grupo' => 'CBS'],
-            ['codigo' => '800001', 'descricao' => 'Transferência de crédito', 'grupo' => 'CBS'],
-            ['codigo' => '820001', 'descricao' => 'Tributação em documento específico', 'grupo' => 'CBS'],
-            ['codigo' => '830001', 'descricao' => 'Exclusão da base de cálculo', 'grupo' => 'CBS'],
-        ];
+        return self::jsonItens('cclass-trib.json');
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    public static function cstCbsPorCodigo(string $codigo): ?array
+    {
+        $codigo = str_pad(substr(preg_replace('/\D/', '', $codigo) ?: '', 0, 3), 3, '0', STR_PAD_LEFT);
+        foreach (self::cstCbs() as $row) {
+            if (($row['codigo'] ?? '') === $codigo) {
+                return $row;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    public static function cClassTribPorCodigo(string $codigo): ?array
+    {
+        $codigo = str_pad(substr(preg_replace('/\D/', '', $codigo) ?: '', 0, 6), 6, '0', STR_PAD_LEFT);
+        foreach (self::cClassTrib() as $row) {
+            if (($row['codigo'] ?? '') === $codigo) {
+                return $row;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * CST IPI (leiaute NF-e / MOC). Setup de saída usa tipo SAIDA.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public static function cstIpi(): array
+    {
+        return self::jsonItens('cst-ipi.json');
+    }
+
+    /**
+     * Código de enquadramento legal do IPI (MOC 7.0, Tabela 8-6).
+     *
+     * @return list<array<string, mixed>>
+     */
+    public static function cEnqIpi(): array
+    {
+        return self::jsonItens('c-enq-ipi.json');
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private static function jsonItens(string $arquivo): array
+    {
+        if (isset(self::$jsonCache[$arquivo])) {
+            return self::$jsonCache[$arquivo];
+        }
+
+        $path = resource_path('fiscal/'.$arquivo);
+        if (! is_file($path)) {
+            throw new \RuntimeException('Catálogo fiscal ausente: '.$arquivo);
+        }
+
+        $payload = json_decode((string) file_get_contents($path), true);
+        $itens = is_array($payload['itens'] ?? null) ? $payload['itens'] : null;
+        if (! is_array($itens) || $itens === []) {
+            throw new \RuntimeException('Catálogo fiscal inválido: '.$arquivo);
+        }
+
+        self::$jsonCache[$arquivo] = array_values($itens);
+
+        return self::$jsonCache[$arquivo];
     }
 
     /**

@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { CadastroTabs } from '../components/CadastroTabs'
+import { useConfirmacao } from '../components/Confirmacao'
 import { ModeloCombobox, type ModeloOpt, type ModeloSelecao } from '../components/ModeloCombobox'
 import { PageHeader } from '../components/PageHeader'
 import { api, can, type User } from '../lib/api'
+import { qtdeComUnidade } from '../lib/unidade'
 
 const LISTA_PAGE_SIZE = 15
 
@@ -194,6 +196,7 @@ function ListaPager({
 }
 
 export function EstoquePage({ user }: Props = {}) {
+  const pedirConfirmacao = useConfirmacao()
   const [saldos, setSaldos] = useState<Saldo[]>([])
   const [saldosModeloApi, setSaldosModeloApi] = useState<SaldoModelo[]>([])
   const [volumes, setVolumes] = useState<Volume[]>([])
@@ -212,6 +215,7 @@ export function EstoquePage({ user }: Props = {}) {
   const [qcomSignifica, setQcomSignifica] = useState<QcomSignifica>('ETIQUETAS')
   const [composicao, setComposicao] = useState<ComposicaoRolo[]>([{ rolos: '1', etiquetas_por_rolo: '1000' }])
   const [saldoTab, setSaldoTab] = useState('Por SKU')
+  const [vista, setVista] = useState('Saldos')
   const [error, setError] = useState<string | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -578,6 +582,13 @@ export function EstoquePage({ user }: Props = {}) {
   async function onAjuste(e: FormEvent) {
     e.preventDefault()
     if (!canAjuste) return
+    const produto = produtos.find((p) => String(p.id) === String(produtoId))
+    const ok = await pedirConfirmacao({
+      titulo: sentido === 'entrada' ? 'Registrar entrada' : 'Registrar saída',
+      mensagem: `Registrar ${sentido} de ${qtde} em ${produto?.codigo || 'este produto'}? O saldo é atualizado na hora.`,
+      tom: sentido === 'saida' ? 'danger' : 'primary',
+    })
+    if (!ok) return
     setBusy(true)
     setError(null)
     setMsg(null)
@@ -654,7 +665,7 @@ export function EstoquePage({ user }: Props = {}) {
   }
 
   return (
-    <div className="page">
+    <div className="page desk-page">
       <PageHeader
         title="Estoque"
         description="Saldos, rolos e movimentos — ajuste manual opcional."
@@ -672,7 +683,23 @@ export function EstoquePage({ user }: Props = {}) {
       {error && <p className="err">{error}</p>}
       {msg && <p className="ok">{msg}</p>}
 
-      <section className="panel nf-lista-panel">
+      <CadastroTabs
+        tabs={
+          canAjuste
+            ? ['Saldos', 'Rolos disponíveis', 'Movimentos', 'Entrada / saída manual']
+            : ['Saldos', 'Rolos disponíveis', 'Movimentos']
+        }
+        active={vista}
+        onChange={setVista}
+        counts={{
+          Saldos: saldos.length,
+          'Rolos disponíveis': volumes.length,
+          Movimentos: movs.length,
+        }}
+      />
+
+      {vista === 'Saldos' ? (
+      <section className="panel nf-lista-panel desk-lista">
         <div className="nf-lista-head">
           <div className="nf-lista-title-row">
             <h2>Saldos</h2>
@@ -689,8 +716,14 @@ export function EstoquePage({ user }: Props = {}) {
 
         {saldos.length === 0 ? (
           <p className="muted">
-            Sem saldo. Confirme uma NF em <Link to="/entradas">Receber NF</Link> ou use entrada
-            manual abaixo.
+            Sem saldo. Confirme uma NF em <Link to="/entradas">Receber NF</Link>
+            {canAjuste ? (
+              <>
+                {' '}
+                ou use a aba <button type="button" className="linkish" onClick={() => setVista('Entrada / saída manual')}>Entrada / saída manual</button>
+              </>
+            ) : null}
+            .
           </p>
         ) : (
           <>
@@ -759,7 +792,7 @@ export function EstoquePage({ user }: Props = {}) {
                               {modeloLabel ? <div className="sku-modelo">{modeloLabel}</div> : null}
                             </td>
                             <td className="num">
-                              {s.qtde} {s.unidade}
+                              {qtdeComUnidade(s.qtde, s.unidade, (s.volumes_disponiveis ?? 0) > 0)}
                             </td>
                             <td className="num">
                               {(s.volumes_disponiveis ?? 0) > 0
@@ -843,7 +876,7 @@ export function EstoquePage({ user }: Props = {}) {
                             <td className="mono">{s.produto_codigo}</td>
                             <td>{s.descricao}</td>
                             <td className="num">
-                              {s.qtde} {s.unidade}
+                              {qtdeComUnidade(s.qtde, s.unidade, (s.volumes_disponiveis ?? 0) > 0)}
                             </td>
                             <td className="num">
                               {(s.volumes_disponiveis ?? 0) > 0
@@ -868,8 +901,10 @@ export function EstoquePage({ user }: Props = {}) {
           </>
         )}
       </section>
+      ) : null}
 
-      <section className="panel nf-lista-panel">
+      {vista === 'Rolos disponíveis' ? (
+      <section className="panel nf-lista-panel desk-lista">
         <div className="nf-lista-head">
           <div className="nf-lista-title-row">
             <h2>Rolos disponíveis</h2>
@@ -924,7 +959,7 @@ export function EstoquePage({ user }: Props = {}) {
                         {v.modelo_nome ? <div className="sku-modelo">{v.modelo_nome}</div> : null}
                       </td>
                       <td className="num">
-                        {v.qtde} {v.unidade}
+                        {qtdeComUnidade(v.qtde, v.unidade, true)}
                       </td>
                       <td>{v.status}</td>
                       <td className="muted">{v.observacao || '—'}</td>
@@ -942,8 +977,10 @@ export function EstoquePage({ user }: Props = {}) {
           </>
         )}
       </section>
+      ) : null}
 
-      <section className="panel nf-lista-panel">
+      {vista === 'Movimentos' ? (
+      <section className="panel nf-lista-panel desk-lista">
         <div className="nf-lista-head">
           <div className="nf-lista-title-row">
             <h2>Movimentos</h2>
@@ -1026,9 +1063,10 @@ export function EstoquePage({ user }: Props = {}) {
           </>
         )}
       </section>
+      ) : null}
 
-      {canAjuste && (
-        <section className="panel">
+      {vista === 'Entrada / saída manual' && canAjuste && (
+        <section className="panel desk-ficha">
           <h2>Entrada / saída manual</h2>
           <p className="muted tiny" style={{ marginTop: 0 }}>
             Ajuste pontual. Na entrada, informe o modelo (padrão Receber NF) e, se quiser, declare

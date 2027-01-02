@@ -1,0 +1,29 @@
+{
+  "slug": "etiqueta-zebra",
+  "group": "Etiquetas",
+  "seoTitle": "Etiqueta Zebra | Reta Etiquetas",
+  "seoDescription": "Etiquetas para impressoras Zebra (GC420T, ZT230, S4M e outras) com alta qualidade de adesivação e materiais originais.",
+  "eyebrow": "Etiquetas por impressora",
+  "title": "Etiqueta Zebra",
+  "lead": "Qualidade Zebra com o melhor preço de revenda. Etiquetas em rolo no material e tamanho que a sua operação precisa.",
+  "image": "etiqueta-balanca.png",
+  "sections": [
+    {
+      "heading": "Modelos compatíveis",
+      "body": "GC420T, GK420T, ZT230, ZM600, TLP2844, S4M e outros. Em couchê, BOPP ou térmica."
+    },
+    {
+      "heading": "Diferenciais",
+      "bullets": [
+        "Materiais originais de fábrica",
+        "Assistência técnica de impressoras",
+        "Projeto sob medida por aplicação"
+      ]
+    }
+  ],
+  "related": [
+    "etiqueta-argox",
+    "etiqueta-datamax",
+    "ribbon-zebra"
+  ]
+}

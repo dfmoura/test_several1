@@ -2,11 +2,13 @@
 
 namespace App\Services\Produtos;
 
+use App\Models\EstoqueVolume;
 use App\Models\Modelo;
 use App\Models\Parceiro;
 use App\Models\Produto;
 use App\Models\ProdutoFornecedorCodigo;
 use App\Support\Cnpj;
+use App\Support\UnidadeEtiqueta;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -94,6 +96,16 @@ final class ProdutoService
         }
         if (array_key_exists('cest', $input)) {
             $produto->cest = $this->digitsOrNull($input['cest'], 7);
+        }
+        foreach (['unidade_comercial', 'unidade_interna'] as $campo) {
+            $nova = $input[$campo] ?? null;
+            if ($nova !== null && UnidadeEtiqueta::ehRolo((string) $nova)
+                && ! UnidadeEtiqueta::ehRolo((string) $produto->{$campo})
+                && EstoqueVolume::query()->where('produto_id', $produto->id)->exists()) {
+                throw ValidationException::withMessages([
+                    $campo => 'Este produto é controlado em etiquetas. Use UN — os rolos são informados na observação da NF-e.',
+                ]);
+            }
         }
         if (array_key_exists('unidade_comercial', $input) && $input['unidade_comercial'] !== null) {
             $produto->unidade_comercial = strtoupper(trim((string) $input['unidade_comercial'])) ?: 'UN';

@@ -21,7 +21,7 @@ mkdir -p "$OUT"
 echo "=== literp backup → $OUT ==="
 
 # MySQL dump (container literp57_mysql ou serviço mysql)
-if $COMPOSE ps --status running 2>/dev/null | grep -qE 'mysql|literp57_mysql'; then
+if $COMPOSE ps --status running 2>/dev/null | grep -E 'mysql|literp57_mysql' >/dev/null; then
   DB_NAME="$($COMPOSE exec -T mysql printenv MYSQL_DATABASE 2>/dev/null | tr -d '\r' || echo literp)"
   DB_USER="$($COMPOSE exec -T mysql printenv MYSQL_USER 2>/dev/null | tr -d '\r' || echo literp)"
   DB_PASS="$($COMPOSE exec -T mysql printenv MYSQL_PASSWORD 2>/dev/null | tr -d '\r' || true)"
@@ -35,7 +35,7 @@ else
 fi
 
 # Volume storage_private (XML fiscal) — copia via container api se existir
-if $COMPOSE ps --status running 2>/dev/null | grep -qE 'api|literp57_api'; then
+if $COMPOSE ps --status running 2>/dev/null | grep -E 'api|literp57_api' >/dev/null; then
   echo "Arquivando storage/app/private…"
   $COMPOSE exec -T api tar -C /var/www/html/storage/app -czf - private 2>/dev/null \
     > "$OUT/storage_private.tar.gz" || echo "AVISO: storage private vazio/indisponível." >&2

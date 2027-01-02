@@ -1,0 +1,776 @@
+[
+  {
+    "demanda": "Montar o ciclo básico da instalação: empresa, certificado A1, entrada de NF-e, estoque, venda e faturamento.",
+    "inicio": "2026-11-13 09:42:00",
+    "fim": "2026-11-13 11:26:00",
+    "observacao": "A instalação passou a cadastrar a empresa única, guardar o A1 no cofre, receber XML, movimentar estoque e faturar a venda. A caixa DF-e ficou pronta para buscar notas do CNPJ."
+  },
+  {
+    "demanda": "Revisar o ciclo recém-montado e o que ainda impedia o teste ponta a ponta.",
+    "inicio": "2026-11-14 19:25:00",
+    "fim": "2026-11-14 20:49:00",
+    "observacao": "A revisão fechou o que faltava para o fluxo empresa → A1 → entrada → venda → NF. O teste seguinte partiu desse recorte, sem reabrir o cadastro da empresa."
+  },
+  {
+    "demanda": "Deixar o ciclo funcional para teste, com série de NF-e e o fluxo de emissão.",
+    "inicio": "2026-11-16 10:38:00",
+    "fim": "2026-11-16 12:47:00",
+    "observacao": "A série da NF-e passou a ter controle próprio. O ciclo de entrada, estoque, venda e faturamento ficou utilizável para o teste, ainda com ajustes de DANFE na sequência."
+  },
+  {
+    "demanda": "Ajustar o DANFE, a impressão e a emissão de NF-e em homologação.",
+    "inicio": "2026-11-16 17:48:00",
+    "fim": "2026-11-16 18:26:00",
+    "observacao": "O DANFE passou a seguir o layout de referência, a impressão deixou de quebrar o quadro e a emissão em homologação ficou no mesmo caminho da SEFAZ."
+  },
+  {
+    "demanda": "Incluir cadastro de produtos e entrada manual no estoque; deixar cobrança para depois.",
+    "inicio": "2026-11-16 21:47:00",
+    "fim": "2026-11-16 22:06:00",
+    "observacao": "Produtos passaram a ter cadastro próprio e o estoque aceitou entrada manual. A cobrança saiu desta fase para não misturar com o ciclo fiscal."
+  },
+  {
+    "demanda": "Completar dados fiscais de produto e parceiro e os catálogos usados na NF-e.",
+    "inicio": "2026-11-30 20:57:00",
+    "fim": "2026-11-30 21:50:00",
+    "observacao": "Produto e parceiro passaram a guardar os campos fiscais da nota. Os catálogos de apoio da NF-e ficaram no banco, para a emissão não depender de texto solto."
+  },
+  {
+    "demanda": "Corrigir CNAE no cadastro, o destinatário no DANFE e a emissão em homologação na SEFAZ-MG.",
+    "inicio": "2026-12-01 09:54:00",
+    "fim": "2026-12-01 12:09:00",
+    "observacao": "O CNAE passou a gravar sem erro de coluna. O DANFE voltou a mostrar endereço e IE do destinatário, e a nota de homologação foi conferida contra a consulta da SEFAZ-MG."
+  },
+  {
+    "demanda": "Tratar cancelamento e carta de correção da NF-e autorizada, com estorno de estoque.",
+    "inicio": "2026-12-01 14:06:00",
+    "fim": "2026-12-01 14:28:00",
+    "observacao": "A NF autorizada passou a aceitar cancelamento e CC-e. O cancelamento devolve o estoque da venda; a carta de correção só registra o texto, sem mexer em estoque nem faturamento."
+  },
+  {
+    "demanda": "Recuperar as NF-e emitidas contra o CNPJ que a caixa DF-e não tinha trazido.",
+    "inicio": "2026-12-01 14:30:00",
+    "fim": "2026-12-01 14:58:00",
+    "observacao": "As duas notas conhecidas passaram a ser baixadas pela chave, no caminho oficial. A caixa deixou de depender só da consulta automática quando o NSU estava parado."
+  },
+  {
+    "demanda": "Permitir recusar NF da caixa e cadastrar fornecedor e produto antes de entrar no estoque.",
+    "inicio": "2026-12-01 15:23:00",
+    "fim": "2026-12-01 15:27:00",
+    "observacao": "A nota em conferência ganhou Sem interesse e Reabrir. Fornecedor e produto passaram a poder ser preparados antes de confirmar o estoque."
+  },
+  {
+    "demanda": "Buscar o endereço pelo CEP nos cadastros de cliente, fornecedor e empresa.",
+    "inicio": "2026-12-01 15:38:00",
+    "fim": "2026-12-01 15:44:00",
+    "observacao": "Ao informar o CEP, o cadastro passou a completar logradouro, bairro, município e UF. O usuário ainda pode ajustar o que a consulta trouxer."
+  },
+  {
+    "demanda": "Receber a NF em unidades ou rolos e vender mostrando etiquetas, rolos e caixas.",
+    "inicio": "2026-12-01 16:47:00",
+    "fim": "2026-12-01 17:33:00",
+    "observacao": "A entrada passou a aceitar rolo com quantidade própria de etiquetas. A venda escolhe os rolos, e a nota descreve volumes sem mudar o total da mercadoria."
+  },
+  {
+    "demanda": "Corrigir a nova venda que falhava ao gravar os volumes do item.",
+    "inicio": "2026-12-01 17:40:00",
+    "fim": "2026-12-01 17:43:00",
+    "observacao": "O rascunho voltou a gravar os rolos marcados sem duplicar o volume. A venda de laboratório seguiu até a conferência."
+  },
+  {
+    "demanda": "Preencher volumes, numeração e pesos no DANFE da venda.",
+    "inicio": "2026-12-01 18:06:00",
+    "fim": "2026-12-01 18:19:00",
+    "observacao": "Transportador / volumes deixou de sair vazio. Quantidade, espécie, marca, numeração, peso bruto e líquido passaram a ir na nota, com o peso calculado."
+  },
+  {
+    "demanda": "Fazer a entrada manual de estoque seguir o mesmo padrão da entrada por XML.",
+    "inicio": "2026-12-01 18:23:00",
+    "fim": "2026-12-01 18:26:00",
+    "observacao": "A entrada manual passou a declarar rolos e etiquetas no mesmo critério da Receber NF, sem criar um segundo jeito de montar o estoque."
+  },
+  {
+    "demanda": "Conferir se a emissão da NF-e de venda respeitava o XML e o DANFE.",
+    "inicio": "2026-12-01 18:29:00",
+    "fim": "2026-12-01 18:33:00",
+    "observacao": "A nota de homologação foi conferida com A1 e SEFAZ aptos. XML e DANFE ficaram no mesmo recorte fiscal da venda."
+  },
+  {
+    "demanda": "Evoluir o Painel para mostrar a situação operacional do sistema.",
+    "inicio": "2026-12-01 21:23:00",
+    "fim": "2026-12-01 21:28:00",
+    "observacao": "O Painel passou a apontar o próximo passo do ciclo, em vez de só listar atalhos. Empresa, A1, nota e venda ficaram visíveis na abertura."
+  },
+  {
+    "demanda": "Mostrar a data de emissão da NF-e na conferência de Receber NF.",
+    "inicio": "2026-12-05 13:08:00",
+    "fim": "2026-12-05 13:12:00",
+    "observacao": "Em Receber NF, na etapa Conferir, a nota passou a mostrar a data de emissão. O dado já vinha do XML; a tela só não exibia."
+  },
+  {
+    "demanda": "Cadastrar o modelo comercial do item e usá-lo na entrada, no estoque e na venda.",
+    "inicio": "2026-12-05 18:43:00",
+    "fim": "2026-12-05 18:54:00",
+    "observacao": "O item passou a ter modelo comercial próprio. A entrada deixou de gravar um único modelo para todos os produtos da nota."
+  },
+  {
+    "demanda": "Enxugar os textos longos das telas, sem mudar o fluxo.",
+    "inicio": "2026-12-06 10:42:00",
+    "fim": "2026-12-06 10:49:00",
+    "observacao": "Avisos e ajudas ficaram mais curtos ou com explicação simples. O layout deixou de ser empurrado por texto que não ajudava a operar."
+  },
+  {
+    "demanda": "Levar o modelo para estoque, venda e DANFE.",
+    "inicio": "2026-12-06 11:06:00",
+    "fim": "2026-12-06 11:39:00",
+    "observacao": "Estoque passou a mostrar saldo por SKU e por modelo. A venda e o DANFE passaram a levar o modelo junto do item."
+  },
+  {
+    "demanda": "Corrigir a entrada que gravava o mesmo modelo para todos os itens da NF.",
+    "inicio": "2026-12-06 12:27:00",
+    "fim": "2026-12-06 12:40:00",
+    "observacao": "Cada item da nota passou a poder ter o próprio modelo. O estoque deixou de parecer que todos os produtos tinham sido lançados iguais."
+  },
+  {
+    "demanda": "Organizar o saldo por modelo no Estoque, com coluna própria e custo médio.",
+    "inicio": "2026-12-06 12:47:00",
+    "fim": "2026-12-06 13:05:00",
+    "observacao": "A aba Por modelo virou tabela única, sem título de grupo repetido. Modelo, SKU, quantidade e custo médio ficaram na mesma linha."
+  },
+  {
+    "demanda": "Organizar a escolha e o cadastro de modelo na conferência da NF.",
+    "inicio": "2026-12-06 13:09:00",
+    "fim": "2026-12-06 13:16:00",
+    "observacao": "A lista de modelos deixou de aparecer embaralhada. A conferência passou a oferecer os modelos do item, com cadastro novo quando ainda não existia."
+  },
+  {
+    "demanda": "Mostrar na venda todos os modelos do produto, e não só um SKU.",
+    "inicio": "2026-12-06 13:25:00",
+    "fim": "2026-12-06 14:08:00",
+    "observacao": "A escolha do SKU passou a listar cada modelo disponível. A venda deixou de esconder saldo que existia em outro modelo."
+  },
+  {
+    "demanda": "Incluir o tipo de entrega com frete e refletir o valor na NF-e.",
+    "inicio": "2026-12-06 14:09:00",
+    "fim": "2026-12-06 14:43:00",
+    "observacao": "A venda passou a escolher Retirar, Própria ou Terceiros. No frete de terceiros, valor e transportador entram na nota e no total."
+  },
+  {
+    "demanda": "Gerar etiqueta SuperFrete, abrir o checkout da venda e ligar a cobrança Inter.",
+    "inicio": "2026-12-06 19:44:00",
+    "fim": "2026-12-06 22:06:00",
+    "observacao": "A etiqueta saiu pela API de sandbox, o cliente passou a ter link para escolher o frete e pagar, e a cobrança Inter entrou no fluxo da venda. O túnel do laboratório também foi conferido."
+  },
+  {
+    "demanda": "Corrigir impressão da etiqueta e o link para o cliente escolher o frete de terceiros.",
+    "inicio": "2026-12-07 05:31:00",
+    "fim": "2026-12-07 06:15:00",
+    "observacao": "Imprimir e reimprimir etiqueta voltaram a funcionar. No frete Terceiros, o rascunho passou a oferecer o link para o cliente escolher a cotação."
+  },
+  {
+    "demanda": "Fechar o fluxo da venda com frete, status correto na lista e etiqueta pela API de sandbox.",
+    "inicio": "2026-12-07 08:47:00",
+    "fim": "2026-12-07 11:04:00",
+    "observacao": "O link de frete aparece no rascunho Terceiros. A lista deixou de marcar como faturada a venda só confirmada. A etiqueta passou a ser gerada pela API, sem cair na tela de nova cotação."
+  },
+  {
+    "demanda": "Deixar a lista de vendas em tabela, sem quebra de linha e com ordenação.",
+    "inicio": "2026-12-07 09:17:00",
+    "fim": "2026-12-07 09:23:00",
+    "observacao": "A lista de Vendas passou a caber em tabela densa, com ordenação nas colunas. O status e o valor deixaram de quebrar a linha."
+  },
+  {
+    "demanda": "Melhorar o layout da página em que o cliente escolhe o frete.",
+    "inicio": "2026-12-07 11:39:00",
+    "fim": "2026-12-07 11:42:00",
+    "observacao": "A tela do link de frete ficou mais clara para o cliente escolher a opção. Cotação e túnel do laboratório seguiram iguais."
+  },
+  {
+    "demanda": "Incluir autenticação em duas etapas com o Google Authenticator.",
+    "inicio": "2026-12-07 11:51:00",
+    "fim": "2026-12-07 12:21:00",
+    "observacao": "O login passou a aceitar o código TOTP. O QR Code ficou registrável no autenticador, com códigos de recuperação para não travar o acesso."
+  },
+  {
+    "demanda": "Padronizar as listas de Vendas e Emitir NF, com data e ordenação.",
+    "inicio": "2026-12-07 12:39:00",
+    "fim": "2026-12-07 12:52:00",
+    "observacao": "A lista de vendas ganhou a data. Notas a emitir passaram ao mesmo padrão de tabela, com ordenação, paginação e ações em ícone."
+  },
+  {
+    "demanda": "Limpar o layout de Emitir NF e Receber NF, com ajuda no ponto de interrogação.",
+    "inicio": "2026-12-07 12:53:00",
+    "fim": "2026-12-07 13:08:00",
+    "observacao": "Como emitir agora virou ajuda discreta. A conferência da entrada ficou em tabela com data de emissão, e a fila ganhou mais espaço."
+  },
+  {
+    "demanda": "Permitir informar frete e transportador manualmente na venda.",
+    "inicio": "2026-12-07 13:15:00",
+    "fim": "2026-12-07 13:34:00",
+    "observacao": "Além da cotação SuperFrete, a venda passou a aceitar valor e transportador manuais, inclusive cadastrando o fornecedor na hora. O cadastro novo na venda passou a selecionar o registro criado."
+  },
+  {
+    "demanda": "Tirar a geração da etiqueta do caminho crítico da tela e tratar o valor mínimo do SuperFrete.",
+    "inicio": "2026-12-07 13:49:00",
+    "fim": "2026-12-07 15:30:00",
+    "observacao": "A primeira etiqueta passou a ser pedida em segundo plano, com espera na tela até o PDF. O pedido abaixo do valor segurado mínimo deixou de estourar sem explicação."
+  },
+  {
+    "demanda": "Tirar do Painel o título em aberto quando a venda já foi paga para faturar.",
+    "inicio": "2026-12-07 14:21:00",
+    "fim": "2026-12-07 14:24:00",
+    "observacao": "O Painel deixou de tratar como pendência o que já estava pago no fluxo da venda. Faturamento e títulos ficaram alinhados a essa regra."
+  },
+  {
+    "demanda": "Deixar uma sessão ativa por usuário, com teto de conectados e queda por inatividade.",
+    "inicio": "2026-12-07 15:37:00",
+    "fim": "2026-12-07 16:09:00",
+    "observacao": "O login passou a encerrar a sessão anterior do mesmo usuário. A inatividade derruba o acesso, e o sistema informa quando outra entrada substituiu a sessão."
+  },
+  {
+    "demanda": "Fechar o diagnóstico local, o pagamento de teste no checkout e o preparo da máquina Lightsail.",
+    "inicio": "2026-12-07 16:11:00",
+    "fim": "2026-12-07 17:04:00",
+    "observacao": "O diagnóstico local foi até o fim. O checkout de laboratório voltou a simular o pagamento. Ficou definido o porte da VM e o que ainda faltava antes de publicar."
+  },
+  {
+    "demanda": "Enxugar o Painel e compactar o próximo passo.",
+    "inicio": "2026-12-07 17:16:00",
+    "fim": "2026-12-07 17:24:00",
+    "observacao": "O Painel ficou mais denso, sem repetir a situação da empresa. O próximo passo passou a caber numa faixa curta, com o atalho na mesma linha."
+  },
+  {
+    "demanda": "Guardar no sistema os tokens do SuperFrete e da cobrança Inter.",
+    "inicio": "2026-12-07 17:28:00",
+    "fim": "2026-12-07 17:42:00",
+    "observacao": "Integrações passou a cadastrar sandbox e produção no cofre, sem mostrar o segredo na consulta. A venda indica quando o frete ou a cobrança ainda não foram implantados."
+  },
+  {
+    "demanda": "Organizar o layout da tela Integrações.",
+    "inicio": "2026-12-07 17:50:00",
+    "fim": "2026-12-07 18:06:00",
+    "observacao": "A tela ficou no padrão denso do sistema, com SuperFrete e cobrança lado a lado no desktop. O cofre e os dados já gravados permaneceram."
+  },
+  {
+    "demanda": "Identificar a Trigger como criadora do sistema, sem estourar o layout.",
+    "inicio": "2026-12-07 18:09:00",
+    "fim": "2026-12-07 18:13:00",
+    "observacao": "Login e casco passaram a mostrar a Trigger como responsável. A marca ficou discreta e não alterou o fluxo das telas."
+  },
+  {
+    "demanda": "Obrigar o cadastro do autenticador no primeiro login.",
+    "inicio": "2026-12-07 18:46:00",
+    "fim": "2026-12-07 18:58:00",
+    "observacao": "Quem ainda não tinha o autenticador passou a cadastrá-lo logo depois da senha. Sem esse passo o sistema não abre. Quem já tinha seguia o login normal."
+  },
+  {
+    "demanda": "Criar a área do dono para cobrar a mensalidade de uso.",
+    "inicio": "2026-12-07 19:20:00",
+    "fim": "2026-12-07 19:32:00",
+    "observacao": "O dono passou a gerar a licença e ajustar mensalidade, implantação e extras. O primeiro acesso de teste gerou a cobrança da instalação, ainda no laboratório."
+  },
+  {
+    "demanda": "Publicar a instalação em produção, acertar o DNS e ligar a licença mensal com cobrança Inter.",
+    "inicio": "2026-12-07 20:48:00",
+    "fim": "2026-12-07 22:52:00",
+    "observacao": "O endereço de produção passou a resolver e a abrir o sistema. A licença mensal mostra a cobrança pendente e bloqueia o uso depois do vencimento, com Pix oficial do Inter."
+  },
+  {
+    "demanda": "Acertar a próxima numeração da NF-e de homologação e o limite de tentativas.",
+    "inicio": "2026-12-07 22:31:00",
+    "fim": "2026-12-07 22:36:00",
+    "observacao": "A série local passou a seguir o próximo número combinado. O bloqueio por excesso de tentativas deixou de impedir o teste de emissão."
+  },
+  {
+    "demanda": "Liberar a geração da etiqueta quando a conta de sandbox atingiu o limite.",
+    "inicio": "2026-12-07 22:46:00",
+    "fim": "2026-12-07 22:52:00",
+    "observacao": "A etiqueta da venda voltou a ser gerada depois do limite da conta. O fluxo de impressão permaneceu o mesmo."
+  },
+  {
+    "demanda": "Ajustar o aviso da mensalidade e corrigir o Pix copia e cola da licença.",
+    "inicio": "2026-12-08 05:43:00",
+    "fim": "2026-12-08 06:08:00",
+    "observacao": "O aviso de cobrança pendente ficou menor, com ícone para ver a cobrança. O copia e cola do Inter passou a usar os dados completos do beneficiário."
+  },
+  {
+    "demanda": "Acertar a numeração da NF-e na troca para produção e reimportar os XML já conhecidos do CNPJ.",
+    "inicio": "2026-12-08 09:33:00",
+    "fim": "2026-12-08 10:12:00",
+    "observacao": "A série de produção passou a poder iniciar em 1, sem herdar a numeração de homologação. Os XML já recebidos contra o CNPJ foram conferidos e baixados de novo quando faltavam."
+  },
+  {
+    "demanda": "Conferir e ampliar a cotação SuperFrete em produção.",
+    "inicio": "2026-12-08 10:13:00",
+    "fim": "2026-12-08 10:25:00",
+    "observacao": "A cotação de produção passou a mostrar as transportadoras disponíveis no mesmo critério do site. A venda continuou escolhendo o frete na própria tela."
+  },
+  {
+    "demanda": "Melhorar o layout da cotação de frete na venda, inclusive o texto que cortava.",
+    "inicio": "2026-12-08 10:26:00",
+    "fim": "2026-12-08 10:55:00",
+    "observacao": "A escolha de rolos, a cotação e o retorno do frete deixaram de cortar a informação. Cotar SuperFrete e informar manual ficaram legíveis na mesma área."
+  },
+  {
+    "demanda": "Fechar o Inter da plataforma para produção, com upload do certificado e teste OAuth.",
+    "inicio": "2026-12-08 10:27:00",
+    "fim": "2026-12-08 10:48:00",
+    "observacao": "O console do dono passou a receber os arquivos .crt e .key, o secret do webhook e o teste OAuth. A mensalidade deixou de poder cair no Inter de vendas."
+  },
+  {
+    "demanda": "Permitir arredondar o frete para cima e somar o acréscimo comercial.",
+    "inicio": "2026-12-08 10:56:00",
+    "fim": "2026-12-08 11:02:00",
+    "observacao": "Quando o setup está ligado, o valor cotado sobe para o inteiro seguinte e recebe o acréscimo. Desligado, a cotação segue o valor original."
+  },
+  {
+    "demanda": "Deixar alterar cubagem e peso do rolo na cotação de frete.",
+    "inicio": "2026-12-08 11:03:00",
+    "fim": "2026-12-08 11:19:00",
+    "observacao": "A venda passou a aceitar altura, largura, comprimento e peso diferentes do padrão 15x15x15 e 1 kg. Sem alteração, a cotação continua no padrão."
+  },
+  {
+    "demanda": "Mostrar a cobrança completa depois que o cliente escolhe o frete pelo link.",
+    "inicio": "2026-12-08 11:20:00",
+    "fim": "2026-12-08 11:30:00",
+    "observacao": "O checkout público passou a apresentar a cobrança no mesmo cuidado da mensalidade. Pix e boleto ficaram visíveis para o cliente pagar."
+  },
+  {
+    "demanda": "Melhorar a plataforma do dono para administrar mensalidade, implantação e extras.",
+    "inicio": "2026-12-08 14:00:00",
+    "fim": "2026-12-08 14:28:00",
+    "observacao": "A tela do dono passou a mostrar ciclo, fatura e lançamentos da próxima cobrança. Implantação, mensalidade e verbas ficaram no mesmo lugar, sem misturar com o Inter da empresa."
+  },
+  {
+    "demanda": "Organizar o layout do Estoque no padrão das outras listas.",
+    "inicio": "2026-12-08 14:29:00",
+    "fim": "2026-12-08 14:40:00",
+    "observacao": "Saldos, rolos e movimentos passaram a ter ordenação, paginação e lista densa. O ajuste manual permaneceu na mesma tela."
+  },
+  {
+    "demanda": "Separar o Inter da empresa do Inter da plataforma na cobrança da venda.",
+    "inicio": "2026-12-08 14:56:00",
+    "fim": "2026-12-08 15:27:00",
+    "observacao": "A cobrança do cliente passou a usar só o Inter de Integrações da empresa. A mensalidade da plataforma ficou no trilho do dono."
+  },
+  {
+    "demanda": "Trocar o usuário de produção e preparar o primeiro acesso com cobrança.",
+    "inicio": "2026-12-08 15:56:00",
+    "fim": "2026-12-08 16:04:00",
+    "observacao": "O acesso de produção passou ao e-mail combinado, com senha nova. O primeiro login segue o fluxo de autenticação e pagamento da licença."
+  },
+  {
+    "demanda": "Travar o uso depois do vencimento e lembrar o próximo pagamento a cada 30 dias.",
+    "inicio": "2026-12-08 16:05:00",
+    "fim": "2026-12-08 16:34:00",
+    "observacao": "O primeiro acesso autenticado cai na cobrança. Sem pagamento, o sistema não libera o uso; o ciclo seguinte volta a cobrar no prazo."
+  },
+  {
+    "demanda": "Conferir o backup e deixar a restauração ensaiável, depois alinhar laboratório e nuvem.",
+    "inicio": "2026-12-08 16:35:00",
+    "fim": "2026-12-08 16:53:00",
+    "observacao": "O backup foi conferido para restaurar sem improvisar. O que já estava em produção pôde voltar ao laboratório sem misturar as particularidades de cada ambiente."
+  },
+  {
+    "demanda": "Liberar manualmente a licença paga por boleto, só nesta primeira cobrança.",
+    "inicio": "2026-12-08 20:57:00",
+    "fim": "2026-12-08 21:05:00",
+    "observacao": "O pagamento por código de barras foi reconhecido e o uso liberado. O caminho normal de Pix da licença não foi alterado."
+  },
+  {
+    "demanda": "Incluir o campo Modelo no ajuste manual do estoque.",
+    "inicio": "2026-12-08 21:27:00",
+    "fim": "2026-12-08 21:35:00",
+    "observacao": "A entrada manual passou a escolher ou cadastrar o modelo, no mesmo padrão da entrada por XML."
+  },
+  {
+    "demanda": "Avisar nas telas de cobrança que a liberação por Pix é automática.",
+    "inicio": "2026-12-08 22:29:00",
+    "fim": "2026-12-08 22:35:00",
+    "observacao": "Mensalidade e checkout da venda passaram a informar que o Pix confirmado libera o uso ou a venda, sem conferência manual."
+  },
+  {
+    "demanda": "Atualizar a instalação na nuvem com o que já estava validado no laboratório.",
+    "inicio": "2026-12-08 22:36:00",
+    "fim": "2026-12-08 22:50:00",
+    "observacao": "A nuvem recebeu a versão local já conferida. Produção e laboratório ficaram no mesmo recorte de licença, cobrança e numeração fiscal."
+  },
+  {
+    "demanda": "Ler o pico de CPU da VM na nuvem no dia 8, sem reiniciar o que já estava no ar.",
+    "inicio": "2026-12-09 16:36:00",
+    "fim": "2026-12-09 16:45:00",
+    "observacao": "O gráfico de CPU da Lightsail foi conferido no horário do pico. A instalação permaneceu no ar; não houve reinício preventivo."
+  },
+  {
+    "demanda": "Baixar em TXT os fretes SuperFrete já gerados, com dados do destinatário.",
+    "inicio": "2026-12-09 22:27:00",
+    "fim": "2026-12-09 22:44:00",
+    "observacao": "Integrações passou a baixar os pedidos SuperFrete em arquivo, com o destinatário completo. Nada foi gravado no cadastro nessa extração."
+  },
+  {
+    "demanda": "Criar um novo usuário master para recuperar o acesso de produção.",
+    "inicio": "2026-12-09 22:33:00",
+    "fim": "2026-12-09 22:42:00",
+    "observacao": "Foi gerado um usuário master para voltar a entrar em produção, com a mesma exigência de autenticação. Os dados da instalação não foram restaurados."
+  },
+  {
+    "demanda": "Extrair os destinatários SuperFrete e importar os clientes novos na nuvem.",
+    "inicio": "2026-12-10 15:03:00",
+    "fim": "2026-12-10 17:00:00",
+    "observacao": "Os destinatários viraram arquivo de Clientes. A nuvem recebeu só documento novo, depois de backup; cadastro que já existia não foi sobrescrito."
+  },
+  {
+    "demanda": "Organizar a lista de Clientes em tabela, com ordenação, paginação e filtro.",
+    "inicio": "2026-12-10 17:02:00",
+    "fim": "2026-12-10 17:08:00",
+    "observacao": "Cadastrados deixou a lista simples. A tabela mostra código, nome, documento, município, UF, telefone e situação, e passou a listar todos os clientes."
+  },
+  {
+    "demanda": "Acertar o código CLI para o padrão PAR dos parceiros importados.",
+    "inicio": "2026-12-10 17:15:00",
+    "fim": "2026-12-10 17:20:00",
+    "observacao": "Os clientes importados passaram a seguir o mesmo código PAR dos demais parceiros. O cadastro que já existia permaneceu."
+  },
+  {
+    "demanda": "Levar o layout da tabela de Clientes para a lista de Fornecedores.",
+    "inicio": "2026-12-10 17:21:00",
+    "fim": "2026-12-10 17:28:00",
+    "observacao": "Fornecedores passou a usar a mesma tabela densa de Clientes, com os cadastros atuais preservados."
+  },
+  {
+    "demanda": "Implantar o financeiro da empresa e o recebimento de NFS-e, no laboratório e na nuvem.",
+    "inicio": "2026-12-10 19:12:00",
+    "fim": "2026-12-10 19:28:00",
+    "observacao": "Entraram contas a receber e a pagar, bancos, conferência de extrato e resultado. A caixa de NFS-e passou a existir, sem misturar com a mensalidade da plataforma. Os títulos das vendas permaneceram."
+  },
+  {
+    "demanda": "Fazer o financeiro reconhecer o Inter da empresa já cadastrado.",
+    "inicio": "2026-12-10 19:29:00",
+    "fim": "2026-12-10 19:34:00",
+    "observacao": "A aba Bancos passou a ver a API Inter que já estava em Integrações. Produção deixou de parecer sem banco só porque o financeiro era novo."
+  },
+  {
+    "demanda": "Simplificar a conciliação e passar a chamar de Conferir extrato.",
+    "inicio": "2026-12-10 19:35:00",
+    "fim": "2026-12-10 19:37:00",
+    "observacao": "A aba Conciliar virou Conferir extrato, com linguagem direta. O vínculo continua o mesmo, só a leitura da tela ficou mais simples."
+  },
+  {
+    "demanda": "Buscar as NFS-e pelo certificado A1, além do XML enviado à mão.",
+    "inicio": "2026-12-10 19:38:00",
+    "fim": "2026-12-10 19:41:00",
+    "observacao": "Receber NFS-e passou a usar o A1 vigente para puxar as notas. O envio manual de XML continuou disponível."
+  },
+  {
+    "demanda": "Colocar ícones nos botões Lançar e Sem interesse de Receber NFS-e.",
+    "inicio": "2026-12-10 19:42:00",
+    "fim": "2026-12-10 19:44:00",
+    "observacao": "As duas ações da caixa de NFS-e passaram a usar os ícones do padrão do sistema, sem mudar o que cada botão faz."
+  },
+  {
+    "demanda": "Permitir baixar o XML e o DANFE de cada NFS-e.",
+    "inicio": "2026-12-10 19:45:00",
+    "fim": "2026-12-10 19:49:00",
+    "observacao": "Cada nota da caixa ganhou download do XML e do DANFE. O lançamento e o Sem interesse seguiram no mesmo lugar."
+  },
+  {
+    "demanda": "Deixar o início de Receber NFS-e mais compacto.",
+    "inicio": "2026-12-10 19:50:00",
+    "fim": "2026-12-10 19:57:00",
+    "observacao": "O cabeçalho perdeu o texto longo e a busca ficou mais curta. A lista passou a ocupar melhor a tela."
+  },
+  {
+    "demanda": "Ordenar e paginar a tabela de Receber NFS-e.",
+    "inicio": "2026-12-10 19:58:00",
+    "fim": "2026-12-10 20:05:00",
+    "observacao": "A lista passou a ordenar por coluna e a paginar de dez em dez, no mesmo padrão das outras tabelas."
+  },
+  {
+    "demanda": "Organizar Conferir extrato, que estava amontoado.",
+    "inicio": "2026-12-10 20:06:00",
+    "fim": "2026-12-10 20:12:00",
+    "observacao": "A conferência ganhou filtros e três visões. A orientação longa foi para o ponto de interrogação ao lado do título."
+  },
+  {
+    "demanda": "Ajustar o tamanho dos controles do Financeiro e repetir o padrão nas outras abas.",
+    "inicio": "2026-12-10 20:13:00",
+    "fim": "2026-12-10 20:35:00",
+    "observacao": "Filtros, datas e listas voltaram a caber sem cortar valor nem select. O mesmo ajuste foi para as demais abas do Financeiro."
+  },
+  {
+    "demanda": "Permitir reverter o que já foi vinculado em Conferir extrato.",
+    "inicio": "2026-12-10 20:57:00",
+    "fim": "2026-12-10 21:07:00",
+    "observacao": "Nas visões Por dia e Conciliados entrou o desfazer do vínculo. O movimento volta a ficar disponível para conferir de novo."
+  },
+  {
+    "demanda": "Usar o layout nacional no DANFE baixado da NFS-e.",
+    "inicio": "2026-12-10 21:08:00",
+    "fim": "2026-12-10 21:20:00",
+    "observacao": "O download do DANFE passou a seguir o modelo auxiliar nacional, com cabeçalho e dados da nota no padrão combinado."
+  },
+  {
+    "demanda": "Padronizar a tabela Já no estoque em Receber NF.",
+    "inicio": "2026-12-10 21:21:00",
+    "fim": "2026-12-10 21:27:00",
+    "observacao": "A lista passou a ordenar colunas, mostrar status com ícone e baixar XML e DANFE da NF-e já recebida."
+  },
+  {
+    "demanda": "Manter Tipo e ícones na mesma linha em Conferir extrato.",
+    "inicio": "2026-12-10 21:28:00",
+    "fim": "2026-12-10 21:41:00",
+    "observacao": "Nas linhas A conferir, o campo Tipo e os ícones deixaram de quebrar na coluna Ações. Local e nuvem ficaram alinhados em seguida."
+  },
+  {
+    "demanda": "Corrigir o recebimento da NF-e que só tinha chegado como resumo.",
+    "inicio": "2026-12-13 22:10:00",
+    "fim": "2026-12-13 22:23:00",
+    "observacao": "A nota passou a receber a ciência da operação e o XML completo. Sem isso o fisco só entregava o resumo e a entrada não fechava."
+  },
+  {
+    "demanda": "Incluir o tipo Combustíveis e Lubrificantes no financeiro.",
+    "inicio": "2026-12-13 22:24:00",
+    "fim": "2026-12-13 22:30:00",
+    "observacao": "O Financeiro ganhou esse tipo para classificar o extrato. Os tipos que já existiam permaneceram."
+  },
+  {
+    "demanda": "Melhorar a busca de cliente na venda com um combo.",
+    "inicio": "2026-12-17 19:11:00",
+    "fim": "2026-12-17 19:17:00",
+    "observacao": "O campo Cliente da venda passou a buscar por nome e documento, no mesmo padrão de combo das outras telas."
+  },
+  {
+    "demanda": "Ligar o e-mail da instalação com o remetente combinado.",
+    "inicio": "2026-12-17 19:18:00",
+    "fim": "2026-12-17 19:33:00",
+    "observacao": "O motor de e-mail ficou configurado no laboratório e na nuvem, com o remetente da instalação. Ainda não há disparo automático de negócio."
+  },
+  {
+    "demanda": "Mostrar o tipo depois do vínculo em Conferir extrato.",
+    "inicio": "2026-12-21 19:30:00",
+    "fim": "2026-12-21 19:36:00",
+    "observacao": "Depois de vincular, a visão por dia passou a mostrar o Tipo. Novos vínculos herdam a natureza do título; reverter limpa o tipo."
+  },
+  {
+    "demanda": "Corrigir o tipo que aparecia trocado ao classificar o extrato.",
+    "inicio": "2026-12-21 19:37:00",
+    "fim": "2026-12-21 19:46:00",
+    "observacao": "A escolha do tipo passou a gravar e mostrar a natureza daquele lançamento, sem puxar o tipo de outro movimento."
+  },
+  {
+    "demanda": "Corrigir o agrupamento dos tipos no Resultado do financeiro.",
+    "inicio": "2026-12-21 19:47:00",
+    "fim": "2026-12-21 20:02:00",
+    "observacao": "O Resultado voltou a somar cada natureza no grupo certo. Transferência continuou fora do lucro."
+  },
+  {
+    "demanda": "Corrigir a venda que não via o estoque do produto e conferir o ajuste manual.",
+    "inicio": "2026-12-21 20:03:00",
+    "fim": "2026-12-21 20:28:00",
+    "observacao": "A nova venda voltou a enxergar o saldo disponível. O ajuste manual do produto informado foi conferido sem relançar quantidade."
+  },
+  {
+    "demanda": "Abrir o cadastro de naturezas e deixar o Resultado em receitas, despesas e totais.",
+    "inicio": "2026-12-21 21:17:00",
+    "fim": "2026-12-21 21:27:00",
+    "observacao": "Financeiro ganhou a aba Naturezas. Os selects agrupam Receita, Despesa e Transferência, e o Resultado passou a ler totais por grupo. As naturezas de sistema permaneceram."
+  },
+  {
+    "demanda": "Permitir remover item da nova venda antes de salvar o rascunho.",
+    "inicio": "2026-12-21 21:28:00",
+    "fim": "2026-12-21 21:40:00",
+    "observacao": "Cada item do rascunho ganhou o ícone Remover. Com um único item o botão fica desabilitado. Estoque e venda já gravada não mudam."
+  },
+  {
+    "demanda": "Lançar na plataforma a mensalidade de hospedagem e operação da máquina na nuvem.",
+    "inicio": "2026-12-28 13:22:00",
+    "fim": "2026-12-28 14:02:00",
+    "observacao": "A fatura da próxima mensalidade foi gerada na plataforma, com o valor de hospedagem e operação. O Pix da cobrança ficou conferível na consulta da licença."
+  },
+  {
+    "demanda": "Acertar a unidade da NF-e de produtos vendidos em etiquetas, sem mudar quantidade e valor.",
+    "inicio": "2026-12-29 09:23:00",
+    "fim": "2026-12-29 09:42:00",
+    "observacao": "As próximas notas desses produtos saem com unidade UN. Quantidade, preço e total continuam por etiqueta. Notas já autorizadas permanecem como foram emitidas."
+  },
+  {
+    "demanda": "Conciliar o extrato com a venda já recebida, no laboratório e na nuvem.",
+    "inicio": "2026-12-29 09:43:00",
+    "fim": "2026-12-29 10:04:00",
+    "observacao": "O extrato passou a sugerir e a vincular recebimento que chegou antes da NF-e. O mesmo critério ficou no laboratório e na nuvem."
+  },
+  {
+    "demanda": "Trocar os textos da coluna Status em Emitir NF por ícones.",
+    "inicio": "2026-12-29 10:05:00",
+    "fim": "2026-12-29 10:14:00",
+    "observacao": "A coluna Status passou a mostrar ícones de NF-e e de pagamento. O detalhe aparece ao passar o mouse, e a ajuda da tela explica as cores."
+  },
+  {
+    "demanda": "Mostrar em Emitir NF se o pagamento está confirmado no extrato.",
+    "inicio": "2026-12-29 10:14:00",
+    "fim": "2026-12-29 10:21:00",
+    "observacao": "O ícone de pagamento ficou verde quando a baixa está no extrato e amarelo quando foi baixado sem extrato. Dá para vincular o lançamento pela própria lista."
+  },
+  {
+    "demanda": "Incluir maiúsculas no cadastro de cliente e fornecedor e preencher o nome fantasia.",
+    "inicio": "2026-12-29 10:22:00",
+    "fim": "2026-12-29 10:28:00",
+    "observacao": "O ícone AA converte os textos do formulário, e o nome fantasia acompanha a razão social no cadastro novo. A gravação continua no Salvar."
+  },
+  {
+    "demanda": "Colocar em Vendas o atalho para Emitir NF depois de confirmar o faturamento.",
+    "inicio": "2026-12-29 18:41:00",
+    "fim": "2026-12-29 18:48:00",
+    "observacao": "Depois de Confirmar faturamento, a venda passou a oferecer Ir para Emitir NF. A lista abre na nota daquela venda, sem precisar procurar no menu."
+  },
+  {
+    "demanda": "Cadastrar endereços de entrega do cliente e usá-los na venda, no frete e na NF-e.",
+    "inicio": "2026-12-29 18:51:00",
+    "fim": "2026-12-29 19:05:00",
+    "observacao": "O cliente passou a ter endereços de entrega além do fiscal. A venda escolhe o endereço, e a troca no rascunho refaz a cotação de frete quando ainda não há cobrança paga."
+  },
+  {
+    "demanda": "Preencher telefone e e-mail padrão no cadastro novo de cliente.",
+    "inicio": "2026-12-29 20:37:00",
+    "fim": "2026-12-29 20:42:00",
+    "observacao": "O cadastro novo já abre com telefone e e-mails preenchidos, para o usuário trocar depois. Clientes já gravados não foram alterados."
+  },
+  {
+    "demanda": "Somar o total da coluna Saldo na aba Bancos do Financeiro.",
+    "inicio": "2026-12-30 11:42:00",
+    "fim": "2026-12-30 11:50:00",
+    "observacao": "A aba Bancos passou a mostrar no rodapé a soma dos saldos das contas. Movimento ignorado continua de fora, como em cada linha."
+  },
+  {
+    "demanda": "Permitir ajuste de centavos no total da venda, sem desmontar itens, checkout e NF-e.",
+    "inicio": "2026-12-30 17:53:00",
+    "fim": "2026-12-30 18:05:00",
+    "observacao": "O total da venda passou a aceitar ajuste de centavos. Checkout e nota seguem o valor ajustado, sem reabrir o preço de cada item."
+  },
+  {
+    "demanda": "Fechar o recebimento líquido da venda com devolução e mostrar as saídas na baixa do título.",
+    "inicio": "2026-12-31 08:51:00",
+    "fim": "2026-12-31 09:18:00",
+    "observacao": "A venda passou a conferir o líquido do banco: entrada menos devolução. Em Baixar título a receber também aparecem as saídas, para o fechamento bater com o extrato."
+  },
+  {
+    "demanda": "Colocar filtros e total de faturamento na tela Emitir NF.",
+    "inicio": "2026-12-31 15:32:00",
+    "fim": "2026-12-31 15:44:00",
+    "observacao": "A lista passou a filtrar no servidor e a somar só faturamento confirmado. Busca, datas, pagamento e o atalho da venda continuaram no mesmo fluxo."
+  },
+  {
+    "demanda": "Fazer a tela Emitir NF caber na janela, com filtros, totais, lista e paginação juntos.",
+    "inicio": "2026-12-31 15:46:00",
+    "fim": "2026-12-31 15:53:00",
+    "observacao": "No desktop a página deixou de rolar. A lista ocupa o espaço restante e, se houver mais linhas, a rolagem fica dentro da tabela."
+  },
+  {
+    "demanda": "Aumentar a área útil das telas e organizar a rolagem do menu e da área principal.",
+    "inicio": "2026-12-31 15:54:00",
+    "fim": "2026-12-31 16:03:00",
+    "observacao": "No desktop a janela ficou presa à altura da tela. O menu e a área principal passaram a rolar cada um por dentro, sem a página inteira estourar."
+  },
+  {
+    "demanda": "Levar o mesmo espaço de mesa para as demais telas do sistema.",
+    "inicio": "2026-12-31 16:15:00",
+    "fim": "2026-12-31 16:35:00",
+    "observacao": "Painel, financeiro, estoque, vendas, cadastros, empresa e receber NF passaram a ocupar a altura da janela, com lista ou formulário rolando por dentro. No celular a página segue empilhada."
+  },
+  {
+    "demanda": "Colocar filtros e totalizadores na lista de vendas.",
+    "inicio": "2026-12-31 18:09:00",
+    "fim": "2026-12-31 18:22:00",
+    "observacao": "A lista ganhou status, cobrança, período e busca, com totais de vendas, em aberto, NF pendente, valor e cancelado. Nova venda, detalhe e faturamento seguiram iguais."
+  },
+  {
+    "demanda": "Devolver o ícone visível nos botões compactos do sistema.",
+    "inicio": "2026-12-31 18:35:00",
+    "fim": "2026-12-31 18:46:00",
+    "observacao": "O estilo geral dos botões deixou de esmagar os botões só de ícone. Financeiro e Receber NFS-e voltaram a mostrar o símbolo, sem mudar os botões com texto."
+  },
+  {
+    "demanda": "Pedir confirmação Sim ou Não nas ações que gravam estado.",
+    "inicio": "2026-12-31 18:51:00",
+    "fim": "2026-12-31 19:03:00",
+    "observacao": "O clique que lança, desfaz ou grava passou a abrir o diálogo do LITERP. Não fica em foco; Escape e o fundo cancelam. A API continua sendo a autoridade."
+  },
+  {
+    "demanda": "Criar a simulação de frete sem gerar venda, só com CEP e quantidade de rolos.",
+    "inicio": "2026-12-31 19:39:00",
+    "fim": "2026-12-31 19:55:00",
+    "observacao": "Em Vendas entrou a aba Simular frete. A estimativa usa o mesmo cálculo e não cria VEN, não reserva estoque e não altera totais. Na venda real a cotação continua sendo feita de novo."
+  },
+  {
+    "demanda": "Abrir o setup fiscal da instalação, o IPI de saída no regime normal e a prévia da próxima NF.",
+    "inicio": "2026-12-31 20:20:00",
+    "fim": "2026-12-31 21:00:00",
+    "observacao": "A empresa ganhou a aba Setup fiscal. A nota lê o setup ativo e não inventa alíquota. No CRT 3, IPI não tributado exige CST e enquadramento. A prévia mostra o que a próxima NF leva."
+  },
+  {
+    "demanda": "Incluir IBS/CBS e os catálogos oficiais no setup, sem mudar a NF do Simples e do MEI em janeiro.",
+    "inicio": "2027-01-01 10:05:00",
+    "fim": "2027-01-01 10:40:00",
+    "observacao": "Entraram CST, cClassTrib e alíquotas de 2027. CRT 1 e CRT 4 seguem emitindo como hoje. A NF do Simples só leva esses grupos a partir da data legal."
+  },
+  {
+    "demanda": "Gerar a ficha fiscal A4 só leitura da posição atual do setup.",
+    "inicio": "2027-01-01 10:43:00",
+    "fim": "2027-01-01 10:52:00",
+    "observacao": "Imprimir ficha mostra quem emite, o que a próxima NF leva, IBS/CBS nesta data, compra pelo XML e o A1 vigente, sem arquivo e sem senha."
+  },
+  {
+    "demanda": "Mostrar o histórico do setup fiscal na ficha da empresa.",
+    "inicio": "2027-01-01 10:54:00",
+    "fim": "2027-01-01 11:02:00",
+    "observacao": "A aba Histórico lista quando, o que aconteceu, quem e o resumo, só leitura. Atos antigos não foram inventados."
+  },
+  {
+    "demanda": "Levar a aptidão da empresa para o cabeçalho da ficha, com a explicação no ponto de interrogação.",
+    "inicio": "2027-01-01 11:04:00",
+    "fim": "2027-01-01 11:11:00",
+    "observacao": "O cartão saiu de baixo da ficha. O cabeçalho mostra se a empresa está pronta para operar. A emissão e o Painel ficaram iguais."
+  },
+  {
+    "demanda": "Abrir a venda clicada na mesa inteira, no mesmo padrão da conferência da NF.",
+    "inicio": "2027-01-01 11:12:00",
+    "fim": "2027-01-01 11:22:00",
+    "observacao": "A lista passou a abrir a aba Venda em altura cheia. Voltar à lista devolve a mesa. Confirmar, faturar e cancelar ficam no rodapé da ficha."
+  },
+  {
+    "demanda": "Deixar a coluna Situação de Receber e Pagar em uma linha.",
+    "inicio": "2027-01-01 11:40:00",
+    "fim": "2027-01-01 11:50:00",
+    "observacao": "Situação passou a mostrar ícone, status e, se baixado, o selo de extrato na mesma linha. Baixa, vínculo e filtros ficaram como estavam."
+  },
+  {
+    "demanda": "Devolver o botão Salvar no cadastro de cliente e fornecedor.",
+    "inicio": "2027-01-01 13:47:00",
+    "fim": "2027-01-01 13:58:00",
+    "observacao": "O botão existia, mas o texto branco sumia no fundo branco. Salvar voltou a aparecer verde no rodapé da ficha, no laboratório e na nuvem."
+  },
+  {
+    "demanda": "Destacar o pagamento por Pix na tela Mensalidade, sem esconder o boleto.",
+    "inicio": "2027-01-01 14:02:00",
+    "fim": "2027-01-01 14:22:00",
+    "observacao": "Na quitação da mensalidade, o Pix passou a ser o próximo ato visível. O boleto continua disponível, e o checkout da venda ficou como estava."
+  },
+  {
+    "demanda": "Montar o faturamento gerencial por período, com gráfico e quantidade em rolos.",
+    "inicio": "2027-01-01 14:27:00",
+    "fim": "2027-01-01 16:20:00",
+    "observacao": "O faturamento ganhou gráfico por dia, mês, quadrimestre e ano, com quantidade em rolos quando for o caso. O layout deixou de estourar a tela."
+  },
+  {
+    "demanda": "Mostrar no DANFE as colunas de base, ICMS, IPI e alíquotas depois do valor total.",
+    "inicio": "2027-01-01 15:03:00",
+    "fim": "2027-01-01 15:22:00",
+    "observacao": "A grade do item passou a trazer B.CALC. ICMS, Valor ICMS, Valor IPI e as alíquotas, lidos do XML. Emissão e download do XML seguiram iguais."
+  },
+  {
+    "demanda": "Criar a tela Backlog em Sistema, publicar na nuvem e lançar o histórico do que já foi feito neste projeto.",
+    "inicio": "2027-01-01 17:58:00",
+    "fim": "2027-01-01 22:33:00",
+    "observacao": "A tela ficou só para consulta, com registros e tempo por período. Inclusão e conclusão saem por comando. A observação da conclusão passou a ser obrigatória, e o tempo desconta o intervalo 23:10–05:30. O histórico deste projeto foi lançado e conferido no laboratório e na nuvem, inclusive as atividades que ainda faltavam nesta revisão."
+  }
+]

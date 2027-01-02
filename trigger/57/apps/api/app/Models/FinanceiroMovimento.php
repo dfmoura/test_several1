@@ -19,6 +19,7 @@ class FinanceiroMovimento extends Model
         'origem',
         'status',
         'natureza_id',
+        'venda_id',
     ];
 
     protected function casts(): array
@@ -37,6 +38,11 @@ class FinanceiroMovimento extends Model
     public function natureza(): BelongsTo
     {
         return $this->belongsTo(FinanceiroNatureza::class, 'natureza_id');
+    }
+
+    public function venda(): BelongsTo
+    {
+        return $this->belongsTo(Venda::class);
     }
 
     public function conciliacoes(): HasMany

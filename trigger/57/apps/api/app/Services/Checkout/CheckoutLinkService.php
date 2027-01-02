@@ -97,6 +97,11 @@ final class CheckoutLinkService
             if ($venda->cobranca_status === self::STATUS_PAGA) {
                 return $this->linkCobrancaOut($venda);
             }
+            if ($venda->recebimentos()->exists()) {
+                throw ValidationException::withMessages([
+                    'cobranca' => 'Esta venda já tem recebimento do extrato. Remova o recebimento antes de emitir cobrança.',
+                ]);
+            }
 
             if ($venda->cobranca_status === self::STATUS_PENDENTE
                 && $venda->cobranca_codigo_solicitacao
@@ -173,6 +178,7 @@ final class CheckoutLinkService
             'cliente' => [
                 'nome' => $venda->cliente?->nome,
             ],
+            'entrega' => $this->resumoEntregaPublico($venda),
             'cobranca' => null,
             'frete_opcoes' => [],
             'pode_simular_pagamento' => $this->integracoes->driverCobranca() === 'fake',
@@ -200,6 +206,19 @@ final class CheckoutLinkService
         }
 
         return $out;
+    }
+
+    /** Só bairro, cidade e UF: o link público não expõe o endereço completo (ADR-024). */
+    private function resumoEntregaPublico(Venda $venda): ?string
+    {
+        if (($venda->tipo_entrega ?? '') !== Venda::ENTREGA_TERCEIROS) {
+            return null;
+        }
+        $e = $venda->enderecoEntrega() ?? $venda->cliente?->only(['bairro', 'municipio', 'uf']) ?? [];
+        $cidade = implode('/', array_filter([trim((string) ($e['municipio'] ?? '')), trim((string) ($e['uf'] ?? ''))]));
+        $txt = implode(' · ', array_filter([trim((string) ($e['bairro'] ?? '')), $cidade]));
+
+        return $txt !== '' ? $txt : null;
     }
 
     /**
@@ -347,12 +366,8 @@ final class CheckoutLinkService
         $venda->frete_peso_kg = isset($caixa['peso_kg']) ? (float) $caixa['peso_kg'] : null;
         $venda->frete_cotacao_json = $frete;
 
-        $itens = '0.00';
         $venda->loadMissing('itens');
-        foreach ($venda->itens as $i) {
-            $itens = bcadd($itens, (string) $i->total, 2);
-        }
-        $venda->total = bcadd($itens, (string) $venda->frete_valor, 2);
+        $venda->total = $venda->totalComAjuste();
         $venda->save();
     }
 

@@ -93,14 +93,17 @@ class PreOrcamentoController extends Controller
     {
         $this->authorizeRead($request);
         $this->assertEmpresa($preOrcamento);
-        if (! $preOrcamento->arte_path || ! Storage::disk('local')->exists($preOrcamento->arte_path)) {
+        $item = max(0, (int) $request->query('item', 0));
+        $modelo = max(0, (int) $request->query('modelo', 0));
+        $arte = $this->service->arteDoItem($preOrcamento, $item, $modelo);
+        if ($arte === null || ! Storage::disk('local')->exists($arte['path'])) {
             return response()->json(['message' => 'Arte não encontrada.'], 404);
         }
 
         return Storage::disk('local')->response(
-            $preOrcamento->arte_path,
-            $preOrcamento->arte_nome ?: 'arte',
-            ['Content-Type' => $preOrcamento->arte_mime ?: 'application/octet-stream'],
+            $arte['path'],
+            $arte['nome'] ?: 'arte',
+            ['Content-Type' => $arte['mime'] ?: 'application/octet-stream'],
         );
     }
 

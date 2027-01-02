@@ -1,6 +1,6 @@
 # Domínio — Produtos (SKU)
 
-**ADR:** ADR_005
+**ADR:** ADR_005 · ADR_028
 
 ## Objetivo
 
@@ -12,6 +12,7 @@ Catálogo interno de mercadorias para estoque e revenda, alinhado a NCM/unidade/
 2. cProd vive só no de-para por fornecedor.
 3. `estoqueavel` controla geração de MOV na entrada.
 4. NCM obrigatório para emitir NF-e de saída do item.
+5. Tributação de saída vazia usa o setup fiscal da empresa; o SKU só grava exceção. Alíquota CBS vazia usa a tabela legal do ano, sem gravar 0,9% em silêncio.
 5. Custo médio só via MOV.
 
 ## Famílias (lite)

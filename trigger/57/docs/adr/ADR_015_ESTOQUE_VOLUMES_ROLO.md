@@ -150,6 +150,16 @@ Paridade com a conferência de NF, sem inventar writer novo:
 - Modo ROLOS: custo informado = R$/rolo → convertido para R$/etiqueta no MOV (eco NF 6881).
 - Saída manual **não** declara/baixa volumes nesta emenda.
 
+### Emenda 2026-12-29 — unidade do SKU de etiquetas
+
+Fornecedor que fatura em `RL` fazia o SKU herdar `RL`, e a NF-e de saída declarava etiquetas como rolos.
+
+- Entrada (NF ou ajuste) com rolos declarados: SKU em unidade de rolo (`RL`, `ROLO`, `BOBINA`…) passa para `UN`. Fator, saldo e custo não mudam; a unidade do fornecedor fica no XML de compra.
+- Produtos sem rolos mantêm a unidade original (ex.: `L`).
+- Emissão de NF-e é barrada se um SKU com rolos ainda estiver em unidade de rolo.
+- XML e DANFE usam a mesma unidade (`UnidadeEtiqueta::daNfe`). DANFE de nota já emitida mostra a unidade do XML autorizado.
+- Correção de cadastro existente: `php artisan produtos:unidade-etiqueta --aplicar` (auditado como `produto.unidade_etiqueta`).
+
 ## Fases seguintes
 
 | BL | Escopo |

@@ -1,0 +1,15 @@
+.git
+.gitignore
+.astro
+.claude
+.cursor
+.vscode
+dist
+node_modules
+npm-debug.log*
+README.md
+AGENTS.md
+Dockerfile
+docker-compose.yml
+.env
+.env.*

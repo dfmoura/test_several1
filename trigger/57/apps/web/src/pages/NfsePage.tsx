@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
+import { useConfirmacao } from '../components/Confirmacao'
 import { PageHeader } from '../components/PageHeader'
 import { StatusPill } from '../components/StatusPill'
 import { api, can, type User } from '../lib/api'
@@ -202,6 +203,7 @@ function ActionIcon({
 }
 
 export function NfsePage({ user }: { user?: User | null }) {
+  const confirmar = useConfirmacao()
   const pode = can(user, 'entradas.conferir', 'financeiro.escrever')
   const [notas, setNotas] = useState<Nota[]>([])
   const [naturezas, setNaturezas] = useState<Natureza[]>([])
@@ -312,6 +314,12 @@ export function NfsePage({ user }: { user?: User | null }) {
   }
 
   async function lancar(id: number) {
+    const nota = notas.find((n) => n.id === id)
+    const ok = await confirmar({
+      titulo: 'Lançar NFS-e',
+      mensagem: `Lançar ${nota?.codigo || 'esta NFS-e'}${nota?.valor_total ? ` · ${reais(nota.valor_total)}` : ''}? Gera contas a pagar. A nota não entra no estoque.`,
+    })
+    if (!ok) return
     setBusy(true)
     setError(null)
     try {
@@ -356,6 +364,22 @@ export function NfsePage({ user }: { user?: User | null }) {
   }
 
   async function acao(id: number, path: 'ignorar' | 'desfazer') {
+    const nota = notas.find((n) => n.id === id)
+    const codigo = nota?.codigo || 'esta NFS-e'
+    const ok = await confirmar(
+      path === 'ignorar'
+        ? {
+            titulo: 'Sem interesse',
+            mensagem: `Marcar ${codigo} sem interesse? A nota sai da caixa e esta tela não reabre.`,
+            tom: 'danger',
+          }
+        : {
+            titulo: 'Desfazer lançamento',
+            mensagem: `Desfazer o lançamento de ${codigo}? O contas a pagar é cancelado se ainda estiver em aberto, e a nota volta para a caixa.`,
+            tom: 'danger',
+          },
+    )
+    if (!ok) return
     setBusy(true)
     setError(null)
     try {
@@ -369,7 +393,7 @@ export function NfsePage({ user }: { user?: User | null }) {
   }
 
   return (
-    <div className="page nfse-page">
+    <div className="page nfse-page desk-page">
       <PageHeader
         title="Receber NFS-e"
         actions={
@@ -452,7 +476,7 @@ export function NfsePage({ user }: { user?: User | null }) {
         </section>
       ) : null}
 
-      <section className="panel nf-lista-panel">
+      <section className="panel nf-lista-panel desk-lista">
         <div className="nf-lista-head">
           <div className="nf-lista-title-row">
             <h2>Caixa</h2>

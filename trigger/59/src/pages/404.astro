@@ -1,0 +1,25 @@
+---
+import Button from '../components/Button.astro';
+import Container from '../components/Container.astro';
+import BaseLayout from '../layouts/BaseLayout.astro';
+---
+
+<BaseLayout
+  title="Página não encontrada | Reta Etiquetas"
+  description="A página solicitada não existe. Volte ao início ou fale com a Reta Etiquetas."
+  noindex
+>
+  <section class="py-24">
+    <Container class="max-w-2xl text-center">
+      <p class="mb-4 text-xs font-semibold uppercase tracking-[0.2em] text-brand">Erro 404</p>
+      <h1 class="text-[clamp(2.25rem,4.5vw,3.5rem)] font-normal leading-tight">Essa página não existe</h1>
+      <p class="mt-5 text-lg leading-relaxed text-muted-foreground">
+        O endereço pode ter mudado ou o link está incorreto. Volte ao início ou fale com a nossa equipe.
+      </p>
+      <div class="mt-8 flex flex-wrap justify-center gap-3">
+        <Button href="/" size="lg">Voltar ao início</Button>
+        <Button href="/contato" variant="outline" size="lg">Ir para contato</Button>
+      </div>
+    </Container>
+  </section>
+</BaseLayout>

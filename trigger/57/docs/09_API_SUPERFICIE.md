@@ -128,11 +128,12 @@ Sem `PUT` de saldo. Volumes não escrevem saldo.
 
 | Método | Path | Nota |
 |--------|------|------|
-| GET/POST | `/vendas` | rascunho valida saldo |
+| GET/POST | `/vendas` | GET: `q`, `de`, `ate`, `status`, `cobranca` · `resumo` do filtro · POST: rascunho valida saldo |
 | GET/PUT | `/vendas/{id}` | PUT só RASCUNHO |
 | POST | `/vendas/{id}/confirmar` | revalida saldo; **sem MOV** |
 | POST | `/vendas/{id}/cancelar` | RASCUNHO/CONFIRMADA sem FAT |
 | POST | `/frete/cotar` | SuperFrete cotação (ADR_017); body parceiro + rolos |
+| POST | `/frete/simular` | estimativa SuperFrete; body CEP destino + rolos; não grava venda |
 | POST | `/vendas/{id}/checkout/link-frete` | ADR_018 · link tunnel para escolher frete |
 | POST | `/vendas/{id}/checkout/cobranca` | ADR_018 · emite Bolepix + link pagamento |
 | POST | `/vendas/{id}/checkout/dispensar` | BL-038 · `DISPENSADA` (venda direta / NF) |
@@ -151,7 +152,7 @@ Sem `PUT` de saldo. Volumes não escrevem saldo.
 |--------|------|------|
 | POST | `/vendas/{id}/faturar/preview` | TIT planejados + DFS |
 | POST | `/vendas/{id}/faturar` | FAT+TIT+DFS PLANEJADO; VEN→FATURADA |
-| GET | `/faturamentos` | |
+| GET | `/faturamentos` | `q`, `de`, `ate`, `nf`, `pagamento`, `fat` · `resumo` do filtro |
 | GET | `/faturamentos/{id}` | |
 | POST | `/faturamentos/{id}/estornar` | só se DFS≠AUTORIZADO (ok após CANCELADO) |
 | POST | `/faturamentos/{id}/emitir-nf` | body `{ modo: auto\|stub\|lab_oficial\|sefaz }` |
@@ -175,7 +176,11 @@ Sem `PUT` de saldo. Volumes não escrevem saldo.
 | Método | Path | Nota |
 |--------|------|------|
 | GET | `/auditoria` | `auditoria.ler` |
+| GET | `/backlog` | `backlog.ler` · lista só leitura (`q`, `situacao`) |
+| GET | `/backlog/serie` | `backlog.ler` · tempo das concluídas por período (`agrupar`, `de`, `ate`) |
 | GET/POST | `/usuarios` | BL futura |
+
+Escrita do backlog: somente `php artisan backlog:registrar|concluir|listar|importar-historico|corrigir-historico` (ADR-031). Concluir exige a observação.
 
 Rotas sensíveis exigem middleware `perm:…`. SoD: `entradas.conferir` × `financeiro.escrever` → 403 (exceto ADMIN).
 

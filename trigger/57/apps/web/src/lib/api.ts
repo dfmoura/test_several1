@@ -261,6 +261,8 @@ export type FiscalCatalogItem = {
   tipo?: string
   regime?: string
   grupo?: string
+  cst?: string
+  ind_nfe?: boolean
 }
 
 /** Consulta de catálogos fiscais (NCM/CEST/CSOSN/CFOP/CST/CBS). */
@@ -293,13 +295,27 @@ export const fiscalConsulta = {
     api<{ data: FiscalCatalogItem[] }>(
       `/api/v1/consulta/cst-pis-cofins?q=${encodeURIComponent(q)}&limit=${limit}`,
     ),
-  cstCbs: (q = '', limit = 20) =>
+  cstCbs: (q = '', limit = 40) =>
     api<{ data: FiscalCatalogItem[] }>(
       `/api/v1/consulta/cst-cbs?q=${encodeURIComponent(q)}&limit=${limit}`,
     ),
-  cClassTrib: (q = '', limit = 20) =>
-    api<{ data: FiscalCatalogItem[] }>(
-      `/api/v1/consulta/cclass-trib?q=${encodeURIComponent(q)}&limit=${limit}`,
-    ),
+  cClassTrib: (q = '', limit = 40, cst = '') => {
+    const params = new URLSearchParams({ limit: String(limit) })
+    if (q) params.set('q', q)
+    if (cst) params.set('cst', cst)
+    return api<{ data: FiscalCatalogItem[] }>(`/api/v1/consulta/cclass-trib?${params}`)
+  },
+  cstIpi: (q = '', limit = 40, tipo: 'ENTRADA' | 'SAIDA' = 'SAIDA', modo?: 'tributado' | 'nao_tributado') => {
+    const params = new URLSearchParams({ limit: String(limit), tipo })
+    if (q) params.set('q', q)
+    if (modo) params.set('modo', modo)
+    return api<{ data: FiscalCatalogItem[] }>(`/api/v1/consulta/cst-ipi?${params}`)
+  },
+  cEnq: (q = '', limit = 40, cstIpi = '') => {
+    const params = new URLSearchParams({ limit: String(limit) })
+    if (q) params.set('q', q)
+    if (cstIpi) params.set('cst_ipi', cstIpi)
+    return api<{ data: FiscalCatalogItem[] }>(`/api/v1/consulta/c-enq?${params}`)
+  },
   origens: () => api<{ data: FiscalCatalogItem[] }>('/api/v1/consulta/origens-mercadoria'),
 }

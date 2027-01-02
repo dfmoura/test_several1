@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { ConfirmacaoProvider } from './components/Confirmacao'
 import { SessaoIdleBanner } from './components/SessaoIdleBanner'
 import { Shell } from './components/Shell'
 import {
@@ -20,10 +21,13 @@ import { FinanceiroPage } from './pages/FinanceiroPage'
 import { NfsePage } from './pages/NfsePage'
 import { FornecedoresPage } from './pages/FornecedoresPage'
 import { LoginPage } from './pages/LoginPage'
+import { FaturamentoPage } from './pages/FaturamentoPage'
 import { PainelPage } from './pages/PainelPage'
 import { SegurancaPage } from './pages/SegurancaPage'
 import { AuditoriaPage } from './pages/AuditoriaPage'
+import { BacklogPage } from './pages/BacklogPage'
 import { DanfePage } from './pages/DanfePage'
+import { SetupFiscalFichaPage } from './pages/SetupFiscalFichaPage'
 import { ProdutosPage } from './pages/ProdutosPage'
 import { CheckoutPublicPage } from './pages/CheckoutPublicPage'
 import { TitulosPage } from './pages/TitulosPage'
@@ -119,7 +123,8 @@ export default function App() {
   }
 
   return (
-    <BrowserRouter>
+    <ConfirmacaoProvider>
+      <BrowserRouter>
       {user && !bloqueado && (
         <SessaoIdleBanner enabled idleMinutes={politica.idleMinutes} />
       )}
@@ -153,7 +158,9 @@ export default function App() {
             }
           >
             <Route index element={<PainelPage user={user} />} />
+            <Route path="faturamento" element={<FaturamentoPage />} />
             <Route path="empresa" element={<EmpresaPage />} />
+            <Route path="empresa/setup-fiscal/ficha" element={<SetupFiscalFichaPage />} />
             <Route path="certificado-a1" element={<CertificadoA1Page />} />
             <Route path="integracoes" element={<IntegracoesPage />} />
             <Route path="entradas" element={<EntradasPage />} />
@@ -163,11 +170,12 @@ export default function App() {
             <Route path="produtos" element={<ProdutosPage user={user} />} />
             <Route path="clientes" element={<ClientesPage />} />
             <Route path="fornecedores" element={<FornecedoresPage />} />
-            <Route path="vendas" element={<VendasPage />} />
+            <Route path="vendas" element={<VendasPage user={user} />} />
             <Route path="titulos" element={<TitulosPage user={user} />} />
             <Route path="titulos/:fatId/danfe" element={<DanfePage />} />
             <Route path="entradas/:entradaId/danfe" element={<DanfePage />} />
             <Route path="auditoria" element={<AuditoriaPage />} />
+            <Route path="backlog" element={<BacklogPage />} />
             <Route
               path="seguranca"
               element={<SegurancaPage user={user} onUserPatch={patchUser} />}
@@ -192,6 +200,7 @@ export default function App() {
           </Route>
         )}
       </Routes>
-    </BrowserRouter>
+      </BrowserRouter>
+    </ConfirmacaoProvider>
   )
 }

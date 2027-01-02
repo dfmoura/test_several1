@@ -1,0 +1,59 @@
+@import '@fontsource-variable/epilogue';
+@import '@fontsource-variable/open-sans';
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: 'Open Sans Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-display: 'Epilogue Variable', ui-sans-serif, system-ui, sans-serif;
+  --color-background: #ffffff;
+  --color-foreground: #17181c;
+  --color-muted: #f4f5f7;
+  --color-muted-foreground: #5b6270;
+  --color-border: #e7e9ef;
+  --color-brand: #004fc6;
+  --color-brand-dark: #003e9e;
+  --color-brand-tint: #eaf1fc;
+  --color-brand-foreground: #ffffff;
+  --color-ink: #101114;
+  --color-ink-foreground: #ffffff;
+  --color-surface-muted: #f7f7f8;
+  --color-card: #ffffff;
+  --radius-sm: 0.4rem;
+}
+
+html {
+  color-scheme: light;
+  scroll-behavior: smooth;
+}
+
+body {
+  background: var(--color-background);
+  color: var(--color-foreground);
+  font-family: var(--font-sans);
+}
+
+h1,
+h2,
+h3,
+.font-display {
+  font-family: var(--font-display);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

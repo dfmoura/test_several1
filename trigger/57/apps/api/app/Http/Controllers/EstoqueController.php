@@ -10,6 +10,7 @@ use App\Services\Auditoria\AuditoriaService;
 use App\Services\Estoque\EstoqueMovimentoService;
 use App\Services\Estoque\EstoqueVolumeService;
 use App\Services\Produtos\ModeloService;
+use App\Services\Produtos\UnidadeEtiquetaService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -23,6 +24,7 @@ class EstoqueController extends Controller
         private readonly EstoqueVolumeService $volumesSvc,
         private readonly ModeloService $modelosSvc,
         private readonly AuditoriaService $auditoria,
+        private readonly UnidadeEtiquetaService $unidadeEtiqueta,
     ) {}
 
     public function saldos(): JsonResponse
@@ -329,6 +331,7 @@ class EstoqueController extends Controller
             $volumesOut = null;
             $volumesQtde = null;
             if ($qtdesIntVol !== null) {
+                $this->unidadeEtiqueta->normalizar($produto, $user, 'ajuste '.$res['movimento']->codigo);
                 $criados = $this->volumesSvc->criarNaEntrada(
                     $produto,
                     $res['movimento'],

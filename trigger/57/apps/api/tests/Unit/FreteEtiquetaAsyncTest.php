@@ -100,6 +100,29 @@ class FreteEtiquetaAsyncTest extends TestCase
         $this->assertNotEmpty($venda->frete_etiqueta_print_url);
     }
 
+    public function test_etiqueta_usa_endereco_de_entrega_da_venda(): void
+    {
+        $fat = $this->seedFatAutorizado(null);
+        $venda = Venda::query()->findOrFail($fat->venda_id);
+        $venda->endereco_entrega_json = [
+            'id' => 1, 'apelido' => 'Obra', 'recebedor' => 'Joao Recebedor', 'telefone' => null,
+            'cep' => '01310100', 'logradouro' => 'Av Paulista', 'numero' => '1000', 'complemento' => 'Sala 2',
+            'bairro' => 'Bela Vista', 'municipio' => 'Sao Paulo', 'municipio_ibge' => '3550308', 'uf' => 'SP',
+        ];
+        $venda->save();
+
+        $client = $this->clientStub();
+        (new FreteEtiquetaService($client))->emitirParaFaturamento($fat);
+
+        $to = $client->payload['to'];
+        $this->assertSame('01310100', $to['postal_code']);
+        $this->assertSame('Av Paulista', $to['address']);
+        $this->assertSame('Joao Recebedor', $to['name']);
+        $this->assertSame('11940153443', $to['phone']);
+        $this->assertSame('24941974816', $to['document']);
+        $this->assertSame('06823550', $venda->cliente()->first()->cep);
+    }
+
     public function test_checkout_sem_pdf_nao_forca_released(): void
     {
         $fat = $this->seedFatAutorizado('ord-sem-pdf');
@@ -349,6 +372,8 @@ class FreteEtiquetaAsyncTest extends TestCase
         {
             public int $pagarCalls = 0;
 
+            public array $payload = [];
+
             public function cotar(array $input): array
             {
                 return [];
@@ -356,6 +381,8 @@ class FreteEtiquetaAsyncTest extends TestCase
 
             public function criarEtiqueta(array $payload): array
             {
+                $this->payload = $payload;
+
                 return ['id' => 'ord-nova', 'price' => 22.05, 'status' => 'pending'];
             }
 

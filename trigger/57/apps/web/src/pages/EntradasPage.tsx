@@ -1,10 +1,13 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
+import { CadastroTabs } from '../components/CadastroTabs'
+import { useConfirmacao } from '../components/Confirmacao'
 import { ModeloCombobox, type ModeloOpt } from '../components/ModeloCombobox'
 import { PageHeader } from '../components/PageHeader'
 import { StatusPill } from '../components/StatusPill'
 import { api } from '../lib/api'
 import { listTruncated, withListQuery, type ListMeta } from '../lib/pagination'
+import { ehUnidadeRolo, formatarQtde } from '../lib/unidade'
 
 const ESTOQUE_PAGE_SIZE = 10
 
@@ -46,6 +49,7 @@ type ProdutoOpt = {
   descricao: string
   ncm?: string | null
   modelo_id?: number | null
+  unidade_interna?: string | null
 }
 
 type ConferenciaItem = {
@@ -378,6 +382,7 @@ function buildItemConf(preview?: Preview, conferencia?: Conferencia | null): Ite
 }
 
 export function EntradasPage() {
+  const pedirConfirmacao = useConfirmacao()
   const [docs, setDocs] = useState<DocResumo[]>([])
   const [docsMeta, setDocsMeta] = useState<ListMeta | null>(null)
   const [produtos, setProdutos] = useState<ProdutoOpt[]>([])
@@ -395,6 +400,7 @@ export function EntradasPage() {
   const [msg, setMsg] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [ajudaFiscoAberta, setAjudaFiscoAberta] = useState(false)
+  const [vista, setVista] = useState('Caixa')
   const ajudaFiscoRef = useRef<HTMLDivElement>(null)
   const [listaSort, setListaSort] = useState<{ key: EntradaListaSortKey; dir: 'asc' | 'desc' }>({
     key: 'emissao',
@@ -464,6 +470,7 @@ export function EntradasPage() {
     const preview = documento.preview
     setSelected({ documento, preview, warnings: warnings ?? documento.warnings ?? [], conferencia })
     setItemConf(buildItemConf(preview, conferencia))
+    setVista('Conferir')
   }
 
   function payloadItens(incluirVolumes = false) {
@@ -590,7 +597,12 @@ export function EntradasPage() {
 
   async function ignorar() {
     if (!selected) return
-    if (!confirm('Marcar esta NF sem interesse? Ela sai da fila e não gera estoque.')) return
+    const ok = await pedirConfirmacao({
+      titulo: 'Sem interesse',
+      mensagem: `Marcar ${selected.documento.codigo || 'esta NF'} sem interesse? Ela sai da fila e não gera estoque.`,
+      tom: 'danger',
+    })
+    if (!ok) return
     setBusy(true)
     setError(null)
     setMsg(null)
@@ -611,6 +623,12 @@ export function EntradasPage() {
   }
 
   async function reabrir(id: number) {
+    const doc = docs.find((d) => d.id === id) || (selected?.documento.id === id ? selected.documento : null)
+    const ok = await pedirConfirmacao({
+      titulo: 'Reabrir na caixa',
+      mensagem: `Reabrir ${doc?.codigo || 'esta NF'} na caixa? Ela volta para conferência.`,
+    })
+    if (!ok) return
     setBusy(true)
     setError(null)
     setMsg(null)
@@ -689,7 +707,11 @@ export function EntradasPage() {
 
   async function confirmar() {
     if (!selected) return
-    if (!confirm('Confirmar entrada? Isso lança estoque nos itens marcados como estoqueáveis.')) return
+    const ok = await pedirConfirmacao({
+      titulo: 'Confirmar entrada',
+      mensagem: `Confirmar ${selected.documento.codigo || 'esta NF'}? Isso lança estoque nos itens marcados como estoqueáveis.`,
+    })
+    if (!ok) return
     setBusy(true)
     setError(null)
     setMsg(null)
@@ -885,12 +907,20 @@ export function EntradasPage() {
   }, [modelos, selected?.conferencia])
 
   return (
-    <div className="page">
+    <div className="page desk-page">
       <PageHeader
         title="Receber NF"
         description="Carregar XML, conferir e gerar estoque."
       />
 
+      <CadastroTabs
+        tabs={['Caixa', 'Conferir', 'Fisco']}
+        active={vista}
+        onChange={setVista}
+      />
+
+      {vista === 'Caixa' ? (
+      <>
       <section className="panel entrada-upload-panel">
         <div className="nf-lista-head">
           <h2>1 · Carregar XML</h2>
@@ -914,7 +944,7 @@ export function EntradasPage() {
         {error && <p className="err">{error}</p>}
       </section>
 
-      <section className="panel nf-lista-panel">
+      <section className="panel nf-lista-panel desk-lista">
         <div className="nf-lista-head">
           <h2>2 · Aguardando conferência</h2>
           <p className="muted nf-lista-meta">
@@ -1212,9 +1242,12 @@ export function EntradasPage() {
           </>
         )}
       </section>
+      </>
+      ) : null}
 
-      {selected && preview && (
-        <section className="panel">
+      {vista === 'Conferir' ? (
+        selected && preview ? (
+        <section className="panel desk-ficha">
           <h2>3 · Conferir (cadastros → estoque)</h2>
           <dl className="meta">
             <div>
@@ -1312,6 +1345,7 @@ export function EntradasPage() {
           ) : null}
 
           {(preview.itens?.length ?? 0) > 0 && (
+            <div className="table-wrap">
             <table className="itens">
               <thead>
                 <tr>
@@ -1340,6 +1374,17 @@ export function EntradasPage() {
                     (modo === 'ROLOS'
                       ? Math.abs(nRolos - qNf) < 0.000001
                       : Math.abs(somaEtq - qNf) < 0.000001)
+                  const produtoAlvoId =
+                    conf?.produto_id || sug?.preparado?.produto_id || sug?.de_para?.produto_id || null
+                  const unidadeBase =
+                    (produtoAlvoId
+                      ? produtos.find((p) => p.id === produtoAlvoId)?.unidade_interna
+                      : null) ||
+                    it.u_com ||
+                    'UN'
+                  const unidadeEstoque = ehUnidadeRolo(unidadeBase) ? 'UN' : unidadeBase
+                  const roloSemDeclarar =
+                    pendente && conf?.estoqueavel && !conf.declarar_rolos && ehUnidadeRolo(it.u_com)
                   return (
                     <Fragment key={it.n_item}>
                       <tr>
@@ -1358,9 +1403,12 @@ export function EntradasPage() {
                           {it.q_com} {it.u_com}
                           {conf?.declarar_rolos ? (
                             <div className="muted">
-                              {modo === 'ROLOS'
-                                ? `→ ${nRolos} rolo(s) · ${somaEtq} etiquetas`
-                                : `→ ${somaEtq} etiquetas`}
+                              → {formatarQtde(somaEtq)} {unidadeEstoque} no estoque · {nRolos} rolo(s)
+                            </div>
+                          ) : null}
+                          {roloSemDeclarar ? (
+                            <div className="warn-text">
+                              Sem declarar rolos, o estoque recebe só {formatarQtde(qNf)}.
                             </div>
                           ) : null}
                         </td>
@@ -1503,9 +1551,13 @@ export function EntradasPage() {
                                   }}
                                 >
                                   <option value="ETIQUETAS">Etiquetas (ex.: 10.000 UN)</option>
-                                  <option value="ROLOS">Rolos (ex.: 53 UN = 53 rolos)</option>
+                                  <option value="ROLOS">Rolos (ex.: 53 = 53 rolos)</option>
                                 </select>
                               </label>
+                              <p style={{ margin: 0 }}>
+                                {formatarQtde(qNf)} {it.u_com} do fornecedor → {formatarQtde(somaEtq)}{' '}
+                                {unidadeEstoque} no estoque
+                              </p>
                               <p className="muted" style={{ margin: 0 }}>
                                 {modo === 'ROLOS'
                                   ? `A soma dos rolos deve ser ${it.q_com}. O saldo entra em etiquetas.`
@@ -1618,6 +1670,7 @@ export function EntradasPage() {
                 })}
               </tbody>
             </table>
+            </div>
           )}
 
           {pendente ? (
@@ -1663,9 +1716,19 @@ export function EntradasPage() {
             </div>
           )}
         </section>
-      )}
+        ) : (
+          <section className="panel desk-lista">
+            <h2>3 · Conferir (cadastros → estoque)</h2>
+            <p className="muted">Selecione uma nota na aba Caixa para conferir cadastros e gerar estoque.</p>
+            <button type="button" className="btn secondary" onClick={() => setVista('Caixa')}>
+              Ir para a Caixa
+            </button>
+          </section>
+        )
+      ) : null}
 
-      <section className="panel nf-lista-panel">
+      {vista === 'Fisco' ? (
+      <section className="panel nf-lista-panel desk-ficha">
         <div className="nf-lista-head">
           <div className="nf-lista-title-row">
             <h2>Atualizar do fisco</h2>
@@ -1797,6 +1860,7 @@ export function EntradasPage() {
           <p className="muted">Carregando…</p>
         )}
       </section>
+      ) : null}
     </div>
   )
 }

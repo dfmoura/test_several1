@@ -5,6 +5,34 @@ import { WhatsAppAtendimentoPainel } from '../components/WhatsAppAtendimentoPain
 import { api, ApiError } from '../lib/api';
 import { formatDateTime } from '../lib/format';
 
+export type PreOrcamentoModelo = {
+  ordem: number;
+  nome: string;
+  quantidade: number | null;
+  quantidade_unidade: 'etiquetas' | 'rolos' | null;
+  quantidade_rotulo: string | null;
+  quantidade_etiquetas: number | null;
+  tem_arte: boolean;
+  arte_nome: string | null;
+  arte_link: string | null;
+  arte_pendente: string | null;
+};
+
+export type PreOrcamentoItem = {
+  ordem: number;
+  uso_etiqueta: string | null;
+  tamanho_texto: string | null;
+  largura_mm: number | null;
+  altura_mm: number | null;
+  material: 'plastico' | 'papel' | null;
+  cores: number | null;
+  acabamento: boolean | null;
+  acabamento_texto: string | null;
+  quantidade_rotulo: string | null;
+  quantidade_etiquetas: number | null;
+  modelos: PreOrcamentoModelo[];
+};
+
 export type PreOrcamento = {
   id: number;
   codigo: string;
@@ -13,6 +41,16 @@ export type PreOrcamento = {
   contato_nome: string | null;
   uso_etiqueta: string | null;
   tamanho_texto: string | null;
+  quantidade: number | null;
+  quantidade_unidade: 'etiquetas' | 'rolos' | null;
+  quantidade_texto: string | null;
+  quantidade_rotulo: string | null;
+  quantidade_etiquetas: number | null;
+  material: 'plastico' | 'papel' | null;
+  cores: number | null;
+  acabamento: boolean | null;
+  acabamento_texto: string | null;
+  itens: PreOrcamentoItem[] | null;
   quantidade_rolos: number | null;
   etiq_por_rolo: number;
   tem_arte: boolean;
@@ -111,7 +149,11 @@ export function PreOrcamentosPage() {
                       </td>
                       <td>{item.parceiro?.nome || item.contato_nome || item.whatsapp}</td>
                       <td>
-                        {[item.tamanho_texto, item.quantidade_rolos ? `${item.quantidade_rolos} rolos` : null]
+                        {[
+                          (item.itens?.length ?? 0) > 1 ? `${item.itens?.length} etiquetas` : item.tamanho_texto,
+                          item.quantidade_rotulo,
+                          item.material === 'plastico' ? 'plástico' : item.material === 'papel' ? 'papel' : null,
+                        ]
                           .filter(Boolean)
                           .join(' · ') || '—'}
                       </td>

@@ -1,0 +1,44 @@
+{
+  "slug": "etiqueta-couche",
+  "group": "Etiquetas",
+  "seoTitle": "Etiqueta Couchê | Reta Etiquetas",
+  "seoDescription": "Etiqueta adesiva em papel couchê para uso geral: precificação, identificação e códigos de barras. Ótimo custo-benefício.",
+  "eyebrow": "Etiquetas",
+  "title": "Etiqueta Couchê",
+  "lead": "O material mais econômico e versátil para etiquetas em rolo. Superfície lisa e semibrilho, perfeita para o dia a dia.",
+  "image": "etiqueta-couche.png",
+  "sections": [
+    {
+      "heading": "Para que serve",
+      "body": "Etiquetar caixas, precificar produtos, identificar e organizar documentos. Aceita impressão térmica (com ribbon de cera) e flexográfica."
+    },
+    {
+      "heading": "Acabamentos",
+      "bullets": [
+        "Verniz ou laminação para mais brilho e proteção",
+        "Hot stamping dourado ou prateado",
+        "Cores especiais e escala Pantone",
+        "Cortes especiais e dados variáveis"
+      ]
+    },
+    {
+      "heading": "Umidade e refrigeração",
+      "body": "Suporta respingos, mas não é indicado para imersão ou câmaras frias prolongadas. Para congelados, prefira o BOPP."
+    }
+  ],
+  "specs": [
+    {
+      "label": "Ribbon indicado",
+      "value": "Cera"
+    },
+    {
+      "label": "Impressoras",
+      "value": "Zebra, Argox, Datamax, Sato"
+    }
+  ],
+  "related": [
+    "etiquetas-adesivas",
+    "etiqueta-termica",
+    "ribbon-cera"
+  ]
+}

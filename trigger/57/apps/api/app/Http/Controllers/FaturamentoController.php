@@ -6,6 +6,7 @@ use App\Models\Faturamento;
 use App\Models\Titulo;
 use App\Models\Venda;
 use App\Services\Auditoria\AuditoriaService;
+use App\Services\Faturamento\FaturamentoSerieService;
 use App\Services\Faturamento\FaturamentoService;
 use App\Services\Financeiro\TituloBaixaService;
 use App\Services\Fiscal\NfeSaidaService;
@@ -19,6 +20,7 @@ class FaturamentoController extends Controller
 {
     public function __construct(
         private readonly FaturamentoService $faturamentos,
+        private readonly FaturamentoSerieService $serie,
         private readonly NfeSaidaService $nfeSaida,
         private readonly TituloBaixaService $baixas,
         private readonly AuditoriaService $auditoria,
@@ -27,12 +29,41 @@ class FaturamentoController extends Controller
     public function index(Request $request): JsonResponse
     {
         $pg = \App\Support\Paginacao::fromRequest($request, 50);
-        $out = $this->faturamentos->listar($pg['page'], $pg['per_page']);
+        $filtros = $request->validate([
+            'q' => ['nullable', 'string', 'max:80'],
+            'de' => ['nullable', 'date_format:Y-m-d'],
+            'ate' => ['nullable', 'date_format:Y-m-d'],
+            'nf' => ['nullable', 'in:PLANEJADO,AUTORIZADO,PROCESSANDO,REJEITADO,ERRO,CANCELADO,STUB'],
+            'pagamento' => ['nullable', 'in:ABERTO,BAIXADO,VENCIDO,SEM_EXTRATO'],
+            'fat' => ['nullable', 'in:CONFIRMADO,ESTORNADO'],
+        ]);
+        if (! empty($filtros['de']) && ! empty($filtros['ate']) && $filtros['ate'] < $filtros['de']) {
+            throw ValidationException::withMessages([
+                'ate' => ['A data final precisa ser igual ou posterior à data inicial.'],
+            ]);
+        }
+        $out = $this->faturamentos->listar($pg['page'], $pg['per_page'], $filtros);
 
         return response()->json([
             'faturamentos' => $out['items']->map(fn (Faturamento $f) => $this->toOut($f))->values(),
             'meta' => $out['meta'],
+            'resumo' => $out['resumo'],
         ]);
+    }
+
+    public function serie(Request $request): JsonResponse
+    {
+        $filtros = $request->validate([
+            'de' => ['nullable', 'date_format:Y-m-d'],
+            'ate' => ['nullable', 'date_format:Y-m-d'],
+            'agrupar' => ['nullable', 'in:diario,mensal,quadrimestral,ano'],
+            'fat' => ['nullable', 'in:CONFIRMADO,ESTORNADO'],
+            'nf' => ['nullable', 'in:PLANEJADO,AUTORIZADO,PROCESSANDO,REJEITADO,ERRO,CANCELADO,STUB'],
+            'produto_id' => ['nullable', 'integer', 'min:1'],
+            'unidade' => ['nullable', 'string', 'max:10'],
+        ]);
+
+        return response()->json($this->serie->serie($filtros));
     }
 
     public function show(int $id): JsonResponse
@@ -410,6 +441,11 @@ class FaturamentoController extends Controller
                 'status' => $t->status,
                 'baixado_em' => $t->baixado_em?->toIso8601String(),
                 'baixa_origem' => $t->baixa_origem,
+                // Só a data do banco: a lista também é vista por quem não acessa o financeiro.
+                'extrato_em' => $t->conciliacoes
+                    ->map(fn ($c) => $c->movimento?->data?->toDateString())
+                    ->filter()
+                    ->max(),
             ])->values()->all(),
             'dfs' => $f->dfs ? [
                 'id' => $f->dfs->id,

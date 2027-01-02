@@ -1,0 +1,29 @@
+{
+  "slug": "ribbon-misto",
+  "group": "Ribbons",
+  "seoTitle": "Ribbon Misto | Reta Etiquetas",
+  "seoDescription": "Ribbon misto (cera e resina) para resistência média. Imprime em papel e filme, resistindo a baixas temperaturas.",
+  "eyebrow": "Ribbons",
+  "title": "Ribbon Misto",
+  "lead": "O equilíbrio entre cera e resina. Mais resistência ao atrito que o cera, com boa qualidade de impressão.",
+  "image": "ribbon-misto.png",
+  "sections": [
+    {
+      "heading": "Benefícios",
+      "bullets": [
+        "Qualidade de impressão superior",
+        "Maior resistência ao atrito que o ribbon de cera",
+        "Imprime em papel ou filme, resistindo a baixas temperaturas"
+      ]
+    },
+    {
+      "heading": "Ideal para",
+      "body": "Produtos alimentícios, congelados, farmacêutico, hortifrúti, tambores químicos e peças de máquinas."
+    }
+  ],
+  "related": [
+    "ribbon-cera",
+    "ribbon-resina",
+    "etiqueta-bopp"
+  ]
+}

@@ -1,0 +1,101 @@
+---
+import { Image } from 'astro:assets';
+import triggerMark from '../assets/images/trigger-mark.png';
+import { company, copyrightYear, yearsInMarket } from '../data/company';
+import { footerProducts } from '../data/navigation';
+import Container from './Container.astro';
+import Icon from './Icon.astro';
+
+const year = copyrightYear();
+const years = yearsInMarket();
+---
+
+<footer class="bg-ink text-ink-foreground">
+  <Container class="grid gap-10 py-16 md:grid-cols-2 lg:grid-cols-4">
+    <div>
+      <p class="font-display text-xl text-white">{company.name}</p>
+      <p class="mt-4 max-w-xs text-sm leading-relaxed text-ink-foreground/70">
+        Fábrica de etiquetas adesivas, rótulos e ribbons em Uberlândia. Produção sob medida há <span data-years-in-market>{years}</span> anos.
+      </p>
+      <p class="mt-4 max-w-xs text-xs leading-relaxed text-ink-foreground/55">
+        {company.legalName}
+        <br />
+        CNPJ {company.cnpj}
+      </p>
+    </div>
+
+    <div>
+      <h2 class="text-sm font-semibold uppercase tracking-wide text-ink-foreground/50">Produtos</h2>
+      <ul class="mt-4 space-y-2.5 text-sm">
+        {
+          footerProducts.map((item) => (
+            <li>
+              <a href={item.href} class="text-ink-foreground/70 transition-colors hover:text-white">
+                {item.label}
+              </a>
+            </li>
+          ))
+        }
+      </ul>
+    </div>
+
+    <div>
+      <h2 class="text-sm font-semibold uppercase tracking-wide text-ink-foreground/50">Institucional</h2>
+      <ul class="mt-4 space-y-2.5 text-sm">
+        <li><a href="/sobre-nos" class="text-ink-foreground/70 transition-colors hover:text-white">Sobre Nós</a></li>
+        <li><a href="/contato" class="text-ink-foreground/70 transition-colors hover:text-white">Contato</a></li>
+      </ul>
+    </div>
+
+    <div>
+      <h2 class="text-sm font-semibold uppercase tracking-wide text-ink-foreground/50">Contato</h2>
+      <ul class="mt-4 space-y-3 text-sm text-ink-foreground/70">
+        <li class="flex gap-3">
+          <Icon name="pin" class="mt-0.5 size-4 shrink-0 text-brand" />
+          <span>{company.address.full}</span>
+        </li>
+        <li class="flex gap-3">
+          <Icon name="phone" class="mt-0.5 size-4 shrink-0 text-brand" />
+          <span class="flex flex-col gap-1">
+            <a href={`tel:${company.phones.landline.tel}`} class="hover:text-white">{company.phones.landline.display}</a>
+            <a href={`tel:${company.phones.landlineAlt.tel}`} class="hover:text-white">{company.phones.landlineAlt.display}</a>
+            <a href={`tel:${company.phones.whatsapp.tel}`} class="hover:text-white">
+              {company.phones.whatsapp.display} (WhatsApp)
+            </a>
+          </span>
+        </li>
+        <li class="flex gap-3">
+          <Icon name="mail" class="mt-0.5 size-4 shrink-0 text-brand" />
+          <a href={`mailto:${company.email}`} class="hover:text-white">{company.email}</a>
+        </li>
+        <li class="flex gap-3">
+          <Icon name="clock" class="mt-0.5 size-4 shrink-0 text-brand" />
+          <span>{company.hours}</span>
+        </li>
+      </ul>
+    </div>
+  </Container>
+  <Container class="border-t border-white/10 py-6 text-center text-xs leading-relaxed text-ink-foreground/50">
+    <p>{company.legalName}. CNPJ {company.cnpj}.</p>
+    <p class="mt-2">© <span data-current-year>{year}</span> {company.name}. Todos os direitos reservados.</p>
+    <p class="mt-3">
+      <a
+        href="https://www.triggerti.com"
+        class="inline-flex items-center justify-center gap-2 text-ink-foreground/40 transition-colors hover:text-ink-foreground/75"
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        <Image
+          src={triggerMark}
+          alt=""
+          width={44}
+          height={44}
+          densities={[1, 1.5]}
+          format="png"
+          class="size-[22px] opacity-90"
+        />
+        <span>Desenvolvido por Trigger</span>
+      </a>
+    </p>
+  </Container>
+</footer>

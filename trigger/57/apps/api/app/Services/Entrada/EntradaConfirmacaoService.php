@@ -10,6 +10,7 @@ use App\Services\Estoque\EstoqueVolumeService;
 use App\Services\Parceiros\ParceiroService;
 use App\Services\Produtos\ModeloService;
 use App\Services\Produtos\ProdutoService;
+use App\Services\Produtos\UnidadeEtiquetaService;
 use App\Support\Cnpj;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -22,6 +23,7 @@ final class EntradaConfirmacaoService
         private readonly ModeloService $modelos,
         private readonly EstoqueMovimentoService $estoque,
         private readonly EstoqueVolumeService $volumes,
+        private readonly UnidadeEtiquetaService $unidadeEtiqueta,
     ) {}
 
     /**
@@ -209,6 +211,9 @@ final class EntradaConfirmacaoService
                         );
                         $qtdeMov = $resolvedVol['qtde_mov'];
                         $qtdesIntVol = $resolvedVol['qtdes_internas'];
+                        // ADR_015: com rolos declarados o SKU é contado em etiquetas (UN).
+                        $this->unidadeEtiqueta->normalizar($produto, $user, 'entrada '.$locked->codigo);
+                        $linha['unidade'] = (string) $produto->unidade_interna;
                     } elseif ($modo === 'ROLOS') {
                         throw ValidationException::withMessages([
                             "itens.$nItem.composicao" => 'Modo ROLOS exige composição (ex.: 53 rolos × 1000 etiquetas).',

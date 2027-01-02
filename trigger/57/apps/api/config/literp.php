@@ -67,8 +67,8 @@ return [
         'stages_permitidos' => ['homolog', 'production'],
         'timeout_sec' => (float) env('NFE_HTTP_TIMEOUT_SEC', 60),
         /*
-        | Defaults CRT 2/3 quando o SKU não tem alíquota (espelho NF lab 6881 / MG).
-        | SKU prevalece. Simples/MEI ignora estes valores (CSOSN + PIS/COFINS NT).
+        | Legado. A emissão lê o setup fiscal (ADR-028) e o SKU. Sem fallback silencioso de alíquota.
+        | Simples/MEI ignora estes valores (CSOSN + PIS/COFINS NT).
         */
         'tributacao_saida' => [
             'aliquota_icms_interna' => env('NFE_ALIQUOTA_ICMS_INTERNA', '12.0000'),

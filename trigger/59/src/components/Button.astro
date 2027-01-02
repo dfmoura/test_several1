@@ -1,0 +1,41 @@
+---
+interface Props {
+  href: string;
+  variant?: 'brand' | 'outline' | 'light';
+  size?: 'md' | 'lg';
+  external?: boolean;
+  class?: string;
+}
+
+const {
+  href,
+  variant = 'brand',
+  size = 'md',
+  external = false,
+  class: className = '',
+} = Astro.props;
+
+const variants = {
+  brand: 'bg-brand text-white hover:bg-brand-dark',
+  outline: 'border border-border bg-white text-foreground hover:bg-muted',
+  light: 'bg-white text-brand hover:bg-white/90',
+};
+
+const sizes = {
+  md: 'px-5 py-2.5 text-sm',
+  lg: 'px-7 py-3.5 text-sm',
+};
+---
+
+<a
+  href={href}
+  class:list={[
+    'inline-flex items-center justify-center rounded-md font-semibold uppercase tracking-[0.08em] transition-colors',
+    variants[variant],
+    sizes[size],
+    className,
+  ]}
+  {...external ? { target: '_blank', rel: 'noopener noreferrer' } : {}}
+>
+  <slot />
+</a>

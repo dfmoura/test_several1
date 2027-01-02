@@ -23,41 +23,43 @@ export function AuditoriaPage() {
   }, [])
 
   return (
-    <div className="page">
+    <div className="page desk-page">
       <header className="page-head">
         <h1>Auditoria</h1>
         <p className="muted">Trilha de atos sensíveis (sem senhas ou certificado).</p>
       </header>
       {error && <p className="err">{error}</p>}
-      <section className="panel">
+      <section className="panel nf-lista-panel desk-lista">
         {eventos.length === 0 ? (
           <p className="muted">Nenhum evento ainda.</p>
         ) : (
-          <table className="itens">
-            <thead>
-              <tr>
-                <th>Quando</th>
-                <th>Ação</th>
-                <th>Ator</th>
-                <th>Alvo</th>
-                <th>IP</th>
-              </tr>
-            </thead>
-            <tbody>
-              {eventos.map((e) => (
-                <tr key={e.id}>
-                  <td className="mono">{e.created_at}</td>
-                  <td className="mono">{e.acao}</td>
-                  <td>{e.actor_email ?? '—'}</td>
-                  <td className="mono">
-                    {e.alvo_tipo ?? '—'}
-                    {e.alvo_id != null ? `#${e.alvo_id}` : ''}
-                  </td>
-                  <td className="mono">{e.ip ?? '—'}</td>
+          <div className="nf-lista-scroll">
+            <table className="itens nf-lista-table">
+              <thead>
+                <tr>
+                  <th>Quando</th>
+                  <th>Ação</th>
+                  <th>Ator</th>
+                  <th>Alvo</th>
+                  <th>IP</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {eventos.map((e) => (
+                  <tr key={e.id}>
+                    <td className="mono">{e.created_at}</td>
+                    <td className="mono">{e.acao}</td>
+                    <td>{e.actor_email ?? '—'}</td>
+                    <td className="mono">
+                      {e.alvo_tipo ?? '—'}
+                      {e.alvo_id != null ? `#${e.alvo_id}` : ''}
+                    </td>
+                    <td className="mono">{e.ip ?? '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </section>
     </div>

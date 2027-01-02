@@ -35,6 +35,8 @@ class NfeFreteXmlDanfeTest extends TestCase
 
         $xml = $built['xml'];
         $this->assertStringContainsString('<vFrete>18.61</vFrete>', $xml);
+        $this->assertStringNotContainsString('<IPI>', $xml);
+        $this->assertStringContainsString('<vIPI>0.00</vIPI>', $xml);
         $this->assertMatchesRegularExpression('/<vProd>100\.00<\/vProd>.*<vFrete>18\.61<\/vFrete>.*<vNF>118\.61<\/vNF>/s', $xml);
         $this->assertStringContainsString('<modFrete>0</modFrete>', $xml);
         $this->assertStringContainsString('<CNPJ>34028316000103</CNPJ>', $xml);
@@ -61,6 +63,8 @@ class NfeFreteXmlDanfeTest extends TestCase
         $this->assertSame('18.61', $dto['impostos']['v_frete']);
         $this->assertSame('100.00', $dto['impostos']['v_prod']);
         $this->assertSame('118.61', $dto['impostos']['v_nf']);
+        $this->assertSame('0.00', $dto['impostos']['v_ipi']);
+        $this->assertSame('0.00', $dto['itens'][0]['v_ipi']);
         $this->assertSame('0', $dto['transporte']['mod_frete']);
         $this->assertSame('34028316000103', $dto['transporte']['documento']);
         $this->assertStringContainsString('CORREIOS', (string) $dto['transporte']['nome']);

@@ -225,6 +225,7 @@ class WhatsAppAtendimentoService
         $interpretacao = $this->precisaIa($conversa->passo, $texto) ? $this->ia->interpretar($texto, $conversa->passo) : [];
         $r = $this->roteiro->avancar($empresa, $conversa, $texto, $arte, $interpretacao);
 
+        $artesAntes = $this->artesTemporarias(is_array($conversa->estado) ? $conversa->estado : []);
         $conversa->passo = $r['passo'];
         $conversa->estado = $r['estado'];
         $resposta = $r['resposta'];
@@ -238,6 +239,13 @@ class WhatsAppAtendimentoService
             $conversa->pausar(! empty($r['estado']['silencioso']) ? 'contato_interno' : 'cliente_pediu');
         } else {
             $conversa->save();
+        }
+
+        if (! $r['gravar']) {
+            $artesDepois = $this->artesTemporarias(is_array($conversa->estado) ? $conversa->estado : []);
+            foreach (array_diff($artesAntes, $artesDepois) as $path) {
+                Storage::disk('local')->delete($path);
+            }
         }
 
         if ($resposta === null) {
@@ -296,8 +304,9 @@ class WhatsAppAtendimentoService
             ])
             ->all();
 
+        $itens = is_array($e['itens'] ?? null) ? $e['itens'] : [];
         $arte = $e['arte'] ?? null;
-        $pre = DB::transaction(function () use ($empresa, $conversa, $e, $cadastro, $pendencias, $parceiroId, $historico, $arte) {
+        $pre = DB::transaction(function () use ($empresa, $conversa, $e, $cadastro, $pendencias, $parceiroId, $historico, $arte, $itens) {
             if ($parceiroId !== null) {
                 $parceiro = Parceiro::query()->where('empresa_id', $empresa->id)->find($parceiroId);
                 if ($parceiro !== null && $cadastro !== []) {
@@ -322,11 +331,19 @@ class WhatsAppAtendimentoService
                 'tamanho_texto' => $e['tamanho_texto'] ?? null,
                 'largura_mm' => $e['largura_mm'] ?? null,
                 'altura_mm' => $e['altura_mm'] ?? null,
+                'quantidade' => $e['quantidade'] ?? null,
+                'quantidade_unidade' => $e['quantidade_unidade'] ?? null,
+                'quantidade_texto' => $e['quantidade_texto'] ?? null,
+                'material' => $e['material'] ?? null,
+                'cores' => $e['cores'] ?? null,
+                'acabamento' => array_key_exists('acabamento', $e) ? $e['acabamento'] : null,
+                'acabamento_texto' => $e['acabamento_texto'] ?? null,
                 'quantidade_rolos' => $e['quantidade_rolos'] ?? null,
                 'arte_link' => $e['arte_link'] ?? null,
                 'arte_origem' => $arte['path'] ?? null,
                 'arte_mime' => $arte['mime'] ?? null,
                 'arte_nome' => $arte['nome'] ?? null,
+                'itens' => $itens,
                 'pendencias' => $pendencias,
                 'cadastro_snapshot' => $cadastro,
                 'conversa_snapshot' => $historico,
@@ -336,8 +353,8 @@ class WhatsAppAtendimentoService
             return $pre;
         });
 
-        if (! empty($arte['path'])) {
-            Storage::disk('local')->delete($arte['path']);
+        foreach ($this->artesTemporarias($e) as $path) {
+            Storage::disk('local')->delete($path);
         }
         $conversa->estado = ['pre_orcamento' => $pre->codigo];
 
@@ -346,8 +363,9 @@ class WhatsAppAtendimentoService
 
     private function responder(WhatsAppConversa $conversa, string $texto, WhatsAppMensagem $origem): void
     {
-        $limite = max(1, (int) config('erp.whatsapp_atendimento.respostas_por_minuto', 20));
+        $limite = max(1, (int) config('erp.whatsapp_atendimento.respostas_por_minuto', 60));
         $recentes = WhatsAppMensagem::query()
+            ->where('conversa_id', $conversa->id)
             ->where('autor', WhatsAppMensagem::AUTOR_ATENDIMENTO)
             ->where('created_at', '>=', now()->subMinute())
             ->count();
@@ -398,18 +416,64 @@ class WhatsAppAtendimentoService
         Storage::disk('local')->put($path, $bin);
 
         $antiga = $conversa->estado['arte']['path'] ?? null;
-        if (is_string($antiga) && $antiga !== $path) {
+        if (is_string($antiga) && $antiga !== $path && ! $this->arteJaFechada($conversa->estado ?? [], $antiga)) {
             Storage::disk('local')->delete($antiga);
         }
 
         return ['path' => $path, 'mime' => $mime, 'nome' => $msg->midia_nome ?: 'arte.'.$ext];
     }
 
+    /**
+     * @param  array<string, mixed>  $estado
+     * @return list<string>
+     */
+    private function artesTemporarias(array $estado): array
+    {
+        $paths = [];
+        $atual = $estado['arte']['path'] ?? null;
+        if (is_string($atual) && $atual !== '') {
+            $paths[] = $atual;
+        }
+        foreach (['modelos', 'itens'] as $grupo) {
+            $lista = $estado[$grupo] ?? [];
+            if ($grupo === 'itens') {
+                $modelos = [];
+                foreach (is_array($lista) ? $lista : [] as $item) {
+                    foreach (($item['modelos'] ?? []) as $modelo) {
+                        $modelos[] = $modelo;
+                    }
+                }
+                $lista = $modelos;
+            }
+            foreach (is_array($lista) ? $lista : [] as $modelo) {
+                $path = $modelo['arte_origem'] ?? null;
+                if (is_string($path) && $path !== '') {
+                    $paths[] = $path;
+                }
+            }
+        }
+
+        return array_values(array_unique($paths));
+    }
+
+    /**
+     * @param  array<string, mixed>  $estado
+     */
+    private function arteJaFechada(array $estado, string $path): bool
+    {
+        $fechadas = $this->artesTemporarias($estado);
+        $atual = $estado['arte']['path'] ?? null;
+        if (is_string($atual)) {
+            $fechadas = array_values(array_filter($fechadas, fn (string $item) => $item !== $atual));
+        }
+
+        return in_array($path, $fechadas, true);
+    }
+
     private function novaSessao(WhatsAppConversa $conversa): void
     {
-        $arte = $conversa->estado['arte']['path'] ?? null;
-        if (is_string($arte)) {
-            Storage::disk('local')->delete($arte);
+        foreach ($this->artesTemporarias(is_array($conversa->estado) ? $conversa->estado : []) as $path) {
+            Storage::disk('local')->delete($path);
         }
         $conversa->sessao = (string) Str::uuid();
         $conversa->passo = 'inicio';

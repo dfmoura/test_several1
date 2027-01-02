@@ -9,6 +9,7 @@ use App\Models\FinanceiroNatureza;
 use App\Models\NfseTomada;
 use App\Models\Titulo;
 use App\Services\Auditoria\AuditoriaService;
+use App\Services\Financeiro\ConciliacaoService;
 use App\Services\Financeiro\FinanceiroService;
 use App\Services\Financeiro\NfseAdnService;
 use App\Services\Financeiro\NfseDanfseService;
@@ -22,6 +23,7 @@ class FinanceiroController extends Controller
     public function __construct(
         private readonly FinanceiroService $fin,
         private readonly TituloBaixaService $baixas,
+        private readonly ConciliacaoService $conciliacao,
         private readonly AuditoriaService $auditoria,
         private readonly NfseAdnService $nfseAdn,
         private readonly NfseDanfseService $nfseDanfse,
@@ -94,9 +96,69 @@ class FinanceiroController extends Controller
 
     public function baixar(Request $request, int $id): JsonResponse
     {
-        $titulo = $this->baixas->baixar($this->baixas->obter($id), $request->user());
+        $antes = $this->baixas->obter($id);
+        $titulo = $this->baixas->baixar($antes, $request->user());
+        if ($antes->status === 'ABERTO') {
+            $this->auditoria->registrar('titulo.baixar', $request->user(), 'titulo', $titulo->id,
+                after: ['codigo' => $titulo->codigo, 'status' => $titulo->status, 'valor' => (string) $titulo->valor], request: $request);
+        }
 
         return response()->json(['titulo' => $this->fin->tituloOut($titulo->load(['cliente', 'natureza', 'faturamento']))]);
+    }
+
+    public function extratoDoTitulo(Request $request, int $id): JsonResponse
+    {
+        $titulo = Titulo::query()->with('cliente')->findOrFail($id);
+
+        return response()->json(['movimentos' => $this->conciliacao->candidatosMovimentos(
+            $this->conciliacao->tipoDoTitulo($titulo),
+            (string) $titulo->valor,
+            $titulo->cliente,
+            ($titulo->baixado_em ?? $titulo->vencimento)?->toDateString(),
+            $this->busca($request),
+        )]);
+    }
+
+    public function vincularTitulo(Request $request, int $id): JsonResponse
+    {
+        $data = $request->validate([
+            'movimento_ids' => ['required', 'array', 'min:1', 'max:20'],
+            'movimento_ids.*' => ['integer'],
+            'natureza_id' => ['nullable', 'integer'],
+        ]);
+        $this->conciliacao->vincular(
+            $data['movimento_ids'],
+            [$id],
+            $request->user(),
+            isset($data['natureza_id']) ? (int) $data['natureza_id'] : null,
+        );
+
+        return response()->json(['titulo' => $this->fin->tituloOut(Titulo::query()->with(['cliente', 'natureza', 'faturamento'])->findOrFail($id))]);
+    }
+
+    public function candidatosTitulos(Request $request, int $id): JsonResponse
+    {
+        return response()->json(['titulos' => $this->conciliacao->candidatosTitulos(
+            FinanceiroMovimento::query()->findOrFail($id),
+            $this->busca($request),
+        )]);
+    }
+
+    public function recebimento(int $id): JsonResponse
+    {
+        $mov = FinanceiroMovimento::query()->with('conta:id,nome')->findOrFail($id);
+        $cliente = $this->conciliacao->clienteProvavel($mov);
+
+        return response()->json([
+            'movimento' => $this->conciliacao->movimentoResumo($mov),
+            'disponivel' => $mov->status === 'PENDENTE' && ! $mov->venda_id && (float) $mov->valor > 0,
+            'cliente_id' => $cliente?->id,
+        ]);
+    }
+
+    private function busca(Request $request): ?string
+    {
+        return mb_substr(trim((string) $request->query('q', '')), 0, 80) ?: null;
     }
 
     public function nfePendentes(): JsonResponse
@@ -277,15 +339,14 @@ class FinanceiroController extends Controller
 
     public function desfazerMovimento(Request $request, int $id): JsonResponse
     {
-        $mov = $this->fin->desfazerMovimento(FinanceiroMovimento::query()->findOrFail($id));
-        $this->auditoria->registrar('financeiro.movimento_desfazer', $request->user(), 'financeiro_movimento', $mov->id, after: ['status' => $mov->status], request: $request);
+        $mov = $this->fin->desfazerMovimento(FinanceiroMovimento::query()->findOrFail($id), $request->user());
 
         return response()->json(['movimento' => $this->fin->movOut($mov)]);
     }
 
-    public function ignorarMovimento(int $id): JsonResponse
+    public function ignorarMovimento(Request $request, int $id): JsonResponse
     {
-        return response()->json(['movimento' => $this->fin->movOut($this->fin->ignorarMovimento(FinanceiroMovimento::query()->findOrFail($id)))]);
+        return response()->json(['movimento' => $this->fin->movOut($this->fin->ignorarMovimento(FinanceiroMovimento::query()->findOrFail($id), $request->user()))]);
     }
 
     public function resultado(Request $request): JsonResponse

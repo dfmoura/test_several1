@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AuditoriaController;
+use App\Http\Controllers\BacklogController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CertificadoA1Controller;
 use App\Http\Controllers\CheckoutController;
@@ -22,6 +23,7 @@ use App\Http\Controllers\ModeloController;
 use App\Http\Controllers\PainelController;
 use App\Http\Controllers\PlataformaLicencaController;
 use App\Http\Controllers\ProdutoController;
+use App\Http\Controllers\SetupFiscalController;
 use App\Http\Controllers\UsuarioSessaoController;
 use App\Http\Controllers\VendaController;
 use App\Http\Controllers\WebhookInterController;
@@ -94,6 +96,9 @@ Route::prefix('v1')->group(function (): void {
             Route::post('/licenca/faturas/{id}/reemitir-pix', [PlataformaLicencaController::class, 'reemitirPix'])
                 ->whereNumber('id')
                 ->middleware(['perm:plataforma.billing.gerir', 'throttle:10,1']);
+            Route::post('/licenca/faturas/{id}/recompor', [PlataformaLicencaController::class, 'recomporFatura'])
+                ->whereNumber('id')
+                ->middleware(['perm:plataforma.billing.gerir', 'throttle:10,1']);
             Route::get('/licenca/inter', [PlataformaLicencaController::class, 'interStatus'])
                 ->middleware('perm:plataforma.integracoes.gerir');
             Route::post('/licenca/inter/testar', [PlataformaLicencaController::class, 'testarInter'])
@@ -117,6 +122,11 @@ Route::prefix('v1')->group(function (): void {
         Route::post('/empresa/consultar-cnpj', [EmpresaController::class, 'consultarCnpj'])
             ->middleware(['perm:empresa.gerir,parceiros.escrever', 'throttle:consulta-externa']);
         Route::get('/empresa/aptidao', [EmpresaController::class, 'aptidao'])->middleware('perm:empresa.gerir,entradas.ler,vendas.ler');
+        Route::get('/empresa/setup-fiscal', [SetupFiscalController::class, 'show'])->middleware('perm:empresa.gerir,vendas.ler,faturamento.escrever');
+        Route::get('/empresa/setup-fiscal/ficha', [SetupFiscalController::class, 'ficha'])->middleware('perm:empresa.gerir,vendas.ler,faturamento.escrever');
+        Route::get('/empresa/setup-fiscal/historico', [SetupFiscalController::class, 'historico'])->middleware('perm:empresa.gerir,vendas.ler,faturamento.escrever');
+        Route::put('/empresa/setup-fiscal', [SetupFiscalController::class, 'upsert'])->middleware('perm:empresa.gerir');
+        Route::post('/empresa/setup-fiscal/ativar', [SetupFiscalController::class, 'ativar'])->middleware('perm:empresa.gerir');
 
         Route::get('/empresa/certificado-a1', [CertificadoA1Controller::class, 'show'])->middleware('perm:a1.gerir,empresa.gerir');
         Route::post('/empresa/certificado-a1', [CertificadoA1Controller::class, 'store'])
@@ -166,7 +176,7 @@ Route::prefix('v1')->group(function (): void {
         Route::post('/modelos', [ModeloController::class, 'store'])->middleware('perm:produtos.escrever,entradas.conferir');
 
         // Catálogos fiscais (seleção inteligente no cadastro de produto)
-        Route::prefix('consulta')->middleware('perm:produtos.ler,produtos.escrever')->group(function (): void {
+        Route::prefix('consulta')->middleware('perm:produtos.ler,produtos.escrever,empresa.gerir')->group(function (): void {
             Route::get('/ncm', [ConsultaFiscalController::class, 'ncm']);
             Route::get('/cest', [ConsultaFiscalController::class, 'cest']);
             Route::get('/csosn', [ConsultaFiscalController::class, 'csosn']);
@@ -175,6 +185,8 @@ Route::prefix('v1')->group(function (): void {
             Route::get('/cst-pis-cofins', [ConsultaFiscalController::class, 'cstPisCofins']);
             Route::get('/cst-cbs', [ConsultaFiscalController::class, 'cstCbs']);
             Route::get('/cclass-trib', [ConsultaFiscalController::class, 'cClassTrib']);
+            Route::get('/cst-ipi', [ConsultaFiscalController::class, 'cstIpi']);
+            Route::get('/c-enq', [ConsultaFiscalController::class, 'cEnqIpi']);
             Route::get('/origens-mercadoria', [ConsultaFiscalController::class, 'origens']);
         });
 
@@ -187,6 +199,8 @@ Route::prefix('v1')->group(function (): void {
         Route::post('/clientes', [ClienteController::class, 'upsert'])->middleware('perm:parceiros.escrever');
         Route::get('/clientes/{id}', [ClienteController::class, 'show'])->whereNumber('id')->middleware('perm:parceiros.ler');
         Route::put('/clientes/{id}', [ClienteController::class, 'upsert'])->whereNumber('id')->middleware('perm:parceiros.escrever');
+        Route::post('/clientes/{id}/enderecos-entrega', [ClienteController::class, 'adicionarEnderecoEntrega'])
+            ->whereNumber('id')->middleware('perm:parceiros.escrever');
         Route::post('/clientes/consultar-cnpj', [ClienteController::class, 'consultarCnpj'])
             ->middleware(['perm:parceiros.escrever', 'throttle:consulta-externa']);
 
@@ -203,6 +217,8 @@ Route::prefix('v1')->group(function (): void {
         Route::put('/vendas/{id}', [VendaController::class, 'update'])->whereNumber('id')->middleware('perm:vendas.escrever');
         Route::post('/vendas/{id}/confirmar', [VendaController::class, 'confirmar'])->whereNumber('id')->middleware('perm:vendas.escrever');
         Route::post('/vendas/{id}/cancelar', [VendaController::class, 'cancelar'])->whereNumber('id')->middleware('perm:vendas.escrever');
+        Route::get('/vendas/{id}/recebimento', [VendaController::class, 'recebimentos'])->whereNumber('id')->middleware('perm:financeiro.escrever');
+        Route::put('/vendas/{id}/recebimento', [VendaController::class, 'definirRecebimento'])->whereNumber('id')->middleware('perm:financeiro.escrever');
         Route::post('/vendas/{id}/checkout/link-frete', [CheckoutController::class, 'linkFrete'])->whereNumber('id')->middleware('perm:vendas.escrever');
         Route::post('/vendas/{id}/checkout/cobranca', [CheckoutController::class, 'emitirCobranca'])->whereNumber('id')->middleware('perm:vendas.escrever,faturamento.escrever');
         Route::post('/vendas/{id}/checkout/dispensar', [CheckoutController::class, 'dispensarCobranca'])->whereNumber('id')->middleware('perm:vendas.escrever,faturamento.escrever');
@@ -214,9 +230,13 @@ Route::prefix('v1')->group(function (): void {
         Route::post('/vendas/{id}/faturar', [FaturamentoController::class, 'faturar'])->whereNumber('id')->middleware('perm:faturamento.escrever');
         Route::post('/frete/cotar', [FreteController::class, 'cotar'])
             ->middleware(['perm:vendas.escrever', 'throttle:consulta-externa']);
+        Route::post('/frete/simular', [FreteController::class, 'simular'])
+            ->middleware(['perm:vendas.escrever', 'throttle:consulta-externa']);
         Route::post('/faturamentos/{id}/frete/etiqueta', [FreteController::class, 'emitirEtiqueta'])->whereNumber('id')->middleware('perm:faturamento.escrever');
 
         Route::get('/faturamentos', [FaturamentoController::class, 'index'])->middleware('perm:faturamento.escrever,financeiro.ler,vendas.ler');
+        Route::get('/faturamentos/serie', [FaturamentoController::class, 'serie'])
+            ->middleware(['perm:faturamento.escrever,financeiro.ler,vendas.ler', 'throttle:60,1']);
         Route::get('/faturamentos/{id}', [FaturamentoController::class, 'show'])->whereNumber('id')->middleware('perm:faturamento.escrever,financeiro.ler,vendas.ler');
         Route::get('/faturamentos/{id}/xml', [FaturamentoController::class, 'xml'])->whereNumber('id')->middleware('perm:faturamento.escrever,financeiro.ler,vendas.ler');
         Route::get('/faturamentos/{id}/danfe', [FaturamentoController::class, 'danfe'])->whereNumber('id')->middleware('perm:faturamento.escrever,financeiro.ler,vendas.ler');
@@ -244,6 +264,8 @@ Route::prefix('v1')->group(function (): void {
         Route::post('/financeiro/titulos', [FinanceiroController::class, 'criarTitulo'])->middleware('perm:financeiro.escrever');
         Route::post('/financeiro/titulos/{id}/cancelar', [FinanceiroController::class, 'cancelarTitulo'])->whereNumber('id')->middleware('perm:financeiro.escrever');
         Route::post('/financeiro/titulos/{id}/baixar', [FinanceiroController::class, 'baixar'])->whereNumber('id')->middleware('perm:financeiro.escrever');
+        Route::get('/financeiro/titulos/{id}/extrato', [FinanceiroController::class, 'extratoDoTitulo'])->whereNumber('id')->middleware('perm:financeiro.ler');
+        Route::post('/financeiro/titulos/{id}/vincular', [FinanceiroController::class, 'vincularTitulo'])->whereNumber('id')->middleware('perm:financeiro.escrever');
         Route::get('/financeiro/nfe-pendentes', [FinanceiroController::class, 'nfePendentes'])->middleware('perm:financeiro.ler');
         Route::post('/financeiro/nfe/{id}/pagar', [FinanceiroController::class, 'pagarNfe'])->whereNumber('id')->middleware('perm:financeiro.escrever');
         Route::get('/financeiro/contas', [FinanceiroController::class, 'contas'])->middleware('perm:financeiro.ler');
@@ -253,6 +275,8 @@ Route::prefix('v1')->group(function (): void {
         Route::post('/financeiro/contas/{id}/ofx', [FinanceiroController::class, 'importarOfx'])->whereNumber('id')->middleware('perm:financeiro.escrever');
         Route::post('/financeiro/contas/{id}/extrato-inter', [FinanceiroController::class, 'extratoInter'])->whereNumber('id')->middleware(['perm:financeiro.escrever', 'throttle:consulta-externa']);
         Route::get('/financeiro/movimentos/{id}/sugestoes', [FinanceiroController::class, 'sugestoes'])->whereNumber('id')->middleware('perm:financeiro.ler');
+        Route::get('/financeiro/movimentos/{id}/titulos', [FinanceiroController::class, 'candidatosTitulos'])->whereNumber('id')->middleware('perm:financeiro.ler');
+        Route::get('/financeiro/movimentos/{id}/recebimento', [FinanceiroController::class, 'recebimento'])->whereNumber('id')->middleware('perm:financeiro.escrever');
         Route::post('/financeiro/movimentos/{id}/conciliar', [FinanceiroController::class, 'conciliar'])->whereNumber('id')->middleware('perm:financeiro.escrever');
         Route::post('/financeiro/movimentos/{id}/ignorar', [FinanceiroController::class, 'ignorarMovimento'])->whereNumber('id')->middleware('perm:financeiro.escrever');
         Route::post('/financeiro/movimentos/{id}/desfazer', [FinanceiroController::class, 'desfazerMovimento'])->whereNumber('id')->middleware('perm:financeiro.escrever');
@@ -268,5 +292,10 @@ Route::prefix('v1')->group(function (): void {
         Route::post('/nfse-tomadas/{id}/desfazer', [FinanceiroController::class, 'nfseDesfazer'])->whereNumber('id')->middleware('perm:entradas.conferir,financeiro.escrever');
 
         Route::get('/auditoria', [AuditoriaController::class, 'index'])->middleware('perm:auditoria.ler');
+
+        // Backlog da instalação — só leitura na API; escrita por comando (ADR-031)
+        Route::get('/backlog', [BacklogController::class, 'index'])->middleware('perm:backlog.ler');
+        Route::get('/backlog/serie', [BacklogController::class, 'serie'])
+            ->middleware(['perm:backlog.ler', 'throttle:60,1']);
     });
 });

@@ -1,6 +1,6 @@
 # Domínio — Cadastro da empresa
 
-**ADRs:** ADR_001 · ADR_002
+**ADRs:** ADR_001 · ADR_002 · ADR_028 · ADR_029
 
 ## Objetivo
 
@@ -31,4 +31,4 @@ API free assiste; humano revisa e salva. Padrão alinhado a `trigger/43`.
 
 ## UX
 
-Abas: Identificação · Atividades · Sócios. Fluxo: CNPJ + buscar → revisar → salvar. CTA seguinte: certificado A1.
+Abas: Identificação · Atividades · Sócios · Setup fiscal · Histórico. Fluxo: CNPJ + buscar → revisar → salvar. Setup fiscal: rascunho + ativar (vigência). A prévia somente leitura mostra o que a próxima NF leva. No CRT 3 o IPI não tributado pede CST e cEnq do contador. A aptidão fica no cabeçalho, com `?`. CTA seguinte: certificado A1.

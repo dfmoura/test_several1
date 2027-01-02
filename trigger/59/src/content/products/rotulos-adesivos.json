@@ -1,0 +1,28 @@
+{
+  "slug": "rotulos-adesivos",
+  "group": "Rótulos",
+  "seoTitle": "Rótulos Adesivos | Reta Etiquetas",
+  "seoDescription": "Rótulos adesivos para produtos e embalagens, em pequenas e grandes tiragens. Impressão digital ou flexográfica.",
+  "eyebrow": "Rótulos",
+  "title": "Rótulos adesivos",
+  "lead": "O rótulo é o primeiro contato da sua marca com o consumidor. Fabricamos com a melhor qualidade visual, do protótipo à grande tiragem.",
+  "image": "rotulos-adesivos.jpg",
+  "sections": [
+    {
+      "heading": "Como fabricamos",
+      "bullets": [
+        "Impressão digital: ideal para poucas tiragens, alto padrão",
+        "Impressão flexográfica: ideal para tiragens maiores"
+      ]
+    },
+    {
+      "heading": "Aplicações",
+      "body": "Produtos de limpeza, higiene, cosméticos, alimentícios, farmacêuticos e linha automotiva. Materiais em papel couchê, fosco e filme BOPP."
+    }
+  ],
+  "related": [
+    "etiquetas-adesivas",
+    "etiqueta-bopp",
+    "etiqueta-congelados"
+  ]
+}

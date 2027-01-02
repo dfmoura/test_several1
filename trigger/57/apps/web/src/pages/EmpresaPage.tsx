@@ -1,8 +1,13 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { CadastroTabs } from '../components/CadastroTabs'
 import { CepLookupField } from '../components/CepLookupField'
 import { CnaesAtividadesPanel } from '../components/CnaesAtividadesPanel'
+import { EmpresaAptidaoCabecalho } from '../components/EmpresaAptidaoCabecalho'
+import { PageHeader } from '../components/PageHeader'
 import { QsaSociosPanel } from '../components/QsaSociosPanel'
+import { SetupFiscalHistoricoPanel } from '../components/SetupFiscalHistoricoPanel'
+import { SetupFiscalPanel } from '../components/SetupFiscalPanel'
 import {
   api,
   type Aptidao,
@@ -38,7 +43,7 @@ type FormState = {
   serie_nfe_default: string
 }
 
-const TABS = ['Identificação', 'Atividades', 'Sócios'] as const
+const TABS = ['Identificação', 'Atividades', 'Sócios', 'Setup fiscal', 'Histórico'] as const
 
 const empty: FormState = {
   cnpj: '',
@@ -103,7 +108,14 @@ export function EmpresaPage() {
   const [busy, setBusy] = useState(false)
   /** CNPJ canônico da instalação — imutável após o 1º cadastro (ADR-001). */
   const [cnpjFixo, setCnpjFixo] = useState<string | null>(null)
-  const [tab, setTab] = useState<string>('Identificação')
+  const [searchParams] = useSearchParams()
+  const [tab, setTab] = useState<string>(
+    searchParams.get('aba') === 'setup-fiscal'
+      ? 'Setup fiscal'
+      : searchParams.get('aba') === 'historico'
+        ? 'Histórico'
+        : 'Identificação',
+  )
   const [socios, setSocios] = useState<SocioQsa[]>([])
   const cepMarkRef = useRef<((cep: string) => void) | null>(null)
   const [metaConsulta, setMetaConsulta] = useState<{
@@ -112,8 +124,8 @@ export function EmpresaPage() {
     porte?: string | null
   }>({})
 
-  useEffect(() => {
-    api<{ empresa: Empresa | null; aptidao: Aptidao }>('/api/v1/empresa')
+  function carregarEmpresa() {
+    return api<{ empresa: Empresa | null; aptidao: Aptidao }>('/api/v1/empresa')
       .then((res) => {
         setForm(fromEmpresa(res.empresa))
         setAptidao(res.aptidao)
@@ -121,6 +133,10 @@ export function EmpresaPage() {
         setCnpjFixo(dig && dig.length === 14 ? dig : null)
       })
       .catch((err) => setError(err instanceof Error ? err.message : 'Erro'))
+  }
+
+  useEffect(() => {
+    void carregarEmpresa()
   }, [])
 
   function setField<K extends keyof FormState>(key: K, value: FormState[K]) {
@@ -228,11 +244,12 @@ export function EmpresaPage() {
   }
 
   return (
-    <div className="page">
-      <header className="page-head">
-        <h1>Empresa</h1>
-        <p className="muted">Uma empresa por instalação · CNPJ único.</p>
-      </header>
+    <div className="page desk-page">
+      <PageHeader
+        title="Empresa"
+        description="Uma empresa por instalação · CNPJ único."
+        actions={aptidao ? <EmpresaAptidaoCabecalho aptidao={aptidao} /> : null}
+      />
 
       {cnpjFixo && (
         <p className="ok" style={{ marginBottom: '0.75rem' }}>
@@ -249,7 +266,8 @@ export function EmpresaPage() {
         </p>
       )}
 
-      <form className="panel cadastro-ficha" onSubmit={salvar}>
+      <div className="desk-stack">
+      <div className="panel cadastro-ficha desk-ficha">
         <CadastroTabs
           tabs={[...TABS]}
           active={tab}
@@ -260,6 +278,20 @@ export function EmpresaPage() {
           }}
         />
 
+      {tab === 'Setup fiscal' ? (
+        cnpjFixo ? (
+          <SetupFiscalPanel crtEmpresa={form.crt} onAptidaoRefresh={() => void carregarEmpresa()} />
+        ) : (
+          <p className="muted">Salve a empresa na aba Identificação antes do setup fiscal.</p>
+        )
+      ) : tab === 'Histórico' ? (
+        cnpjFixo ? (
+          <SetupFiscalHistoricoPanel />
+        ) : (
+          <p className="muted">Salve a empresa na aba Identificação antes do histórico fiscal.</p>
+        )
+      ) : (
+      <form onSubmit={salvar}>
         {tab === 'Identificação' && (
           <div className="form-grid">
             <div className="row cnpj-row">
@@ -435,16 +467,9 @@ export function EmpresaPage() {
           {busy ? 'Salvando…' : 'Salvar empresa'}
         </button>
       </form>
-
-      {aptidao && (
-        <section className="panel">
-          <h2>Aptidão</h2>
-          <p>
-            {aptidao.apto ? 'Ficha fiscal mínima OK.' : 'Complete os itens pendentes.'} Próximo:{' '}
-            <code>{aptidao.proximo}</code>
-          </p>
-        </section>
       )}
+      </div>
+      </div>
     </div>
   )
 }

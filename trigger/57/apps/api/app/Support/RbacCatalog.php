@@ -28,6 +28,7 @@ final class RbacCatalog
             ['codigo' => 'financeiro.escrever', 'descricao' => 'Baixar títulos'],
             ['codigo' => 'usuarios.gerir', 'descricao' => 'Administrar usuários'],
             ['codigo' => 'auditoria.ler', 'descricao' => 'Ler trilha de auditoria'],
+            ['codigo' => 'backlog.ler', 'descricao' => 'Consultar backlog de demandas'],
             // ADR-021 — só papel PLATAFORMA (dono); ADMIN não herda
             ['codigo' => 'plataforma.operar', 'descricao' => 'Console do dono (licença)'],
             ['codigo' => 'plataforma.billing.gerir', 'descricao' => 'Catálogo, verbas e faturas da licença'],

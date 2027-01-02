@@ -5,10 +5,13 @@ namespace App\Services\Frete;
 use App\Models\Empresa;
 use App\Models\EstoqueVolume;
 use App\Models\Parceiro;
+use App\Models\Venda;
+use App\Services\Parceiros\EnderecoEntregaService;
 use Illuminate\Validation\ValidationException;
 
 /**
  * Monta cotação SuperFrete a partir de cliente + rolos (ADR-017).
+ * A simulação usa o mesmo motor, só com CEP de destino, sem gravar venda.
  */
 final class FreteCotacaoService
 {
@@ -19,6 +22,8 @@ final class FreteCotacaoService
     /**
      * @param  array{
      *   parceiro_id: int,
+     *   endereco_entrega_id?: int|null,
+     *   venda_id?: int|null,
      *   n_rolos?: int|null,
      *   volume_ids?: list<int>,
      *   insurance_value?: float|null,
@@ -37,21 +42,13 @@ final class FreteCotacaoService
      */
     public function cotar(array $input): array
     {
-        $empresa = Empresa::query()->where('ativa', true)->first()
-            ?? Empresa::query()->first();
-        if (! $empresa) {
-            throw ValidationException::withMessages(['frete' => 'Cadastre a empresa (CEP de origem).']);
-        }
-        $from = preg_replace('/\D/', '', (string) $empresa->cep) ?? '';
-        if (strlen($from) !== 8) {
-            throw ValidationException::withMessages(['frete' => 'CEP da empresa inválido para cotação.']);
-        }
+        $from = $this->cepOrigem();
 
         $cliente = Parceiro::query()->find((int) $input['parceiro_id']);
         if (! $cliente) {
             throw ValidationException::withMessages(['parceiro_id' => 'Cliente não encontrado.']);
         }
-        $to = preg_replace('/\D/', '', (string) $cliente->cep) ?? '';
+        $to = preg_replace('/\D/', '', (string) $this->cepDestino($cliente, $input)) ?? '';
         if (strlen($to) !== 8) {
             throw ValidationException::withMessages(['frete' => 'CEP do cliente inválido — complete o cadastro.']);
         }
@@ -63,6 +60,80 @@ final class FreteCotacaoService
             ]);
         }
 
+        return $this->calcular($from, $to, $nRolos, $input);
+    }
+
+    /**
+     * Estimativa sem cliente e sem venda: CEP destino + rolos. Não persiste.
+     *
+     * @param  array{
+     *   destino_cep: string,
+     *   n_rolos: int,
+     *   insurance_value?: float|null,
+     *   rolo_altura_cm?: float|null,
+     *   rolo_largura_cm?: float|null,
+     *   rolo_comprimento_cm?: float|null,
+     *   rolo_peso_kg?: float|null
+     * }  $input
+     * @return array{
+     *   opcoes: list<array<string, mixed>>,
+     *   origem_cep: string,
+     *   destino_cep: string,
+     *   n_rolos: int,
+     *   rolo: array{altura_cm: float, largura_cm: float, comprimento_cm: float, peso_kg: float},
+     *   simulacao: true
+     * }
+     */
+    public function simular(array $input): array
+    {
+        $from = $this->cepOrigem();
+        $to = preg_replace('/\D/', '', (string) ($input['destino_cep'] ?? '')) ?? '';
+        if (strlen($to) !== 8) {
+            throw ValidationException::withMessages([
+                'destino_cep' => 'Informe um CEP de destino com 8 dígitos.',
+            ]);
+        }
+
+        $nRolos = max(0, (int) ($input['n_rolos'] ?? 0));
+        if ($nRolos < 1) {
+            throw ValidationException::withMessages([
+                'n_rolos' => 'Informe ao menos 1 rolo para simular o frete.',
+            ]);
+        }
+
+        return [
+            ...$this->calcular($from, $to, $nRolos, $input),
+            'simulacao' => true,
+        ];
+    }
+
+    private function cepOrigem(): string
+    {
+        $empresa = Empresa::query()->where('ativa', true)->first()
+            ?? Empresa::query()->first();
+        if (! $empresa) {
+            throw ValidationException::withMessages(['frete' => 'Cadastre a empresa (CEP de origem).']);
+        }
+        $from = preg_replace('/\D/', '', (string) $empresa->cep) ?? '';
+        if (strlen($from) !== 8) {
+            throw ValidationException::withMessages(['frete' => 'CEP da empresa inválido para cotação.']);
+        }
+
+        return $from;
+    }
+
+    /**
+     * @param  array<string, mixed>  $input
+     * @return array{
+     *   opcoes: list<array<string, mixed>>,
+     *   origem_cep: string,
+     *   destino_cep: string,
+     *   n_rolos: int,
+     *   rolo: array{altura_cm: float, largura_cm: float, comprimento_cm: float, peso_kg: float}
+     * }
+     */
+    private function calcular(string $from, string $to, int $nRolos, array $input): array
+    {
         $rolo = $this->resolverRolo($input);
         $products = [[
             'quantity' => $nRolos,
@@ -144,6 +215,28 @@ final class FreteCotacaoService
         }
 
         return max($min, min($max, $n));
+    }
+
+    /**
+     * Destino da cotação (ADR-024): cópia da venda, endereço escolhido ou cliente.
+     *
+     * @param  array<string, mixed>  $input
+     */
+    private function cepDestino(Parceiro $cliente, array $input): ?string
+    {
+        if (! empty($input['venda_id'])) {
+            $venda = Venda::query()->whereKey((int) $input['venda_id'])->where('parceiro_id', $cliente->id)->first();
+            if (! $venda) {
+                throw ValidationException::withMessages(['venda_id' => 'Venda não encontrada para este cliente.']);
+            }
+
+            return $venda->enderecoEntrega()['cep'] ?? $cliente->cep;
+        }
+        if (! empty($input['endereco_entrega_id'])) {
+            return (new EnderecoEntregaService)->doCliente($cliente, (int) $input['endereco_entrega_id'])->cep;
+        }
+
+        return $cliente->cep;
     }
 
     /**

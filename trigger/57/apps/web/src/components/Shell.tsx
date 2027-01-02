@@ -31,6 +31,12 @@ const NAV: NavGroup[] = [
     items: [
       { to: '/', label: 'Painel', end: true, hint: 'O que fazer agora' },
       {
+        to: '/faturamento',
+        label: 'Faturamento',
+        hint: 'Valores e mercadoria no tempo',
+        perms: ['faturamento.escrever', 'financeiro.ler', 'vendas.ler'],
+      },
+      {
         to: '/entradas',
         label: 'Receber NF',
         hint: 'XML de compra → estoque',
@@ -103,6 +109,12 @@ const NAV: NavGroup[] = [
       },
       { to: '/seguranca', label: 'Segurança', hint: 'Authenticator (MFA)' },
       { to: '/auditoria', label: 'Auditoria', perms: ['auditoria.ler'] },
+      {
+        to: '/backlog',
+        label: 'Backlog',
+        hint: 'Demandas, conclusão e tempo',
+        perms: ['backlog.ler'],
+      },
       {
         to: '/plataforma/licenca',
         label: 'Licença (dono)',

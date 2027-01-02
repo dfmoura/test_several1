@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Services\Cnpj\CnpjLookupPort;
+use App\Services\Parceiros\EnderecoEntregaService;
 use App\Services\Parceiros\ParceiroService;
 use App\Support\Cnpj;
 use Illuminate\Http\JsonResponse;
@@ -17,7 +18,16 @@ class ClienteController extends Controller
     public function __construct(
         private readonly ParceiroService $parceiros,
         private readonly CnpjLookupPort $cnpjLookup,
+        private readonly EnderecoEntregaService $enderecosEntrega,
     ) {}
+
+    public function adicionarEnderecoEntrega(Request $request, int $id): JsonResponse
+    {
+        $data = $request->validate(EnderecoEntregaService::regras());
+        $end = $this->enderecosEntrega->adicionar($this->parceiros->obterCliente($id), $data);
+
+        return response()->json($end->toOut(), 201);
+    }
 
     public function index(): JsonResponse
     {
@@ -64,6 +74,9 @@ class ClienteController extends Controller
             'municipio' => ['nullable', 'string', 'max:255'],
             'municipio_ibge' => ['nullable', 'string', 'max:7'],
             'uf' => ['nullable', 'string', 'size:2'],
+            'enderecos_entrega' => ['sometimes', 'array', 'max:'.EnderecoEntregaService::LIMITE],
+            'enderecos_entrega.*.id' => ['nullable', 'integer'],
+            ...EnderecoEntregaService::regras('enderecos_entrega.*.'),
         ]);
 
         $par = $this->parceiros->upsertCliente($data);
@@ -152,6 +165,7 @@ class ClienteController extends Controller
             'municipio' => $par->municipio,
             'municipio_ibge' => $par->municipio_ibge,
             'uf' => $par->uf,
+            'enderecos_entrega' => $par->enderecosEntrega->map(fn ($e) => $e->toOut())->values()->all(),
             'ativo' => $par->ativo,
             'aptidao' => $apt,
         ];

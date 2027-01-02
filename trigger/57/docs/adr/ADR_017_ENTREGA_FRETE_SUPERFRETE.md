@@ -206,3 +206,17 @@ Decisão (aditiva, só leitura):
 4. Token/driver ativos do cofre (mesmo das etiquetas).
 
 Proibido: scrape do painel · gravar massa de pedidos no MySQL · token no front.
+
+### Emenda 2026-12-31 — simular frete sem venda
+
+Operação precisa de uma ideia de frete antes de completar o cliente e abrir a VEN.
+
+Decisão (aditiva; `POST /frete/cotar` da venda permanece):
+
+1. `POST /frete/simular` recebe `destino_cep` + `n_rolos` (cubagem opcional).
+2. Mesmo motor da cotação: CEP da empresa, seguro mínimo, preço comercial, driver SuperFrete.
+3. Não cria VEN, PAR, reserva, snapshot, link, etiqueta nem cobrança.
+4. UI: aba **Simular frete** em Vendas. Cliente existente só preenche o CEP.
+5. Na venda real, cotar de novo com cliente, endereço e rolos daquela VEN.
+
+Proibido nesta emenda: pré-venda / ORC · copiar a estimativa automaticamente para a NF · mudar Retirar/Própria.

@@ -1,0 +1,29 @@
+{
+  "slug": "ribbons",
+  "group": "Ribbons",
+  "seoTitle": "Ribbons | Reta Etiquetas",
+  "seoDescription": "Ribbons (fitas de transferência térmica) de cera, misto e resina para impressão de código de barras. Distribuidora Inkanto.",
+  "eyebrow": "Ribbons",
+  "title": "O ribbon que você precisa",
+  "lead": "Ribbons (TTR) são as fitas usadas para imprimir código de barras e informações em impressoras térmicas. Trabalhamos os três tipos.",
+  "image": "ribbons.jpg",
+  "sections": [
+    {
+      "heading": "Qual escolher",
+      "bullets": [
+        "Cera: uso geral em papel, sem exposição a atrito ou temperatura",
+        "Misto: resistência média, imprime em papel e filme",
+        "Resina: alta resistência a químicos, atrito e temperatura"
+      ]
+    },
+    {
+      "heading": "Somos distribuidora Inkanto",
+      "body": "Uma das maiores distribuidoras de ribbons (Armor Inkanto) do Brasil, com matéria-prima de alto nível."
+    }
+  ],
+  "related": [
+    "ribbon-cera",
+    "ribbon-misto",
+    "ribbon-resina"
+  ]
+}

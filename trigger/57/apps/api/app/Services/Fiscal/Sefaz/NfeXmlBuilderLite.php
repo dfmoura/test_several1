@@ -6,10 +6,14 @@ use App\Models\Empresa;
 use App\Models\Faturamento;
 use App\Models\Parceiro;
 use App\Models\Produto;
+use App\Models\Venda;
 use App\Models\VendaItem;
+use App\Services\Parceiros\EnderecoEntregaService;
 use App\Support\ModeloRotulo;
+use App\Support\UnidadeEtiqueta;
 use App\Services\Estoque\EstoqueVolumeService;
 use App\Services\Fiscal\NfeChaveAcesso;
+use App\Services\Fiscal\NfeIbsCbs;
 use App\Services\Fiscal\NfeImpostoSaida;
 use App\Services\Fiscal\NfeVolumeNumeracao;
 use App\Services\Fiscal\NfeVolumesTransporte;
@@ -21,6 +25,8 @@ use RuntimeException;
 /**
  * XML NF-e 4.00 lite (revenda): empresa + cliente + itens da venda.
  * CRT 1/4 = CSOSN; CRT 2/3 = ICMS/PIS/COFINS com alíquotas; IBS/CBS fora de vNF.
+ * CRT 3: grupo IPI não tributado (vIPI 0,00). CRT 1 a partir de 01/03/2027: gTribSN.
+ * vNF = comercial + vIPI; pag = títulos.
  */
 final class NfeXmlBuilderLite
 {
@@ -76,17 +82,24 @@ final class NfeXmlBuilderLite
         $idDest = $ufEmp === $ufDest ? 1 : 2;
         $cMunFG = preg_replace('/\D/', '', (string) $empresa->municipio_ibge) ?: '0000000';
         $crt = (int) ($empresa->crt ?: 1);
-        // NT 2026.005: IBSCBS obrigatório no CRT 3; MEI (CRT 4) e Simples (1/2) não informam
-        // (mercadoria Simples só a partir de 2027). Portal público homolog ≠ WS: FAT-00010
-        // sem IBSCBS ainda pode aparecer “inexistente” no hportalsped com cStat 100 no WS.
-        $incluirIbscbs = $crt === 3;
+        app(\App\Services\Fiscal\SetupFiscalService::class)->assertEmissao($empresa);
+        // CRT 3: regime regular (ADR-028). CRT 1 a partir de 01/03/2027: gTribSN (ADR-030).
+        // CRT 4 nunca informa IBSCBS. Até 28/02/2027 o CRT 1 segue sem o grupo.
+        $modoIbscbs = \App\Services\Fiscal\NfeSimplesIbsCbs::modoSaida($crt, $agora);
+        $incluirIbscbs = $modoIbscbs === 'regular';
+        $incluirSimplesSn = $modoIbscbs === 'simples_sn';
 
         $vFrete = $this->vFreteDaVenda($fat->venda);
         $freteItens = $this->ratearFrete($itens->values()->all(), $vFrete);
+        $ajuste = $fat->venda?->ajusteValor() ?? '0.00';
+        $vDesc = bccomp($ajuste, '0', 2) < 0 ? substr($ajuste, 1) : '0.00';
+        $vOutro = bccomp($ajuste, '0', 2) > 0 ? $ajuste : '0.00';
+        $descItens = $this->ratearFrete($itens->values()->all(), $vDesc);
+        $outroItens = $this->ratearFrete($itens->values()->all(), $vOutro);
 
         $dets = '';
         $vProdTot = 0.0;
-        $totIcms = ['vbc' => '0.00', 'vicms' => '0.00', 'vpis' => '0.00', 'vcofins' => '0.00'];
+        $totIcms = ['vbc' => '0.00', 'vicms' => '0.00', 'vpis' => '0.00', 'vcofins' => '0.00', 'vipi' => '0.00'];
         $ibsTot = ['vbc' => '0.00', 'vuf' => '0.00', 'vmun' => '0.00', 'vibs' => '0.00', 'vcbs' => '0.00'];
         $vNfTot = '0.00';
         $n = 0;
@@ -107,37 +120,59 @@ final class NfeXmlBuilderLite
             $qCom = number_format((float) $item->qtde, 4, '.', '');
             $vProd = number_format((float) $item->total, 2, '.', '');
             $vFreteItem = $freteItens[$n - 1] ?? '0.00';
+            $vDescItem = $descItens[$n - 1] ?? '0.00';
+            $vOutroItem = $outroItens[$n - 1] ?? '0.00';
             $vUn = NfeImpostoSaida::valorUnitario(
                 (string) $item->qtde,
                 (string) $item->total,
                 (string) $item->preco_unitario,
             );
             $vProdTot += (float) $item->total;
-            $uCom = $this->esc(substr((string) ($produto->unidade_comercial ?: 'UN'), 0, 6));
+            $uCom = $this->esc(UnidadeEtiqueta::daNfe($produto));
             $cProd = $this->esc(substr((string) $produto->codigo, 0, 60));
             $xProd = $this->esc(substr((string) $produto->descricao, 0, 120));
             $cestXml = $fiscal['cest'] ? '<CEST>'.$fiscal['cest'].'</CEST>' : '';
             $cEAN = $fiscal['gtin'];
             $vFreteXml = bccomp($vFreteItem, '0', 2) > 0 ? '<vFrete>'.$vFreteItem.'</vFrete>' : '';
+            $vDescXml = bccomp($vDescItem, '0', 2) > 0 ? '<vDesc>'.$vDescItem.'</vDesc>' : '';
+            $vOutroXml = bccomp($vOutroItem, '0', 2) > 0 ? '<vOutro>'.$vOutroItem.'</vOutro>' : '';
 
-            $imposto = NfeImpostoSaida::montar($fiscal, $produto, $vProd, $incluirIbscbs);
+            $baseIbscbs = $vProd;
+            if ($incluirSimplesSn) {
+                $baseIbscbs = $this->soma2($baseIbscbs, $vFreteItem);
+                $baseIbscbs = $this->soma2($baseIbscbs, $vOutroItem);
+                if (bccomp($vDescItem, '0', 2) > 0) {
+                    $baseIbscbs = number_format((float) bcsub($baseIbscbs, $vDescItem, 2), 2, '.', '');
+                }
+            }
+            $imposto = NfeImpostoSaida::montar($fiscal, $produto, $vProd, $incluirIbscbs, $agora, $modoIbscbs, $baseIbscbs);
             $totIcms['vbc'] = $this->soma2($totIcms['vbc'], $imposto['v_bc_icms']);
             $totIcms['vicms'] = $this->soma2($totIcms['vicms'], $imposto['v_icms']);
             $totIcms['vpis'] = $this->soma2($totIcms['vpis'], $imposto['v_pis']);
             $totIcms['vcofins'] = $this->soma2($totIcms['vcofins'], $imposto['v_cofins']);
+            $totIcms['vipi'] = $this->soma2($totIcms['vipi'], $imposto['v_ipi'] ?? '0.00');
 
             $vItemXml = '';
-            if ($incluirIbscbs) {
+            if ($incluirIbscbs || $incluirSimplesSn) {
                 $ibs = $imposto['ibs'];
                 $ibsTot['vbc'] = $this->soma2($ibsTot['vbc'], $ibs['vbc']);
                 $ibsTot['vuf'] = $this->soma2($ibsTot['vuf'], $ibs['vuf']);
                 $ibsTot['vmun'] = $this->soma2($ibsTot['vmun'], $ibs['vmun']);
                 $ibsTot['vibs'] = $this->soma2($ibsTot['vibs'], $ibs['vibs']);
                 $ibsTot['vcbs'] = $this->soma2($ibsTot['vcbs'], $ibs['vcbs']);
-                // VB01: vItem inclui vFrete do item quando informado.
-                $vItem = $this->soma2($vProd, $this->soma2($ibs['vibs'], $ibs['vcbs']));
+                // Até a ADR de cobrança, vItem acompanha o comercial (vNF/pagamento).
+                $vItem = $vProd;
+                if (NfeIbsCbs::ibsCbsEntraNoTotalAPagar($agora)) {
+                    $vItem = $this->soma2($vProd, $this->soma2($ibs['vibs'], $ibs['vcbs']));
+                }
                 if (bccomp($vFreteItem, '0', 2) > 0) {
                     $vItem = $this->soma2($vItem, $vFreteItem);
+                }
+                if (bccomp($vOutroItem, '0', 2) > 0) {
+                    $vItem = $this->soma2($vItem, $vOutroItem);
+                }
+                if (bccomp($vDescItem, '0', 2) > 0) {
+                    $vItem = number_format((float) bcsub($vItem, $vDescItem, 2), 2, '.', '');
                 }
                 $vNfTot = $this->soma2($vNfTot, $vItem);
                 $vItemXml = '<vItem>'.$vItem.'</vItem>';
@@ -164,7 +199,11 @@ final class NfeXmlBuilderLite
                 .'<cEANTrib>'.$cEAN.'</cEANTrib><uTrib>'.$uCom.'</uTrib>'
                 .'<qTrib>'.$qCom.'</qTrib><vUnTrib>'.$vUn.'</vUnTrib>'
                 .$vFreteXml
-                .'<indTot>1</indTot></prod>'
+                .$vDescXml
+                .$vOutroXml
+                .'<indTot>1</indTot>'
+                .($incluirSimplesSn ? '<cAtivSN>'.($imposto['ibs']['c_ativ_sn'] ?? '').'</cAtivSN>' : '')
+                .'</prod>'
                 .$imposto['xml']
                 .$infAd
                 .$vItemXml
@@ -172,7 +211,13 @@ final class NfeXmlBuilderLite
         }
 
         $vProdStr = number_format($vProdTot, 2, '.', '');
-        $vNF = number_format($vProdTot + (float) $vFrete, 2, '.', '');
+        $vIpiTot = $totIcms['vipi'];
+        if (bccomp($vIpiTot, '0', 2) > 0) {
+            throw ValidationException::withMessages([
+                'ipi' => 'IPI tributado entra no total da NF e nos títulos. A emissão lite permanece sem destaque de IPI até o FAT alinhar.',
+            ]);
+        }
+        $vNF = bcadd(bcsub(bcadd(bcadd($vProdStr, $vFrete, 2), $vOutro, 2), $vDesc, 2), $vIpiTot, 2);
         $emitNome = $this->esc((string) $empresa->razao_social);
         $destNome = $tpAmb === 2
             ? 'NF-E EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL'
@@ -198,7 +243,7 @@ final class NfeXmlBuilderLite
             .'<ide>'
             .'<cUF>'.NfeChaveAcesso::cuf($ufEmp).'</cUF>'
             .'<cNF>'.$cNF.'</cNF>'
-            .'<natOp>Venda de mercadoria adquirida de terceiros</natOp>'
+            .'<natOp>'.$this->esc(app(\App\Services\Fiscal\SetupFiscalService::class)->natOp()).'</natOp>'
             .'<mod>55</mod>'
             .'<serie>'.$serie.'</serie>'
             .'<nNF>'.$nnf.'</nNF>'
@@ -231,16 +276,18 @@ final class NfeXmlBuilderLite
             .($indIe === 1 && $ieDest !== '' ? '<IE>'.$ieDest.'</IE>' : '')
             .$emailXml
             .'</dest>'
+            .$this->blocoEntrega($fat->venda, $dest, $destDocTag, $destNome, $tpAmb)
             .$dets
             .'<total><ICMSTot>'
             .'<vBC>'.$totIcms['vbc'].'</vBC><vICMS>'.$totIcms['vicms'].'</vICMS><vICMSDeson>0.00</vICMSDeson>'
             .'<vFCP>0.00</vFCP><vBCST>0.00</vBCST><vST>0.00</vST><vFCPST>0.00</vFCPST><vFCPSTRet>0.00</vFCPSTRet>'
-            .'<vProd>'.$vProdStr.'</vProd><vFrete>'.$vFrete.'</vFrete><vSeg>0.00</vSeg><vDesc>0.00</vDesc>'
-            .'<vII>0.00</vII><vIPI>0.00</vIPI><vIPIDevol>0.00</vIPIDevol>'
+            .'<vProd>'.$vProdStr.'</vProd><vFrete>'.$vFrete.'</vFrete><vSeg>0.00</vSeg><vDesc>'.$vDesc.'</vDesc>'
+            .'<vII>0.00</vII><vIPI>'.$vIpiTot.'</vIPI><vIPIDevol>0.00</vIPIDevol>'
             .'<vPIS>'.$totIcms['vpis'].'</vPIS><vCOFINS>'.$totIcms['vcofins'].'</vCOFINS>'
-            .'<vOutro>0.00</vOutro><vNF>'.$vNF.'</vNF>'
+            .'<vOutro>'.$vOutro.'</vOutro><vNF>'.$vNF.'</vNF>'
             .'</ICMSTot>'
             .($incluirIbscbs ? $this->ibsCbsTotXml($ibsTot).'<vNFTot>'.$vNfTot.'</vNFTot>' : '')
+            .($incluirSimplesSn ? \App\Services\Fiscal\NfeSimplesIbsCbs::xmlTot($ibsTot['vbc'], $ibsTot['vibs'], $ibsTot['vcbs']).'<vNFTot>'.$vNfTot.'</vNFTot>' : '')
             .'</total>'
             .$this->blocoTransp($empresa, $fat->venda)
             .$pag
@@ -415,6 +462,22 @@ final class NfeXmlBuilderLite
         return number_format((float) bcadd($a, $b, 8), 2, '.', '');
     }
 
+    /**
+     * Pix recebido direto na conta e vinculado no extrato = 20 (PIX estático, sem grupo card).
+     * Demais casos mantêm 15 (boleto).
+     */
+    private function tPag(\App\Models\Titulo $t): string
+    {
+        if ($t->baixa_origem === \App\Models\Titulo::BAIXA_PRE_RECEBIMENTO) {
+            return '15';
+        }
+        $movs = $t->conciliacoes()->with('movimento:id,descricao')->get();
+        $pix = $movs->isNotEmpty()
+            && $movs->every(fn ($c) => \App\Support\ExtratoContraparte::ehPix($c->movimento?->descricao));
+
+        return $pix ? '20' : '15';
+    }
+
     private function blocoPag(Faturamento $fat, string $vNF): string
     {
         $titulos = $fat->titulos ?? collect();
@@ -425,10 +488,43 @@ final class NfeXmlBuilderLite
         $dets = '';
         foreach ($titulos as $t) {
             $v = number_format((float) $t->valor, 2, '.', '');
-            $dets .= '<detPag><tPag>15</tPag><vPag>'.$v.'</vPag></detPag>';
+            $dets .= '<detPag><tPag>'.$this->tPag($t).'</tPag><vPag>'.$v.'</vPag></detPag>';
         }
 
         return '<pag>'.$dets.'</pag>';
+    }
+
+    /** Local de entrega (grupo G da NF-e) só quando difere do destinatário (ADR-024). */
+    private function blocoEntrega(?Venda $venda, Parceiro $dest, string $docTag, string $destNome, int $tpAmb): string
+    {
+        $e = $venda?->enderecoEntrega();
+        if ($e === null) {
+            return '';
+        }
+        (new EnderecoEntregaService)->assertMesmaUf($dest, (string) ($e['uf'] ?? ''), 'endereco_entrega');
+
+        $t = fn (string $k, int $max = 60) => $this->esc(trim(mb_substr(trim((string) ($e[$k] ?? '')), 0, $max)));
+        $nome = match (true) {
+            $tpAmb === 2 => $destNome,
+            ! empty($e['recebedor']) => $t('recebedor'),
+            default => $this->esc(trim(mb_substr(trim((string) $dest->nome), 0, 60))),
+        };
+        $fone = preg_replace('/\D/', '', (string) ($e['telefone'] ?? '')) ?: '';
+
+        return '<entrega>'
+            .$docTag
+            .'<xNome>'.$nome.'</xNome>'
+            .'<xLgr>'.$t('logradouro').'</xLgr>'
+            .'<nro>'.$t('numero').'</nro>'
+            .(! empty($e['complemento']) ? '<xCpl>'.$t('complemento').'</xCpl>' : '')
+            .'<xBairro>'.$t('bairro').'</xBairro>'
+            .'<cMun>'.$t('municipio_ibge', 7).'</cMun>'
+            .'<xMun>'.$t('municipio').'</xMun>'
+            .'<UF>'.strtoupper(trim((string) $e['uf'])).'</UF>'
+            .'<CEP>'.$t('cep', 8).'</CEP>'
+            .'<cPais>1058</cPais><xPais>Brasil</xPais>'
+            .($fone !== '' ? '<fone>'.$fone.'</fone>' : '')
+            .'</entrega>';
     }
 
     private function ender(string $sufixo, Empresa|Parceiro $p): string

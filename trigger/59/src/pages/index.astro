@@ -1,0 +1,182 @@
+---
+import { Image } from 'astro:assets';
+import Button from '../components/Button.astro';
+import Container from '../components/Container.astro';
+import CtaBand from '../components/CtaBand.astro';
+import Facts from '../components/Facts.astro';
+import Icon from '../components/Icon.astro';
+import SectionHeading from '../components/SectionHeading.astro';
+import { company, productQuoteMessage, whatsappUrl, yearsInMarket } from '../data/company';
+import { applications, factoryHighlights, printerBrands, productLines } from '../data/home';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { imageByFile } from '../lib/images';
+import factory from '../assets/images/fabrica.jpg';
+import rolls from '../assets/images/rolos-couche.jpg';
+
+const years = yearsInMarket();
+const heroImages = [
+  { file: 'rotulos-adesivos.jpg', alt: 'Rótulos adesivos', className: 'left-[14%] top-[20%] w-[52%] -rotate-6 z-30' },
+  { file: 'ribbons.jpg', alt: 'Ribbons para impressão térmica', className: 'right-[4%] top-[6%] w-[40%] rotate-6 z-20' },
+  { file: 'etiquetas-adesivas.jpg', alt: 'Etiquetas adesivas', className: 'right-[8%] bottom-[8%] w-[44%] rotate-3 z-20' },
+  { file: 'rolos-couche.jpg', alt: 'Rolos de etiqueta couchê', className: 'left-[4%] bottom-[10%] w-[32%] -rotate-12 z-30' },
+];
+---
+
+<BaseLayout
+  title="Reta Etiquetas | Etiquetas Adesivas, Rótulos e Ribbons em Uberlândia"
+  description={`Há ${years} anos fabricando etiquetas adesivas, rótulos e ribbons em Uberlândia e região. Produção sob medida, qualidade e entrega rápida. Solicite seu orçamento.`}
+>
+  <section class="relative overflow-hidden bg-background pt-14 pb-20 lg:pt-20 lg:pb-28">
+    <Container class="grid items-center gap-12 lg:grid-cols-[1.05fr_1fr]">
+      <div class="max-w-xl">
+        <p class="mb-5 text-xs font-semibold uppercase tracking-[0.2em] text-brand">
+          Fábrica em {company.city}/{company.region} · <span data-years-in-market>{years}</span> anos
+        </p>
+        <h1 class="text-[clamp(2.5rem,5.5vw,4.25rem)] font-normal leading-[1.06] tracking-tight text-foreground">
+          Etiquetas, rótulos e ribbons <span class="text-brand">sob medida</span>.
+        </h1>
+        <p class="mt-6 max-w-md text-lg leading-relaxed text-muted-foreground">
+          Fábrica flexográfica de rótulos e etiquetas autoadesivas. Qualidade, baixo custo e entrega rápida.
+        </p>
+        <div class="mt-9 flex flex-wrap items-center gap-3">
+          <Button href={whatsappUrl()} size="lg" external>Solicitar Orçamento</Button>
+          <Button href="/etiquetas-adesivas" variant="outline" size="lg">Ver Produtos</Button>
+        </div>
+      </div>
+
+      <div class="relative mx-auto hidden aspect-square w-full max-w-[540px] lg:block">
+        {
+          heroImages.map((item) => (
+            <div class:list={['absolute overflow-hidden rounded-2xl border-4 border-white bg-white shadow-[0_24px_50px_-28px_rgba(0,0,0,0.45)]', item.className]}>
+              <Image src={imageByFile(item.file)} alt={item.alt} class="aspect-[4/3] w-full object-cover" width={640} height={480} />
+            </div>
+          ))
+        }
+        <div class="absolute right-[8%] top-[18%] z-40 flex size-28 flex-col items-center justify-center rounded-full bg-brand text-center text-white shadow-lg">
+          <span class="font-display text-3xl leading-none" data-years-in-market>{years}</span>
+          <span class="mt-1 text-[10px] font-semibold uppercase tracking-[0.14em]">anos de mercado</span>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 gap-3 lg:hidden">
+        <Image src={imageByFile('rotulos-adesivos.jpg')} alt="Rótulos adesivos" class="aspect-[4/3] rounded-xl object-cover" width={480} height={360} />
+        <Image src={rolls} alt="Rolos de etiqueta couchê" class="aspect-[4/3] rounded-xl object-cover" width={480} height={360} />
+      </div>
+    </Container>
+  </section>
+
+  <section class="border-y border-border bg-background py-12">
+    <Container>
+      <p class="text-center text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">
+        Compatível com as principais impressoras do mercado
+      </p>
+      <ul class="mt-7 flex flex-wrap items-center justify-center gap-x-8 gap-y-3 text-sm font-semibold text-foreground/70">
+        {printerBrands.map((brand) => <li>{brand}</li>)}
+      </ul>
+    </Container>
+  </section>
+
+  <section class="bg-background py-20">
+    <Container>
+      <SectionHeading
+        eyebrow="O que fabricamos"
+        title="Nossas linhas de produto"
+        subtitle="Produção sob medida para bebidas, alimentos, cosméticos, farmacêutico, logística e muito mais."
+      />
+      <div class="mt-14 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+        {
+          productLines.map((line) => (
+            <a href={line.href} class="group overflow-hidden rounded-xl border border-border bg-card transition hover:-translate-y-1 hover:shadow-[0_24px_44px_-24px_rgba(0,0,0,0.42)]">
+              <Image src={imageByFile(line.image)} alt={line.title} class="aspect-[4/3] w-full object-cover" width={640} height={480} />
+              <div class="p-5">
+                <h3 class="text-lg font-normal text-foreground">{line.title}</h3>
+                <p class="mt-2 text-sm leading-relaxed text-muted-foreground">{line.description}</p>
+                <p class="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-brand">
+                  {line.cta}
+                  <Icon name="arrow" class="size-4" />
+                </p>
+              </div>
+            </a>
+          ))
+        }
+      </div>
+    </Container>
+  </section>
+
+  <section class="bg-surface-muted py-20">
+    <Container>
+      <SectionHeading
+        eyebrow="Materiais e aplicações"
+        title="A etiqueta certa para cada necessidade"
+        subtitle="Do papel couchê do dia a dia às etiquetas de segurança inviolável. Fabricamos em qualquer tamanho, com faca especial e acabamento sob medida."
+      />
+      <div class="mt-14 grid grid-cols-2 gap-5 lg:grid-cols-4">
+        {
+          applications.map((item) => {
+            const href = 'href' in item ? item.href : whatsappUrl(productQuoteMessage(item.quote));
+            const external = !('href' in item);
+            return (
+              <a
+                href={href}
+                class="group flex h-full flex-col overflow-hidden rounded-lg border border-border bg-card transition hover:-translate-y-1 hover:shadow-[0_24px_44px_-24px_rgba(0,0,0,0.42)]"
+                {...external ? { target: '_blank', rel: 'noopener noreferrer' } : {}}
+              >
+                <div class="flex aspect-square items-center justify-center overflow-hidden bg-white p-4">
+                  <Image src={imageByFile(item.image)} alt={item.title} class="max-h-full max-w-full object-contain" width={480} height={480} />
+                </div>
+                <div class="flex flex-1 flex-col p-4">
+                  <p class="text-[11px] font-semibold uppercase tracking-[0.16em] text-brand">{item.tag}</p>
+                  <h3 class="mt-2 text-base font-normal text-foreground">{item.title}</h3>
+                  <p class="mt-auto pt-3 text-sm font-semibold text-brand">
+                    {external ? 'Pedir orçamento' : 'Ver detalhes'}
+                  </p>
+                </div>
+              </a>
+            );
+          })
+        }
+      </div>
+    </Container>
+  </section>
+
+  <section class="bg-ink text-ink-foreground">
+    <div class="grid lg:grid-cols-2">
+      <div class="relative min-h-[320px] lg:min-h-full">
+        <Image
+          src={factory}
+          alt="Fábrica flexográfica da Reta Etiquetas em Uberlândia"
+          class="absolute inset-0 size-full object-cover"
+          width={960}
+          height={720}
+        />
+      </div>
+      <div class="px-6 py-16 sm:px-10 lg:px-16 lg:py-24">
+        <div class="max-w-xl">
+          <p class="mb-3 text-xs font-semibold uppercase tracking-[0.18em] text-brand">Sobre a Reta Etiquetas</p>
+          <h2 class="text-[clamp(1.75rem,3vw,2.5rem)] font-normal leading-tight text-white">Nossa fábrica, nossa história</h2>
+          <p class="mt-5 text-[15px] leading-relaxed text-ink-foreground/70">
+            Sediada em {company.city}, a Reta Etiquetas é especializada na produção de etiquetas, rótulos, adesivos e lacres.
+            Há <span data-years-in-market>{years}</span> anos construindo uma história de qualidade, preço justo e prazos de entrega.
+          </p>
+          <div class="mt-10 grid gap-x-8 gap-y-8 sm:grid-cols-2">
+            {
+              factoryHighlights.map((item) => (
+                <div class="border-t border-white/15 pt-4">
+                  <h3 class="text-base font-normal text-white">{item.title}</h3>
+                  <p class="mt-2 text-sm leading-relaxed text-ink-foreground/60">{item.text}</p>
+                </div>
+              ))
+            }
+          </div>
+          <div class="mt-10 flex flex-wrap gap-3">
+            <Button href={whatsappUrl()} external>Fale Conosco</Button>
+            <Button href="/sobre-nos" variant="light">Sobre Nós</Button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <Facts />
+  <CtaBand />
+</BaseLayout>

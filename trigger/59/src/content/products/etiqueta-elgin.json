@@ -1,0 +1,25 @@
+{
+  "slug": "etiqueta-elgin",
+  "group": "Etiquetas",
+  "seoTitle": "Etiqueta Elgin | Reta Etiquetas",
+  "seoDescription": "Etiquetas para impressoras Elgin e demais marcas, em papel, BOPP e PET, com laminação e cores especiais.",
+  "eyebrow": "Etiquetas por impressora",
+  "title": "Etiqueta Elgin",
+  "lead": "Etiquetas para impressoras Elgin, Argox, Brother, Zebra, Bematech e Datamax. Em branco, cor chapada ou já impressas.",
+  "image": "etiquetas-adesivas.jpg",
+  "sections": [
+    {
+      "heading": "Materiais e acabamentos",
+      "body": "Frontais em BOPP, PET e papéis couchê, fosco, térmico e coloridos. Laminação para mais resistência a atrito e químicos."
+    },
+    {
+      "heading": "Formatos de entrega",
+      "body": "Em rolos, folhas, cartelas ou formulário contínuo, conforme o seu equipamento."
+    }
+  ],
+  "related": [
+    "etiqueta-argox",
+    "etiqueta-zebra",
+    "etiquetas-adesivas"
+  ]
+}

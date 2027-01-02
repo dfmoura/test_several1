@@ -15,11 +15,20 @@ Status: `Backlog` · `Pronto para executar` · `Em andamento` · `Feito`
 
 ## Próximo ID
 
-`BL-047`
+`BL-049`
 
 ---
 
 ## Itens
+
+### BL-048 · [sistema] Backlog de demandas (consulta + comandos)
+- **Status:** Feito
+- **Prioridade:** P1
+- **Depende de:** ADR_031 · ADR_001 · ADR_012
+- **Aceite:** menu Sistema → Backlog só leitura; abas Registros e Tempo por período; gráfico diário/mensal/quadrimestral/ano com filtro; registro e conclusão só por `backlog:registrar` / `backlog:concluir` (observação obrigatória); tempo sem 23:10–05:30; API GET; ADMIN consulta; migration no boot local e nuvem
+- **Entrega:** ADR_031 · tabela `backlog_itens` · `observacao_conclusao` · GET `/backlog` e `/backlog/serie` · comandos Artisan · `BacklogPage` · PHPUnit
+- **Não faz:** escrita na UI · Kanban · misturar com `docs/10_BACKLOG.md` · Painel
+
 
 ### BL-046 · [ops/mail] Fundação e-mail instalação (Gmail · local/nuvem)
 - **Status:** Feito

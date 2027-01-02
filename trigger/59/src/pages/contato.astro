@@ -1,0 +1,134 @@
+---
+import Container from '../components/Container.astro';
+import Icon from '../components/Icon.astro';
+import { company, whatsappUrl } from '../data/company';
+import BaseLayout from '../layouts/BaseLayout.astro';
+
+const cards = [
+  { icon: 'pin' as const, label: 'Endereço', value: company.address.full },
+  {
+    icon: 'phone' as const,
+    label: 'Telefones',
+    value: `${company.phones.landline.display} · ${company.phones.landlineAlt.display}\n${company.phones.whatsapp.display} (WhatsApp)`,
+  },
+  { icon: 'mail' as const, label: 'E-mail', value: company.email },
+  { icon: 'clock' as const, label: 'Horário', value: company.hours },
+];
+---
+
+<BaseLayout
+  title="Contato | Reta Etiquetas"
+  description="Fale com a Reta Etiquetas em Uberlândia. Envie sua mensagem e receba um orçamento sem compromisso."
+>
+  <section class="bg-surface-muted py-16 lg:py-20">
+    <Container class="max-w-3xl text-center">
+      <p class="mb-4 text-xs font-semibold uppercase tracking-[0.2em] text-brand">Fale conosco</p>
+      <h1 class="text-[clamp(2.25rem,4.5vw,3.5rem)] font-normal leading-tight text-foreground">
+        Vamos falar sobre o seu projeto
+      </h1>
+      <p class="mx-auto mt-5 max-w-xl text-lg leading-relaxed text-muted-foreground">
+        Envie sua mensagem e receba um orçamento sem compromisso, com agilidade e o melhor custo-benefício.
+      </p>
+    </Container>
+  </section>
+
+  <section class="py-20">
+    <Container class="grid gap-14 lg:grid-cols-[1fr_1.1fr]">
+      <div class="grid gap-4 sm:grid-cols-2">
+        {
+          cards.map((card) => (
+            <article class="rounded-xl border border-border bg-card p-6">
+              <span class="inline-flex size-10 items-center justify-center rounded-full bg-brand/10 text-brand">
+                <Icon name={card.icon} class="size-5" />
+              </span>
+              <h2 class="mt-4 text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">{card.label}</h2>
+              <p class="mt-1.5 whitespace-pre-line break-words text-[15px] leading-relaxed text-foreground">{card.value}</p>
+            </article>
+          ))
+        }
+        <p class="text-sm leading-relaxed text-muted-foreground sm:col-span-2">
+          {company.legalName}. CNPJ {company.cnpj}.
+        </p>
+      </div>
+
+      <form class="rounded-2xl border border-border bg-card p-8" data-quote-form novalidate>
+        <div class="grid gap-5">
+          <div>
+            <label for="nome" class="text-sm font-medium text-foreground">Nome</label>
+            <input
+              id="nome"
+              name="nome"
+              autocomplete="name"
+              required
+              placeholder="Seu nome"
+              class="mt-2 w-full rounded-md border border-border bg-background px-4 py-3 text-[15px] text-foreground outline-none transition-colors placeholder:text-muted-foreground/60 focus:border-brand focus:ring-2 focus:ring-brand/20"
+            />
+          </div>
+          <div>
+            <label for="empresa" class="text-sm font-medium text-foreground">
+              Empresa <span class="text-muted-foreground">(opcional)</span>
+            </label>
+            <input
+              id="empresa"
+              name="empresa"
+              autocomplete="organization"
+              placeholder="Nome da empresa"
+              class="mt-2 w-full rounded-md border border-border bg-background px-4 py-3 text-[15px] text-foreground outline-none transition-colors placeholder:text-muted-foreground/60 focus:border-brand focus:ring-2 focus:ring-brand/20"
+            />
+          </div>
+          <div>
+            <label for="mensagem" class="text-sm font-medium text-foreground">Mensagem</label>
+            <textarea
+              id="mensagem"
+              name="mensagem"
+              rows="4"
+              required
+              placeholder="Conte o que você precisa (tipo de etiqueta, quantidade, tamanho...)"
+              class="mt-2 w-full resize-none rounded-md border border-border bg-background px-4 py-3 text-[15px] text-foreground outline-none transition-colors placeholder:text-muted-foreground/60 focus:border-brand focus:ring-2 focus:ring-brand/20"
+            ></textarea>
+          </div>
+          <p class="hidden text-sm text-red-600" data-form-error role="alert"></p>
+          <button
+            type="submit"
+            class="inline-flex items-center justify-center rounded-md bg-brand px-7 py-3.5 text-sm font-semibold uppercase tracking-[0.08em] text-white transition-colors hover:bg-brand-dark"
+          >
+            Enviar pelo WhatsApp
+          </button>
+          <p class="text-center text-xs text-muted-foreground">Ao enviar, abrimos o WhatsApp com a sua mensagem pronta.</p>
+          <noscript>
+            <a class="block text-center text-sm font-semibold text-brand" href={whatsappUrl()}>
+              Abrir WhatsApp para pedir orçamento
+            </a>
+          </noscript>
+        </div>
+      </form>
+    </Container>
+  </section>
+</BaseLayout>
+
+<script>
+  import { whatsappUrl } from '../data/company';
+
+  const form = document.querySelector<HTMLFormElement>('[data-quote-form]');
+  const error = document.querySelector<HTMLElement>('[data-form-error]');
+
+  form?.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const data = new FormData(form);
+    const name = String(data.get('nome') ?? '').trim();
+    const companyName = String(data.get('empresa') ?? '').trim();
+    const message = String(data.get('mensagem') ?? '').trim();
+
+    if (!name || !message) {
+      if (error) {
+        error.textContent = 'Informe seu nome e a mensagem para continuar.';
+        error.classList.remove('hidden');
+      }
+      return;
+    }
+
+    error?.classList.add('hidden');
+    const text = `Olá! Meu nome é ${name}${companyName ? `, da ${companyName}` : ''}. ${message}`;
+    window.open(whatsappUrl(text), '_blank', 'noopener');
+  });
+</script>

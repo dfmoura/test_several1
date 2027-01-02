@@ -11,7 +11,6 @@ use App\Models\NfseTomada;
 use App\Models\Parceiro;
 use App\Models\Titulo;
 use App\Models\User;
-use App\Models\Venda;
 use App\Services\Integracao\IntegracaoCredencialService;
 use App\Support\CodigoSequencia;
 use Illuminate\Http\UploadedFile;
@@ -22,7 +21,7 @@ use Illuminate\Validation\ValidationException;
 final class FinanceiroService
 {
     public function __construct(
-        private readonly TituloBaixaService $baixas,
+        private readonly ConciliacaoService $conciliacao,
         private readonly InterExtratoService $extratoInter,
         private readonly IntegracaoCredencialService $integracoes,
     ) {}
@@ -127,7 +126,13 @@ final class FinanceiroService
      */
     public function titulos(?string $tipo, ?string $status): array
     {
-        $q = Titulo::query()->with(['cliente:id,codigo,nome,documento', 'natureza:id,codigo,nome,grupo', 'faturamento:id,codigo']);
+        $q = Titulo::query()->with([
+            'cliente:id,codigo,nome,documento',
+            'natureza:id,codigo,nome,grupo',
+            'faturamento:id,codigo',
+            'conciliacoes.movimento:id,conta_id,data,valor,descricao',
+            'conciliacoes.movimento.conta:id,nome',
+        ]);
         if (in_array($tipo, ['RECEBER', 'PAGAR'], true)) {
             $q->where('tipo', $tipo);
         }
@@ -517,6 +522,7 @@ final class FinanceiroService
         $q = FinanceiroMovimento::query()->with([
             'conta:id,nome',
             'natureza:id,nome',
+            'venda:id,codigo',
             'conciliacoes.titulo.cliente:id,nome',
             'conciliacoes.titulo.natureza:id,nome',
         ]);
@@ -527,9 +533,15 @@ final class FinanceiroService
             $q->where('status', $status);
         }
 
-        return $q->orderByDesc('data')->orderByDesc('id')->limit(1000)->get()->map(function (FinanceiroMovimento $m) {
+        $rows = $q->orderByDesc('data')->orderByDesc('id')->limit(1000)->get();
+        $pendentes = $rows->where('status', 'PENDENTE')->groupBy(fn (FinanceiroMovimento $m) => $m->data->toDateString());
+        $livres = $pendentes->isEmpty() ? collect() : $this->conciliacao->titulosLivres();
+
+        return $rows->map(function (FinanceiroMovimento $m) use ($livres, $pendentes) {
             $out = $this->movOut($m);
-            $out['sugestoes'] = $m->status === 'PENDENTE' ? $this->sugestoes($m) : [];
+            $out['sugestoes'] = $m->status === 'PENDENTE'
+                ? $this->conciliacao->sugestoes($m, $livres, $pendentes->get($m->data->toDateString()))
+                : [];
 
             return $out;
         })->all();
@@ -618,54 +630,7 @@ final class FinanceiroService
     /** @return list<array<string, mixed>> */
     public function sugestoes(FinanceiroMovimento $mov): array
     {
-        if ($mov->status !== 'PENDENTE') {
-            return [];
-        }
-        $valorAbs = number_format(abs((float) $mov->valor), 2, '.', '');
-        $credito = (float) $mov->valor >= 0;
-        $tipo = $credito ? 'RECEBER' : 'PAGAR';
-        $de = $mov->data->copy()->subDays(5)->toDateString();
-        $ate = $mov->data->copy()->addDays(5)->toDateString();
-
-        $candidatos = Titulo::query()
-            ->with(['cliente:id,nome', 'faturamento.venda'])
-            ->where('tipo', $tipo)
-            ->whereIn('status', ['ABERTO', 'BAIXADO'])
-            ->where('valor', $valorAbs)
-            ->where(function ($q) use ($de, $ate) {
-                $q->whereBetween('vencimento', [$de, $ate])
-                    ->orWhereBetween('baixado_em', [$de.' 00:00:00', $ate.' 23:59:59']);
-            })
-            ->whereDoesntHave('conciliacoes')
-            ->limit(8)
-            ->get();
-
-        $desc = mb_strtoupper((string) $mov->descricao);
-        $out = [];
-        foreach ($candidatos as $t) {
-            $motivo = 'valor e data';
-            $venda = $t->faturamento?->venda;
-            if ($venda instanceof Venda) {
-                $txid = (string) ($venda->cobranca_txid ?? '');
-                $cod = (string) ($venda->cobranca_codigo_solicitacao ?? '');
-                if (($txid !== '' && str_contains($desc, mb_strtoupper($txid)))
-                    || ($cod !== '' && str_contains($desc, mb_strtoupper($cod)))) {
-                    $motivo = 'cobrança Inter';
-                }
-            }
-            $out[] = [
-                'titulo_id' => $t->id,
-                'codigo' => $t->codigo,
-                'parceiro' => $t->cliente?->nome,
-                'valor' => (string) $t->valor,
-                'status' => $t->status,
-                'motivo' => $motivo,
-            ];
-        }
-
-        usort($out, fn ($a, $b) => ($a['motivo'] === 'cobrança Inter' ? 0 : 1) <=> ($b['motivo'] === 'cobrança Inter' ? 0 : 1));
-
-        return $out;
+        return $this->conciliacao->sugestoes($mov, null, $this->pendentesDoDia($mov));
     }
 
     /**
@@ -673,112 +638,34 @@ final class FinanceiroService
      */
     public function conciliar(FinanceiroMovimento $mov, array $tituloIds, User $user, ?int $naturezaId = null): FinanceiroMovimento
     {
-        if ($mov->status !== 'PENDENTE') {
-            throw ValidationException::withMessages(['movimento' => 'Movimento já conciliado ou ignorado.']);
-        }
-        $tituloIds = array_values(array_unique(array_map('intval', $tituloIds)));
         if ($tituloIds === [] && ! $naturezaId) {
             throw ValidationException::withMessages(['titulos' => 'Vincule um título ou informe a natureza (tarifa, transferência).']);
         }
-
-        return DB::transaction(function () use ($mov, $tituloIds, $user, $naturezaId) {
-            $mov = FinanceiroMovimento::query()->where('id', $mov->id)->lockForUpdate()->firstOrFail();
-            $naturezaDoTitulo = null;
-            foreach ($tituloIds as $id) {
-                $titulo = Titulo::query()->where('id', $id)->lockForUpdate()->first();
-                if (! $titulo || $titulo->status === 'CANCELADO') {
-                    throw ValidationException::withMessages(['titulos' => 'Título inválido para conciliar.']);
-                }
-                $baixou = false;
-                if ($titulo->status === 'ABERTO') {
-                    $this->baixas->baixar($titulo, $user, 'Conciliação bancária');
-                    $baixou = true;
-                }
-                FinanceiroConciliacao::query()->create([
-                    'movimento_id' => $mov->id,
-                    'titulo_id' => $titulo->id,
-                    'valor' => $titulo->valor,
-                    'baixou_titulo' => $baixou,
-                ]);
-                if ($naturezaDoTitulo === null && $titulo->natureza_id) {
-                    $naturezaDoTitulo = (int) $titulo->natureza_id;
-                }
-            }
-            // Tipo explícito na classificação, ou herda do título vinculado (visível no extrato).
-            if ($naturezaId) {
-                $this->naturezaAtivaOrFail($naturezaId);
-                $mov->natureza_id = $naturezaId;
-            } elseif ($naturezaDoTitulo && ! $mov->natureza_id) {
-                $mov->natureza_id = $naturezaDoTitulo;
-            }
-            $mov->status = 'CONCILIADO';
-            $mov->save();
-
-            return $mov->fresh(['conciliacoes', 'natureza']);
-        });
-    }
-
-    public function desfazerMovimento(FinanceiroMovimento $mov): FinanceiroMovimento
-    {
-        if (! in_array($mov->status, ['CONCILIADO', 'IGNORADO'], true)) {
-            throw ValidationException::withMessages(['movimento' => 'Só lançamento conferido ou ignorado pode ser revertido.']);
+        if ($tituloIds === []) {
+            $this->conciliacao->classificar($mov, (int) $naturezaId, $user);
+        } else {
+            $this->conciliacao->vincular([$mov->id], $tituloIds, $user, $naturezaId);
         }
 
-        return DB::transaction(function () use ($mov) {
-            $mov = FinanceiroMovimento::query()->where('id', $mov->id)->lockForUpdate()->firstOrFail();
-            $vinculos = FinanceiroConciliacao::query()->where('movimento_id', $mov->id)->lockForUpdate()->get();
-
-            foreach ($vinculos as $vinculo) {
-                $titulo = Titulo::query()->where('id', $vinculo->titulo_id)->lockForUpdate()->first();
-                $deveReabrir = $titulo
-                    && $titulo->status === 'BAIXADO'
-                    && $titulo->baixa_origem !== Titulo::BAIXA_PRE_RECEBIMENTO
-                    && ($vinculo->baixou_titulo || $this->baixaFeitaNesteVinculo($titulo, $vinculo));
-
-                $vinculo->delete();
-
-                if (! $deveReabrir || ! $titulo) {
-                    continue;
-                }
-
-                $aindaLigado = FinanceiroConciliacao::query()->where('titulo_id', $titulo->id)->exists();
-                if ($aindaLigado) {
-                    continue;
-                }
-
-                $titulo->status = 'ABERTO';
-                $titulo->baixado_em = null;
-                $titulo->baixa_origem = null;
-                $titulo->saldo = $titulo->valor;
-                $titulo->save();
-            }
-
-            $mov->natureza_id = null;
-            $mov->status = 'PENDENTE';
-            $mov->save();
-
-            return $mov->fresh(['conta', 'natureza', 'conciliacoes.titulo.cliente', 'conciliacoes.titulo.natureza']);
-        });
+        return $mov->fresh(['conta', 'natureza', 'conciliacoes.titulo.cliente', 'conciliacoes.titulo.natureza']);
     }
 
-    private function baixaFeitaNesteVinculo(Titulo $titulo, FinanceiroConciliacao $vinculo): bool
+    public function desfazerMovimento(FinanceiroMovimento $mov, ?User $user = null): FinanceiroMovimento
     {
-        if (! $titulo->baixado_em || ! $vinculo->created_at) {
-            return false;
-        }
-
-        return abs($titulo->baixado_em->diffInSeconds($vinculo->created_at)) <= 120;
+        return $this->conciliacao->desfazer($mov, $user);
     }
 
-    public function ignorarMovimento(FinanceiroMovimento $mov): FinanceiroMovimento
+    public function ignorarMovimento(FinanceiroMovimento $mov, ?User $user = null): FinanceiroMovimento
     {
-        if ($mov->status !== 'PENDENTE') {
-            throw ValidationException::withMessages(['movimento' => 'Só movimento pendente pode ser ignorado.']);
-        }
-        $mov->status = 'IGNORADO';
-        $mov->save();
+        return $this->conciliacao->ignorar($mov, $user);
+    }
 
-        return $mov;
+    private function pendentesDoDia(FinanceiroMovimento $mov): \Illuminate\Support\Collection
+    {
+        return FinanceiroMovimento::query()
+            ->where('status', 'PENDENTE')
+            ->whereDate('data', $mov->data->toDateString())
+            ->get();
     }
 
     /**
@@ -786,10 +673,15 @@ final class FinanceiroService
      */
     public function resultado(string $de, string $ate): array
     {
+        // Com vínculo no extrato vale a data do banco; sem vínculo, a data da baixa.
         $baixas = Titulo::query()
             ->with(['natureza', 'conciliacoes.movimento.natureza'])
             ->where('status', 'BAIXADO')
-            ->whereBetween('baixado_em', [$de.' 00:00:00', $ate.' 23:59:59'])
+            ->where(function ($q) use ($de, $ate) {
+                $q->where(fn ($w) => $w->whereDoesntHave('conciliacoes')
+                    ->whereBetween('baixado_em', [$de.' 00:00:00', $ate.' 23:59:59']))
+                    ->orWhereHas('conciliacoes.movimento', fn ($m) => $m->whereDate('data', '>=', $de)->whereDate('data', '<=', $ate));
+            })
             ->get();
 
         $porNatureza = [];
@@ -811,11 +703,21 @@ final class FinanceiroService
             $nome = $natureza?->nome ?? ($t->tipo === 'PAGAR' ? 'Sem tipo' : 'Receita de venda');
             $chave = $grupo.'|'.$nome;
             $porNatureza[$chave] ??= ['natureza' => $nome, 'grupo' => $grupo, 'valor' => '0.00'];
-            $porNatureza[$chave]['valor'] = bcadd($porNatureza[$chave]['valor'], (string) $t->valor, 2);
+            $valorTitulo = (string) $t->valor;
+            if ($t->conciliacoes->isNotEmpty()) {
+                $valorTitulo = '0.00';
+                foreach ($t->conciliacoes as $c) {
+                    $dia = $c->movimento?->data?->toDateString();
+                    if ($dia !== null && $dia >= $de && $dia <= $ate) {
+                        $valorTitulo = bcadd($valorTitulo, (string) $c->valor, 2);
+                    }
+                }
+            }
+            $porNatureza[$chave]['valor'] = bcadd($porNatureza[$chave]['valor'], $valorTitulo, 2);
             if ($grupo === 'RECEITA') {
-                $receitas = bcadd($receitas, (string) $t->valor, 2);
+                $receitas = bcadd($receitas, $valorTitulo, 2);
             } else {
-                $despesas = bcadd($despesas, (string) $t->valor, 2);
+                $despesas = bcadd($despesas, $valorTitulo, 2);
             }
             if ($t->conciliacoes->isEmpty() && $t->natureza_id) {
                 $chaveOrfa = (int) $t->natureza_id.'|'.number_format((float) $t->valor, 2, '.', '');
@@ -914,6 +816,12 @@ final class FinanceiroService
             'faturamento' => $t->faturamento?->codigo,
             'documento_entrada_id' => $t->documento_entrada_id,
             'nfse_tomada_id' => $t->nfse_tomada_id,
+            'baixa_forma' => $t->baixa_forma,
+            'extrato' => $t->relationLoaded('conciliacoes')
+                ? $t->conciliacoes->filter(fn (FinanceiroConciliacao $c) => $c->movimento !== null)
+                    ->map(fn (FinanceiroConciliacao $c) => $this->conciliacao->movimentoResumo($c->movimento))
+                    ->values()->all()
+                : [],
         ];
     }
 
@@ -949,6 +857,7 @@ final class FinanceiroService
             'status' => $m->status,
             'natureza' => $m->natureza?->nome,
             'natureza_id' => $m->natureza_id,
+            'venda_reservada' => $m->venda_id ? ($m->venda?->codigo ?? '#'.$m->venda_id) : null,
             'titulos' => $m->relationLoaded('conciliacoes') ? $m->conciliacoes->pluck('titulo_id')->all() : [],
             'vinculos' => $m->relationLoaded('conciliacoes')
                 ? $m->conciliacoes->map(fn (FinanceiroConciliacao $c) => [

@@ -1,0 +1,42 @@
+{
+  "slug": "etiquetas-adesivas",
+  "group": "Etiquetas",
+  "seoTitle": "Etiquetas Adesivas | Reta Etiquetas",
+  "seoDescription": "Etiquetas adesivas sob medida em papel couchê, BOPP, poliéster e térmica. Segurança, automação e personalização para todos os segmentos.",
+  "eyebrow": "Etiquetas",
+  "title": "Etiquetas adesivas para todos os negócios",
+  "lead": "Soluções para identificar marcas, produtos e informações técnicas. Fabricamos em todos os tamanhos e materiais, seguindo as características do seu produto.",
+  "image": "etiquetas-adesivas.jpg",
+  "sections": [
+    {
+      "heading": "Materiais que trabalhamos",
+      "body": "Escolhemos o material ideal para cada aplicação, do papel econômico aos filmes de alta resistência.",
+      "bullets": [
+        "Papel couchê: uso geral, precificação e identificação",
+        "BOPP: resistente a água, umidade e congelamento",
+        "Poliéster: alta durabilidade para ambientes exigentes",
+        "Térmica: impressão sob demanda, sem ribbon"
+      ]
+    },
+    {
+      "heading": "Etiquetas de segurança",
+      "body": "Para evitar violação e falsificação de produtos.",
+      "bullets": [
+        "Lacre: rasga ao ser removido, evidenciando a violação",
+        "Casca de ovo: quebra em pedaços, impossível reaplicar",
+        "VOID: deixa a mensagem gravada ao ser retirada",
+        "Numeradas: controle e rastreamento por código ou QR"
+      ]
+    },
+    {
+      "heading": "Acabamentos e personalização",
+      "body": "Verniz UV, laminação, hot stamping, cores especiais e corte em faca especial contornando o seu logo. Impressão em off-set para grandes tiragens e digital para tiragens menores."
+    }
+  ],
+  "related": [
+    "etiqueta-bopp",
+    "etiqueta-couche",
+    "etiqueta-termica",
+    "etiqueta-congelados"
+  ]
+}

@@ -5,9 +5,11 @@ namespace App\Http\Controllers;
 use App\Models\Venda;
 use App\Services\Checkout\CheckoutLinkService;
 use App\Services\Estoque\EstoqueVolumeService;
+use App\Services\Financeiro\ConciliacaoService;
 use App\Services\Vendas\VendaService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 
 class VendaController extends Controller
 {
@@ -15,16 +17,30 @@ class VendaController extends Controller
         private readonly VendaService $vendas,
         private readonly EstoqueVolumeService $volumesSvc,
         private readonly CheckoutLinkService $checkout,
+        private readonly ConciliacaoService $conciliacao,
     ) {}
 
     public function index(Request $request): JsonResponse
     {
         $pg = \App\Support\Paginacao::fromRequest($request, 50);
-        $out = $this->vendas->listar($pg['page'], $pg['per_page']);
+        $filtros = $request->validate([
+            'q' => ['nullable', 'string', 'max:80'],
+            'de' => ['nullable', 'date_format:Y-m-d'],
+            'ate' => ['nullable', 'date_format:Y-m-d'],
+            'status' => ['nullable', 'in:RASCUNHO,CONFIRMADA,FATURADA_NF_PENDENTE,FATURADA_NF_OK,FATURADA_NF_REJEITADA,FATURADA_NF_CANCELADA,FATURADA_NF_ERRO,CANCELADA'],
+            'cobranca' => ['nullable', 'in:PENDENTE,PAGA,DISPENSADA,NENHUMA'],
+        ]);
+        if (! empty($filtros['de']) && ! empty($filtros['ate']) && $filtros['ate'] < $filtros['de']) {
+            throw ValidationException::withMessages([
+                'ate' => ['A data final precisa ser igual ou posterior à data inicial.'],
+            ]);
+        }
+        $out = $this->vendas->listar($pg['page'], $pg['per_page'], $filtros);
 
         return response()->json([
             'vendas' => array_map(fn (Venda $v) => $this->toOut($v), $out['items']),
             'meta' => $out['meta'],
+            'resumo' => $out['resumo'],
         ]);
     }
 
@@ -35,11 +51,42 @@ class VendaController extends Controller
 
     public function store(Request $request): JsonResponse
     {
-        $data = $request->validate($this->vendaRules(criar: true));
+        $data = $request->validate($this->vendaRules(criar: true) + [
+            'recebimento_ids' => ['sometimes', 'array', 'max:20'],
+            'recebimento_ids.*' => ['integer'],
+        ]);
+        if (! empty($data['recebimento_ids'])) {
+            abort_unless($request->user()->canPermission('financeiro.escrever'), 403, 'Sem permissão para vincular o extrato.');
+        }
 
         $venda = $this->vendas->criar($data, $request->user());
 
         return response()->json($this->toOut($venda), 201);
+    }
+
+    public function recebimentos(Request $request, int $id): JsonResponse
+    {
+        $venda = Venda::query()->with('cliente')->findOrFail($id);
+
+        return response()->json(['movimentos' => $this->conciliacao->candidatosMovimentos(
+            'RECEBER',
+            (string) $venda->total,
+            $venda->cliente,
+            null,
+            mb_substr(trim((string) $request->query('q', '')), 0, 80) ?: null,
+            (int) $venda->id,
+        )]);
+    }
+
+    public function definirRecebimento(Request $request, int $id): JsonResponse
+    {
+        $data = $request->validate([
+            'movimento_ids' => ['present', 'array', 'max:20'],
+            'movimento_ids.*' => ['integer'],
+        ]);
+        $this->conciliacao->reservarParaVenda(Venda::query()->findOrFail($id), $data['movimento_ids'], $request->user());
+
+        return response()->json($this->toOut($this->vendas->obter($id)));
     }
 
     public function update(Request $request, int $id): JsonResponse
@@ -62,10 +109,12 @@ class VendaController extends Controller
         return [
             'parceiro_id' => [$criar ? 'required' : 'sometimes', 'integer', 'exists:parceiros,id'],
             'observacao' => ['nullable', 'string', 'max:500'],
+            'ajuste' => ['sometimes', 'nullable', 'numeric', 'between:-0.99,0.99'],
             'n_caixas' => ['nullable', 'integer', 'min:0'],
             'rolos_por_caixa' => ['nullable', 'integer', 'min:1'],
             'especie_volume' => ['nullable', 'string', 'max:30'],
             'tipo_entrega' => ['nullable', 'string', 'in:RETIRAR,PROPRIA,TERCEIROS'],
+            'endereco_entrega_id' => ['sometimes', 'nullable', 'integer', 'min:1'],
             'frete' => ['nullable', 'array'],
             'frete.origem' => ['nullable', 'string', 'in:SUPERFRETE,MANUAL'],
             'frete.servico_id' => [
@@ -213,11 +262,13 @@ class VendaController extends Controller
             'dfs_status' => $dfsStatus,
             'total' => (string) $v->total,
             'total_itens' => $totalItens,
+            'ajuste' => $v->ajusteValor(),
             'observacao' => $v->observacao,
             'n_caixas' => $v->n_caixas,
             'rolos_por_caixa' => $v->rolos_por_caixa,
             'especie_volume' => $v->especie_volume ?: ($nRolos > 0 ? 'CAIXA' : null),
             'tipo_entrega' => $tipo,
+            'endereco_entrega' => $v->enderecoEntrega(),
             'frete' => $tipo === Venda::ENTREGA_TERCEIROS ? [
                 'valor' => $freteValor,
                 'origem' => $v->freteOrigem(),
@@ -248,6 +299,9 @@ class VendaController extends Controller
                 'emitida_em' => $v->cobranca_emitida_em?->toIso8601String(),
                 'paga_em' => $v->cobranca_paga_em?->toIso8601String(),
             ],
+            'recebimentos' => $v->relationLoaded('recebimentos')
+                ? $v->recebimentos->map(fn ($m) => $this->conciliacao->movimentoResumo($m))->values()->all()
+                : [],
             'checkout' => [
                 'frete_url' => $v->checkout_frete_token
                     ? rtrim((string) config('literp.checkout.public_base_url'), '/').'/p/'.$v->checkout_frete_token

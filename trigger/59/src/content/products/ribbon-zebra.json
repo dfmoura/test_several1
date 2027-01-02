@@ -1,0 +1,25 @@
+{
+  "slug": "ribbon-zebra",
+  "group": "Ribbons",
+  "seoTitle": "Ribbon Zebra | Reta Etiquetas",
+  "seoDescription": "Ribbon para impressoras Zebra (ZT230, GC420T, S4M e outras) em cera, misto e resina.",
+  "eyebrow": "Ribbons por impressora",
+  "title": "Ribbon Zebra",
+  "lead": "Ribbons para impressoras Zebra, com materiais originais e nas três modalidades.",
+  "image": "ribbons.jpg",
+  "sections": [
+    {
+      "heading": "Compatibilidade",
+      "body": "ZT600, ZT510, ZT420, ZT230, GC420T, TLP2844, S4M e outros modelos."
+    },
+    {
+      "heading": "Como escolher",
+      "body": "A durabilidade e a resistência necessárias definem a modalidade: cera, misto ou resina. Ajudamos você a decidir."
+    }
+  ],
+  "related": [
+    "ribbon-cera",
+    "ribbon-argox",
+    "etiqueta-zebra"
+  ]
+}

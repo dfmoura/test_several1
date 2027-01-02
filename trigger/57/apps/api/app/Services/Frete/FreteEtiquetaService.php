@@ -221,8 +221,19 @@ final class FreteEtiquetaService
             throw ValidationException::withMessages(['frete' => 'Cliente ausente.']);
         }
 
+        $entrega = $venda->enderecoEntrega();
+        if ($entrega !== null) {
+            // Cópia em memória: a etiqueta usa o destino da venda sem alterar o cliente.
+            $dest = clone $dest;
+            foreach (['cep', 'logradouro', 'numero', 'complemento', 'bairro', 'municipio', 'municipio_ibge', 'uf'] as $campo) {
+                $dest->{$campo} = $entrega[$campo] ?? null;
+            }
+            $dest->nome = ($entrega['recebedor'] ?? null) ?: $dest->nome;
+            $dest->telefone = ($entrega['telefone'] ?? null) ?: $dest->telefone;
+        }
+
         $this->assertEnderecoEtiqueta($empresa, 'empresa (remetente)');
-        $this->assertEnderecoEtiqueta($dest, 'cliente (destinatário)');
+        $this->assertEnderecoEtiqueta($dest, $entrega !== null ? 'endereço de entrega' : 'cliente (destinatário)');
 
         $servicoId = (int) $venda->frete_servico_id;
         $declaracao = FreteServicos::exigeDeclaracaoConteudo($servicoId);

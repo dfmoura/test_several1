@@ -227,9 +227,13 @@ export function LicencaQuitacaoPage({
   const driver = (licenca.cobranca_driver ?? 'fake').toLowerCase()
   const oficial = driver === 'production' || driver === 'sandbox'
   const podePdf = Boolean(fatura?.tem_boleto_pdf ?? fatura?.inter_oficial) && oficial
+  const temBoleto = Boolean(fatura?.linha_digitavel || podePdf)
 
   const pagamento = fatura ? (
-    <section className="panel licenca-pay-panel" aria-label="Pagamento da mensalidade">
+    <section
+      className="panel licenca-pay-panel"
+      aria-label="Pagamento da mensalidade"
+    >
       <div className="licenca-pay-head">
         <div>
           <p className="subhead" style={{ margin: 0 }}>
@@ -240,16 +244,6 @@ export function LicencaQuitacaoPage({
             R$ {formatMoney(fatura.total)}
           </p>
         </div>
-        {podePdf ? (
-          <button
-            type="button"
-            className="secondary"
-            disabled={pdfBusy || busy}
-            onClick={() => void baixarBoleto()}
-          >
-            {pdfBusy ? 'Baixando…' : 'Baixar boleto PDF'}
-          </button>
-        ) : null}
       </div>
 
       {itens.length > 0 ? (
@@ -275,7 +269,17 @@ export function LicencaQuitacaoPage({
       ) : null}
 
       {pix ? (
-        <div className="licenca-pix" role="region" aria-label="Pagamento Pix">
+        <div
+          className="licenca-pix licenca-pix--preferido"
+          role="region"
+          aria-labelledby="licenca-pix-titulo"
+        >
+          <div className="licenca-pix-lead">
+            <p id="licenca-pix-titulo" className="licenca-pix-titulo">
+              Pague com Pix
+            </p>
+            <p className="licenca-pix-hint">Libera o acesso na hora.</p>
+          </div>
           <div className="licenca-pix-grid">
             <div className="licenca-qr">
               {qrUrl ? (
@@ -301,18 +305,18 @@ export function LicencaQuitacaoPage({
                 onFocus={(e) => e.currentTarget.select()}
               />
               <div className="licenca-pix-actions">
-                <button type="button" className="secondary" onClick={() => void copiarPix()}>
+                <button type="button" className="btn" onClick={() => void copiarPix()}>
                   {copiado ? 'Copiado' : 'Copiar Pix'}
                 </button>
-                <button type="button" disabled={busy} onClick={() => void sincronizar()}>
+                <button
+                  type="button"
+                  className="btn secondary"
+                  disabled={busy}
+                  onClick={() => void sincronizar()}
+                >
                   {busy ? 'Verificando…' : 'Já paguei — verificar'}
                 </button>
               </div>
-              {fatura.linha_digitavel ? (
-                <p className="muted tiny licenca-linha">
-                  Linha digitável: <span className="mono">{fatura.linha_digitavel}</span>
-                </p>
-              ) : null}
             </div>
           </div>
         </div>
@@ -320,8 +324,29 @@ export function LicencaQuitacaoPage({
         <p className="muted">Aguardando emissão do Pix…</p>
       )}
 
-      {pix || fatura.linha_digitavel || podePdf ? (
-        <CobrancaPrazoNota showBoleto={Boolean(fatura.linha_digitavel || podePdf)} />
+      {temBoleto ? (
+        <div className="licenca-boleto" role="region" aria-label="Pagamento por boleto">
+          <p className="subhead licenca-boleto-titulo">Boleto</p>
+          {fatura.linha_digitavel ? (
+            <p className="muted tiny licenca-linha">
+              Linha digitável: <span className="mono">{fatura.linha_digitavel}</span>
+            </p>
+          ) : null}
+          {podePdf ? (
+            <button
+              type="button"
+              className="btn secondary"
+              disabled={pdfBusy || busy}
+              onClick={() => void baixarBoleto()}
+            >
+              {pdfBusy ? 'Baixando…' : 'Baixar boleto PDF'}
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+
+      {pix || temBoleto ? (
+        <CobrancaPrazoNota showBoleto={temBoleto} />
       ) : null}
 
       <div className="licenca-pay-foot">
@@ -331,8 +356,7 @@ export function LicencaQuitacaoPage({
           </button>
         ) : (
           <p className="muted tiny" style={{ margin: 0 }}>
-            Após pagar, use “Já paguei — verificar”. Pix costuma liberar na hora; boleto só após a
-            compensação.
+            Após pagar, use “Já paguei — verificar”.
           </p>
         )}
         {pendente ? (
@@ -352,7 +376,7 @@ export function LicencaQuitacaoPage({
 
   if (pendente) {
     return (
-      <div className="page">
+      <div className="page desk-page desk-scroll">
         <PageHeader
           title="Mensalidade"
           description="Cobrança de uso do LITERP (TRIGGER). Quite para manter o acesso após o vencimento."
@@ -367,7 +391,7 @@ export function LicencaQuitacaoPage({
 
   return (
     <div className="login-wrap">
-      <div className="login-stack">
+      <div className="login-stack licenca-bloqueio-stack">
         <div className="login-card login-card--enroll licenca-bloqueio-card">
           <p className="brand">{BRAND.product.name}</p>
           <TriggerByline className="login-product-byline" />

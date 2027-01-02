@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { useConfirmacao } from '../components/Confirmacao'
 import { PageHeader } from '../components/PageHeader'
 import { StatusPill } from '../components/StatusPill'
 import { api, can, type User } from '../lib/api'
@@ -175,6 +176,7 @@ function SectionHead({
 }
 
 export function PlataformaLicencaPage({ user }: Props) {
+  const pedirConfirmacao = useConfirmacao()
   const podeBilling = can(user, 'plataforma.billing.gerir')
   const podeInter = can(user, 'plataforma.integracoes.gerir')
   const [catalogo, setCatalogo] = useState<Catalogo | null>(null)
@@ -311,7 +313,12 @@ export function PlataformaLicencaPage({ user }: Props) {
 
   async function removerVerba(id: number, label: string) {
     if (!podeBilling) return
-    if (!window.confirm(`Remover lançamento pendente “${label}”?`)) return
+    const ok = await pedirConfirmacao({
+      titulo: 'Remover lançamento',
+      mensagem: `Remover lançamento pendente “${label}”?`,
+      tom: 'danger',
+    })
+    if (!ok) return
     setBusy(true)
     setError(null)
     try {
@@ -329,21 +336,20 @@ export function PlataformaLicencaPage({ user }: Props) {
     if (!podeBilling) return
     if (previa?.fatura_aberta) {
       setError(
-        `Já existe fatura aberta (${previa.fatura_aberta.codigo}). Quite o pagamento ou reemita o Pix — não empilhar.`,
+        `Já existe fatura aberta (${previa.fatura_aberta.codigo}). Quite o pagamento, reemita o Pix ou atualize a fatura com os lançamentos pendentes — não empilhar.`,
       )
       return
     }
     const totalLabel = previa ? `R$ ${money(previa.total)}` : 'total calculado'
-    if (
-      !window.confirm(
+    const ok = await pedirConfirmacao({
+      titulo: 'Emitir cobrança',
+      mensagem:
         `Emitir cobrança oficial (${totalLabel}) — mensalidade` +
-          (previa?.inclui_implantacao ? ' + implantação' : '') +
-          (previa && previa.verbas_qtde > 0 ? ` + ${previa.verbas_qtde} lançamento(ns)` : '') +
-          '?',
-      )
-    ) {
-      return
-    }
+        (previa?.inclui_implantacao ? ' + implantação' : '') +
+        (previa && previa.verbas_qtde > 0 ? ` + ${previa.verbas_qtde} lançamento(ns)` : '') +
+        '?',
+    })
+    if (!ok) return
     setBusy(true)
     setError(null)
     try {
@@ -360,15 +366,44 @@ export function PlataformaLicencaPage({ user }: Props) {
     }
   }
 
+  async function recomporFatura(faturaId: number, codigo: string, totalAtual: string) {
+    if (!podeBilling) return
+    const pendentes = verbas.length
+    const somaPendentes = verbas.reduce((acc, v) => acc + Number(v.valor || 0), 0)
+    const totalNovo = (Number(totalAtual || 0) + somaPendentes).toFixed(2)
+    const ok = await pedirConfirmacao({
+      titulo: 'Atualizar fatura',
+      mensagem:
+        `Atualizar ${codigo} de R$ ${money(totalAtual)} para R$ ${money(totalNovo)}? ` +
+        `Inclui ${pendentes} lançamento(ns) pendente(s), cancela o Pix atual e emite nova cobrança com o mesmo vencimento.`,
+    })
+    if (!ok) return
+    setBusy(true)
+    setError(null)
+    setOkMsg(null)
+    try {
+      const res = await api<{ fatura: LicencaFatura }>(
+        `/api/v1/plataforma/licenca/faturas/${faturaId}/recompor`,
+        { method: 'POST' },
+      )
+      setOkMsg(
+        `Fatura ${res.fatura.codigo} atualizada para R$ ${money(res.fatura.total)}. Pix anterior substituído.`,
+      )
+      await carregar()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Falha ao atualizar fatura')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   async function reemitirPix(faturaId: number, codigo: string) {
     if (!podeBilling) return
-    if (
-      !window.confirm(
-        `Reemitir Pix oficial no Inter para ${codigo}? Substitui o código anterior (ex.: ensaio fake).`,
-      )
-    ) {
-      return
-    }
+    const ok = await pedirConfirmacao({
+      titulo: 'Reemitir Pix',
+      mensagem: `Reemitir Pix oficial no Inter para ${codigo}? Substitui o código anterior (ex.: ensaio fake).`,
+    })
+    if (!ok) return
     setBusy(true)
     setError(null)
     setOkMsg(null)
@@ -459,7 +494,7 @@ export function PlataformaLicencaPage({ user }: Props) {
     : ''
 
   return (
-    <div className="page plat-lic">
+    <div className="page plat-lic desk-page desk-scroll">
       <PageHeader
         title="Licença da instalação"
         description="Mensalidade TRIGGER ← LITERP · implantação, nuvem e extras na próxima cobrança (ADR-021)."
@@ -522,17 +557,35 @@ export function PlataformaLicencaPage({ user }: Props) {
             title="Próxima cobrança"
             hint={
               temAberta
-                ? `Fatura ${previa.fatura_aberta!.codigo} em aberto — quite antes de emitir outra.`
+                ? verbas.length > 0
+                  ? `Fatura ${previa.fatura_aberta!.codigo} em aberto (R$ ${money(previa.fatura_aberta!.total)}). Os lançamentos pendentes entram ao atualizar essa fatura — o Pix atual será substituído.`
+                  : `Fatura ${previa.fatura_aberta!.codigo} em aberto — quite antes de emitir outra.`
                 : 'Mensalidade + implantação (se 1ª) + lançamentos pendentes.'
             }
             action={
-              <button
-                type="button"
-                disabled={busy || temAberta}
-                onClick={() => void emitir()}
-              >
-                {busy ? 'Emitindo…' : 'Emitir cobrança'}
-              </button>
+              temAberta && verbas.length > 0 && previa.fatura_aberta ? (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() =>
+                    void recomporFatura(
+                      previa.fatura_aberta!.id,
+                      previa.fatura_aberta!.codigo,
+                      previa.fatura_aberta!.total,
+                    )
+                  }
+                >
+                  {busy ? 'Atualizando…' : 'Atualizar fatura aberta'}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={busy || temAberta}
+                  onClick={() => void emitir()}
+                >
+                  {busy ? 'Emitindo…' : 'Emitir cobrança'}
+                </button>
+              )
             }
           />
           <table className="itens licenca-itens">
@@ -886,14 +939,27 @@ export function PlataformaLicencaPage({ user }: Props) {
                   </td>
                   <td>
                     {podeBilling && f.status === 'ABERTA' ? (
-                      <button
-                        type="button"
-                        className="linkish"
-                        disabled={busy}
-                        onClick={() => void reemitirPix(f.id, f.codigo)}
-                      >
-                        Reemitir Pix
-                      </button>
+                      <>
+                        {verbas.length > 0 ? (
+                          <button
+                            type="button"
+                            className="linkish"
+                            disabled={busy}
+                            onClick={() => void recomporFatura(f.id, f.codigo, f.total)}
+                          >
+                            Atualizar fatura
+                          </button>
+                        ) : null}
+                        {verbas.length > 0 ? ' · ' : null}
+                        <button
+                          type="button"
+                          className="linkish"
+                          disabled={busy}
+                          onClick={() => void reemitirPix(f.id, f.codigo)}
+                        >
+                          Reemitir Pix
+                        </button>
+                      </>
                     ) : null}
                   </td>
                 </tr>

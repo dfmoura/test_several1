@@ -1,0 +1,40 @@
+{
+  "slug": "etiqueta-poliester",
+  "group": "Etiquetas",
+  "seoTitle": "Etiqueta Poliéster | Reta Etiquetas",
+  "seoDescription": "Etiqueta adesiva de poliéster para alta durabilidade: automotivo, hospitalar, farmacêutico e logística. Frontal cromo fosco.",
+  "eyebrow": "Etiquetas",
+  "title": "Etiqueta Poliéster",
+  "lead": "Material de alta durabilidade para aplicações que exigem resistência a atrito, químicos e temperatura.",
+  "image": "etiquetas-adesivas.jpg",
+  "sections": [
+    {
+      "heading": "Onde é usada",
+      "bullets": [
+        "Fábricas automotivas",
+        "Hospitais e laboratórios",
+        "Indústria farmacêutica",
+        "Logística, estoque e transportadoras"
+      ]
+    },
+    {
+      "heading": "Características",
+      "body": "Frontal cromo fosco, fornecida em rolo conforme a sua necessidade. Ideal para impressão de dados variáveis."
+    }
+  ],
+  "specs": [
+    {
+      "label": "Frontal",
+      "value": "Cromo fosco"
+    },
+    {
+      "label": "Impressoras",
+      "value": "Argox, Zebra, Datamax, Elgin, Brother"
+    }
+  ],
+  "related": [
+    "etiquetas-adesivas",
+    "etiqueta-termica",
+    "ribbon-resina"
+  ]
+}

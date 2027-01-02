@@ -235,7 +235,7 @@ final class LicencaCobrancaService
             if ($aberta) {
                 throw ValidationException::withMessages([
                     'fatura' => 'Já existe fatura aberta ('.$aberta->codigo
-                        .'). Quite o pagamento ou use Reemitir Pix — não empilhar cobranças.',
+                        .'). Quite o pagamento, reemita o Pix ou atualize a fatura aberta com os lançamentos pendentes — não empilhar cobranças.',
                 ]);
             }
 
@@ -405,6 +405,137 @@ final class LicencaCobrancaService
         );
 
         return $fatura;
+    }
+
+    /**
+     * Inclui lançamentos pendentes na fatura já aberta e substitui o Bolepix.
+     * Preserva código, competência, vencimento e ciclo. Não empilha fatura nova.
+     */
+    public function recomporFaturaAberta(LicencaFatura $fatura, ?User $actor = null): LicencaFatura
+    {
+        $fatura = $fatura->fresh(['itens']) ?? $fatura;
+        if ($fatura->status !== LicencaFatura::STATUS_ABERTA) {
+            throw ValidationException::withMessages([
+                'fatura' => 'Só é possível atualizar fatura em aberto.',
+            ]);
+        }
+
+        $this->sincronizar($fatura);
+        $fatura = $fatura->fresh(['itens']) ?? $fatura;
+        if ($fatura->status !== LicencaFatura::STATUS_ABERTA) {
+            throw ValidationException::withMessages([
+                'fatura' => 'A fatura '.$fatura->codigo.' já foi quitada. Não recompõe cobrança paga.',
+            ]);
+        }
+
+        $codigoAntes = (string) ($fatura->inter_codigo_solicitacao ?? '');
+        $totalAntes = number_format((float) $fatura->total, 2, '.', '');
+        $faturaId = (int) $fatura->id;
+
+        try {
+            $preparada = DB::transaction(function () use ($faturaId, $codigoAntes) {
+                $fatura = LicencaFatura::query()
+                    ->whereKey($faturaId)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+                if ($fatura->status !== LicencaFatura::STATUS_ABERTA) {
+                    throw ValidationException::withMessages([
+                        'fatura' => 'Só é possível atualizar fatura em aberto.',
+                    ]);
+                }
+                $fatura->load('itens');
+
+                $montagem = $this->montarItensFaturaAberta($fatura);
+                if ($montagem['verbas_novas']->isEmpty()) {
+                    throw ValidationException::withMessages([
+                        'fatura' => 'Não há lançamento pendente para incluir nesta fatura.',
+                    ]);
+                }
+                if ($montagem['total'] <= 0) {
+                    throw ValidationException::withMessages([
+                        'fatura' => 'Total da cobrança deve ser maior que zero.',
+                    ]);
+                }
+
+                $this->substituirCobrancaOficialAntesDeRecompor($fatura, $codigoAntes);
+
+                $fatura->itens()->delete();
+                foreach ($montagem['itens'] as $item) {
+                    LicencaFaturaItem::query()->create([
+                        'licenca_fatura_id' => $fatura->id,
+                        'tipo' => $item['tipo'],
+                        'descricao' => $item['descricao'],
+                        'valor' => number_format((float) $item['valor'], 2, '.', ''),
+                        'ordem' => $item['ordem'],
+                    ]);
+                }
+
+                foreach ($montagem['verbas_novas'] as $v) {
+                    $v->forceFill([
+                        'pendente' => false,
+                        'incluida_em_fatura_id' => $fatura->id,
+                    ])->save();
+                }
+
+                $fatura->forceFill([
+                    'total' => number_format($montagem['total'], 2, '.', ''),
+                    'inclui_implantacao' => $montagem['inclui_implantacao'],
+                ])->save();
+
+                return [
+                    'fatura' => $fatura->fresh(['itens']) ?? $fatura,
+                    'itens' => count($montagem['itens']),
+                    'verbas' => $montagem['verbas_novas']->count(),
+                ];
+            });
+        } catch (ValidationException $e) {
+            $atual = LicencaFatura::query()->find($faturaId);
+            if ($atual && $atual->status === LicencaFatura::STATUS_ABERTA) {
+                try {
+                    $this->sincronizar($atual);
+                } catch (\Throwable) {
+                    // Consulta Inter indisponível: mantém o erro original da recomposição.
+                }
+            }
+            throw $e;
+        }
+
+        $fatura = $preparada['fatura'];
+        try {
+            $fatura = $this->emitirBolepix(
+                $fatura,
+                'recomp|'.$fatura->id.'|'.$codigoAntes.'|'.now()->format('YmdHis'),
+            );
+        } catch (\Throwable $e) {
+            throw ValidationException::withMessages([
+                'fatura' => 'Fatura '.$fatura->codigo.' atualizada para R$ '
+                    .number_format((float) $fatura->total, 2, ',', '.')
+                    .', mas o novo Pix não foi emitido. Use Reemitir Pix. '
+                    .($e instanceof ValidationException
+                        ? (string) collect($e->errors())->flatten()->first()
+                        : 'Falha na emissão.'),
+            ]);
+        }
+
+        $this->auditoria->registrar(
+            'licenca.fatura_recomposta',
+            $actor,
+            alvoTipo: 'licenca_fatura',
+            alvoId: $fatura->id,
+            meta: [
+                'codigo' => $fatura->codigo,
+                'total_anterior' => $totalAntes,
+                'total' => (string) $fatura->total,
+                'itens' => $preparada['itens'],
+                'verbas' => $preparada['verbas'],
+                'inter_anterior' => $codigoAntes !== '' ? $codigoAntes : null,
+                'inter_novo' => $fatura->inter_codigo_solicitacao,
+                'vencimento' => $fatura->vencimento?->toDateString(),
+                'driver' => $this->driverEfetivo(),
+            ],
+        );
+
+        return $fatura->fresh(['itens']) ?? $fatura;
     }
 
     public function marcarPaga(LicencaFatura $fatura, array $meta = []): LicencaFatura
@@ -621,6 +752,135 @@ final class LicencaCobrancaService
                 before: $meta,
             );
         });
+    }
+
+    /**
+     * Discriminação da fatura aberta após incluir lançamentos pendentes.
+     * Preserva implantação já cobrada nesta fatura e verbas já vinculadas a ela.
+     *
+     * @return array{
+     *   itens: list<array{tipo: string, descricao: string, valor: float, ordem: int}>,
+     *   total: float,
+     *   inclui_implantacao: bool,
+     *   verbas_novas: \Illuminate\Support\Collection<int, LicencaVerba>
+     * }
+     */
+    private function montarItensFaturaAberta(LicencaFatura $fatura): array
+    {
+        $cat = $this->catalogo->singleton();
+        $itens = [];
+        $ordem = 0;
+        $total = 0.0;
+
+        $mensalidadeExistente = $fatura->itens
+            ->first(fn (LicencaFaturaItem $i) => $i->tipo === 'MENSALIDADE');
+        $mens = $mensalidadeExistente
+            ? (float) $mensalidadeExistente->valor
+            : (float) $cat->valor_mensalidade;
+        $descMens = $mensalidadeExistente
+            ? (string) $mensalidadeExistente->descricao
+            : (string) $cat->descricao_mensalidade;
+        $itens[] = [
+            'tipo' => 'MENSALIDADE',
+            'descricao' => $descMens,
+            'valor' => $mens,
+            'ordem' => $ordem++,
+        ];
+        $total += $mens;
+
+        $incluiImplantacao = (bool) $fatura->inclui_implantacao;
+        if ($incluiImplantacao) {
+            $impExistente = $fatura->itens
+                ->first(fn (LicencaFaturaItem $i) => $i->tipo === 'IMPLANTACAO');
+            $imp = $impExistente
+                ? (float) $impExistente->valor
+                : (float) $cat->valor_implantacao;
+            $descImp = $impExistente
+                ? (string) $impExistente->descricao
+                : (string) $cat->descricao_implantacao;
+            if ($imp > 0) {
+                $itens[] = [
+                    'tipo' => 'IMPLANTACAO',
+                    'descricao' => $descImp,
+                    'valor' => $imp,
+                    'ordem' => $ordem++,
+                ];
+                $total += $imp;
+            }
+        }
+
+        $verbasJa = LicencaVerba::query()
+            ->where('incluida_em_fatura_id', $fatura->id)
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get();
+        $verbasNovas = LicencaVerba::query()
+            ->where('pendente', true)
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get();
+
+        foreach ($verbasJa->concat($verbasNovas) as $v) {
+            $val = (float) $v->valor;
+            $itens[] = [
+                'tipo' => 'VERBA',
+                'descricao' => (string) $v->descricao,
+                'valor' => $val,
+                'ordem' => $ordem++,
+            ];
+            $total += $val;
+        }
+
+        return [
+            'itens' => $itens,
+            'total' => $total,
+            'inclui_implantacao' => $incluiImplantacao,
+            'verbas_novas' => $verbasNovas,
+        ];
+    }
+
+    /**
+     * Cancela a cobrança oficial anterior e só segue se ela não puder mais ser paga.
+     */
+    private function substituirCobrancaOficialAntesDeRecompor(LicencaFatura $fatura, string $codigoAntes): void
+    {
+        if ($codigoAntes === ''
+            || $this->driverEfetivo() === 'fake'
+            || str_starts_with(strtoupper($codigoAntes), 'FAKE-')) {
+            return;
+        }
+
+        $client = app(HttpLicencaInterCobrancaClient::class);
+        $antes = $client->consultar($codigoAntes);
+        if (! empty($antes['pago'])) {
+            throw ValidationException::withMessages([
+                'fatura' => 'A cobrança '.$fatura->codigo.' já foi paga no Inter. Não recompõe fatura quitada.',
+            ]);
+        }
+
+        $client->cancelar($codigoAntes, 'SUBSTITUICAO');
+
+        $depois = ['status' => '', 'pago' => false, 'raw' => []];
+        for ($tentativa = 1; $tentativa <= 5; $tentativa++) {
+            $depois = $client->consultar($codigoAntes);
+            if (! empty($depois['pago'])) {
+                throw ValidationException::withMessages([
+                    'fatura' => 'A cobrança '.$fatura->codigo.' foi paga no Inter durante a atualização. Nenhuma nova cobrança foi emitida.',
+                ]);
+            }
+            $situacao = strtoupper(trim((string) ($depois['status'] ?? '')));
+            if (in_array($situacao, ['CANCELADO', 'CANCELADA', 'EXPIRADO', 'BAIXADO'], true)) {
+                return;
+            }
+            usleep(800000);
+        }
+
+        $situacao = strtoupper(trim((string) ($depois['status'] ?? '')));
+        throw ValidationException::withMessages([
+            'fatura' => 'Não foi possível cancelar a cobrança anterior no Inter (situação '
+                .($situacao !== '' ? $situacao : 'desconhecida')
+                .'). A fatura permanece com o valor atual.',
+        ]);
     }
 
     /**

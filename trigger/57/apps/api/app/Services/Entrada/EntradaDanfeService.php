@@ -3,6 +3,7 @@
 namespace App\Services\Entrada;
 
 use App\Models\DocumentoEntrada;
+use App\Services\Fiscal\NfeXmlItemImposto;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 
@@ -73,7 +74,7 @@ final class EntradaDanfeService
                 $icms = $imposto instanceof \DOMElement ? $this->filho($xp, $imposto, 'ICMS') : null;
                 $pis = $imposto instanceof \DOMElement ? $this->filho($xp, $imposto, 'PIS') : null;
                 $cofins = $imposto instanceof \DOMElement ? $this->filho($xp, $imposto, 'COFINS') : null;
-                $ipi = $imposto instanceof \DOMElement ? $this->texto($xp, $imposto, 'vIPI') : '';
+                $trib = NfeXmlItemImposto::doImposto($xp, $imposto instanceof \DOMElement ? $imposto : null);
                 $itens[] = [
                     'numero' => (int) ($det->getAttribute('nItem') ?: count($itens) + 1),
                     'codigo' => $this->texto($xp, $prod, 'cProd'),
@@ -87,9 +88,11 @@ final class EntradaDanfeService
                     'quantidade' => $this->texto($xp, $prod, 'qCom') ?: '0',
                     'valor_unitario' => $this->texto($xp, $prod, 'vUnCom') ?: '0',
                     'valor' => $this->texto($xp, $prod, 'vProd') ?: '0',
-                    'bc_icms' => $this->texto($xp, $icms, 'vBC') ?: '0.00',
-                    'v_icms' => $this->texto($xp, $icms, 'vICMS') ?: '0.00',
-                    'v_ipi' => $ipi !== '' ? $ipi : '0.00',
+                    'bc_icms' => $trib['bc_icms'],
+                    'v_icms' => $trib['v_icms'],
+                    'p_icms' => $trib['p_icms'],
+                    'v_ipi' => $trib['v_ipi'],
+                    'p_ipi' => $trib['p_ipi'],
                     'cst_pis' => $this->texto($xp, $pis, 'CST') ?: null,
                     'cst_cofins' => $this->texto($xp, $cofins, 'CST') ?: null,
                     'inf_ad_prod' => $this->texto($xp, $det, 'infAdProd') ?: null,
@@ -165,6 +168,7 @@ final class EntradaDanfeService
                 'v_seguro' => $this->texto($xp, $tot, 'vSeg') ?: '0.00',
                 'v_desc' => $this->texto($xp, $tot, 'vDesc') ?: '0.00',
                 'v_outro' => $this->texto($xp, $tot, 'vOutro') ?: '0.00',
+                'v_ipi' => $this->texto($xp, $tot, 'vIPI') ?: '0.00',
                 'v_prod' => $this->texto($xp, $tot, 'vProd') ?: '0.00',
                 'v_nf' => $this->texto($xp, $tot, 'vNF') ?: (string) ($doc?->valor_total ?? '0.00'),
             ],

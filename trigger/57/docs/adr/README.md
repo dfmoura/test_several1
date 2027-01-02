@@ -26,5 +26,14 @@ Decisões arquiteturais. Status: Aceito | Proposto | Superseded.
 | [ADR_020](ADR_020_SESSAO_ACESSO_EXCLUSIVA.md) | Sessão exclusiva (1 por usuário + teto + idle) sobre cookie Sanctum |
 | [ADR_021](ADR_021_LICENCA_MENSALIDADE_INSTALACAO.md) | Licença/mensalidade da instalação (TRIGGER) + gate pós-MFA (BL-045) |
 | [ADR_022](ADR_022_EMAIL_TRANSACIONAL_GMAIL.md) | E-mail transacional da instalação (Gmail) · From/Reply-To · BL-046 |
+| [ADR_023](ADR_023_CONCILIACAO_EXTRATO_VENDA_RECEBIDA.md) | Conciliação do extrato e venda já recebida |
+| [ADR_024](ADR_024_ENDERECOS_ENTREGA_CLIENTE.md) | Endereços de entrega do cliente |
+| [ADR_025](ADR_025_AJUSTE_CENTAVOS_VENDA.md) | Ajuste de centavos no total da venda |
+| [ADR_026](ADR_026_RECEBIMENTO_LIQUIDO_DEVOLUCAO.md) | Recebimento líquido com devolução na venda |
+| [ADR_027](ADR_027_BAIXA_TITULO_RECEBIMENTO_LIQUIDO.md) | Baixa de título a receber pelo líquido do extrato |
+| [ADR_028](ADR_028_SETUP_FISCAL_EMPRESA.md) | Setup fiscal da instalação (entrada e saída) |
+| [ADR_029](ADR_029_IPI_SAIDA_NAO_TRIBUTADO.md) | IPI de saída não tributado (CRT 3) |
+| [ADR_030](ADR_030_SIMPLES_NACIONAL_IBSCBS.md) | IBS/CBS do Simples Nacional na NF-e (NT 2026.005) |
+| [ADR_031](ADR_031_BACKLOG_DEMANDAS.md) | Backlog de demandas da instalação (consulta + comandos) |
 
 Alterar uma ADR aceita exige emenda datada ou nova ADR que a supersede — nunca editar história sem rastreio.

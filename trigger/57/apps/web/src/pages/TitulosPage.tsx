@@ -1,13 +1,71 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
+import { useConfirmacao } from '../components/Confirmacao'
 import { PageHeader } from '../components/PageHeader'
+import { StatusIcone } from '../components/StatusIcone'
 import { StatusPill } from '../components/StatusPill'
+import { VincularTituloAoExtrato } from '../components/VinculoExtrato'
 import { api, can, type User } from '../lib/api'
-import { listTruncated, withListQuery, type ListMeta } from '../lib/pagination'
+import { brl, diaBr } from '../lib/extrato'
+import { LIST_FETCH_PER_PAGE, listTruncated, type ListMeta } from '../lib/pagination'
+import { situacaoTitulo, tomTitulo, type StatusTone } from '../lib/status'
 
 type ListaSortKey = 'id' | 'codigo' | 'emissao' | 'cliente' | 'total' | 'status' | 'nf'
 
 const LISTA_PAGE_SIZE = 15
+
+type FatResumo = {
+  total_geral: number
+  qtd: number
+  a_emitir: number
+  autorizadas: number
+  total_faturamento: string
+  total_estornado: string
+}
+
+type FiltrosLista = {
+  q: string
+  de: string
+  ate: string
+  nf: string
+  pagamento: string
+  fat: string
+}
+
+function filtrosAtivos(f: FiltrosLista): boolean {
+  return Boolean(f.q || f.de || f.ate || f.nf || f.pagamento || f.fat)
+}
+
+function urlFaturamentos(filtros: FiltrosLista, page: number): string {
+  const p = new URLSearchParams()
+  p.set('page', String(page))
+  p.set('per_page', String(LIST_FETCH_PER_PAGE))
+  if (filtros.q) p.set('q', filtros.q)
+  if (filtros.de) p.set('de', filtros.de)
+  if (filtros.ate) p.set('ate', filtros.ate)
+  if (filtros.nf) p.set('nf', filtros.nf)
+  if (filtros.pagamento) p.set('pagamento', filtros.pagamento)
+  if (filtros.fat) p.set('fat', filtros.fat)
+  return `/api/v1/faturamentos?${p.toString()}`
+}
+
+async function carregarFaturamentos(filtros: FiltrosLista): Promise<{
+  faturamentos: Fat[]
+  meta: ListMeta | null
+  resumo: FatResumo | null
+}> {
+  const primeira = await api<{ faturamentos: Fat[]; meta?: ListMeta; resumo?: FatResumo }>(
+    urlFaturamentos(filtros, 1),
+  )
+  const itens = [...primeira.faturamentos]
+  const meta = primeira.meta ?? null
+  const ultima = meta?.last_page ?? 1
+  for (let page = 2; page <= ultima; page += 1) {
+    const proxima = await api<{ faturamentos: Fat[] }>(urlFaturamentos(filtros, page))
+    itens.push(...proxima.faturamentos)
+  }
+  return { faturamentos: itens, meta, resumo: primeira.resumo ?? null }
+}
 
 type Fat = {
   id: number
@@ -56,6 +114,7 @@ type Fat = {
     status: string
     baixado_em?: string | null
     baixa_origem?: string | null
+    extrato_em?: string | null
   }>
 }
 
@@ -217,6 +276,14 @@ function IconEdit() {
   )
 }
 
+function IconLimpar() {
+  return (
+    <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden>
+      <path fill="currentColor" d="M6.4 5 5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 12 19 6.4 17.6 5 12 10.6z" />
+    </svg>
+  )
+}
+
 function IconCancel() {
   return (
     <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden>
@@ -239,19 +306,125 @@ function IconBaixa() {
   )
 }
 
-function tituloPillLabel(t: NonNullable<Fat['titulos']>[number]): string {
-  if (t.status === 'BAIXADO' && t.baixa_origem === 'PRE_RECEBIMENTO') return 'QUITADO'
-  if (t.status === 'BAIXADO') return 'BAIXADO'
-  return t.status
+type StatusInfo = { label: string; tone: StatusTone }
+type TituloFat = NonNullable<Fat['titulos']>[number]
+
+const NF_STATUS: Record<string, { texto: string; tone: StatusTone }> = {
+  AUTORIZADO: { texto: 'autorizada', tone: 'ok' },
+  PLANEJADO: { texto: 'a emitir', tone: 'info' },
+  PROCESSANDO: { texto: 'em processamento na SEFAZ', tone: 'warn' },
+  REJEITADO: { texto: 'rejeitada pela SEFAZ', tone: 'danger' },
+  ERRO: { texto: 'com erro na emissão', tone: 'danger' },
+  CANCELADO: { texto: 'cancelada', tone: 'muted' },
+  STUB: { texto: 'em prévia', tone: 'muted' },
 }
 
-function tituloPillTone(
-  t: NonNullable<Fat['titulos']>[number],
-): 'ok' | 'warn' | 'danger' | 'muted' | 'info' | undefined {
-  if (t.status === 'BAIXADO') return 'ok'
-  if (t.status === 'ABERTO') return 'warn'
-  if (t.status === 'CANCELADO') return 'muted'
-  return undefined
+function statusNf(f: Fat): StatusInfo {
+  if (!f.dfs) return { label: 'Sem NF-e', tone: 'muted' }
+  const nome = f.dfs.numero ? `NF-e ${f.dfs.numero}` : 'NF-e'
+  const s = NF_STATUS[f.dfs.status]
+  return { label: `${nome} ${s?.texto ?? f.dfs.status}`, tone: s?.tone ?? 'muted' }
+}
+
+function situacaoTituloFat(t: TituloFat): string {
+  return t.status === 'BAIXADO' && t.baixa_origem === 'PRE_RECEBIMENTO' ? 'QUITADO' : t.status
+}
+
+function semExtrato(t: TituloFat): boolean {
+  return t.status === 'BAIXADO' && t.extrato_em === null
+}
+
+function tomTituloFat(t: TituloFat): StatusTone {
+  return semExtrato(t) ? 'warn' : tomTitulo(situacaoTituloFat(t), t.vencimento)
+}
+
+function descricaoTitulo(t: TituloFat): string {
+  const s = situacaoTituloFat(t)
+  let texto = situacaoTitulo(s)
+  if (tomTitulo(s, t.vencimento) === 'danger') texto = `Vencido em ${diaBr(t.vencimento)}`
+  else if (semExtrato(t)) texto = `${texto} sem extrato`
+  else if (t.status === 'BAIXADO' && t.extrato_em) texto = `${texto} · Extrato ${diaBr(t.extrato_em)}`
+  return `${t.codigo} · ${brl(t.valor)} · ${texto}`
+}
+
+function statusPagamento(titulos: TituloFat[]): StatusInfo | null {
+  if (titulos.length === 0) return null
+  if (titulos.length === 1) {
+    const t = titulos[0]
+    return { label: descricaoTitulo(t), tone: tomTituloFat(t) }
+  }
+  const ativos = titulos.filter((t) => t.status !== 'CANCELADO')
+  if (ativos.length === 0) return { label: 'Parcelas canceladas', tone: 'muted' }
+  const pagas = ativos.filter((t) => t.status === 'BAIXADO').length
+  const vencidas = ativos.filter((t) => tomTitulo(t.status, t.vencimento) === 'danger').length
+  const pendentesExtrato = ativos.filter(semExtrato).length
+  const resumo = [
+    `${pagas} de ${ativos.length} parcelas pagas`,
+    vencidas > 0 ? `${vencidas} vencida(s)` : null,
+    pendentesExtrato > 0 ? `${pendentesExtrato} sem extrato` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ')
+  const label = `${resumo}\n${titulos.map(descricaoTitulo).join('\n')}`
+  if (vencidas > 0) return { label, tone: 'danger' }
+  return { label, tone: pagas === ativos.length && pendentesExtrato === 0 ? 'ok' : 'warn' }
+}
+
+function StatusFaturamento({ f }: { f: Fat }) {
+  if (f.status === 'ESTORNADO') {
+    return (
+      <span className="nf-status-stack">
+        <StatusIcone label="Faturamento estornado" tone="muted" />
+      </span>
+    )
+  }
+  const nf = statusNf(f)
+  const pag = statusPagamento(f.titulos ?? [])
+  return (
+    <span className="nf-status-stack">
+      <StatusIcone kind="documento" label={nf.label} tone={nf.tone} />
+      {pag ? <StatusIcone kind="pagamento" label={pag.label} tone={pag.tone} /> : null}
+    </span>
+  )
+}
+
+const LEGENDA_STATUS: Array<{ tone: StatusTone; texto: string }> = [
+  { tone: 'ok', texto: 'NF-e autorizada ou pagamento confirmado no extrato' },
+  { tone: 'info', texto: 'NF-e a emitir' },
+  { tone: 'warn', texto: 'NF-e em processamento, pagamento em aberto ou baixado sem extrato' },
+  { tone: 'danger', texto: 'NF-e rejeitada ou com erro, ou pagamento vencido' },
+  { tone: 'muted', texto: 'Cancelado, estornado ou prévia' },
+]
+
+function LegendaStatus() {
+  return (
+    <div className="nf-status-legenda">
+      <p className="nf-ajuda-title">
+        <strong>Status</strong>
+      </p>
+      <p className="muted nf-status-legenda-item">
+        <StatusIcone kind="documento" label="NF-e" tone="ok" /> NF-e
+        <StatusIcone kind="pagamento" label="Pagamento" tone="ok" /> Pagamento
+      </p>
+      {LEGENDA_STATUS.map((l) => (
+        <p key={l.tone} className="muted nf-status-legenda-item">
+          <span className={`nf-status-ponto is-${l.tone}`} aria-hidden />
+          {l.texto}
+        </p>
+      ))}
+    </div>
+  )
+}
+
+function IconVincular() {
+  return (
+    <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden>
+      <path
+        fill="currentColor"
+        d="M3.9 12a3.1 3.1 0 0 1 3.1-3.1h4V7H7a5 5 0 0 0 0 10h4v-1.9H7A3.1 3.1 0 0 1 3.9 12zM8 13h8v-2H8v2zm9-6h-4v1.9h4a3.1 3.1 0 0 1 0 6.2h-4V17h4a5 5 0 0 0 0-10z"
+      />
+    </svg>
+  )
 }
 
 function IconHelp() {
@@ -326,8 +499,17 @@ function ActionLink({
 type Props = { user?: User | null }
 
 export function TitulosPage({ user }: Props = {}) {
+  const pedirConfirmacao = useConfirmacao()
   const [fats, setFats] = useState<Fat[]>([])
   const [fatsMeta, setFatsMeta] = useState<ListMeta | null>(null)
+  const [fatsResumo, setFatsResumo] = useState<FatResumo | null>(null)
+  const [busca, setBusca] = useState('')
+  const [buscaAplicada, setBuscaAplicada] = useState('')
+  const [filtroDe, setFiltroDe] = useState('')
+  const [filtroAte, setFiltroAte] = useState('')
+  const [filtroNf, setFiltroNf] = useState('')
+  const [filtroPagamento, setFiltroPagamento] = useState('')
+  const [filtroFat, setFiltroFat] = useState('')
   const [cap, setCap] = useState<FiscalCap | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
@@ -337,6 +519,7 @@ export function TitulosPage({ user }: Props = {}) {
   /** Faturamentos com job de etiqueta em andamento (não trava a tela inteira). */
   const [etiquetaGerando, setEtiquetaGerando] = useState<Record<number, true>>({})
   const etiquetaPollRef = useRef<Record<number, number>>({})
+  const [tituloBaixa, setTituloBaixa] = useState<{ id: number; codigo: string; valor: string; status: string; parceiro?: string; tipo?: string } | null>(null)
   const [cancelFatId, setCancelFatId] = useState<number | null>(null)
   const [justCancel, setJustCancel] = useState('')
   const [cceFatId, setCceFatId] = useState<number | null>(null)
@@ -348,6 +531,7 @@ export function TitulosPage({ user }: Props = {}) {
   const [listaPage, setListaPage] = useState(1)
   const [ajudaEmitirAberta, setAjudaEmitirAberta] = useState(false)
   const ajudaRef = useRef<HTMLDivElement>(null)
+  const expandRef = useRef<HTMLTableRowElement>(null)
 
   const listaOrdenada = useMemo(() => {
     const rows = [...fats]
@@ -373,6 +557,40 @@ export function TitulosPage({ user }: Props = {}) {
   useEffect(() => {
     setListaPage((p) => Math.min(p, listaTotalPages))
   }, [listaTotalPages])
+
+  // Vindo de Vendas: localiza o faturamento mais recente da venda.
+  const [params] = useSearchParams()
+  const vendaParam = Number(params.get('venda') || 0)
+  const fatDestaque = useMemo(() => {
+    if (!vendaParam) return null
+    let id: number | null = null
+    for (const f of fats) {
+      if (f.venda?.id === vendaParam && (id === null || f.id > id)) id = f.id
+    }
+    return id
+  }, [fats, vendaParam])
+  const destaqueRef = useRef<HTMLTableRowElement>(null)
+  const destaqueLocalizado = useRef<number | null>(null)
+  const destaqueRolado = useRef<number | null>(null)
+
+  useEffect(() => {
+    if (fatDestaque === null || destaqueLocalizado.current === fatDestaque) return
+    const idx = listaOrdenada.findIndex((f) => f.id === fatDestaque)
+    if (idx < 0) return
+    destaqueLocalizado.current = fatDestaque
+    setListaPage(Math.floor(idx / LISTA_PAGE_SIZE) + 1)
+  }, [fatDestaque, listaOrdenada])
+
+  useEffect(() => {
+    if (fatDestaque === null || destaqueRolado.current === fatDestaque || !destaqueRef.current) return
+    destaqueRolado.current = fatDestaque
+    destaqueRef.current.scrollIntoView({ block: 'center' })
+  }, [fatDestaque, listaPagina])
+
+  useEffect(() => {
+    if (cancelFatId === null && cceFatId === null) return
+    expandRef.current?.scrollIntoView({ block: 'nearest' })
+  }, [cancelFatId, cceFatId])
 
   useEffect(() => {
     if (!ajudaEmitirAberta) return
@@ -414,21 +632,48 @@ export function TitulosPage({ user }: Props = {}) {
     return listaSort.dir === 'asc' ? ' ↑' : ' ↓'
   }
 
+  const filtrosLista: FiltrosLista = {
+    q: buscaAplicada,
+    de: filtroDe,
+    ate: filtroAte,
+    nf: filtroNf,
+    pagamento: filtroPagamento,
+    fat: filtroFat,
+  }
+  const filtrosRef = useRef(filtrosLista)
+  filtrosRef.current = filtrosLista
+
   async function refresh() {
     const [f, c] = await Promise.all([
-      api<{ faturamentos: Fat[]; meta?: ListMeta }>(withListQuery('/api/v1/faturamentos')),
+      carregarFaturamentos(filtrosRef.current),
       api<FiscalCap>('/api/v1/fiscal/status').catch(() => null),
     ])
     setFats(f.faturamentos)
-    setFatsMeta(f.meta ?? null)
+    setFatsMeta(f.meta)
+    setFatsResumo(f.resumo)
     if (c) setCap(c)
   }
 
   useEffect(() => {
+    const t = window.setTimeout(() => setBuscaAplicada(busca.trim()), 250)
+    return () => window.clearTimeout(t)
+  }, [busca])
+
+  useEffect(() => {
+    setListaPage(1)
     refresh().catch((err) => setError(err instanceof Error ? err.message : 'Erro'))
-  }, [])
+    // A lista acompanha o filtro ativo; as ações chamam refresh() com o mesmo recorte.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [buscaAplicada, filtroDe, filtroAte, filtroNf, filtroPagamento, filtroFat])
 
   async function estornar(id: number) {
+    const fat = fats.find((f) => f.id === id)
+    const ok = await pedirConfirmacao({
+      titulo: 'Estornar faturamento',
+      mensagem: `Estornar ${fat?.codigo || 'este faturamento'}? A venda volta a confirmada.`,
+      tom: 'danger',
+    })
+    if (!ok) return
     setBusy(true)
     setError(null)
     setMsg(null)
@@ -446,29 +691,19 @@ export function TitulosPage({ user }: Props = {}) {
     }
   }
 
-  async function baixarTitulosAbertos(f: Fat) {
-    const abertos = (f.titulos ?? []).filter((t) => t.status === 'ABERTO')
-    if (abertos.length === 0) return
-    setBusy(true)
+  function abrirVinculo(f: Fat, t: TituloFat) {
     setError(null)
     setMsg(null)
+    setTituloBaixa({ id: t.id, codigo: t.codigo, valor: t.valor, status: t.status, parceiro: f.cliente?.nome, tipo: 'RECEBER' })
+  }
+
+  async function concluirBaixa(mensagem: string) {
+    setTituloBaixa(null)
+    setMsg(mensagem)
     try {
-      for (const t of abertos) {
-        await api(`/api/v1/titulos/${t.id}/baixar`, {
-          method: 'POST',
-          body: JSON.stringify({ observacao: 'Baixa manual' }),
-        })
-      }
-      setMsg(
-        abertos.length === 1
-          ? `Título ${abertos[0].codigo} baixado.`
-          : `${abertos.length} títulos baixados.`,
-      )
       await refresh()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Falha ao baixar título')
-    } finally {
-      setBusy(false)
+      setError(err instanceof Error ? err.message : 'Falha ao atualizar')
     }
   }
 
@@ -574,10 +809,18 @@ export function TitulosPage({ user }: Props = {}) {
   }
 
   async function etiquetaFrete(id: number) {
+    const fat = fats.find((f) => f.id === id)
+    const ok = await pedirConfirmacao({
+      titulo: fat?.venda?.frete_etiqueta_id ? 'Reimprimir etiqueta' : 'Gerar etiqueta',
+      mensagem: fat?.venda?.frete_etiqueta_id
+        ? `Reimprimir a etiqueta de ${fat.codigo}?`
+        : `Gerar a etiqueta de frete de ${fat?.codigo || 'este faturamento'}?`,
+    })
+    if (!ok) return
     setError(null)
     setMsg(null)
     setPrintUrl(null)
-    // Abrir na pilha do clique (antes de qualquer await) — senão o browser bloqueia.
+    // Depois do Sim: se o navegador bloquear a aba, o link Abrir PDF continua disponível.
     const popup = window.open('about:blank', '_blank')
     try {
       const res = await api<{
@@ -626,6 +869,15 @@ export function TitulosPage({ user }: Props = {}) {
   }
 
   async function emitir(id: number, modo: 'auto' | 'stub' | 'lab_oficial' | 'sefaz' = 'auto') {
+    const fat = fats.find((f) => f.id === id)
+    const ok = await pedirConfirmacao({
+      titulo: modo === 'stub' ? 'Gerar prévia' : 'Emitir NF-e',
+      mensagem:
+        modo === 'stub'
+          ? `Gerar só a prévia de ${fat?.codigo || 'este faturamento'}?`
+          : `Emitir NF-e de ${fat?.codigo || 'este faturamento'}? A autorização baixa o estoque.`,
+    })
+    if (!ok) return
     setBusy(true)
     setError(null)
     setMsg(null)
@@ -798,22 +1050,28 @@ export function TitulosPage({ user }: Props = {}) {
   function renderAcoes(f: Fat) {
     const pendenteEmissao = f.status === 'CONFIRMADO' && f.dfs && f.dfs.status !== 'AUTORIZADO'
     const posEmissao = f.dfs?.status === 'AUTORIZADO' || f.dfs?.status === 'CANCELADO'
-    const titulosAbertos = (f.titulos ?? []).filter((t) => t.status === 'ABERTO')
+    const tituloAberto = (f.titulos ?? []).find((t) => t.status === 'ABERTO')
+    const tituloSemExtrato = f.status === 'CONFIRMADO' ? (f.titulos ?? []).find(semExtrato) : undefined
 
     return (
       <div className="nf-icon-actions">
-        {titulosAbertos.length > 0 && podeBaixar ? (
+        {tituloAberto && podeBaixar ? (
           <ActionIcon
-            label={
-              titulosAbertos.length === 1
-                ? `Baixar título ${titulosAbertos[0].codigo}`
-                : `Baixar ${titulosAbertos.length} títulos`
-            }
+            label={`Baixar título ${tituloAberto.codigo}`}
             tone="primary"
             disabled={busy}
-            onClick={() => void baixarTitulosAbertos(f)}
+            onClick={() => abrirVinculo(f, tituloAberto)}
           >
             <IconBaixa />
+          </ActionIcon>
+        ) : null}
+        {tituloSemExtrato && podeBaixar ? (
+          <ActionIcon
+            label={`Vincular ${tituloSemExtrato.codigo} ao extrato`}
+            disabled={busy}
+            onClick={() => abrirVinculo(f, tituloSemExtrato)}
+          >
+            <IconVincular />
           </ActionIcon>
         ) : null}
         {pendenteEmissao && (
@@ -930,7 +1188,7 @@ export function TitulosPage({ user }: Props = {}) {
   }
 
   return (
-    <div className="page">
+    <div className="page nf-page">
       <PageHeader
         title="Emitir NF"
         description="NF-e, títulos e liquidação. Pré-pago já vem quitado."
@@ -991,14 +1249,15 @@ export function TitulosPage({ user }: Props = {}) {
                         não listar a nota.
                       </p>
                     ) : null}
+                    <LegendaStatus />
                   </div>
                 ) : null}
               </div>
             ) : null}
           </div>
-          {fats.length > 0 && (
+          {(fatsResumo?.total_geral ?? fats.length) > 0 && (
             <p className="muted nf-lista-meta">
-              {fatsMeta ? `${fatsMeta.total} no servidor · ` : ''}
+              {fatsMeta ? `${fatsMeta.total} no filtro · ` : ''}
               {fats.length} carregado(s) · página {Math.min(listaPage, listaTotalPages)} de{' '}
               {listaTotalPages}
               {listTruncated(fatsMeta, fats.length) ? ' · há mais no servidor' : ''}
@@ -1036,9 +1295,110 @@ export function TitulosPage({ user }: Props = {}) {
             </span>
           </div>
         ) : null}
+        {(fatsResumo?.total_geral ?? 0) > 0 ? (
+          <>
+            <div className="fin-filtros">
+              <label>
+                NF
+                <select value={filtroNf} onChange={(e) => setFiltroNf(e.target.value)}>
+                  <option value="">Todas</option>
+                  <option value="PLANEJADO">A emitir</option>
+                  <option value="AUTORIZADO">Autorizada</option>
+                  <option value="PROCESSANDO">Em processamento</option>
+                  <option value="REJEITADO">Rejeitada</option>
+                  <option value="ERRO">Com erro</option>
+                  <option value="CANCELADO">Cancelada</option>
+                  <option value="STUB">Prévia</option>
+                </select>
+              </label>
+              <label>
+                Pagamento
+                <select value={filtroPagamento} onChange={(e) => setFiltroPagamento(e.target.value)}>
+                  <option value="">Todos</option>
+                  <option value="ABERTO">Em aberto</option>
+                  <option value="BAIXADO">Baixado</option>
+                  <option value="VENCIDO">Vencido</option>
+                  <option value="SEM_EXTRATO">Baixado sem extrato</option>
+                </select>
+              </label>
+              <label>
+                Faturamento
+                <select value={filtroFat} onChange={(e) => setFiltroFat(e.target.value)}>
+                  <option value="">Todos</option>
+                  <option value="CONFIRMADO">Confirmado</option>
+                  <option value="ESTORNADO">Estornado</option>
+                </select>
+              </label>
+              <label>
+                De
+                <input type="date" value={filtroDe} onChange={(e) => setFiltroDe(e.target.value)} />
+              </label>
+              <label>
+                Até
+                <input type="date" value={filtroAte} onChange={(e) => setFiltroAte(e.target.value)} />
+              </label>
+              <label className="fin-filtro-busca">
+                Busca
+                <input
+                  value={busca}
+                  onChange={(e) => setBusca(e.target.value)}
+                  placeholder="FAT, cliente, venda ou NF"
+                  autoComplete="off"
+                />
+              </label>
+              <button
+                type="button"
+                className="nf-icon-btn"
+                title="Limpar filtros"
+                aria-label="Limpar filtros"
+                onClick={() => {
+                  setBusca('')
+                  setBuscaAplicada('')
+                  setFiltroDe('')
+                  setFiltroAte('')
+                  setFiltroNf('')
+                  setFiltroPagamento('')
+                  setFiltroFat('')
+                }}
+              >
+                <IconLimpar />
+              </button>
+            </div>
+            {fatsResumo ? (
+              <div className="fin-kpis fin-kpis-5">
+                <div>
+                  <span>Faturamentos</span>
+                  <strong>{fatsResumo.qtd}</strong>
+                </div>
+                <div>
+                  <span>A emitir</span>
+                  <strong>{fatsResumo.a_emitir}</strong>
+                </div>
+                <div>
+                  <span>Autorizadas</span>
+                  <strong>{fatsResumo.autorizadas}</strong>
+                </div>
+                <div>
+                  <span>Total faturamento</span>
+                  <strong>{brl(fatsResumo.total_faturamento)}</strong>
+                </div>
+                <div>
+                  <span>Estornado</span>
+                  <strong>{brl(fatsResumo.total_estornado)}</strong>
+                </div>
+              </div>
+            ) : null}
+          </>
+        ) : null}
         {fats.length === 0 ? (
           <p className="muted">
-            Nenhum faturamento. <Link to="/vendas">Confirme e fature uma venda</Link>.
+            {filtrosAtivos(filtrosLista) || (fatsResumo?.total_geral ?? 0) > 0 ? (
+              'Nenhum faturamento neste filtro.'
+            ) : (
+              <>
+                Nenhum faturamento. <Link to="/vendas">Confirme e fature uma venda</Link>.
+              </>
+            )}
           </p>
         ) : (
           <>
@@ -1106,7 +1466,11 @@ export function TitulosPage({ user }: Props = {}) {
                     const expandCce = cceFatId === f.id
                     return (
                       <Fragment key={f.id}>
-                        <tr>
+                        <tr
+                          ref={f.id === fatDestaque ? destaqueRef : undefined}
+                          className={f.id === fatDestaque ? 'is-selected' : undefined}
+                          aria-current={f.id === fatDestaque ? 'true' : undefined}
+                        >
                           <td className="mono">{f.codigo}</td>
                           <td className="mono nf-cell-data" title={formatDataEmissaoTitle(f)}>
                             {formatDataEmissao(dataIso)}
@@ -1116,17 +1480,7 @@ export function TitulosPage({ user }: Props = {}) {
                           </td>
                           <td className="num mono">R$ {f.total}</td>
                           <td>
-                            <span className="nf-status-stack">
-                              <StatusPill status={f.status} />
-                              {f.dfs ? <StatusPill status={f.dfs.status} /> : null}
-                              {(f.titulos ?? []).map((t) => (
-                                <StatusPill
-                                  key={t.id}
-                                  status={tituloPillLabel(t)}
-                                  tone={tituloPillTone(t)}
-                                />
-                              ))}
-                            </span>
+                            <StatusFaturamento f={f} />
                           </td>
                           <td className="mono" title={f.dfs?.chave_acesso || undefined}>
                             {f.dfs?.numero ? String(f.dfs.numero) : '—'}
@@ -1134,7 +1488,7 @@ export function TitulosPage({ user }: Props = {}) {
                           <td className="nf-col-acoes">{renderAcoes(f)}</td>
                         </tr>
                         {expandCancel ? (
-                          <tr className="nf-expand-row">
+                          <tr className="nf-expand-row" ref={expandRef}>
                             <td colSpan={7}>
                               <div className="fat-evento">
                                 <label className="field">
@@ -1174,7 +1528,7 @@ export function TitulosPage({ user }: Props = {}) {
                           </tr>
                         ) : null}
                         {expandCce ? (
-                          <tr className="nf-expand-row">
+                          <tr className="nf-expand-row" ref={expandRef}>
                             <td colSpan={7}>
                               <div className="fat-evento">
                                 <label className="field">
@@ -1241,6 +1595,13 @@ export function TitulosPage({ user }: Props = {}) {
           </>
         )}
       </section>
+      {tituloBaixa ? (
+        <VincularTituloAoExtrato
+          titulo={tituloBaixa}
+          onFechar={() => setTituloBaixa(null)}
+          onConcluir={(m) => void concluirBaixa(m)}
+        />
+      ) : null}
     </div>
   )
 }

@@ -36,6 +36,9 @@ Responda somente com um objeto JSON. Use null no que não foi dito. Não invente
  "tamanho": "largura x altura com unidade, ex 10x12 cm",
  "rolos": número inteiro de rolos se dito em rolos,
  "unidades": número inteiro de etiquetas se dito em unidades,
+ "material": "plastico|papel|null",
+ "cores": número inteiro de cores se dito,
+ "acabamento": "sim|nao|null",
  "tipo_pessoa": "PF|PJ|null",
  "nome": "nome da pessoa ou empresa",
  "escolha": número da opção escolhida

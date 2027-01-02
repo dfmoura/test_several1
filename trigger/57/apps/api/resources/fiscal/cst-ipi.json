@@ -1,0 +1,108 @@
+{
+  "fonte": {
+    "origem": "MOC 7.0 / leiaute NF-e CST IPI",
+    "capturado_em": "2027-01-01"
+  },
+  "itens": [
+    {
+      "codigo": "00",
+      "descricao": "Entrada com recuperação de crédito",
+      "grupo": "IPI",
+      "tipo": "ENTRADA",
+      "modo": "tributado"
+    },
+    {
+      "codigo": "01",
+      "descricao": "Entrada tributada com alíquota zero",
+      "grupo": "IPI",
+      "tipo": "ENTRADA",
+      "modo": "nao_tributado"
+    },
+    {
+      "codigo": "02",
+      "descricao": "Entrada isenta",
+      "grupo": "IPI",
+      "tipo": "ENTRADA",
+      "modo": "nao_tributado"
+    },
+    {
+      "codigo": "03",
+      "descricao": "Entrada não tributada",
+      "grupo": "IPI",
+      "tipo": "ENTRADA",
+      "modo": "nao_tributado"
+    },
+    {
+      "codigo": "04",
+      "descricao": "Entrada imune",
+      "grupo": "IPI",
+      "tipo": "ENTRADA",
+      "modo": "nao_tributado"
+    },
+    {
+      "codigo": "05",
+      "descricao": "Entrada com suspensão",
+      "grupo": "IPI",
+      "tipo": "ENTRADA",
+      "modo": "nao_tributado"
+    },
+    {
+      "codigo": "49",
+      "descricao": "Outras entradas",
+      "grupo": "IPI",
+      "tipo": "ENTRADA",
+      "modo": "tributado"
+    },
+    {
+      "codigo": "50",
+      "descricao": "Saída tributada",
+      "grupo": "IPI",
+      "tipo": "SAIDA",
+      "modo": "tributado",
+      "destaque": true
+    },
+    {
+      "codigo": "51",
+      "descricao": "Saída tributada com alíquota zero",
+      "grupo": "IPI",
+      "tipo": "SAIDA",
+      "modo": "nao_tributado"
+    },
+    {
+      "codigo": "52",
+      "descricao": "Saída isenta",
+      "grupo": "IPI",
+      "tipo": "SAIDA",
+      "modo": "nao_tributado"
+    },
+    {
+      "codigo": "53",
+      "descricao": "Saída não tributada",
+      "grupo": "IPI",
+      "tipo": "SAIDA",
+      "modo": "nao_tributado",
+      "destaque": true
+    },
+    {
+      "codigo": "54",
+      "descricao": "Saída imune",
+      "grupo": "IPI",
+      "tipo": "SAIDA",
+      "modo": "nao_tributado"
+    },
+    {
+      "codigo": "55",
+      "descricao": "Saída com suspensão",
+      "grupo": "IPI",
+      "tipo": "SAIDA",
+      "modo": "nao_tributado"
+    },
+    {
+      "codigo": "99",
+      "descricao": "Outras saídas",
+      "grupo": "IPI",
+      "tipo": "SAIDA",
+      "modo": "tributado"
+    }
+  ]
+}

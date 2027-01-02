@@ -13,13 +13,16 @@ use App\Services\Estoque\EstoqueMovimentoService;
 use App\Services\Estoque\EstoqueVolumeService;
 use App\Services\Fiscal\NfeImpostoSaida;
 use App\Services\Fiscal\ProdutoFiscalResolver;
+use App\Services\Fiscal\SetupFiscalService;
 use App\Services\Fiscal\Sefaz\NfeAutorizacaoService;
 use App\Services\Fiscal\Sefaz\NfeEventoService;
 use App\Services\Fiscal\Sefaz\NfeSefazResultado;
 use App\Services\Fiscal\Sefaz\NfeXmlBuilderLite;
 use App\Services\Parceiros\ClienteAptidao;
+use App\Services\Produtos\UnidadeEtiquetaService;
 use App\Services\Vendas\VendaService;
 use App\Support\ModeloRotulo;
+use App\Support\UnidadeEtiqueta;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
@@ -39,6 +42,7 @@ final class NfeSaidaService
         private readonly NfeXmlBuilderLite $xmlBuilder,
         private readonly ClienteAptidao $clienteAptidao,
         private readonly NfeVolumesTransporte $volumesTransporte,
+        private readonly UnidadeEtiquetaService $unidadeEtiqueta,
     ) {}
 
     /**
@@ -68,6 +72,8 @@ final class NfeSaidaService
                 }
             }
 
+            app(SetupFiscalService::class)->assertEmissao(Empresa::query()->first());
+
             $dfs = $fat->dfs;
             if (! $dfs) {
                 throw ValidationException::withMessages(['dfs' => 'DFS não planejado.']);
@@ -96,6 +102,8 @@ final class NfeSaidaService
                 return ['done' => true, 'out' => $this->emitirStub($dfs, $modo)];
             }
             if ($modo === 'lab_oficial') {
+                $this->unidadeEtiqueta->assertEmissao($fat);
+
                 return ['done' => true, 'out' => $this->emitirLab($fat, $dfs, $user, $modo)];
             }
 
@@ -128,6 +136,9 @@ final class NfeSaidaService
             }
             $dfs = $dfs->fresh() ?? $dfs;
         }
+
+        // Depois da recuperação: nota já autorizada na SEFAZ nunca é barrada aqui.
+        $this->unidadeEtiqueta->assertEmissao($fat);
 
         $out = $this->emitirSefaz($fat, $dfs, $user, $modo);
 
@@ -775,6 +786,8 @@ final class NfeSaidaService
             ?? ($dfs->payload_preview['danfe']['protocolo'] ?? null);
 
         $dto = $this->montarDanfeDto($empresa, $dest, $fat, $dfs, is_string($protocolo) ? $protocolo : null, $origem);
+        $dto['itens'] = $this->preservarUnidadesEmitidas($dfs, $dto['itens'] ?? []);
+        $dto = $this->preservarImpostosEmitidos($dfs, $dto);
         if ($dfs->status === 'CANCELADO') {
             $dto['cancelada'] = true;
             $dto['selo'] = 'NF-e CANCELADA';
@@ -812,6 +825,7 @@ final class NfeSaidaService
         $composicoes = [];
         $totBc = '0.00';
         $totIcms = '0.00';
+        $totIpi = '0.00';
         $totProd = '0.00';
         $n = 0;
         foreach ($fat->venda?->itens ?? [] as $item) {
@@ -822,8 +836,9 @@ final class NfeSaidaService
                 : Produto::query()->find($item->produto_id);
             $fiscal = ProdutoFiscalResolver::resolverSaida($prod, $crt, $ufEmp, $ufDest);
             $vProd = number_format((float) $item->total, 2, '.', '');
+            $modoIbscbs = NfeSimplesIbsCbs::modoSaida($crt);
             $imposto = $prod
-                ? NfeImpostoSaida::montar($fiscal, $prod, $vProd, $crt === 3)
+                ? NfeImpostoSaida::montar($fiscal, $prod, $vProd, $modoIbscbs === 'regular', now(), $modoIbscbs)
                 : null;
             $vUn = NfeImpostoSaida::valorUnitario(
                 (string) $item->qtde,
@@ -834,6 +849,7 @@ final class NfeSaidaService
             if ($imposto) {
                 $totBc = number_format((float) bcadd($totBc, $imposto['v_bc_icms'], 8), 2, '.', '');
                 $totIcms = number_format((float) bcadd($totIcms, $imposto['v_icms'], 8), 2, '.', '');
+                $totIpi = number_format((float) bcadd($totIpi, $imposto['v_ipi'] ?? '0.00', 8), 2, '.', '');
             }
             $vols = $item->volumesVinculo
                 ->map(fn ($l) => $l->volume)
@@ -858,13 +874,15 @@ final class NfeSaidaService
                 'origem' => $fiscal['origem'],
                 'csosn' => $fiscal['csosn'],
                 'cst' => $fiscal['cst_icms'],
-                'unidade' => $prod?->unidade_comercial ?: 'UN',
+                'unidade' => UnidadeEtiqueta::daNfe($prod),
                 'quantidade' => (string) $item->qtde,
                 'valor_unitario' => $vUn,
                 'valor' => $vProd,
                 'bc_icms' => $imposto['v_bc_icms'] ?? '0.00',
                 'v_icms' => $imposto['v_icms'] ?? '0.00',
-                'v_ipi' => '0.00',
+                'p_icms' => $imposto['p_icms'] ?? '0.00',
+                'v_ipi' => $imposto['v_ipi'] ?? '0.00',
+                'p_ipi' => $imposto['p_ipi'] ?? '0.00',
                 'cst_pis' => $fiscal['cst_pis'],
                 'cst_cofins' => $fiscal['cst_cofins'],
                 'composicao_texto' => $composicao,
@@ -917,11 +935,16 @@ final class NfeSaidaService
         $vFrete = ($venda && $venda->temFreteTerceiros())
             ? number_format((float) $venda->frete_valor, 2, '.', '')
             : '0.00';
-        $totalProdutos = $totProd !== '0.00' ? $totProd : bcsub((string) $fat->total, $vFrete, 2);
+        $ajuste = $venda?->ajusteValor() ?? '0.00';
+        $totalProdutos = $totProd !== '0.00'
+            ? $totProd
+            : bcsub(bcsub((string) $fat->total, $vFrete, 2), $ajuste, 2);
         if (bccomp($totalProdutos, '0', 2) < 0) {
             $totalProdutos = (string) $fat->total;
         }
-        $total = number_format((float) bcadd($totalProdutos, $vFrete, 2), 2, '.', '');
+        $vDesc = bccomp($ajuste, '0', 2) < 0 ? substr($ajuste, 1) : '0.00';
+        $vOutro = bccomp($ajuste, '0', 2) > 0 ? $ajuste : '0.00';
+        $total = bcadd(bcsub(bcadd(bcadd($totalProdutos, $vFrete, 2), $vOutro, 2), $vDesc, 2), $totIpi, 2);
         $modFrete = bccomp($vFrete, '0', 2) > 0 ? '0' : '9';
         $modFreteLabel = $modFrete === '0'
             ? 'CIF (remetente)'
@@ -942,6 +965,9 @@ final class NfeSaidaService
             $dfs->codigo,
             $nCaixas > 0 ? $nCaixas.' '.strtoupper((string) $especie).'(S)' : null,
             ...$composicoes,
+            $venda?->enderecoEntrega() !== null
+                ? 'Entrega: '.\App\Services\Parceiros\EnderecoEntregaService::resumo($venda->enderecoEntrega())
+                : null,
         ]);
         $inf = trim(implode(' · ', $infParts));
 
@@ -1000,8 +1026,9 @@ final class NfeSaidaService
                 'v_st' => '0.00',
                 'v_frete' => $vFrete,
                 'v_seguro' => '0.00',
-                'v_desc' => '0.00',
-                'v_outro' => '0.00',
+                'v_desc' => $vDesc,
+                'v_outro' => $vOutro,
+                'v_ipi' => $totIpi,
                 'v_prod' => $totalProdutos,
                 'v_nf' => $total,
             ],
@@ -1080,6 +1107,119 @@ final class NfeSaidaService
         }
 
         return trim($fone);
+    }
+
+    /**
+     * DANFE de nota emitida mostra a unidade que foi autorizada (XML; senão o snapshot da emissão).
+     *
+     * @param  list<array<string, mixed>>  $itens
+     * @return list<array<string, mixed>>
+     */
+    private function preservarUnidadesEmitidas(DocumentoFiscalSaida $dfs, array $itens): array
+    {
+        $emitidas = $this->unidadesDoXml($dfs);
+        if ($emitidas === []) {
+            $snapshot = $dfs->payload_preview['danfe']['itens'] ?? [];
+            foreach (is_array($snapshot) ? $snapshot : [] as $row) {
+                $n = (int) ($row['numero'] ?? 0);
+                $u = trim((string) ($row['unidade'] ?? ''));
+                if ($n > 0 && $u !== '') {
+                    $emitidas[$n] = ['codigo' => (string) ($row['codigo'] ?? ''), 'unidade' => $u];
+                }
+            }
+        }
+
+        foreach ($itens as $i => $item) {
+            $emitida = $emitidas[(int) ($item['numero'] ?? 0)] ?? null;
+            if ($emitida === null) {
+                continue;
+            }
+            if ($emitida['codigo'] !== '' && $emitida['codigo'] !== (string) ($item['codigo'] ?? '')) {
+                continue;
+            }
+            $itens[$i]['unidade'] = $emitida['unidade'];
+        }
+
+        return $itens;
+    }
+
+    /**
+     * DANFE autorizado ecoa base, valor e alíquota do XML gravado.
+     *
+     * @param  array<string, mixed>  $dto
+     * @return array<string, mixed>
+     */
+    private function preservarImpostosEmitidos(DocumentoFiscalSaida $dfs, array $dto): array
+    {
+        $path = $this->xmlPath($dfs);
+        $disk = Storage::disk('local');
+        if ($path === null || ! $disk->exists($path)) {
+            return $dto;
+        }
+
+        $lido = NfeXmlItemImposto::doXml((string) $disk->get($path));
+        $itens = is_array($dto['itens'] ?? null) ? $dto['itens'] : [];
+        foreach ($itens as $i => $item) {
+            $n = (int) ($item['numero'] ?? 0);
+            $emitido = $lido['itens'][$n] ?? null;
+            if ($emitido === null) {
+                continue;
+            }
+            if ($emitido['codigo'] !== '' && $emitido['codigo'] !== (string) ($item['codigo'] ?? '')) {
+                continue;
+            }
+            $itens[$i]['bc_icms'] = $emitido['bc_icms'];
+            $itens[$i]['v_icms'] = $emitido['v_icms'];
+            $itens[$i]['p_icms'] = $emitido['p_icms'];
+            $itens[$i]['v_ipi'] = $emitido['v_ipi'];
+            $itens[$i]['p_ipi'] = $emitido['p_ipi'];
+        }
+        $dto['itens'] = $itens;
+
+        if (is_array($lido['totais'])) {
+            $impostos = is_array($dto['impostos'] ?? null) ? $dto['impostos'] : [];
+            $impostos['v_bc_icms'] = $lido['totais']['v_bc_icms'];
+            $impostos['v_icms'] = $lido['totais']['v_icms'];
+            $impostos['v_ipi'] = $lido['totais']['v_ipi'];
+            $dto['impostos'] = $impostos;
+        }
+
+        return $dto;
+    }
+
+    /**
+     * @return array<int, array{codigo: string, unidade: string}>
+     */
+    private function unidadesDoXml(DocumentoFiscalSaida $dfs): array
+    {
+        $path = $this->xmlPath($dfs);
+        $disk = Storage::disk('local');
+        if ($path === null || ! $disk->exists($path)) {
+            return [];
+        }
+
+        $dom = new \DOMDocument;
+        $anterior = libxml_use_internal_errors(true);
+        $ok = $dom->loadXML((string) $disk->get($path), LIBXML_NONET);
+        libxml_clear_errors();
+        libxml_use_internal_errors($anterior);
+        if (! $ok) {
+            return [];
+        }
+
+        $out = [];
+        foreach ($dom->getElementsByTagName('det') as $det) {
+            $n = (int) $det->getAttribute('nItem');
+            $u = trim((string) $det->getElementsByTagName('uCom')->item(0)?->textContent);
+            if ($n > 0 && $u !== '') {
+                $out[$n] = [
+                    'codigo' => trim((string) $det->getElementsByTagName('cProd')->item(0)?->textContent),
+                    'unidade' => $u,
+                ];
+            }
+        }
+
+        return $out;
     }
 
     public function xmlPath(DocumentoFiscalSaida $dfs): ?string

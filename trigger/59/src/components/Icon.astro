@@ -1,0 +1,92 @@
+---
+interface Props {
+  name:
+    | 'mail'
+    | 'phone'
+    | 'clock'
+    | 'pin'
+    | 'menu'
+    | 'close'
+    | 'chevron'
+    | 'arrow'
+    | 'check'
+    | 'whatsapp';
+  class?: string;
+}
+
+const { name, class: className = 'size-4' } = Astro.props;
+---
+
+{
+  name === 'mail' && (
+    <svg class={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+      <rect x="3" y="5" width="18" height="14" rx="2"></rect>
+      <path d="m4 7 8 6 8-6"></path>
+    </svg>
+  )
+}
+{
+  name === 'phone' && (
+    <svg class={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+      <path d="M6.5 3.5h3l1.5 4-2 1.5a12 12 0 0 0 6 6l1.5-2 4 1.5v3A2 2 0 0 1 18.5 19 15.5 15.5 0 0 1 5 5.5a2 2 0 0 1 1.5-2Z"></path>
+    </svg>
+  )
+}
+{
+  name === 'clock' && (
+    <svg class={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+      <circle cx="12" cy="12" r="8.5"></circle>
+      <path d="M12 8v4.5l3 1.5"></path>
+    </svg>
+  )
+}
+{
+  name === 'pin' && (
+    <svg class={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+      <path d="M12 21s6.5-5.2 6.5-10.2A6.5 6.5 0 0 0 5.5 10.8C5.5 15.8 12 21 12 21Z"></path>
+      <circle cx="12" cy="10.5" r="2.2"></circle>
+    </svg>
+  )
+}
+{
+  name === 'menu' && (
+    <svg class={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+      <path d="M4 7h16M4 12h16M4 17h16"></path>
+    </svg>
+  )
+}
+{
+  name === 'close' && (
+    <svg class={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+      <path d="M6 6l12 12M18 6 6 18"></path>
+    </svg>
+  )
+}
+{
+  name === 'chevron' && (
+    <svg class={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+      <path d="m7 10 5 5 5-5"></path>
+    </svg>
+  )
+}
+{
+  name === 'arrow' && (
+    <svg class={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+      <path d="M5 12h14M13 6l6 6-6 6"></path>
+    </svg>
+  )
+}
+{
+  name === 'check' && (
+    <svg class={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true">
+      <path d="m5 12 5 5 9-10"></path>
+    </svg>
+  )
+}
+{
+  name === 'whatsapp' && (
+    <svg class={className} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M12.04 3.5A8.45 8.45 0 0 0 4.6 16.2L3.5 20.5l4.4-1.15A8.45 8.45 0 1 0 12.04 3.5Zm4.86 12.02c-.2.57-1.18 1.05-1.64 1.12-.42.06-.95.09-1.53-.1-.35-.11-.8-.26-1.38-.51-2.43-1.05-4.01-3.5-4.13-3.66-.12-.16-.98-1.3-.98-2.48s.62-1.76.84-2c.22-.24.48-.3.64-.3h.46c.15 0 .35-.06.54.41.2.48.68 1.66.74 1.78.06.12.1.26.02.42-.08.16-.12.26-.24.4-.12.14-.25.31-.36.42-.12.12-.24.24-.1.47.14.22.62 1.02 1.33 1.65 1.92 1.08 2.22 1.2 2.45 1.08.23-.12.97-.4 1.1-.79.13-.4.13-.74.09-.81-.04-.07-.16-.12-.34-.2Z"></path>
+    </svg>
+  )
+}

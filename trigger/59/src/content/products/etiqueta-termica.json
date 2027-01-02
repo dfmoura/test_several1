@@ -1,0 +1,28 @@
+{
+  "slug": "etiqueta-termica",
+  "group": "Etiquetas",
+  "seoTitle": "Etiqueta Térmica | Reta Etiquetas",
+  "seoDescription": "Etiqueta térmica para impressão sob demanda. Térmica direta (sem ribbon) e transferência térmica para maior durabilidade.",
+  "eyebrow": "Etiquetas",
+  "title": "Etiqueta Térmica",
+  "lead": "A escolha certa para imprimir informações variáveis sob demanda, em balanças e impressoras térmicas.",
+  "image": "etiqueta-termica.png",
+  "sections": [
+    {
+      "heading": "Dois tipos, dois usos",
+      "bullets": [
+        "Térmica direta: dispensa ribbon, ideal para uso rápido (balanças, varejo)",
+        "Transferência térmica: usa ribbon, para informações de longa duração"
+      ]
+    },
+    {
+      "heading": "Onde é usada",
+      "body": "Balanças de supermercados, açougues e padarias (Filizola, Toledo, Urano), além de etiquetas de embalagem e envio."
+    }
+  ],
+  "related": [
+    "etiqueta-couche",
+    "etiquetas-adesivas",
+    "ribbon-cera"
+  ]
+}

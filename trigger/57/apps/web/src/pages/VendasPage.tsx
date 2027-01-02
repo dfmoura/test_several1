@@ -1,10 +1,103 @@
-import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
-import { Link } from 'react-router-dom'
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
+import { CadastroTabs } from '../components/CadastroTabs'
+import { useConfirmacao } from '../components/Confirmacao'
 import { ClienteCombobox } from '../components/ClienteCombobox'
 import { COBRANCA_PRAZO_OPERADOR } from '../components/CobrancaPrazoNota'
+import { EscolherEntrega, NovoEnderecoEntregaDialog } from '../components/EnderecoEntrega'
+import { SimularFretePanel } from '../components/SimularFretePanel'
 import { StatusPill } from '../components/StatusPill'
-import { api } from '../lib/api'
-import { listTruncated, withListQuery, type ListMeta } from '../lib/pagination'
+import { resumoEndereco, type EnderecoEntrega, type EnderecoResumo } from '../lib/enderecoEntrega'
+import { EscolherExtrato } from '../components/VinculoExtrato'
+import { diaBr, somaLiquida, valorAssinado, type MovResumo } from '../lib/extrato'
+import { api, can, type User } from '../lib/api'
+import { LIST_FETCH_PER_PAGE, listTruncated, type ListMeta } from '../lib/pagination'
+import { formatarQtde, qtdeComUnidade } from '../lib/unidade'
+
+/** Preço por etiqueta acima deste múltiplo do custo médio costuma ser preço de rolo digitado. */
+const FATOR_ALERTA_PRECO = 50
+
+function numeroForm(v: string | number | null | undefined): number {
+  const n = Number(String(v ?? '0').replace(',', '.'))
+  return Number.isFinite(n) ? n : 0
+}
+
+function reais(v: number): string {
+  return v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+}
+
+const AJUSTE_LIMITE = 0.99
+
+type VendaResumo = {
+  total_geral: number
+  qtd: number
+  em_aberto: number
+  nf_pendente: number
+  total: string
+  total_cancelado: string
+}
+
+type FiltrosLista = {
+  q: string
+  de: string
+  ate: string
+  status: string
+  cobranca: string
+}
+
+const FILTROS_VAZIOS: FiltrosLista = { q: '', de: '', ate: '', status: '', cobranca: '' }
+
+function filtrosAtivos(f: FiltrosLista): boolean {
+  return Boolean(f.q || f.de || f.ate || f.status || f.cobranca)
+}
+
+function urlVendas(filtros: FiltrosLista, page: number): string {
+  const p = new URLSearchParams()
+  p.set('page', String(page))
+  p.set('per_page', String(LIST_FETCH_PER_PAGE))
+  if (filtros.q) p.set('q', filtros.q)
+  if (filtros.de) p.set('de', filtros.de)
+  if (filtros.ate) p.set('ate', filtros.ate)
+  if (filtros.status) p.set('status', filtros.status)
+  if (filtros.cobranca) p.set('cobranca', filtros.cobranca)
+  return `/api/v1/vendas?${p.toString()}`
+}
+
+async function carregarVendas(filtros: FiltrosLista): Promise<{
+  vendas: Venda[]
+  meta: ListMeta | null
+  resumo: VendaResumo | null
+}> {
+  const primeira = await api<{ vendas: Venda[]; meta?: ListMeta; resumo?: VendaResumo }>(urlVendas(filtros, 1))
+  const itens = [...primeira.vendas]
+  const meta = primeira.meta ?? null
+  const ultima = meta?.last_page ?? 1
+  for (let page = 2; page <= ultima; page += 1) {
+    const proxima = await api<{ vendas: Venda[] }>(urlVendas(filtros, page))
+    itens.push(...proxima.vendas)
+  }
+  return { vendas: itens, meta, resumo: primeira.resumo ?? null }
+}
+
+function IconLimpar() {
+  return (
+    <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden>
+      <path fill="currentColor" d="M6.4 5 5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 12 19 6.4 17.6 5 12 10.6z" />
+    </svg>
+  )
+}
+
+function parseReais(raw: string): number | null {
+  const t = raw.trim()
+  if (!t) return null
+  const n = Number(t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : t)
+  if (!Number.isFinite(n)) return null
+  return Math.round(n * 100) / 100
+}
+
+function ajusteDe(calculado: number, desejado: number): number {
+  return Math.round((desejado - calculado) * 100) / 100
+}
 
 type IntegracaoMeta = {
   driver: string
@@ -37,7 +130,8 @@ function pillIntegracao(meta: IntegracaoMeta | undefined, fallbackDriver = 'fake
   return { status: driver, tone: 'muted' }
 }
 
-type Cliente = {
+type Cliente = EnderecoResumo & {
+  enderecos_entrega?: EnderecoEntrega[]
   id: number
   nome: string
   documento: string
@@ -53,6 +147,7 @@ type Saldo = {
   modelo_nome?: string | null
   unidade?: string
   qtde: string
+  custo_medio?: string
   volumes_disponiveis?: number
 }
 /** Agregado por SKU×modelo a partir dos rolos (mesmo contrato do Estoque). */
@@ -115,11 +210,13 @@ type Venda = {
   dfs_status?: string | null
   total: string
   total_itens?: string
+  ajuste?: string
   parceiro_id: number
   n_caixas?: number | null
   rolos_por_caixa?: number | null
   especie_volume?: string | null
   tipo_entrega?: TipoEntrega
+  endereco_entrega?: EnderecoEntrega | null
   frete?: {
     valor: string
     origem?: FreteOrigem | null
@@ -151,6 +248,7 @@ type Venda = {
     pode_confirmar?: boolean
     pode_faturar?: boolean
   }
+  recebimentos?: MovResumo[]
   n_rolos?: number
   cliente?: { id: number; nome: string; documento: string } | null
   itens: Array<{
@@ -181,7 +279,8 @@ function rotuloSkuSaldo(s: Saldo | SaldoModelo): string {
   const mid = modelo ? ` · ${modelo}` : s.modelo_id == null ? '' : ' · Sem modelo'
   const rolos =
     (s.volumes_disponiveis ?? 0) > 0 ? ` · ${s.volumes_disponiveis} rolo(s)` : ''
-  return `${base}${mid} — ${s.qtde}${rolos}`
+  const qtde = qtdeComUnidade(s.qtde, s.unidade, (s.volumes_disponiveis ?? 0) > 0)
+  return `${base}${mid} — ${qtde}${rolos}`
 }
 
 /**
@@ -400,9 +499,23 @@ function sortValueLista(v: Venda, key: ListaSortKey): string | number {
   }
 }
 
-export function VendasPage() {
+export function VendasPage({ user }: { user?: User | null }) {
+  const pedirConfirmacao = useConfirmacao()
+  const podeFinanceiro = can(user, 'financeiro.escrever')
+  const podeVerNf = can(user, 'financeiro.ler', 'faturamento.escrever')
+  const [params, setParams] = useSearchParams()
+  const recebimentoParam = Number(params.get('recebimento') || 0)
+  const [recebimentoOrigem, setRecebimentoOrigem] = useState<MovResumo | null>(null)
+  const [escolhendoRecebimento, setEscolhendoRecebimento] = useState(false)
   const [lista, setLista] = useState<Venda[]>([])
   const [listaMeta, setListaMeta] = useState<ListMeta | null>(null)
+  const [listaResumo, setListaResumo] = useState<VendaResumo | null>(null)
+  const [busca, setBusca] = useState('')
+  const [buscaAplicada, setBuscaAplicada] = useState('')
+  const [filtroDe, setFiltroDe] = useState('')
+  const [filtroAte, setFiltroAte] = useState('')
+  const [filtroStatus, setFiltroStatus] = useState('')
+  const [filtroCobranca, setFiltroCobranca] = useState('')
   const [clientes, setClientes] = useState<Cliente[]>([])
   const [saldos, setSaldos] = useState<Saldo[]>([])
   const [saldosPorModelo, setSaldosPorModelo] = useState<SaldoModelo[]>([])
@@ -421,6 +534,10 @@ export function VendasPage() {
   const [rolosPorCaixa, setRolosPorCaixa] = useState('10')
   const [nCaixas, setNCaixas] = useState('')
   const [tipoEntrega, setTipoEntrega] = useState<TipoEntrega>('RETIRAR')
+  const [escolhaEntrega, setEscolhaEntrega] = useState<{ cliente: string; id: number | null } | null>(null)
+  const [novoEndereco, setNovoEndereco] = useState<{ cliente: Cliente; vendaId?: number } | null>(null)
+  const [trocandoEntrega, setTrocandoEntrega] = useState<{ vendaId: number; id: number | null } | null>(null)
+  const podeCadastrarEndereco = can(user, 'parceiros.escrever')
   const [freteModo, setFreteModo] = useState<FreteOrigem>('SUPERFRETE')
   const [freteOpcoes, setFreteOpcoes] = useState<FreteOpcao[]>([])
   const [freteEscolhido, setFreteEscolhido] = useState<FreteOpcao | null>(null)
@@ -436,7 +553,10 @@ export function VendasPage() {
   const [novoTranspNome, setNovoTranspNome] = useState('')
   const [fornecedores, setFornecedores] = useState<FornecedorOpt[]>([])
   const [selecionada, setSelecionada] = useState<Venda | null>(null)
-  const [ultimoFat, setUltimoFat] = useState<FatOut | null>(null)
+  const [vista, setVista] = useState('Lista')
+  const [totalCombinado, setTotalCombinado] = useState('')
+  const [totalRascunho, setTotalRascunho] = useState('')
+  const [ultimoFat, setUltimoFat] = useState<(FatOut & { vendaId: number }) | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -503,13 +623,24 @@ export function VendasPage() {
 
   function abrirVenda(v: Venda) {
     setSelecionada(v)
+    setVista('Venda')
     setMsg(null)
     setError(null)
   }
 
-  async function refresh() {
-    const [v, c, s, vol, forn] = await Promise.all([
-      api<{ vendas: Venda[]; meta?: ListMeta }>(withListQuery('/api/v1/vendas')),
+  const filtrosLista: FiltrosLista = {
+    q: buscaAplicada,
+    de: filtroDe,
+    ate: filtroAte,
+    status: filtroStatus,
+    cobranca: filtroCobranca,
+  }
+  const filtrosRef = useRef(filtrosLista)
+  filtrosRef.current = filtrosLista
+  const listaReq = useRef(0)
+
+  async function carregarBase() {
+    const [c, s, vol, forn] = await Promise.all([
       api<{ clientes: Cliente[] }>('/api/v1/clientes'),
       api<{ saldos: Saldo[]; saldos_por_modelo?: SaldoModelo[] }>('/api/v1/estoque/saldos'),
       api<{ volumes: VolumeOpt[] }>(
@@ -525,8 +656,6 @@ export function VendasPage() {
           _err: err instanceof Error ? err.message : 'Falha ao carregar fornecedores',
         })),
     ])
-    setLista(v.vendas)
-    setListaMeta(v.meta ?? null)
     setClientes(c.clientes)
     setSaldos(s.saldos)
     setSaldosPorModelo(s.saldos_por_modelo ?? [])
@@ -539,6 +668,72 @@ export function VendasPage() {
     )
     if (!forn._ok && '_err' in forn) {
       setError((prev) => prev ?? `Fornecedores/transportadores: ${forn._err}`)
+    }
+  }
+
+  async function carregarLista() {
+    const pedido = ++listaReq.current
+    const out = await carregarVendas(filtrosRef.current)
+    if (pedido !== listaReq.current) return
+    setLista(out.vendas)
+    setListaMeta(out.meta)
+    setListaResumo(out.resumo)
+    setSelecionada((atual) => {
+      if (!atual) return atual
+      return out.vendas.find((v) => v.id === atual.id) ?? atual
+    })
+  }
+
+  async function refresh() {
+    await Promise.all([carregarLista(), carregarBase()])
+  }
+
+  const clienteForm = clientes.find((c) => String(c.id) === parceiroId) ?? null
+  const enderecosForm = clienteForm?.enderecos_entrega ?? []
+  const entregaFormId =
+    escolhaEntrega?.cliente === parceiroId
+      ? escolhaEntrega.id
+      : (enderecosForm.find((e) => e.preferido)?.id ?? null)
+  const entregaForm = enderecosForm.find((e) => e.id === entregaFormId) ?? null
+
+  function escolherEntrega(id: number | null) {
+    setEscolhaEntrega({ cliente: parceiroId, id })
+    setFreteOpcoes([])
+    setFreteEscolhido(null)
+  }
+
+  function enderecoSalvo(clienteId: number, e: EnderecoEntrega, vendaId?: number) {
+    setClientes((prev) =>
+      prev.map((c) => (c.id === clienteId ? { ...c, enderecos_entrega: [...(c.enderecos_entrega ?? []), e] } : c)),
+    )
+    setNovoEndereco(null)
+    if (vendaId) setTrocandoEntrega({ vendaId, id: e.id ?? null })
+    else escolherEntrega(e.id ?? null)
+  }
+
+  async function salvarEntregaRascunho(venda: Venda, id: number | null) {
+    setBusy(true)
+    setError(null)
+    setMsg(null)
+    try {
+      const res = await api<Venda>(`/api/v1/vendas/${venda.id}`, {
+        method: 'PUT',
+        body: JSON.stringify({ endereco_entrega_id: id }),
+      })
+      setFreteOpcoes([])
+      setFreteEscolhido(null)
+      setTrocandoEntrega(null)
+      await refresh()
+      setSelecionada(res)
+      setMsg(
+        aguardandoFreteCliente(res)
+          ? 'Endereço de entrega alterado. Gere um novo link de frete para este destino.'
+          : 'Endereço de entrega alterado.',
+      )
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Falha ao alterar o endereço de entrega')
+    } finally {
+      setBusy(false)
     }
   }
 
@@ -646,11 +841,54 @@ export function VendasPage() {
   }
 
   useEffect(() => {
-    refresh().catch((err) => setError(err instanceof Error ? err.message : 'Erro ao carregar'))
+    carregarBase().catch((err) => setError(err instanceof Error ? err.message : 'Erro ao carregar'))
     api<IntegracoesStatus>('/api/v1/checkout/status')
       .then((res) => setIntegracoes(res))
       .catch(() => setIntegracoes(null))
   }, [])
+
+  useEffect(() => {
+    const t = window.setTimeout(() => setBuscaAplicada(busca.trim()), 250)
+    return () => window.clearTimeout(t)
+  }, [busca])
+
+  useEffect(() => {
+    setListaPage(1)
+    carregarLista().catch((err) => setError(err instanceof Error ? err.message : 'Erro ao carregar'))
+    // A lista acompanha o filtro ativo; as ações chamam refresh() com o mesmo recorte.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [buscaAplicada, filtroDe, filtroAte, filtroStatus, filtroCobranca])
+
+  useEffect(() => {
+    if (!recebimentoParam || !podeFinanceiro) return
+    let vivo = true
+    api<{ movimento: MovResumo; disponivel: boolean; cliente_id: number | null }>(
+      `/api/v1/financeiro/movimentos/${recebimentoParam}/recebimento`,
+    )
+      .then((res) => {
+        if (!vivo) return
+        if (!res.disponivel) {
+          setError('Este lançamento do banco não está mais disponível.')
+          setParams({}, { replace: true })
+          return
+        }
+        setRecebimentoOrigem(res.movimento)
+        if (res.cliente_id) setParceiroId(String(res.cliente_id))
+        setVista('Nova venda (rascunho)')
+        window.setTimeout(() => {
+          document.querySelector('.vendas-nova-form')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+        }, 0)
+      })
+      .catch((err) => vivo && setError(err instanceof Error ? err.message : 'Falha ao carregar o recebimento'))
+    return () => {
+      vivo = false
+    }
+  }, [recebimentoParam, podeFinanceiro, setParams])
+
+  function limparRecebimentoOrigem() {
+    setRecebimentoOrigem(null)
+    setParams({}, { replace: true })
+  }
 
   // Aguarda frete no link ou pagamento: atualiza a tela ao reconhecer.
   useEffect(() => {
@@ -726,6 +964,23 @@ export function VendasPage() {
     return { rolos, etiquetas, caixasSug, por }
   }, [itens, volumesDisp, rolosPorCaixa])
 
+  function resumoLinha(it: ItemForm): { qtde: number; preco: number; total: number; alerta: boolean } {
+    const porRolo = it.modo === 'ROLOS' && it.volume_ids.length > 0
+    const qtde = porRolo
+      ? it.volume_ids.reduce((acc, id) => acc + numeroForm(volumesDisp.find((x) => x.id === id)?.qtde), 0)
+      : it.modo === 'ROLOS'
+        ? 0
+        : numeroForm(it.qtde)
+    const preco = numeroForm(it.preco_unitario)
+    const custo = numeroForm(saldos.find((s) => s.produto_id === Number(it.produto_id))?.custo_medio)
+    return {
+      qtde,
+      preco,
+      total: qtde * preco,
+      alerta: custo > 0 && preco > custo * FATOR_ALERTA_PRECO,
+    }
+  }
+
   function volumeIdsDaVenda(venda: Venda): number[] {
     return venda.itens.flatMap((it) => (it.volumes ?? []).map((v) => v.id))
   }
@@ -748,11 +1003,17 @@ export function VendasPage() {
     }
   }
 
-  async function cotarOpcoesFrete(parceiro: number, volumeIds: number[], nRolosFallback: number) {
+  async function cotarOpcoesFrete(
+    parceiro: number,
+    volumeIds: number[],
+    nRolosFallback: number,
+    destino: { endereco_entrega_id?: number; venda_id?: number },
+  ) {
     const res = await api<{ opcoes: FreteOpcao[] }>('/api/v1/frete/cotar', {
       method: 'POST',
       body: JSON.stringify({
         parceiro_id: parceiro,
+        ...destino,
         volume_ids: volumeIds.length ? volumeIds : undefined,
         n_rolos: volumeIds.length ? undefined : Math.max(1, nRolosFallback),
         ...payloadCubagemRolo(),
@@ -763,15 +1024,12 @@ export function VendasPage() {
 
   /** Garante link público para o cliente escolher frete (cota se preciso). */
   async function garantirLinkFrete(venda: Venda, opcoesPref?: FreteOpcao[]): Promise<Venda> {
-    let opcoes = opcoesPref && opcoesPref.length > 0 ? opcoesPref : freteOpcoes
+    let opcoes = opcoesPref ?? []
     if (opcoes.length === 0) {
       const vols = volumeIdsDaVenda(venda)
-      opcoes = await cotarOpcoesFrete(
-        venda.parceiro_id,
-        vols,
-        venda.n_rolos || vols.length || 1,
-      )
-      setFreteOpcoes(opcoes)
+      opcoes = await cotarOpcoesFrete(venda.parceiro_id, vols, venda.n_rolos || vols.length || 1, {
+        venda_id: venda.id,
+      })
     }
     const res = await api<{ url: string }>(`/api/v1/vendas/${venda.id}/checkout/link-frete`, {
       method: 'POST',
@@ -783,6 +1041,33 @@ export function VendasPage() {
 
   async function criar(e: FormEvent) {
     e.preventDefault()
+    const desejado = totalCombinado.trim() === '' ? totalForm : parseReais(totalCombinado)
+    if (desejado === null || desejado <= 0) {
+      setError('Informe o total da venda.')
+      return
+    }
+    const ajuste = ajusteDe(totalForm, desejado)
+    if (Math.abs(ajuste) > AJUSTE_LIMITE) {
+      setError('O ajuste da venda fica em até R$ 0,99 para mais ou para menos.')
+      return
+    }
+    if (recebimentoOrigem && Math.round(desejado * 100) !== Math.round(Number(recebimentoOrigem.valor) * 100)) {
+      setError(
+        `O total da venda (${reais(desejado)}) precisa fechar com o recebimento de ${reais(Number(recebimentoOrigem.valor))}. ` +
+          'Ajuste itens, frete ou o total, ou escolha “Não usar este recebimento”.',
+      )
+      return
+    }
+    const suspeita = itens.filter((it) => it.produto_id).map(resumoLinha).find((r) => r.alerta)
+    if (suspeita) {
+      const ok = await pedirConfirmacao({
+        titulo: 'Preço acima do custo',
+        mensagem:
+          `O preço por etiqueta (${suspeita.preco.toLocaleString('pt-BR')}) está muito acima do custo médio. ` +
+          `Total da linha: ${reais(suspeita.total)}. Salvar mesmo assim?`,
+      })
+      if (!ok) return
+    }
     setBusy(true)
     setError(null)
     setMsg(null)
@@ -831,8 +1116,11 @@ export function VendasPage() {
           n_caixas: nCaixas !== '' ? Number(nCaixas) : null,
           especie_volume: 'CAIXA',
           tipo_entrega: tipoEntrega,
+          endereco_entrega_id: tipoEntrega !== 'RETIRAR' && entregaForm?.id ? entregaForm.id : undefined,
           frete: fretePayload,
           itens: payloadItens,
+          ajuste: ajuste.toFixed(2),
+          recebimento_ids: recebimentoOrigem ? [recebimentoOrigem.id] : undefined,
         }),
       })
       let atual = res
@@ -866,10 +1154,18 @@ export function VendasPage() {
         setMsg(`${baseMsg} Próximo: cobrança Pix ou “Seguir sem cobrança” → Confirmar.`)
       }
 
+      if (recebimentoOrigem) {
+        limparRecebimentoOrigem()
+        setMsg(`${baseMsg} Recebimento do extrato reservado. Próximo: Confirmar venda.`)
+      }
+
       setSelecionada(atual)
+      setVista('Venda')
       resetFreteForm()
+      setTotalCombinado('')
       setFreteModo('SUPERFRETE')
       setTipoEntrega('RETIRAR')
+      setEscolhaEntrega(null)
       await refresh()
       // Mantém a venda salva selecionada (com frete_url) após refresh da lista.
       setSelecionada(atual)
@@ -894,7 +1190,9 @@ export function VendasPage() {
     setError(null)
     setMsg(null)
     try {
-      const opcoes = await cotarOpcoesFrete(Number(parceiroId), volumeIds, nRolos)
+      const opcoes = await cotarOpcoesFrete(Number(parceiroId), volumeIds, nRolos, {
+        endereco_entrega_id: entregaForm?.id ?? undefined,
+      })
       setFreteOpcoes(opcoes)
       setFreteEscolhido(null)
       setMsg(`${opcoes.length} opção(ões) de frete.`)
@@ -905,7 +1203,46 @@ export function VendasPage() {
     }
   }
 
+  async function aplicarAjusteRascunho() {
+    if (!selecionada || selecionada.status !== 'RASCUNHO') return
+    const calculado = Number(selecionada.total) - Number(selecionada.ajuste || 0)
+    const desejado = totalRascunho.trim() === '' ? Number(selecionada.total) : parseReais(totalRascunho)
+    if (desejado === null || desejado <= 0) {
+      setError('Informe o total da venda.')
+      return
+    }
+    const ajuste = ajusteDe(calculado, desejado)
+    if (Math.abs(ajuste) > AJUSTE_LIMITE) {
+      setError('O ajuste da venda fica em até R$ 0,99 para mais ou para menos.')
+      return
+    }
+    setBusy(true)
+    setError(null)
+    setMsg(null)
+    try {
+      const res = await api<Venda>(`/api/v1/vendas/${selecionada.id}`, {
+        method: 'PUT',
+        body: JSON.stringify({ ajuste: ajuste.toFixed(2) }),
+      })
+      setSelecionada(res)
+      setTotalRascunho(Number(res.total).toFixed(2).replace('.', ','))
+      setMsg(`${res.codigo}: total ${reais(Number(res.total))}.`)
+      await refresh()
+      setSelecionada(res)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Falha ao ajustar o total')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   async function confirmar(id: number) {
+    const venda = selecionada?.id === id ? selecionada : lista.find((v) => v.id === id)
+    const ok = await pedirConfirmacao({
+      titulo: 'Confirmar venda',
+      mensagem: `Confirmar ${venda?.codigo || 'esta venda'}? Valida saldo e reserva rolos, se houver.`,
+    })
+    if (!ok) return
     setBusy(true)
     setError(null)
     setMsg(null)
@@ -981,6 +1318,11 @@ export function VendasPage() {
   }
 
   async function dispensarCobranca(venda: Venda) {
+    const ok = await pedirConfirmacao({
+      titulo: 'Seguir sem cobrança',
+      mensagem: `Seguir ${venda.codigo} sem cobrança? A venda fica dispensada de Pix/boleto para confirmar e faturar.`,
+    })
+    if (!ok) return
     setBusy(true)
     setError(null)
     setMsg(null)
@@ -1001,7 +1343,43 @@ export function VendasPage() {
     }
   }
 
+  async function definirRecebimento(venda: Venda, ids: number[]) {
+    const res = await api<Venda>(`/api/v1/vendas/${venda.id}/recebimento`, {
+      method: 'PUT',
+      body: JSON.stringify({ movimento_ids: ids }),
+    })
+    setSelecionada(res)
+    setEscolhendoRecebimento(false)
+    setError(null)
+    setMsg(ids.length > 0 ? 'Recebimento do extrato reservado para esta venda.' : 'Recebimento removido desta venda.')
+    await refresh()
+  }
+
+  async function removerRecebimento(venda: Venda) {
+    const ok = await pedirConfirmacao({
+      titulo: 'Remover recebimento',
+      mensagem: `Remover o recebimento reservado de ${venda.codigo}? A venda deixa de usar este lançamento do extrato.`,
+      tom: 'danger',
+    })
+    if (!ok) return
+    setBusy(true)
+    try {
+      await definirRecebimento(venda, [])
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Falha ao remover o recebimento')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   async function cancelar(id: number) {
+    const venda = selecionada?.id === id ? selecionada : lista.find((v) => v.id === id)
+    const ok = await pedirConfirmacao({
+      titulo: 'Cancelar venda',
+      mensagem: `Cancelar ${venda?.codigo || 'esta venda'}? Os rolos reservados voltam a ficar disponíveis.`,
+      tom: 'danger',
+    })
+    if (!ok) return
     setBusy(true)
     setError(null)
     setMsg(null)
@@ -1018,6 +1396,12 @@ export function VendasPage() {
   }
 
   async function faturar(id: number) {
+    const venda = selecionada?.id === id ? selecionada : lista.find((v) => v.id === id)
+    const ok = await pedirConfirmacao({
+      titulo: 'Confirmar faturamento',
+      mensagem: `Confirmar faturamento de ${venda?.codigo || 'esta venda'}? Gera o faturamento e os títulos para emitir a NF-e.`,
+    })
+    if (!ok) return
     setBusy(true)
     setError(null)
     setMsg(null)
@@ -1026,9 +1410,10 @@ export function VendasPage() {
         method: 'POST',
         body: JSON.stringify({ parcelas: 1, dias_primeira: 0 }),
       })
-      setUltimoFat(res)
+      setUltimoFat({ ...res, vendaId: id })
+      const recebida = selecionada?.id === id && (selecionada.recebimentos?.length ?? 0) > 0
       setMsg(
-        `${res.codigo} faturado · NF ${res.dfs?.status ?? '—'}. Emita a NF-e em Emitir NF.`,
+        `${res.codigo} faturado${recebida ? ' e vinculado ao extrato' : ''} · NF ${res.dfs?.status ?? '—'}. Emita a NF-e em Emitir NF.`,
       )
       await refresh()
       const updated = await api<Venda>(`/api/v1/vendas/${id}`)
@@ -1040,8 +1425,31 @@ export function VendasPage() {
     }
   }
 
+  const clienteSelecionado = selecionada ? (clientes.find((c) => c.id === selecionada.parceiro_id) ?? null) : null
+  const fatDaVenda = ultimoFat && ultimoFat.vendaId === selecionada?.id ? ultimoFat : null
+  const nfAutorizada = selecionada?.dfs_status === 'AUTORIZADO'
+  const recebidos = selecionada?.recebimentos ?? []
+  const recebimentoDiverge =
+    recebidos.length > 0 && Math.round(somaLiquida(recebidos) * 100) !== Math.round(Number(selecionada?.total ?? 0) * 100)
+  const freteForm =
+    tipoEntrega !== 'TERCEIROS' ? 0 : freteModo === 'MANUAL' ? numeroForm(freteManualValor) : numeroForm(freteEscolhido?.preco)
+  const totalForm =
+    itens.filter((it) => it.produto_id).reduce((acc, it) => acc + Math.round(resumoLinha(it).total * 100) / 100, 0) + freteForm
+  const totalVendaForm = totalCombinado.trim() === '' ? totalForm : (parseReais(totalCombinado) ?? totalForm)
+  const ajusteForm = ajusteDe(totalForm, totalVendaForm)
+  const podeAjustarRascunho =
+    selecionada?.status === 'RASCUNHO' && !['PENDENTE', 'PAGA'].includes(selecionada.cobranca?.status ?? '')
+
+  useEffect(() => {
+    if (!selecionada) {
+      setTotalRascunho('')
+      return
+    }
+    setTotalRascunho(Number(selecionada.total).toFixed(2).replace('.', ','))
+  }, [selecionada?.id, selecionada?.total])
+
   return (
-    <div className="page">
+    <div className="page desk-page">
       <header className="page-header">
         <div className="page-header-text">
           <h1>Vendas</h1>
@@ -1080,7 +1488,15 @@ export function VendasPage() {
       {error && <p className="err">{error}</p>}
       {msg && <p className="ok">{msg}</p>}
 
-      <section className="panel vendas-lista-panel">
+      <CadastroTabs
+        tabs={['Lista', 'Venda', 'Simular frete', 'Nova venda (rascunho)']}
+        active={vista}
+        onChange={setVista}
+        counts={{ Lista: listaResumo?.qtd ?? lista.length }}
+      />
+
+      {vista === 'Lista' ? (
+      <section className="panel vendas-lista-panel desk-lista">
         <div className="vendas-lista-head">
           <h2>Lista</h2>
           {lista.length > 0 && (
@@ -1092,10 +1508,103 @@ export function VendasPage() {
             </p>
           )}
         </div>
+        {(listaResumo?.total_geral ?? 0) > 0 ? (
+          <>
+            <div className="fin-filtros">
+              <label className="fin-filtro-status">
+                Status
+                <select value={filtroStatus} onChange={(e) => setFiltroStatus(e.target.value)}>
+                  <option value="">Todas</option>
+                  <option value="RASCUNHO">Rascunho</option>
+                  <option value="CONFIRMADA">Confirmada</option>
+                  <option value="FATURADA_NF_PENDENTE">Faturada · NF pendente</option>
+                  <option value="FATURADA_NF_OK">Faturada · NF ok</option>
+                  <option value="FATURADA_NF_REJEITADA">Faturada · NF rejeitada</option>
+                  <option value="FATURADA_NF_CANCELADA">Faturada · NF cancelada</option>
+                  <option value="FATURADA_NF_ERRO">Faturada · NF com erro</option>
+                  <option value="CANCELADA">Cancelada</option>
+                </select>
+              </label>
+              <label>
+                Cobrança
+                <select value={filtroCobranca} onChange={(e) => setFiltroCobranca(e.target.value)}>
+                  <option value="">Todas</option>
+                  <option value="PENDENTE">Pendente</option>
+                  <option value="PAGA">Paga</option>
+                  <option value="DISPENSADA">Dispensada</option>
+                  <option value="NENHUMA">Nenhuma</option>
+                </select>
+              </label>
+              <label>
+                De
+                <input type="date" value={filtroDe} onChange={(e) => setFiltroDe(e.target.value)} />
+              </label>
+              <label>
+                Até
+                <input type="date" value={filtroAte} onChange={(e) => setFiltroAte(e.target.value)} />
+              </label>
+              <label className="fin-filtro-busca">
+                Busca
+                <input
+                  value={busca}
+                  onChange={(e) => setBusca(e.target.value)}
+                  placeholder="Código ou cliente"
+                  autoComplete="off"
+                />
+              </label>
+              <button
+                type="button"
+                className="nf-icon-btn"
+                title="Limpar filtros"
+                aria-label="Limpar filtros"
+                onClick={() => {
+                  setBusca(FILTROS_VAZIOS.q)
+                  setBuscaAplicada(FILTROS_VAZIOS.q)
+                  setFiltroDe(FILTROS_VAZIOS.de)
+                  setFiltroAte(FILTROS_VAZIOS.ate)
+                  setFiltroStatus(FILTROS_VAZIOS.status)
+                  setFiltroCobranca(FILTROS_VAZIOS.cobranca)
+                }}
+              >
+                <IconLimpar />
+              </button>
+            </div>
+            {listaResumo ? (
+              <div className="fin-kpis fin-kpis-5">
+                <div>
+                  <span>Vendas</span>
+                  <strong>{listaResumo.qtd}</strong>
+                </div>
+                <div>
+                  <span>Em aberto</span>
+                  <strong>{listaResumo.em_aberto}</strong>
+                </div>
+                <div>
+                  <span>NF pendente</span>
+                  <strong>{listaResumo.nf_pendente}</strong>
+                </div>
+                <div>
+                  <span>Total</span>
+                  <strong>{reais(Number(listaResumo.total))}</strong>
+                </div>
+                <div>
+                  <span>Cancelado</span>
+                  <strong>{reais(Number(listaResumo.total_cancelado))}</strong>
+                </div>
+              </div>
+            ) : null}
+          </>
+        ) : null}
         {lista.length === 0 ? (
           <p className="muted">
-            Nenhuma venda. Precisa de <Link to="/clientes">cliente apto</Link> e{' '}
-            <Link to="/estoque">saldo</Link>.
+            {filtrosAtivos(filtrosLista) || (listaResumo?.total_geral ?? 0) > 0 ? (
+              'Nenhuma venda neste filtro.'
+            ) : (
+              <>
+                Nenhuma venda. Precisa de <Link to="/clientes">cliente apto</Link> e{' '}
+                <Link to="/estoque">saldo</Link>.
+              </>
+            )}
           </p>
         ) : (
           <>
@@ -1226,16 +1735,53 @@ export function VendasPage() {
           </>
         )}
       </section>
+      ) : null}
 
-      <form className="panel vendas-nova-form" onSubmit={criar}>
+      {vista === 'Simular frete' ? (
+        <SimularFretePanel
+          clientes={clientes}
+          superfreteImplantado={Boolean(integracoes?.superfrete?.implantado)}
+          onNovaVenda={() => setVista('Nova venda (rascunho)')}
+        />
+      ) : null}
+
+      {vista === 'Nova venda (rascunho)' ? (
+      <form className="panel vendas-nova-form desk-ficha" onSubmit={criar}>
+        <div className="desk-ficha-scroll">
         <h2>Nova venda (rascunho)</h2>
+
+        {recebimentoOrigem ? (
+          <div className="vinc-recebido" role="status">
+            <p>
+              <strong>Recebimento do extrato: {reais(Number(recebimentoOrigem.valor))}</strong> · {diaBr(recebimentoOrigem.data)} ·{' '}
+              {recebimentoOrigem.conta || 'Banco'}
+            </p>
+            <p className="muted">{recebimentoOrigem.descricao}</p>
+            <p>
+              Total desta venda: {reais(totalVendaForm)}
+              {Math.round(totalVendaForm * 100) === Math.round(Number(recebimentoOrigem.valor) * 100)
+                ? ' · valores fecham'
+                : ` · diferença de ${reais(Math.abs(Number(recebimentoOrigem.valor) - totalVendaForm))}`}
+            </p>
+            <button type="button" className="btn secondary" disabled={busy} onClick={limparRecebimentoOrigem}>
+              Não usar este recebimento
+            </button>
+          </div>
+        ) : null}
 
         <div className="vendas-section">
           <h3 className="vendas-section-title">Cliente</h3>
           <ClienteCombobox
             clientes={clientes}
             value={parceiroId}
-            onChange={setParceiroId}
+            onChange={(v) => {
+              if (v !== parceiroId) {
+                setEscolhaEntrega(null)
+                setFreteOpcoes([])
+                setFreteEscolhido(null)
+              }
+              setParceiroId(v)
+            }}
             required
             disabled={busy}
           />
@@ -1270,6 +1816,7 @@ export function VendasPage() {
               const v = volumesDisp.find((x) => x.id === id)
               return acc + Number(v?.qtde || 0)
             }, 0)
+            const linha = resumoLinha(it)
             return (
               <div key={i} className="vendas-item-block">
                 <div className="vendas-item-row">
@@ -1389,7 +1936,7 @@ export function VendasPage() {
                                 />
                                 <span className="mono">{v.codigo}</span>
                                 <span className="muted">
-                                  {v.qtde} etq
+                                  {formatarQtde(v.qtde)} etq
                                   {v.modelo_nome ? ` · ${v.modelo_nome}` : ''}
                                   {v.observacao ? ` · ${v.observacao}` : ''}
                                 </span>
@@ -1401,6 +1948,18 @@ export function VendasPage() {
                     )}
                   </div>
                 )}
+                {it.produto_id && linha.qtde > 0 ? (
+                  <p className="muted vendas-item-total">
+                    {formatarQtde(linha.qtde)} etiquetas × R${' '}
+                    {linha.preco.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 6 })} ={' '}
+                    <strong>{reais(linha.total)}</strong>
+                  </p>
+                ) : null}
+                {it.produto_id && linha.alerta ? (
+                  <p className="warn-text vendas-item-total" role="status">
+                    Preço por etiqueta muito acima do custo médio. Confira se não foi digitado o preço do rolo.
+                  </p>
+                ) : null}
               </div>
             )
           })}
@@ -1460,6 +2019,16 @@ export function VendasPage() {
               </select>
             </label>
           </div>
+
+          {tipoEntrega !== 'RETIRAR' && clienteForm && (
+            <EscolherEntrega
+              cliente={clienteForm}
+              valor={entregaForm?.id ?? null}
+              disabled={busy}
+              onChange={escolherEntrega}
+              onNovo={podeCadastrarEndereco ? () => setNovoEndereco({ cliente: clienteForm }) : undefined}
+            />
+          )}
 
           {tipoEntrega === 'TERCEIROS' && (
             <div className="vendas-frete-box">
@@ -1810,6 +2379,30 @@ export function VendasPage() {
             </p>
           )}
 
+          <div className="vendas-ajuste">
+            <p className="muted" style={{ margin: 0 }}>
+              Total calculado: {reais(totalForm)}
+              {ajusteForm !== 0 ? ` · ajuste ${ajusteForm > 0 ? '+' : ''}${reais(ajusteForm)}` : ''}
+            </p>
+            <label>
+              Total da venda
+              <input
+                inputMode="decimal"
+                value={totalCombinado}
+                placeholder={totalForm.toFixed(2).replace('.', ',')}
+                disabled={busy}
+                onChange={(e) => setTotalCombinado(e.target.value)}
+              />
+            </label>
+            <p className="muted" style={{ margin: 0 }}>
+              Use o total combinado quando faltar ou sobrar centavo. O limite é R$ 0,99.
+            </p>
+          </div>
+
+        </div>
+        </div>
+
+        <div className="desk-ficha-actions">
           <button className="btn" type="submit" disabled={busy || opcoesSku.length === 0}>
             Salvar rascunho
           </button>
@@ -1818,15 +2411,25 @@ export function VendasPage() {
           )}
         </div>
       </form>
+      ) : null}
 
-      {selecionada && (
-        <section className="panel">
-          <h2>
-            {selecionada.codigo} · {statusListaLabel(selecionada)}
-          </h2>
+      {vista === 'Venda' ? (
+        selecionada ? (
+        <section className="panel vendas-detalhe desk-ficha">
+          <div className="vendas-detalhe-head">
+            <h2>
+              {selecionada.codigo} · {statusListaLabel(selecionada)}
+            </h2>
+            <button type="button" className="btn secondary" onClick={() => setVista('Lista')}>
+              Voltar à lista
+            </button>
+          </div>
           <p className="muted">
             {selecionada.created_at ? `${formatDataVenda(selecionada.created_at)} · ` : ''}
             {selecionada.cliente?.nome} · total R$ {selecionada.total}
+            {Number(selecionada.ajuste || 0) !== 0
+              ? ` · ajuste ${Number(selecionada.ajuste) > 0 ? '+' : ''}${Number(selecionada.ajuste).toFixed(2)}`
+              : ''}
             {selecionada.tipo_entrega ? ` · entrega ${selecionada.tipo_entrega}` : ''}
             {freteTerceirosFechado(selecionada)
               ? ` · frete R$ ${selecionada.frete?.valor}${
@@ -1852,6 +2455,65 @@ export function VendasPage() {
               ? ` · ${selecionada.n_caixas} ${selecionada.especie_volume || 'CAIXA'}(s)`
               : ''}
           </p>
+          {clienteSelecionado && (selecionada.tipo_entrega ?? 'RETIRAR') !== 'RETIRAR' && (
+            <div className="entrega-venda">
+              {trocandoEntrega?.vendaId === selecionada.id ? (
+                <>
+                  <EscolherEntrega
+                    cliente={clienteSelecionado}
+                    valor={trocandoEntrega.id}
+                    disabled={busy}
+                    onChange={(id) => setTrocandoEntrega({ vendaId: selecionada.id, id })}
+                    onNovo={
+                      podeCadastrarEndereco
+                        ? () => setNovoEndereco({ cliente: clienteSelecionado, vendaId: selecionada.id })
+                        : undefined
+                    }
+                  />
+                  <div className="row entrega-acoes">
+                    <button
+                      type="button"
+                      className="btn"
+                      disabled={busy}
+                      onClick={() => void salvarEntregaRascunho(selecionada, trocandoEntrega.id)}
+                    >
+                      Salvar endereço
+                    </button>
+                    <button type="button" className="btn secondary" disabled={busy} onClick={() => setTrocandoEntrega(null)}>
+                      Voltar
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <p className="muted">
+                  Entregar em:{' '}
+                  {selecionada.endereco_entrega
+                    ? `${selecionada.endereco_entrega.apelido} · ${resumoEndereco(selecionada.endereco_entrega)}`
+                    : 'endereço principal do cliente'}
+                  {selecionada.endereco_entrega?.recebedor ? ` · recebe ${selecionada.endereco_entrega.recebedor}` : ''}
+                  {selecionada.status === 'RASCUNHO' &&
+                    !['PENDENTE', 'PAGA'].includes(selecionada.cobranca?.status ?? '') && (
+                      <>
+                        {' '}
+                        <button
+                          type="button"
+                          className="linkish"
+                          disabled={busy}
+                          onClick={() => {
+                            const atual = clienteSelecionado.enderecos_entrega?.find(
+                              (e) => e.id === selecionada.endereco_entrega?.id,
+                            )
+                            setTrocandoEntrega({ vendaId: selecionada.id, id: atual?.id ?? null })
+                          }}
+                        >
+                          Alterar
+                        </button>
+                      </>
+                    )}
+                </p>
+              )}
+            </div>
+          )}
           <p className="muted">{selecionada.avisos?.estoque}</p>
           <table className="itens">
             <thead>
@@ -1860,7 +2522,7 @@ export function VendasPage() {
                 <th>SKU</th>
                 <th>Etiquetas</th>
                 <th>Rolos</th>
-                <th>Preço</th>
+                <th>Preço / etiqueta</th>
                 <th>Total</th>
               </tr>
             </thead>
@@ -1875,7 +2537,7 @@ export function VendasPage() {
                     ) : null}
                   </td>
                   <td>
-                    {it.qtde} {it.unidade}
+                    {qtdeComUnidade(it.qtde, it.unidade, true)}
                   </td>
                   <td>{it.volumes_qtde ?? it.volumes?.length ?? '—'}</td>
                   <td>{it.preco_unitario}</td>
@@ -1884,6 +2546,31 @@ export function VendasPage() {
               ))}
             </tbody>
           </table>
+          {podeAjustarRascunho ? (
+            <div className="vendas-ajuste">
+              <label>
+                Total da venda
+                <input
+                  inputMode="decimal"
+                  value={totalRascunho}
+                  placeholder={Number(selecionada.total).toFixed(2).replace('.', ',')}
+                  disabled={busy}
+                  onChange={(e) => setTotalRascunho(e.target.value)}
+                />
+              </label>
+              <button
+                type="button"
+                className="btn secondary"
+                disabled={busy}
+                onClick={() => void aplicarAjusteRascunho()}
+              >
+                Aplicar total
+              </button>
+              <p className="muted" style={{ margin: 0 }}>
+                Ajuste só os centavos, até R$ 0,99, antes de confirmar.
+              </p>
+            </div>
+          ) : null}
           {selecionada.status === 'RASCUNHO' && aguardandoFreteCliente(selecionada) && (
             <div className="confirm-box">
               <h3>Frete (Terceiros)</h3>
@@ -1967,9 +2654,11 @@ export function VendasPage() {
                   ? 'Feche o frete antes de cobrar ou dispensar.'
                   : selecionada.cobranca?.status === 'PAGA'
                     ? 'Pagamento reconhecido. Pode Confirmar venda.'
-                    : selecionada.cobranca?.status === 'DISPENSADA'
-                      ? 'Cobrança dispensada — venda direta para faturar/NF.'
-                      : 'Escolha: cobrar com Pix/Boleto ou seguir sem cobrança (faturar direto).'}
+                    : recebidos.length > 0
+                      ? 'Já recebido no extrato. O líquido (entrada menos devolução) precisa fechar com a venda. Ao faturar, o título nasce baixado e vinculado ao banco.'
+                      : selecionada.cobranca?.status === 'DISPENSADA'
+                        ? 'Cobrança dispensada — venda direta para faturar/NF.'
+                        : 'Escolha: cobrar com Pix/Boleto, informar um recebimento do extrato ou seguir sem cobrança.'}
                 {selecionada.cobranca?.status
                   ? ` Status: ${selecionada.cobranca.status}.`
                   : ''}
@@ -1996,6 +2685,23 @@ export function VendasPage() {
                     onClick={() => emitirCobranca(selecionada)}
                   >
                     API Cobrança (Boleto com Pix)
+                  </button>
+                )}
+                {podeFinanceiro &&
+                  !aguardandoFreteCliente(selecionada) &&
+                  (selecionada.checkout?.pode_dispensar_cobranca || selecionada.cobranca?.status === 'DISPENSADA') && (
+                    <button
+                      type="button"
+                      className="btn secondary"
+                      disabled={busy}
+                      onClick={() => setEscolhendoRecebimento(true)}
+                    >
+                      {recebidos.length > 0 ? 'Alterar recebimento' : 'Já recebido no extrato'}
+                    </button>
+                  )}
+                {podeFinanceiro && recebidos.length > 0 && (
+                  <button type="button" className="btn secondary" disabled={busy} onClick={() => void removerRecebimento(selecionada)}>
+                    Remover recebimento
                   </button>
                 )}
                 {selecionada.checkout?.pode_dispensar_cobranca && (
@@ -2029,38 +2735,25 @@ export function VendasPage() {
                   </button>
                 )}
               </div>
+              {recebidos.length > 0 ? (
+                <div className="vinc-recebido" style={{ marginTop: '0.75rem', marginBottom: 0 }}>
+                  {recebidos.map((m) => (
+                    <p key={m.id}>
+                      {valorAssinado(m) < 0 ? 'Devolução · ' : ''}
+                      {diaBr(m.data)} · {m.conta || 'Banco'} · {m.descricao || 'Lançamento do banco'} ·{' '}
+                      <strong>{reais(valorAssinado(m))}</strong>
+                    </p>
+                  ))}
+                  {recebimentoDiverge ? (
+                    <p className="warn-text" role="status">
+                      Recebido líquido {reais(somaLiquida(recebidos))} e venda {reais(Number(selecionada.total))}. Altere ou remova o
+                      recebimento.
+                    </p>
+                  ) : null}
+                </div>
+              ) : null}
             </div>
           )}
-
-          <div className="row" style={{ marginTop: '1rem', gap: '0.75rem', flexWrap: 'wrap' }}>
-            {selecionada.status === 'RASCUNHO' && (
-              <button
-                type="button"
-                className="btn"
-                disabled={busy || selecionada.checkout?.pode_confirmar === false}
-                title={
-                  selecionada.checkout?.pode_confirmar === false
-                    ? freteTerceirosFechado(selecionada)
-                      ? 'Regularize cobrança (PAGA ou “Seguir sem cobrança”)'
-                      : 'Feche frete (Terceiros) e cobrança (PAGA ou dispensar)'
-                    : undefined
-                }
-                onClick={() => confirmar(selecionada.id)}
-              >
-                Confirmar venda
-              </button>
-            )}
-            {(selecionada.status === 'RASCUNHO' || selecionada.status === 'CONFIRMADA') && (
-              <button
-                type="button"
-                className="btn secondary"
-                disabled={busy}
-                onClick={() => cancelar(selecionada.id)}
-              >
-                Cancelar
-              </button>
-            )}
-          </div>
 
           {selecionada.status === 'CONFIRMADA' && (
             <div className="confirm-box">
@@ -2068,11 +2761,33 @@ export function VendasPage() {
               <p className="muted">
                 Venda confirmada. Confirme o faturamento para emitir a NF-e.
               </p>
-              <div className="row" style={{ marginTop: '0.75rem', flexWrap: 'wrap', gap: '0.5rem' }}>
+            </div>
+          )}
+
+          {(selecionada.status === 'RASCUNHO' || selecionada.status === 'CONFIRMADA') && (
+            <div className="vendas-detalhe-acoes">
+              {selecionada.status === 'RASCUNHO' && (
                 <button
                   type="button"
                   className="btn"
-                  disabled={busy || selecionada.checkout?.pode_faturar === false}
+                  disabled={busy || selecionada.checkout?.pode_confirmar === false || recebimentoDiverge}
+                  title={
+                    selecionada.checkout?.pode_confirmar === false
+                      ? freteTerceirosFechado(selecionada)
+                        ? 'Regularize cobrança (PAGA ou “Seguir sem cobrança”)'
+                        : 'Feche frete (Terceiros) e cobrança (PAGA ou dispensar)'
+                      : undefined
+                  }
+                  onClick={() => confirmar(selecionada.id)}
+                >
+                  Confirmar venda
+                </button>
+              )}
+              {selecionada.status === 'CONFIRMADA' && (
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={busy || selecionada.checkout?.pode_faturar === false || recebimentoDiverge}
                   onClick={() => faturar(selecionada.id)}
                   title={
                     selecionada.checkout?.pode_faturar === false
@@ -2082,21 +2797,72 @@ export function VendasPage() {
                 >
                   Confirmar faturamento
                 </button>
-                <Link className="btn secondary" to="/titulos">
-                  Ir para Emitir NF
-                </Link>
-              </div>
+              )}
+              <button
+                type="button"
+                className="btn secondary"
+                disabled={busy}
+                onClick={() => cancelar(selecionada.id)}
+              >
+                Cancelar
+              </button>
             </div>
           )}
 
-          {ultimoFat && (
-            <p className="ok">
-              Último FAT: {ultimoFat.codigo} ({ultimoFat.status}) · DFS {ultimoFat.dfs?.codigo}{' '}
-              {ultimoFat.dfs?.status}
-            </p>
+          {selecionada.status === 'FATURADA' && (
+            <div className="confirm-box">
+              <h3>Faturamento</h3>
+              <p className="muted">
+                {fatDaVenda ? `${fatDaVenda.codigo} · ` : ''}
+                {nfAutorizada
+                  ? 'NF-e autorizada.'
+                  : selecionada.dfs_status === 'REJEITADO'
+                    ? 'NF-e rejeitada. Revise a nota em Emitir NF.'
+                    : selecionada.dfs_status === 'CANCELADO'
+                      ? 'NF-e cancelada. Consulte o faturamento em Emitir NF.'
+                      : 'Faturamento confirmado. Próximo passo: emitir a NF-e.'}
+              </p>
+              {podeVerNf && (
+                <div className="row" style={{ marginTop: '0.75rem', flexWrap: 'wrap', gap: '0.5rem' }}>
+                  <Link className={nfAutorizada ? 'btn secondary' : 'btn'} to={`/titulos?venda=${selecionada.id}`}>
+                    {nfAutorizada ? 'Ver em Emitir NF' : 'Ir para Emitir NF'}
+                  </Link>
+                </div>
+              )}
+            </div>
           )}
         </section>
-      )}
+        ) : (
+          <section className="panel desk-lista">
+            <h2>Venda</h2>
+            <p className="muted">Selecione uma venda na aba Lista para ver itens, cobrança e faturamento.</p>
+            <button type="button" className="btn secondary" onClick={() => setVista('Lista')}>
+              Ir para a Lista
+            </button>
+          </section>
+        )
+      ) : null}
+      {novoEndereco ? (
+        <NovoEnderecoEntregaDialog
+          clienteId={novoEndereco.cliente.id}
+          uf={novoEndereco.cliente.uf ?? ''}
+          onFechar={() => setNovoEndereco(null)}
+          onSalvo={(e) => enderecoSalvo(novoEndereco.cliente.id, e, novoEndereco.vendaId)}
+        />
+      ) : null}
+      {escolhendoRecebimento && selecionada ? (
+        <EscolherExtrato
+          titulo={`Recebimento de ${selecionada.codigo}`}
+          resumo={`${selecionada.cliente?.nome ?? 'Cliente'} · ${reais(Number(selecionada.total))}. Marque a entrada e, se houve devolução, a saída. O líquido precisa fechar com a venda.`}
+          url={`/api/v1/vendas/${selecionada.id}/recebimento`}
+          valor={selecionada.total}
+          iniciais={recebidos}
+          acao="Usar este recebimento"
+          liquido
+          onFechar={() => setEscolhendoRecebimento(false)}
+          onConfirmar={(ids) => definirRecebimento(selecionada, ids)}
+        />
+      ) : null}
     </div>
   )
 }

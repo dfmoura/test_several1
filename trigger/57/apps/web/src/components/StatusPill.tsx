@@ -24,6 +24,7 @@ const MAP: Record<string, Props['tone']> = {
   CANCELADO: 'muted',
   RASCUNHO: 'muted',
   FATURADA: 'ok',
+  CONCLUIDO: 'ok',
 }
 
 export function StatusPill({ status, tone }: Props) {

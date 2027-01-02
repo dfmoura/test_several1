@@ -94,26 +94,44 @@ class WhatsAppAtendimentoTest extends TestCase
     public function test_cliente_novo_gera_pre_orcamento(): void
     {
         foreach ([
-            'Oi', 'sim', 'Pote de doce', '10x12',
+            'Oi', 'sim', 'Pote de doce', '10x12', 'papel', '4', 'não',
         ] as $t) {
             $this->enviar($t)->assertStatus(202);
         }
         $this->enviar('', ['tipo' => 'image', 'midia_ref' => str_repeat('a', 40), 'midia_mime' => 'image/png']);
         $this->enviar('5');
-        $this->assertStringContainsString('mínimo', $this->ultimaResposta());
-        foreach (['sim', 'física', '529.982.247-25', '32600-000', 'sim', '10', 'não', 'Ana Souza', 'ana@teste.com'] as $t) {
+        $this->assertStringContainsString('outra arte', $this->ultimaResposta());
+        $this->enviar('não');
+        $this->assertStringContainsString('outra etiqueta', $this->ultimaResposta());
+        $this->enviar('não');
+        $this->assertStringContainsString('CPF ou o CNPJ', $this->ultimaResposta());
+        foreach (['529.982.247-25', '32600-000', 'sim', '10', 'não'] as $t) {
             $this->enviar($t);
         }
-        $this->assertStringContainsString('10 rolos', $this->ultimaResposta());
+        $this->assertStringContainsString('nome completo', $this->ultimaResposta());
+        foreach (['Ana Souza', 'ana@teste.com'] as $t) {
+            $this->enviar($t);
+        }
+        $this->assertStringContainsString('5 etiquetas', $this->ultimaResposta());
+        $this->assertStringContainsString('Material: papel', $this->ultimaResposta());
+        $this->assertStringContainsString('Ana Souza', $this->ultimaResposta());
         $this->enviar('sim');
 
         $pre = PreOrcamento::query()->sole();
-        $this->assertSame(10, $pre->quantidade_rolos);
+        $this->assertSame(5, $pre->quantidade);
+        $this->assertSame('etiquetas', $pre->quantidade_unidade);
+        $this->assertSame('papel', $pre->material);
+        $this->assertSame(4, $pre->cores);
+        $this->assertFalse($pre->acabamento);
         $this->assertSame('10x12 cm', $pre->tamanho_texto);
         $this->assertSame('31999990000', $pre->whatsapp);
+        $this->assertCount(1, $pre->itens);
+        $this->assertCount(1, $pre->itens[0]['modelos']);
+        $this->assertSame(5, $pre->itens[0]['modelos'][0]['quantidade']);
         Storage::disk('local')->assertExists($pre->arte_path);
         $parceiro = Parceiro::query()->findOrFail($pre->parceiro_id);
         $this->assertSame('52998224725', $parceiro->cnpj_cpf);
+        $this->assertSame('Ana Souza', $parceiro->razao_social);
         $this->assertSame('Betim', $parceiro->municipio);
         $this->assertSame('Ana Souza', $parceiro->contato_nome);
         $this->assertStringContainsString($pre->codigo, $this->ultimaResposta());
@@ -121,13 +139,43 @@ class WhatsAppAtendimentoTest extends TestCase
 
     public function test_cnpj_preenche_endereco(): void
     {
-        foreach (['quero um orçamento', 'Garrafa de vinho 8x10', 'depois', '20000 etiquetas', 'sim', '11.222.333/0001-81', 'sim', 'Bruno', 'b@teste.com', 'sim'] as $t) {
+        foreach (['quero um orçamento', 'Garrafa de vinho 8x10', 'plástico', '2', 'sim, verniz', 'depois', '20000 etiquetas', 'não', 'não', '11.222.333/0001-81', 'sim', 'Bruno', 'b@teste.com', 'sim'] as $t) {
             $this->enviar($t);
         }
         $pre = PreOrcamento::query()->sole();
-        $this->assertSame(20, $pre->quantidade_rolos);
+        $this->assertSame(20000, $pre->quantidade);
+        $this->assertSame('etiquetas', $pre->quantidade_unidade);
+        $this->assertSame('plastico', $pre->material);
+        $this->assertTrue($pre->acabamento);
+        $this->assertSame('verniz', $pre->acabamento_texto);
         $this->assertSame('Doces Ltda', $pre->parceiro->razao_social);
         $this->assertSame('20', $pre->parceiro->numero);
+        $this->assertSame('Bruno', $pre->parceiro->contato_nome);
+    }
+
+    public function test_duas_artes_e_duas_etiquetas_viram_itens_e_modelos(): void
+    {
+        $this->parceiro();
+        foreach ([
+            'oi', '2',
+            'Pote', '10x10', 'papel', '1', 'não', 'depois', '10',
+            'sim', 'depois', '5',
+            'não',
+            'sim',
+            'Caixa', '5x5', 'plástico', '2', 'não', 'depois', '20',
+            'não', 'não', 'sim',
+        ] as $t) {
+            $this->enviar($t);
+        }
+        $pre = PreOrcamento::query()->sole();
+        $this->assertCount(2, $pre->itens);
+        $this->assertCount(2, $pre->itens[0]['modelos']);
+        $this->assertSame(10, $pre->itens[0]['modelos'][0]['quantidade']);
+        $this->assertSame(5, $pre->itens[0]['modelos'][1]['quantidade']);
+        $this->assertSame('Caixa', $pre->itens[1]['uso_etiqueta']);
+        $this->assertSame(20, $pre->itens[1]['modelos'][0]['quantidade']);
+        $this->assertSame(35, $pre->quantidade);
+        $this->assertSame('etiquetas', $pre->quantidade_unidade);
     }
 
     public function test_cliente_existente_sem_nono_digito_e_reconhecido(): void
@@ -135,10 +183,13 @@ class WhatsAppAtendimentoTest extends TestCase
         $this->parceiro(['contato_nome' => 'Carla Lima']);
         $this->enviar('oi', ['telefone' => '553199990000']);
         $this->assertStringContainsString('Carla', $this->ultimaResposta());
-        foreach (['2', 'Caixa de sabonete', '5x5', 'depois', '12', 'sim'] as $t) {
+        foreach (['2', 'Caixa de sabonete', '5x5', 'não sei', 'não sei', 'não', 'depois', '12 rolos', 'não', 'não', 'sim'] as $t) {
             $this->enviar($t, ['telefone' => '553199990000']);
         }
-        $this->assertSame(12, PreOrcamento::query()->sole()->quantidade_rolos);
+        $pre = PreOrcamento::query()->sole();
+        $this->assertSame(12, $pre->quantidade);
+        $this->assertSame('rolos', $pre->quantidade_unidade);
+        $this->assertNull($pre->material);
         $this->assertSame(1, Parceiro::query()->count());
     }
 
@@ -152,11 +203,12 @@ class WhatsAppAtendimentoTest extends TestCase
             'input_snapshot' => ['medida' => '5X3', 'faixas' => [['quantidade' => 15000]]],
             'result_snapshot' => [], 'prazo_entrega_dias' => 10, 'validade_dias' => 7,
         ]);
-        foreach (['oi', '1', '1', 'sim', 'sim'] as $t) {
+        foreach (['oi', '1', '1', 'sim', 'papel', '3', 'não', 'sim'] as $t) {
             $this->enviar($t);
         }
         $pre = PreOrcamento::query()->sole();
-        $this->assertSame(15, $pre->quantidade_rolos);
+        $this->assertSame(15000, $pre->quantidade);
+        $this->assertSame('etiquetas', $pre->quantidade_unidade);
         $this->assertStringContainsString('ORC-2026-00001', $pre->uso_etiqueta);
     }
 
@@ -180,14 +232,15 @@ class WhatsAppAtendimentoTest extends TestCase
         $this->enviar('preciso de umas etiquetas para o meu mel');
         $estado = WhatsAppConversa::query()->sole()->estado;
         $this->assertSame('pote de mel', $estado['uso_etiqueta']);
-        $this->assertSame(20, $estado['quantidade_rolos']);
+        $this->assertSame(20, $estado['quantidade']);
+        $this->assertSame('rolos', $estado['quantidade_unidade']);
         $this->assertStringNotContainsString('R$', $this->ultimaResposta());
     }
 
     public function test_documento_de_outro_parceiro_nao_altera_cadastro(): void
     {
         $outro = $this->parceiro(['whatsapp' => '31911112222', 'telefone' => null, 'cnpj_cpf' => '52998224725']);
-        foreach (['quero orçamento', 'Pote', '10x10', 'depois', '10', '52998224725', '32600000', 'sim', '1', 'não', 'Ana', 'a@b.com', 'sim'] as $t) {
+        foreach (['quero orçamento', 'Pote', '10x10', 'papel', '1', 'não', 'depois', '10', 'não', 'não', '52998224725', '32600000', 'sim', '1', 'não', 'Ana', 'a@b.com', 'sim'] as $t) {
             $this->enviar($t);
         }
         $pre = PreOrcamento::query()->sole();
@@ -197,10 +250,23 @@ class WhatsAppAtendimentoTest extends TestCase
 
     public function test_fornecedor_nao_recebe_resposta(): void
     {
+        config(['erp.whatsapp_atendimento.modo' => 'ativo']);
         $this->parceiro(['papel_cliente' => false, 'papel_fornecedor' => true]);
         $this->enviar('bom dia');
         Http::assertNothingSent();
         $this->assertTrue(WhatsAppConversa::query()->sole()->pausada());
+    }
+
+    public function test_no_modo_teste_colaborador_simula_cliente_novo(): void
+    {
+        $colaborador = $this->parceiro(['papel_cliente' => false, 'papel_colaborador' => true]);
+        foreach (['quero orçamento', 'Pote', '10x10', 'papel', '1', 'não', 'depois', '10', 'não', 'não', '52998224725', '32600000', 'sim', '1', 'não', 'Ana', 'a@b.com', 'sim'] as $t) {
+            $this->enviar($t);
+        }
+        $pre = PreOrcamento::query()->sole();
+        $this->assertNotNull($pre->parceiro_id);
+        $this->assertNotSame($colaborador->id, $pre->parceiro_id);
+        $this->assertSame('11222333000181', $colaborador->fresh()->cnpj_cpf);
     }
 
     public function test_equipe_respondendo_pausa_o_atendimento(): void
@@ -230,7 +296,7 @@ class WhatsAppAtendimentoTest extends TestCase
         $user->empresas()->attach($this->empresa->id);
 
         $this->parceiro();
-        foreach (['oi', '2', 'Pote', '10x10', 'depois', '10', 'sim'] as $t) {
+        foreach (['oi', '2', 'Pote', '10x10', 'papel', '2', 'não', 'depois', '10', 'não', 'não', 'sim'] as $t) {
             $this->enviar($t);
         }
         $pre = PreOrcamento::query()->sole();
@@ -238,6 +304,18 @@ class WhatsAppAtendimentoTest extends TestCase
         Sanctum::actingAs($user);
         $h = ['X-Empresa-Id' => (string) $this->empresa->id];
         $this->getJson('/api/v1/pre-orcamentos', $h)->assertOk()->assertJsonPath('data.0.id', $pre->id);
+        $this->getJson("/api/v1/pre-orcamentos/{$pre->id}", $h)
+            ->assertOk()
+            ->assertJsonPath('data.quantidade', 10)
+            ->assertJsonPath('data.quantidade_unidade', 'etiquetas')
+            ->assertJsonPath('data.quantidade_rotulo', '10 etiquetas')
+            ->assertJsonPath('data.quantidade_etiquetas', 10)
+            ->assertJsonPath('data.material', 'papel')
+            ->assertJsonPath('data.cores', 2)
+            ->assertJsonPath('data.acabamento', false)
+            ->assertJsonPath('data.itens.0.uso_etiqueta', 'Pote')
+            ->assertJsonPath('data.itens.0.modelos.0.quantidade', 10)
+            ->assertJsonPath('data.itens.0.modelos.0.quantidade_unidade', 'etiquetas');
         $this->postJson("/api/v1/pre-orcamentos/{$pre->id}/assumir", [], $h)->assertOk();
         $this->assertTrue(WhatsAppConversa::query()->sole()->pausada());
         $this->getJson('/api/v1/whatsapp-atendimento', $h)->assertOk()
@@ -277,7 +355,7 @@ class WhatsAppAtendimentoTest extends TestCase
         $user->empresas()->attach($this->empresa->id);
 
         $parceiro = $this->parceiro();
-        foreach (['oi', '2', 'Pote', '10x10', 'depois', '10', 'sim'] as $t) {
+        foreach (['oi', '2', 'Pote', '10x10', 'papel', '2', 'não', 'depois', '10', 'não', 'não', 'sim'] as $t) {
             $this->enviar($t);
         }
         $pre = PreOrcamento::query()->sole();
@@ -303,10 +381,18 @@ class WhatsAppAtendimentoTest extends TestCase
     {
         $this->assertSame(100.0, WhatsAppTexto::tamanho('10 x 12')['largura_mm']);
         $this->assertSame(50.0, WhatsAppTexto::tamanho('50x30mm')['largura_mm']);
-        $this->assertSame(15, WhatsAppTexto::quantidade('15 mil')['rolos']);
-        $this->assertSame(12, WhatsAppTexto::quantidade('12.000 etiquetas')['rolos']);
-        $this->assertSame(20, WhatsAppTexto::quantidade('20')['rolos']);
+        $this->assertSame(15000, WhatsAppTexto::quantidade('15 mil')['quantidade']);
+        $this->assertSame('etiquetas', WhatsAppTexto::quantidade('15 mil')['unidade']);
+        $this->assertSame(12000, WhatsAppTexto::quantidade('12.000 etiquetas')['quantidade']);
+        $this->assertSame(20, WhatsAppTexto::quantidade('20')['quantidade']);
+        $this->assertSame('etiquetas', WhatsAppTexto::quantidade('20')['unidade']);
+        $this->assertSame(8, WhatsAppTexto::quantidade('8 rolos')['quantidade']);
+        $this->assertSame('rolos', WhatsAppTexto::quantidade('8 rolos')['unidade']);
         $this->assertNull(WhatsAppTexto::quantidade('10x12', false));
+        $this->assertSame('papel', WhatsAppTexto::material('papel'));
+        $this->assertSame('plastico', WhatsAppTexto::material('plástico'));
+        $this->assertSame(4, WhatsAppTexto::cores('4 cores'));
+        $this->assertTrue(WhatsAppTexto::naoSei('não sei'));
     }
 
     private function parceiro(array $extra = []): Parceiro

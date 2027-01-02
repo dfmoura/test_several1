@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { useConfirmacao } from '../components/Confirmacao'
 import { OtpQr } from '../components/OtpQr'
 import { PageHeader } from '../components/PageHeader'
 import { api, can, type User } from '../lib/api'
@@ -22,6 +23,7 @@ type SessaoViva = {
 }
 
 export function SegurancaPage({ user, onUserPatch }: Props) {
+  const pedirConfirmacao = useConfirmacao()
   const [enabled, setEnabled] = useState(!!user.mfa_enabled)
   const [mfaRequired, setMfaRequired] = useState(false)
   const [recoveryRemaining, setRecoveryRemaining] = useState(0)
@@ -79,7 +81,12 @@ export function SegurancaPage({ user, onUserPatch }: Props) {
   }, [])
 
   async function liberarSessao(id: number, email: string) {
-    if (!window.confirm(`Encerrar a sessão ativa de ${email}?`)) return
+    const ok = await pedirConfirmacao({
+      titulo: 'Encerrar sessão',
+      mensagem: `Encerrar a sessão ativa de ${email}?`,
+      tom: 'danger',
+    })
+    if (!ok) return
     setSessaoBusy(true)
     setError(null)
     try {
@@ -167,7 +174,7 @@ export function SegurancaPage({ user, onUserPatch }: Props) {
     : ''
 
   return (
-    <div className="page">
+    <div className="page desk-page desk-scroll">
       <PageHeader
         title="Segurança"
         description="Dois fatores com Google Authenticator (TOTP) — grátis e compatível com Authy, 1Password e similares."

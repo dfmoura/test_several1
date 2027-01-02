@@ -1,0 +1,33 @@
+{
+  "slug": "etiqueta-congelados",
+  "group": "Etiquetas",
+  "seoTitle": "Etiqueta para Congelados | Reta Etiquetas",
+  "seoDescription": "Etiqueta para congelados em BOPP com adesivo especial para baixas temperaturas. Conformidade ANVISA (FDA/ISEGA) para contato com alimentos.",
+  "eyebrow": "Etiquetas",
+  "title": "Etiqueta para Congelados",
+  "lead": "Para marmitas, comida saudável e alimentos congelados. Resiste ao congelamento sem descolar nem enrugar.",
+  "image": "etiqueta-bopp.png",
+  "sections": [
+    {
+      "heading": "BOPP é a melhor escolha",
+      "body": "Não absorve água e mantém o aspecto da aplicação ao descongelamento. Disponível em fosco, brilhante, transparente e metalizado."
+    },
+    {
+      "heading": "Adesivo e segurança alimentar",
+      "body": "Usamos adesivos especiais para baixa temperatura, aprovados para contato com alimentos conforme exigências da ANVISA (FDA 175.105 ou ISEGA)."
+    },
+    {
+      "heading": "Para o orçamento certo, nos conte",
+      "bullets": [
+        "Quanto tempo o produto fica congelado",
+        "Se é etiquetado resfriado, ambiente ou quente",
+        "Se a embalagem está seca ao receber a etiqueta"
+      ]
+    }
+  ],
+  "related": [
+    "etiqueta-bopp",
+    "etiquetas-adesivas",
+    "rotulos-adesivos"
+  ]
+}

@@ -20,11 +20,14 @@ Com o atendimento desligado, o menu **Pré-orçamentos** não aparece. Ele só e
 
 ## Comportamento
 
-- Cliente novo informa uso, tamanho, arte, quantidade e cadastro. Cliente existente pode repetir um pedido ou pedir uma etiqueta nova.
-- 1 rolo = 1.000 etiquetas; mínimo de 10 rolos.
+- Cliente novo informa uso, tamanho, material (plástico ou papel), cores, acabamento, arte, quantidade e cadastro. Cliente existente pode repetir um pedido ou pedir uma etiqueta nova.
+- A quantidade fica aberta: o cliente informa etiquetas ou rolos, sem mínimo e sem converter para 1.000 por rolo. "Não sei" em material, cores ou acabamento segue a conversa e deixa o item para o comercial.
+- Acabamento pergunta só se tem ou não. O cadastro pede o CPF ou o CNPJ. No CPF, o nome pedido é o nome completo; no CNPJ, o responsável pelo contato. O WhatsApp é o da própria conversa.
+- O pedido segue a estrutura do orçamento: cada etiqueta é um item; cada arte dessa etiqueta é um modelo com a sua quantidade. A conversa pergunta isso como etiqueta, arte e quantidade. O limite é 5 etiquetas e 8 artes por etiqueta; acima disso a equipe assume.
+- Material, cores e acabamento informados pelo cliente não substituem a especificação de fábrica. Faca, papel do catálogo, cores e acabamento continuam no orçamento.
 - O resultado é um pré-orçamento sem preço em **Comercial → Pré-orçamentos**. O comercial monta o orçamento no fluxo atual.
 - A IA cadastrada em Administração ajuda a entender e a redigir. Sem IA, o roteiro fixo continua funcionando.
-- Fornecedores e contatos internos não recebem resposta automática.
+- Fornecedores e contatos internos não recebem resposta automática. No modo `teste`, eles simulam um cliente novo e o cadastro original não é alterado.
 - O atendimento pausa por 12 horas quando o cliente pede uma pessoa, quando a equipe responde pelo celular ou quando o comercial assume a conversa.
 - Documento já usado por outro parceiro não altera esse cadastro; o pré-orçamento chega para conferência.
 - Mensagens são apagadas após 90 dias.
@@ -52,4 +55,4 @@ Com o atendimento desligado, o menu **Pré-orçamentos** não aparece. Ele só e
 
 ## Limites
 
-A conexão por QR Code não é oficial e o número pode ser bloqueado pelo WhatsApp. O gateway envia no máximo 20 mensagens por minuto e o atendimento só responde a quem escreveu.
+A conexão por QR Code não é oficial e o número pode ser bloqueado pelo WhatsApp. O gateway envia no máximo 20 mensagens por minuto e o atendimento só responde a quem escreveu. O ERP pausa a conversa se ela passar de 60 respostas automáticas no mesmo minuto.

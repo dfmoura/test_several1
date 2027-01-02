@@ -34,6 +34,28 @@ final class CertificadoA1Service
         return $this->toPublic($row->fresh(), $empresa);
     }
 
+    /**
+     * Recorte da ficha fiscal: validade e CNPJ, sem gravar reconciliação.
+     *
+     * @return array{status: string, valido_ate: ?string, cnpj_identico: bool|null}|null
+     */
+    public function resumoFicha(?Empresa $empresa = null): ?array
+    {
+        $row = CertificadoA1::query()->first();
+        if (! $row) {
+            return null;
+        }
+
+        $empresa ??= Empresa::query()->first();
+        $pub = $this->toPublic($row, $empresa);
+
+        return [
+            'status' => (string) ($pub['status'] ?? ''),
+            'valido_ate' => isset($pub['valido_ate']) ? (string) $pub['valido_ate'] : null,
+            'cnpj_identico' => $pub['cnpj_identico'] ?? null,
+        ];
+    }
+
     public function aptoOperacional(?Empresa $empresa = null): bool
     {
         $empresa ??= Empresa::query()->first();

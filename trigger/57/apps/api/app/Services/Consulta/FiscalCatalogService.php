@@ -129,9 +129,79 @@ class FiscalCatalogService
     }
 
     /** @return list<array<string, mixed>> */
-    public function searchCClassTrib(?string $query, int $limit = 20): array
+    public function searchCClassTrib(?string $query, int $limit = 20, ?string $cst = null, ?bool $somenteNfe = null): array
     {
-        return $this->filterStatic(FiscalCatalogData::cClassTrib(), $query, $limit);
+        $items = FiscalCatalogData::cClassTrib();
+        $cstDigits = preg_replace('/\D/', '', (string) $cst) ?: '';
+        if (strlen($cstDigits) === 3) {
+            $items = array_values(array_filter(
+                $items,
+                fn (array $row) => ($row['cst'] ?? '') === $cstDigits
+            ));
+        }
+        if ($somenteNfe === true) {
+            $items = array_values(array_filter(
+                $items,
+                fn (array $row) => (bool) ($row['ind_nfe'] ?? false)
+            ));
+        }
+
+        usort($items, function (array $a, array $b) {
+            return [
+                (int) ($b['destaque'] ?? false),
+                (int) ($b['ind_nfe'] ?? false),
+                $a['codigo'] ?? '',
+            ] <=> [
+                (int) ($a['destaque'] ?? false),
+                (int) ($a['ind_nfe'] ?? false),
+                $b['codigo'] ?? '',
+            ];
+        });
+
+        return $this->filterStatic($items, $query, $limit, preservarOrdem: true);
+    }
+
+    /** @return list<array<string, mixed>> */
+    public function searchCstIpi(?string $query, int $limit = 20, ?string $tipo = null, ?string $modo = null): array
+    {
+        $items = FiscalCatalogData::cstIpi();
+        $tipoNorm = $tipo !== null ? mb_strtoupper(trim($tipo)) : null;
+        if ($tipoNorm === 'ENTRADA' || $tipoNorm === 'SAIDA') {
+            $items = array_values(array_filter(
+                $items,
+                fn (array $row) => ($row['tipo'] ?? '') === $tipoNorm
+            ));
+        }
+        $modoNorm = $modo !== null ? mb_strtolower(trim($modo)) : null;
+        if (in_array($modoNorm, ['tributado', 'nao_tributado'], true)) {
+            $items = array_values(array_filter(
+                $items,
+                fn (array $row) => ($row['modo'] ?? '') === $modoNorm
+            ));
+        }
+
+        return $this->filterStatic($items, $query, $limit);
+    }
+
+    /** @return list<array<string, mixed>> */
+    public function searchCEnqIpi(?string $query, int $limit = 20, ?string $cstIpi = null): array
+    {
+        $items = FiscalCatalogData::cEnqIpi();
+        $cst = str_pad(substr(preg_replace('/\D/', '', (string) $cstIpi) ?: '', 0, 2), 2, '0', STR_PAD_LEFT);
+        $faixa = match ($cst) {
+            '02', '52' => '301-399',
+            '04', '54' => '001-099',
+            '05', '55' => '101-199',
+            default => null,
+        };
+        if ($faixa !== null && strlen(preg_replace('/\D/', '', (string) $cstIpi) ?: '') === 2) {
+            $items = array_values(array_filter(
+                $items,
+                fn (array $row) => ($row['faixa'] ?? '') === $faixa
+            ));
+        }
+
+        return $this->filterStatic($items, $query, $limit);
     }
 
     /** @return list<array{codigo: string, descricao: string}> */
@@ -281,7 +351,7 @@ class FiscalCatalogService
      * @param  list<array<string, mixed>>  $items
      * @return list<array<string, mixed>>
      */
-    private function filterStatic(array $items, ?string $query, int $limit): array
+    private function filterStatic(array $items, ?string $query, int $limit, bool $preservarOrdem = false): array
     {
         $q = $this->normalizeQuery($query);
         $limit = max(1, min($limit, 40));
@@ -289,9 +359,12 @@ class FiscalCatalogService
         if ($q !== '') {
             $items = array_values(array_filter(
                 $items,
-                fn (array $row) => $this->matchText(($row['codigo'] ?? '').' '.($row['descricao'] ?? ''), $q)
+                fn (array $row) => $this->matchText(
+                    ($row['codigo'] ?? '').' '.($row['descricao'] ?? '').' '.($row['observacao'] ?? ''),
+                    $q
+                )
             ));
-        } else {
+        } elseif (! $preservarOrdem) {
             usort($items, function (array $a, array $b) {
                 $da = (int) ($a['destaque'] ?? false);
                 $db = (int) ($b['destaque'] ?? false);

@@ -77,8 +77,19 @@ final class WhatsAppTexto
         ];
     }
 
+    public static function naoSei(string $texto): bool
+    {
+        $t = rtrim(self::normalizar($texto), '.! ');
+
+        return (bool) preg_match('/\b(nao sei|nao tenho certeza|nao lembro|a definir|depois eu vejo)\b/', $t)
+            || in_array($t, ['sei la', 'talvez', 'nao sei dizer'], true);
+    }
+
     /**
-     * @return array{rolos: int, unidades: int|null}|null
+     * Quantidade como o cliente disse. Sem mínimo e sem converter para rolo.
+     * Número solto, na pergunta de quantidade, vale como etiquetas.
+     *
+     * @return array{quantidade: int, unidade: 'etiquetas'|'rolos'}|null
      */
     public static function quantidade(string $texto, bool $aceitaNumeroSolto = true): ?array
     {
@@ -86,41 +97,63 @@ final class WhatsAppTexto
         $t = (string) preg_replace('/(\d)\.(\d{3})\b/', '$1$2', $t);
 
         if (preg_match('/(\d+)\s*(?:rolos?|bobinas?)\b/', $t, $m)) {
-            return self::rolos((int) $m[1], null);
+            return self::pedida((int) $m[1], 'rolos');
         }
         if (preg_match('/(\d+(?:[.,]\d+)?)\s*mil\b/', $t, $m)) {
-            return self::unidades((int) round((float) str_replace(',', '.', $m[1]) * 1000));
+            return self::pedida((int) round((float) str_replace(',', '.', $m[1]) * 1000), 'etiquetas');
         }
         if (preg_match('/(\d+)\s*(?:unidades?|un|und|etiquetas?|rotulos?|adesivos?|pecas?)\b/', $t, $m)) {
-            return self::unidades((int) $m[1]);
+            return self::pedida((int) $m[1], 'etiquetas');
         }
         if ($aceitaNumeroSolto && preg_match('/^(?:quero |preciso de |uns |umas |cerca de )?(\d+)$/', $t, $m)) {
-            $n = (int) $m[1];
-
-            return $n >= 1000 ? self::unidades($n) : self::rolos($n, null);
+            return self::pedida((int) $m[1], 'etiquetas');
         }
 
         return null;
     }
 
     /**
-     * @return array{rolos: int, unidades: int|null}|null
+     * @param  'etiquetas'|'rolos'  $unidade
+     * @return array{quantidade: int, unidade: 'etiquetas'|'rolos'}|null
      */
-    public static function unidades(int $unidades): ?array
+    public static function pedida(int $quantidade, string $unidade): ?array
     {
-        if ($unidades <= 0) {
+        $teto = $unidade === 'rolos' ? 100000 : 10000000;
+
+        return $quantidade > 0 && $quantidade <= $teto
+            ? ['quantidade' => $quantidade, 'unidade' => $unidade]
+            : null;
+    }
+
+    /** @return 'plastico'|'papel'|null */
+    public static function material(string $texto): ?string
+    {
+        $t = self::normalizar($texto);
+        $plastico = (bool) preg_match('/\b(plastico|filme|bopp|vinil|pet)\b/', $t);
+        $papel = (bool) preg_match('/\b(papel|kraft|couche)\b/', $t);
+        if ($plastico === $papel) {
             return null;
         }
 
-        return self::rolos((int) ceil($unidades / PreOrcamentoService::ETIQ_POR_ROLO), $unidades);
+        return $plastico ? 'plastico' : 'papel';
     }
 
-    /**
-     * @return array{rolos: int, unidades: int|null}|null
-     */
-    public static function rolos(int $rolos, ?int $unidades): ?array
+    public static function cores(string $texto): ?int
     {
-        return $rolos > 0 && $rolos <= 100000 ? ['rolos' => $rolos, 'unidades' => $unidades] : null;
+        $t = self::normalizar($texto);
+        if (preg_match('/\b(\d{1,2})\s*(?:cores?|cor)\b/', $t, $m) || preg_match('/^(?:sao |com )?(\d{1,2})$/', $t, $m)) {
+            $n = (int) $m[1];
+
+            return $n >= 1 && $n <= 12 ? $n : null;
+        }
+        $nomes = ['uma' => 1, 'duas' => 2, 'tres' => 3, 'quatro' => 4, 'cinco' => 5, 'seis' => 6];
+        foreach ($nomes as $nome => $n) {
+            if (preg_match('/\b'.$nome.'\s+cores?\b/', $t) || $t === $nome) {
+                return $n;
+            }
+        }
+
+        return null;
     }
 
     public static function documento(string $texto): ?string

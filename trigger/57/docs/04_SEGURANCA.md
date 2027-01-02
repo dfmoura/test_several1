@@ -50,7 +50,7 @@
 
 | Papel típico | Pode | Não pode |
 |--------------|------|----------|
-| Admin | Empresa, A1, usuários, parâmetros | — |
+| Admin | Empresa, A1, usuários, parâmetros, backlog (consulta) | — |
 | Compras | Caixa/XML, conferência entrada | Baixar títulos a pagar (SoD) |
 | Estoque | Conferir MOV entrada/saída | Emitir NF / alterar A1 |
 | Comercial | Cliente, venda | Lançar entrada de compra |

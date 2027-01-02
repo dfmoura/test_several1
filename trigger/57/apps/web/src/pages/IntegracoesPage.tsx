@@ -220,7 +220,7 @@ export function IntegracoesPage() {
   const tlsOpen = cbDriver !== 'fake'
 
   return (
-    <div className="page">
+    <div className="page desk-page">
       <PageHeader
         title="Integrações"
         description="Cofre de SuperFrete e API Cobrança (Boleto com Pix). Segredos não voltam na API · fallback .env preservado."

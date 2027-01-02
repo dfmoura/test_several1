@@ -1,0 +1,30 @@
+{
+  "slug": "ribbon-resina",
+  "group": "Ribbons",
+  "seoTitle": "Ribbon Resina | Reta Etiquetas",
+  "seoDescription": "Ribbon de resina de alta resistência a químicos, atrito e temperatura. Imprime em poliéster, BOPP, PVC e plásticos.",
+  "eyebrow": "Ribbons",
+  "title": "Ribbon Resina",
+  "lead": "A escolha quando a informação impressa é crucial e precisa resistir a condições severas.",
+  "image": "ribbon-resina.png",
+  "sections": [
+    {
+      "heading": "Características",
+      "bullets": [
+        "Excelente durabilidade e qualidade de imagem",
+        "Ótima resistência a solventes e abrasão",
+        "Resistência a altas temperaturas",
+        "Imprime em poliéster, polietileno, BOPP, PVC e plásticos"
+      ]
+    },
+    {
+      "heading": "Aplicações",
+      "body": "Indústria automotiva, eletrônicos, hospitais e laboratórios, criogenia e produtos químicos."
+    }
+  ],
+  "related": [
+    "ribbon-misto",
+    "ribbon-cera",
+    "etiqueta-poliester"
+  ]
+}

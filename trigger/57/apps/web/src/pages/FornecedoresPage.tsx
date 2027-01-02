@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { CadastroTabs } from '../components/CadastroTabs'
 import { CepLookupField } from '../components/CepLookupField'
 import { CnaesAtividadesPanel } from '../components/CnaesAtividadesPanel'
+import { MaiusculasButton } from '../components/MaiusculasButton'
 import { QsaSociosPanel } from '../components/QsaSociosPanel'
 import {
   api,
@@ -9,6 +10,7 @@ import {
   type CnpjConsultaDados,
   type SocioQsa,
 } from '../lib/api'
+import { useCadastroTexto } from '../lib/cadastroTexto'
 import { patchEnderecoFromCep } from '../lib/cepConsulta'
 import { normalizeCnaesSecundarios, normalizeQsa } from '../lib/cnpjConsulta'
 
@@ -173,10 +175,12 @@ function fromFornecedor(f: Fornecedor): FormState {
 export function FornecedoresPage() {
   const [lista, setLista] = useState<Fornecedor[]>([])
   const [form, setForm] = useState<FormState>(empty)
+  const texto = useCadastroTexto(form, setForm)
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [tab, setTab] = useState<string>('Identificação')
+  const [vista, setVista] = useState('Cadastrados')
   const [socios, setSocios] = useState<SocioQsa[]>([])
   const [busca, setBusca] = useState('')
   const [situacao, setSituacao] = useState<SituacaoFiltro>('todos')
@@ -273,6 +277,7 @@ export function FornecedoresPage() {
   }, [])
 
   function setField<K extends keyof FormState>(key: K, value: FormState[K]) {
+    texto.alterarCampo(key, value)
     setForm((prev) => ({ ...prev, [key]: value }))
   }
 
@@ -291,8 +296,7 @@ export function FornecedoresPage() {
       setForm((prev) => ({
         ...prev,
         documento: d.documento || prev.documento,
-        nome: d.nome || prev.nome,
-        nome_fantasia: d.nome_fantasia || prev.nome_fantasia,
+        ...texto.nomesDaConsulta(prev, d),
         cnae: d.cnae || prev.cnae,
         cnae_descricao: d.cnae_descricao || prev.cnae_descricao,
         cnaes_secundarios: sec.length > 0 ? sec : prev.cnaes_secundarios,
@@ -308,6 +312,7 @@ export function FornecedoresPage() {
         municipio_ibge: d.municipio_ibge || prev.municipio_ibge,
         uf: d.uf || prev.uf,
       }))
+      texto.registrarConsulta(d)
       if (d.cep) cepMarkRef.current?.(d.cep)
       setSocios(qsa)
       setMsg(
@@ -336,7 +341,7 @@ export function FornecedoresPage() {
           cnaes_secundarios: form.cnaes_secundarios,
         }),
       })
-      setForm(fromFornecedor(res))
+      setForm(texto.salvo(fromFornecedor(res)))
       setMsg('Fornecedor salvo. Preferência: origem via Receber NF (XML).')
       await load()
     } catch (err) {
@@ -352,31 +357,42 @@ export function FornecedoresPage() {
   }
 
   function editar(f: Fornecedor) {
-    setForm(fromFornecedor(f))
+    setForm(texto.abrir(fromFornecedor(f)))
     setSocios([])
     setTab('Identificação')
     setSelecionadoId(f.id)
+    setVista('Novo / corrigir')
     setMsg(null)
     setError(null)
   }
 
   function novo() {
     setForm(empty)
+    texto.novo()
     setSocios([])
     setTab('Identificação')
     setSelecionadoId(null)
+    setVista('Novo / corrigir')
     setMsg(null)
     setError(null)
   }
 
   return (
-    <div className="page">
+    <div className="page desk-page">
       <header className="page-head">
         <h1>Fornecedores</h1>
         <p className="muted">Consulta e correção. Preferência: criar via Receber NF (XML).</p>
       </header>
 
-      <section className="panel">
+      <CadastroTabs
+        tabs={['Cadastrados', 'Novo / corrigir']}
+        active={vista}
+        onChange={setVista}
+        counts={{ Cadastrados: lista.length }}
+      />
+
+      {vista === 'Cadastrados' ? (
+      <section className="panel desk-lista">
         <div className="vendas-lista-head">
           <h2>Cadastrados</h2>
           {lista.length > 0 && (
@@ -518,18 +534,24 @@ export function FornecedoresPage() {
           Novo / corrigir
         </button>
       </section>
+      ) : null}
 
-      <form className="panel cadastro-ficha" onSubmit={salvar}>
-        <CadastroTabs
-          tabs={[...TABS]}
-          active={tab}
-          onChange={setTab}
-          counts={{
-            Atividades: form.cnaes_secundarios.length + (form.cnae ? 1 : 0),
-            Sócios: socios.length,
-          }}
-        />
+      {vista === 'Novo / corrigir' ? (
+      <form className="panel cadastro-ficha desk-ficha" onSubmit={salvar}>
+        <div className="cadastro-tabs-bar">
+          <CadastroTabs
+            tabs={[...TABS]}
+            active={tab}
+            onChange={setTab}
+            counts={{
+              Atividades: form.cnaes_secundarios.length + (form.cnae ? 1 : 0),
+              Sócios: socios.length,
+            }}
+          />
+          <MaiusculasButton acao={texto.maiusculas} disabled={busy} />
+        </div>
 
+        <div className="desk-ficha-scroll">
         {tab === 'Identificação' && (
           <div className="form-grid">
             <div className="row cnpj-row">
@@ -687,12 +709,17 @@ export function FornecedoresPage() {
           />
         )}
 
-        {msg && <p className="ok">{msg}</p>}
-        {error && <p className="err">{error}</p>}
-        <button type="submit" className="btn" disabled={busy}>
-          {busy ? 'Salvando…' : 'Salvar fornecedor'}
-        </button>
+        </div>
+
+        <div className="desk-ficha-actions">
+          {msg && <p className="ok">{msg}</p>}
+          {error && <p className="err">{error}</p>}
+          <button type="submit" className="btn" disabled={busy}>
+            {busy ? 'Salvando…' : 'Salvar fornecedor'}
+          </button>
+        </div>
       </form>
+      ) : null}
     </div>
   )
 }

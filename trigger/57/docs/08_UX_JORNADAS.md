@@ -18,17 +18,18 @@ Uma aplicação operacional **calma e direta**: poucas áreas de menu, empty sta
 | Entradas | Caixa de NF · Upload XML · Conferências |
 | Cadastros | Fornecedores · Clientes · Produtos |
 | Estoque | Saldos · Movimentos |
-| Vendas | Nova venda · Lista |
+| Vendas | Lista · Venda · Simular frete · Nova venda |
 | Faturamento | Faturar · Documentos fiscais · Títulos |
-| Admin | Usuários · Auditoria (leitura) |
+| Sistema | Mensalidade · Segurança · Auditoria (leitura) · Backlog (leitura: demanda, início, fim, tempo e observação) · Licença (dono) |
 
 ## 2. Jornada 1 — Ativar empresa
 
 1. Admin informa CNPJ.
 2. Sistema consulta API free e preenche razão, fantasia, CNAE, endereço.
 3. Admin completa IE, CRT, IM (se houver), e-mail/telefone, série NF-e.
-4. Salvar → checklist “empresa apta”.
-5. CTA claro: **Enviar certificado A1**.
+4. Aba **Setup fiscal**: conferir seed Simples/MEI ou gravar CST/alíquotas com o contador e ativar. No CRT 3, IPI não tributado só ativa com CST e cEnq. No CRT 1, os campos do Simples (cAtivSN e alíquotas efetivas) podem ser gravados em janeiro; a NF só passa a levá-los em 01/03/2027. A prévia somente leitura mostra o que a próxima NF leva. **Imprimir ficha** abre a folha A4 da posição atual. A aba **Histórico** lista, só leitura, os atos do setup.
+5. Salvar → o cabeçalho da Empresa mostra a aptidão em texto humano, com `?` explicando a ficha mínima e o A1. O checklist completo continua no Painel.
+6. CTA claro: **Enviar certificado A1**.
 
 ## 3. Jornada 2 — A1
 
@@ -50,11 +51,13 @@ NFS-e: fluxo paralelo **sem** grade de produtos estoqueáveis (BL-007, congelado
 
 ## 5. Jornada 4 — Cliente + venda
 
-1. Cadastros → Cliente (CNPJ/API ou CPF manual fiscal).
+1. Cadastros → Cliente (CNPJ/API ou CPF manual fiscal). **Salvar cliente** fica no rodapé da ficha, no mesmo padrão de Produtos. Fornecedor usa o mesmo rodapé.
 2. Checklist apto NF-e visível.
-3. Vendas → Nova: selecionar cliente + itens com saldo.
-4. Bloquear qtde > saldo disponível.
-5. Confirmar venda → CTA **Faturar**.
+3. Opcional: Vendas → **Simular frete** com CEP e nº de rolos (estimativa; não gera VEN).
+4. Vendas → Nova: selecionar cliente + itens com saldo. Salvar rascunho abre a aba **Venda**.
+5. Bloquear qtde > saldo disponível.
+6. Na Lista, o clique abre a aba **Venda** em altura cheia: itens, frete, cobrança, confirmar e faturar. **Voltar à lista** devolve a mesa inteira.
+7. Confirmar venda → CTA **Faturar**.
 
 ## 6. Jornada 5 — Faturar
 

@@ -50,6 +50,7 @@ class LimparCicloCommand extends Command
     /** @var list<string> */
     private const TABELAS_PRESERVAR_CHECK = [
         'empresas',
+        'setups_fiscais',
         'certificados_a1',
         'users',
         'roles',
@@ -58,6 +59,7 @@ class LimparCicloCommand extends Command
         'produtos',
         'produto_fornecedor_codigos',
         'auditoria_eventos',
+        'backlog_itens',
     ];
 
     public function handle(): int

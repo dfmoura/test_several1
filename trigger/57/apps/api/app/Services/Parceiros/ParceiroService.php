@@ -16,6 +16,7 @@ final class ParceiroService
 
     public function __construct(
         private readonly ClienteAptidao $aptidao,
+        private readonly EnderecoEntregaService $enderecosEntrega,
     ) {}
 
     /**
@@ -172,26 +173,32 @@ final class ParceiroService
             ];
 
             if (! $par) {
-                return Parceiro::query()->create([
+                $par = Parceiro::query()->create([
                     'codigo' => $this->nextCodigo(),
                     'papel' => 'CLIENTE',
                     'documento' => $doc,
                     ...$payload,
                 ]);
+            } else {
+                $papel = $par->papel;
+                if ($papel === 'FORNECEDOR') {
+                    $papel = 'AMBOS';
+                } elseif ($papel !== 'AMBOS') {
+                    $papel = 'CLIENTE';
+                }
+
+                $par->fill($payload);
+                $par->papel = $papel;
+                $par->save();
+                $par = $par->fresh();
             }
 
-            $papel = $par->papel;
-            if ($papel === 'FORNECEDOR') {
-                $papel = 'AMBOS';
-            } elseif ($papel !== 'AMBOS') {
-                $papel = 'CLIENTE';
+            // Omitir preserva os endereços de entrega já cadastrados (ADR-024).
+            if (array_key_exists('enderecos_entrega', $input)) {
+                $this->enderecosEntrega->sincronizar($par, $input['enderecos_entrega'] ?? []);
             }
 
-            $par->fill($payload);
-            $par->papel = $papel;
-            $par->save();
-
-            return $par->fresh();
+            return $par;
         });
     }
 
@@ -281,6 +288,7 @@ final class ParceiroService
     public function listarClientes()
     {
         return Parceiro::query()
+            ->with('enderecosEntrega')
             ->whereIn('papel', ['CLIENTE', 'AMBOS'])
             ->orderBy('nome')
             ->get();

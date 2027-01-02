@@ -1,0 +1,25 @@
+{
+  "slug": "etiquetas-de-tecido",
+  "group": "Etiquetas",
+  "seoTitle": "Etiquetas de Tecido | Reta Etiquetas",
+  "seoDescription": "Etiquetas de tecido para confecção, com composição, tamanho e instruções de conservação. Produção sob medida em Uberlândia.",
+  "eyebrow": "Etiquetas",
+  "title": "Etiquetas de tecido",
+  "lead": "Etiquetas para confecção com composição, tamanho e conservação. Produzimos sob medida para a identidade da sua marca.",
+  "image": "etiquetas-tecido.png",
+  "sections": [
+    {
+      "heading": "Para confecção",
+      "body": "Indicadas para peças de vestuário e outros produtos têxteis que precisam informar composição, tamanho e cuidados de conservação."
+    },
+    {
+      "heading": "O que informar no orçamento",
+      "bullets": [
+        "Tipo de peça e local de aplicação da etiqueta",
+        "Informações que devem aparecer: composição, tamanho e conservação",
+        "Quantidade e prazo desejado"
+      ]
+    }
+  ],
+  "related": ["etiquetas-adesivas", "rotulos-adesivos", "etiqueta-couche"]
+}

@@ -83,7 +83,9 @@ type Danfe = {
     valor?: string
     bc_icms?: string
     v_icms?: string
+    p_icms?: string
     v_ipi?: string
+    p_ipi?: string
     cst_pis?: string
     cst_cofins?: string
     composicao_texto?: string | null
@@ -211,16 +213,15 @@ function volPeso(
   return vals.length > 0 ? vals.join(' / ') : ' '
 }
 
+function aliq(v?: string | number | null) {
+  const n = Number(String(v ?? '0').replace(',', '.'))
+  if (Number.isNaN(n)) return '0,00'
+  return n.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+}
+
 function tributosDoItem(it: NonNullable<Danfe['itens']>[number]) {
   const cst = it.csosn ? `${it.origem ?? 0}/${it.csosn}` : `${it.origem ?? 0}/${it.cst || '—'}`
-  return [
-    `ICMS ${cst}`,
-    `BC ${money(it.bc_icms)}`,
-    `ICMS ${money(it.v_icms)}`,
-    `IPI ${money(it.v_ipi)}`,
-    it.cst_pis ? `PIS ${it.cst_pis}` : '',
-    it.cst_cofins ? `COFINS ${it.cst_cofins}` : '',
-  ]
+  return [`ICMS ${cst}`, it.cst_pis ? `PIS ${it.cst_pis}` : '', it.cst_cofins ? `COFINS ${it.cst_cofins}` : '']
     .filter(Boolean)
     .join(' · ')
 }
@@ -581,6 +582,7 @@ export function DanfePage() {
             <Cell label="Valor do seguro" value={money(imp.v_seguro)} />
             <Cell label="Desconto" value={money(imp.v_desc)} />
             <Cell label="Outras despesas" value={money(imp.v_outro)} />
+            <Cell label="Valor do IPI" value={money(imp.v_ipi)} />
             <Cell label="V. total da nota" value={money(imp.v_nf ?? total)} bold />
           </div>
 
@@ -658,29 +660,58 @@ export function DanfePage() {
               <col className="c-qtd" />
               <col className="c-vu" />
               <col className="c-vt" />
+              <col className="c-bc" />
+              <col className="c-vicms" />
+              <col className="c-vipi" />
+              <col className="c-alicms" />
+              <col className="c-alipi" />
             </colgroup>
             <thead>
               <tr className="danfe-items-id">
-                <th colSpan={9}>
+                <th colSpan={14}>
                   NF-e Nº {numero} · Série {serie}
                 </th>
               </tr>
               <tr>
-                <th>Cód.</th>
-                <th>Descrição do produto / serviço</th>
-                <th>NCM/SH</th>
-                <th>CST</th>
-                <th>CFOP</th>
-                <th>Un</th>
-                <th>Quant.</th>
-                <th>V. unit.</th>
-                <th>V. total</th>
+                <th rowSpan={2} className="danfe-th-cod">
+                  Cód.
+                </th>
+                <th rowSpan={2} className="danfe-th-desc">
+                  Descrição do produto / serviço
+                </th>
+                <th rowSpan={2}>NCM/SH</th>
+                <th rowSpan={2}>CST</th>
+                <th rowSpan={2}>CFOP</th>
+                <th rowSpan={2}>Un</th>
+                <th rowSpan={2}>Quant.</th>
+                <th rowSpan={2}>V. unit.</th>
+                <th rowSpan={2}>V. total</th>
+                <th rowSpan={2} className="danfe-th-stack">
+                  B.CALC.
+                  <br />
+                  ICMS
+                </th>
+                <th rowSpan={2} className="danfe-th-stack">
+                  Valor
+                  <br />
+                  ICMS
+                </th>
+                <th rowSpan={2} className="danfe-th-stack">
+                  Valor
+                  <br />
+                  IPI
+                </th>
+                <th colSpan={2}>Alíquotas</th>
+              </tr>
+              <tr>
+                <th>ICMS</th>
+                <th>IPI</th>
               </tr>
             </thead>
             {(danfe.itens || []).map((it, i) => (
               <tbody key={`${it.numero ?? i}`} className="danfe-item-block">
                 <tr>
-                  <td>{it.codigo || ' '}</td>
+                  <td className="danfe-td-cod">{it.codigo || ' '}</td>
                   <td className="desc">{it.descricao}</td>
                   <td>{it.ncm}</td>
                   <td className="num">
@@ -691,9 +722,14 @@ export function DanfePage() {
                   <td className="num">{qty(it.quantidade, 4)}</td>
                   <td className="num">{qty(it.valor_unitario, 4)}</td>
                   <td className="num">{money(it.valor)}</td>
+                  <td className="num">{money(it.bc_icms)}</td>
+                  <td className="num">{money(it.v_icms)}</td>
+                  <td className="num">{money(it.v_ipi)}</td>
+                  <td className="num">{aliq(it.p_icms)}</td>
+                  <td className="num">{aliq(it.p_ipi)}</td>
                 </tr>
                 <tr className="danfe-item-extra">
-                  <td colSpan={9}>
+                  <td colSpan={14}>
                     <span className="danfe-trib">Tributos: {tributosDoItem(it)}</span>
                     {it.inf_ad_prod ? (
                       <span className="danfe-trib"> · {it.inf_ad_prod}</span>

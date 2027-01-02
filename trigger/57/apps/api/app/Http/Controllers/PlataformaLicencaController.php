@@ -182,6 +182,19 @@ class PlataformaLicencaController extends Controller
         ]);
     }
 
+    public function recomporFatura(Request $request, int $id): JsonResponse
+    {
+        $fatura = LicencaFatura::query()->with('itens')->findOrFail($id);
+        $fatura = $this->cobranca->recomporFaturaAberta($fatura, $request->user());
+
+        return response()->json([
+            'fatura' => $this->acesso->faturaDto($fatura),
+            'licenca' => $this->acesso->snapshot($request->user()),
+            'previa' => $this->cobranca->previaProximaFatura(incluirVerbasPendentes: true),
+            'cobranca_driver' => $this->cobranca->driverEfetivo(),
+        ]);
+    }
+
     public function interStatus(): JsonResponse
     {
         return response()->json(['inter' => $this->inter->status()]);

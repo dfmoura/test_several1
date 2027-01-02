@@ -63,7 +63,7 @@ class WhatsAppRoteiro
                 $this->e['arte'] = $arte;
                 unset($this->e['arte_link'], $this->e['arte_pendente']);
             }
-            if (in_array($this->passo, ['inicio', 'intencao', 'uso', 'tamanho', 'arte', 'quantidade'], true)) {
+            if (in_array($this->passo, ['inicio', 'intencao', 'uso', 'tamanho', 'material', 'cores', 'acabamento', 'acabamento_detalhe', 'arte', 'quantidade', 'mais_arte', 'mais_item'], true)) {
                 $this->adiantar($texto);
             }
             $anterior = $this->passo;
@@ -140,7 +140,7 @@ class WhatsAppRoteiro
                 }
                 $qtd = $this->lerQuantidade($texto, false);
                 if ($qtd !== null) {
-                    return $this->aplicarQuantidade($qtd);
+                    return $this->aplicarQuantidade($qtd, $texto);
                 }
                 if ($this->sim($texto)) {
                     $unidades = (int) ($item['quantidade'] ?? 0);
@@ -148,7 +148,7 @@ class WhatsAppRoteiro
                         return $this->proximo();
                     }
 
-                    return $this->aplicarQuantidade(WhatsAppTexto::unidades($unidades), false);
+                    return $this->aplicarQuantidade(WhatsAppTexto::pedida($unidades, 'etiquetas'), (string) $unidades);
                 }
                 if ($this->nao($texto) && mb_strlen($texto) < 12) {
                     $this->passo = 'mudanca_repeticao';
@@ -165,11 +165,11 @@ class WhatsAppRoteiro
                     $this->e['uso_etiqueta'] = 'Repetição de '.$item['codigo'].' com arte nova';
                     $unidades = (int) ($item['quantidade'] ?? 0);
 
-                    return 'Recebi a arte nova. '.($unidades > 0 ? $this->aplicarQuantidade(WhatsAppTexto::unidades($unidades), false) : $this->proximo());
+                    return 'Recebi a arte nova. '.($unidades > 0 ? $this->aplicarQuantidade(WhatsAppTexto::pedida($unidades, 'etiquetas'), (string) $unidades) : $this->proximo());
                 }
                 $qtd = $this->lerQuantidade($texto, true);
                 if ($qtd !== null) {
-                    return $this->aplicarQuantidade($qtd);
+                    return $this->aplicarQuantidade($qtd, $texto);
                 }
                 if (mb_strlen($texto) < 3) {
                     return $this->falha('Me conta o que mudou nesse pedido.');
@@ -207,6 +207,79 @@ class WhatsAppRoteiro
 
                 return $this->proximo();
 
+            case 'material':
+                if (WhatsAppTexto::naoSei($texto)) {
+                    $this->e['material_ok'] = true;
+
+                    return 'Sem problema, a equipe confirma o material. '.$this->proximo();
+                }
+                $material = WhatsAppTexto::material($texto) ?? $this->iaOpcao('material', ['plastico', 'papel']);
+                if ($material === null) {
+                    return $this->falha('O material é plástico ou papel? Se não souber, responda "não sei".');
+                }
+                $this->e['material'] = $material;
+                $this->e['material_ok'] = true;
+
+                return $this->proximo();
+
+            case 'cores':
+                if (WhatsAppTexto::naoSei($texto)) {
+                    $this->e['cores_ok'] = true;
+
+                    return 'Sem problema, a equipe confirma as cores. '.$this->proximo();
+                }
+                $cores = WhatsAppTexto::cores($texto);
+                if ($cores === null && is_numeric($this->ia['cores'] ?? null)) {
+                    $n = (int) $this->ia['cores'];
+                    $cores = $n >= 1 && $n <= 12 ? $n : null;
+                }
+                if ($cores === null) {
+                    return $this->falha('Quantas cores tem a etiqueta? Se não souber, responda "não sei".');
+                }
+                $this->e['cores'] = $cores;
+                $this->e['cores_ok'] = true;
+
+                return $this->proximo();
+
+            case 'acabamento':
+                if (WhatsAppTexto::naoSei($texto)) {
+                    $this->e['acabamento_ok'] = true;
+
+                    return 'Sem problema, a equipe confirma o acabamento. '.$this->proximo();
+                }
+                if ($this->nao($texto) || ($this->ia['acabamento'] ?? null) === 'nao') {
+                    $this->e['acabamento'] = false;
+                    $this->e['acabamento_ok'] = true;
+
+                    return $this->proximo();
+                }
+                if ($this->sim($texto) || ($this->ia['acabamento'] ?? null) === 'sim') {
+                    $this->e['acabamento'] = true;
+                    $detalhe = trim((string) preg_replace('/^(sim|s|tem|com)[,!. ]*/iu', '', $texto));
+                    if (mb_strlen($detalhe) >= 3 && ! WhatsAppTexto::sim($detalhe)) {
+                        $this->e['acabamento_texto'] = mb_substr($detalhe, 0, 180);
+                    }
+                    $this->e['acabamento_ok'] = true;
+
+                    return $this->proximo();
+                }
+
+                return $this->falha('A etiqueta tem acabamento? Responda sim ou não.');
+
+            case 'acabamento_detalhe':
+                if (WhatsAppTexto::naoSei($texto) || $this->nao($texto)) {
+                    $this->e['acabamento_ok'] = true;
+
+                    return 'Sem problema, a equipe confirma o acabamento. '.$this->proximo();
+                }
+                if (mb_strlen($texto) < 3) {
+                    return $this->falha('Qual acabamento você quer? Se ainda não souber, responda "não sei".');
+                }
+                $this->e['acabamento_texto'] = mb_substr($texto, 0, 180);
+                $this->e['acabamento_ok'] = true;
+
+                return $this->proximo();
+
             case 'arte':
                 if ($temArte) {
                     return 'Recebi a arte. '.$this->proximo();
@@ -228,26 +301,74 @@ class WhatsAppRoteiro
             case 'quantidade':
                 $qtd = $this->lerQuantidade($texto, true);
                 if ($qtd === null) {
-                    return $this->falha('Quantos rolos você precisa? Cada rolo tem 1.000 etiquetas.');
+                    return $this->falha('Quantas etiquetas desta arte você precisa? Pode responder em etiquetas ou em rolos.');
                 }
 
-                return $this->aplicarQuantidade($qtd);
+                return $this->aplicarQuantidade($qtd, $texto);
 
-            case 'confirma_quantidade':
+            case 'mais_arte':
+                if ($temArte) {
+                    $limite = $this->limiteDeArtes();
+                    if ($limite !== null) {
+                        return $limite;
+                    }
+
+                    return 'Recebi a outra arte. '.$this->proximo();
+                }
                 if ($this->sim($texto)) {
-                    $this->e['quantidade_rolos'] = (int) $this->e['quantidade_sugerida'];
-                    unset($this->e['quantidade_sugerida']);
+                    $limite = $this->limiteDeArtes();
+                    if ($limite !== null) {
+                        return $limite;
+                    }
+                    unset($this->e['mais_arte_ok']);
 
                     return $this->proximo();
                 }
-                $qtd = $this->lerQuantidade($texto, true);
+                if ($this->nao($texto)) {
+                    $this->e['mais_arte_ok'] = true;
+
+                    return $this->proximo();
+                }
+
+                return $this->falha('Essa etiqueta tem outra arte? Responda sim ou não.');
+
+            case 'mais_item':
+                if ($this->sim($texto)) {
+                    $limite = $this->abrirNovoItem();
+                    if ($limite !== null) {
+                        return $limite;
+                    }
+
+                    return 'Combinado. '.$this->proximo();
+                }
+                if ($this->nao($texto)) {
+                    $this->fecharItemAtual();
+                    $this->e['pedido_fechado'] = true;
+
+                    return $this->proximo();
+                }
+                $tam = WhatsAppTexto::tamanho($texto);
+                if ($tam !== null) {
+                    $limite = $this->abrirNovoItem();
+                    if ($limite !== null) {
+                        return $limite;
+                    }
+                    $this->e = array_merge($this->e, $tam);
+
+                    return $this->proximo();
+                }
+
+                return $this->falha('Tem outra etiqueta, com outro tamanho ou outro uso? Responda sim ou não.');
+
+            case 'confirma_quantidade':
                 unset($this->e['quantidade_sugerida']);
+                $qtd = $this->lerQuantidade($texto, true);
                 if ($qtd !== null) {
-                    return $this->aplicarQuantidade($qtd);
+                    return $this->aplicarQuantidade($qtd, $texto);
                 }
                 $this->passo = 'quantidade';
 
-                return 'Tudo bem. Quantos rolos você prefere? O mínimo é '.PreOrcamentoService::MIN_ROLOS.'.';
+                return 'Quantas etiquetas você precisa? Pode responder em etiquetas ou em rolos.';
 
             case 'tipo_pessoa':
                 $doc = WhatsAppTexto::documento($texto);
@@ -265,13 +386,17 @@ class WhatsAppRoteiro
 
             case 'documento':
                 $doc = WhatsAppTexto::documento($texto);
-                if ($doc === null) {
-                    $rotulo = ($this->e['tipo_pessoa'] ?? '') === 'PF' ? 'CPF' : 'CNPJ';
+                if ($doc !== null) {
+                    return $this->aplicarDocumento($doc);
+                }
+                $tipo = WhatsAppTexto::tipoPessoa($texto) ?? $this->iaOpcao('tipo_pessoa', ['PF', 'PJ']);
+                if ($tipo !== null) {
+                    $this->e['tipo_pessoa'] = $tipo;
 
-                    return $this->falha("Esse {$rotulo} não parece válido. Pode conferir e enviar de novo?");
+                    return $tipo === 'PF' ? 'Qual é o CPF?' : 'Qual é o CNPJ?';
                 }
 
-                return $this->aplicarDocumento($doc);
+                return $this->falha('Esse CPF ou CNPJ não parece válido. Pode enviar de novo?');
 
             case 'confirma_cnpj':
                 if (! $this->sim($texto) && ! $this->nao($texto)) {
@@ -352,9 +477,12 @@ class WhatsAppRoteiro
             case 'contato':
                 $nome = is_string($this->ia['nome'] ?? null) ? $this->ia['nome'] : $texto;
                 if (mb_strlen($nome) < 2 || preg_match('/^\d+$/', $nome)) {
-                    return $this->falha('Qual é o nome do responsável pelo contato?');
+                    return $this->falha($this->perguntaNome());
                 }
                 $this->e['contato_nome'] = mb_substr($nome, 0, 180);
+                if ($this->pessoaFisica() && empty($this->e['razao_social'])) {
+                    $this->e['razao_social'] = $this->e['contato_nome'];
+                }
 
                 return $this->proximo();
 
@@ -374,12 +502,7 @@ class WhatsAppRoteiro
                     return null;
                 }
                 if ($this->nao($texto)) {
-                    foreach (['uso_etiqueta', 'tamanho_texto', 'largura_mm', 'altura_mm', 'quantidade_rolos', 'repeticao'] as $campo) {
-                        unset($this->e[$campo]);
-                    }
-                    if (($this->e['arte_pendente'] ?? null) === 'mesma do pedido anterior') {
-                        unset($this->e['arte_pendente']);
-                    }
+                    $this->limparPedido();
 
                     return 'Vamos refazer os dados da etiqueta. '.$this->proximo();
                 }
@@ -493,10 +616,24 @@ class WhatsAppRoteiro
                 $this->e = array_merge($this->e, $tam);
             }
         }
-        if ($this->passo !== 'quantidade' && empty($this->e['quantidade_rolos'])) {
+        if ($this->passo !== 'quantidade' && empty($this->e['quantidade'])) {
             $qtd = $this->lerQuantidade($texto, false);
-            if ($qtd !== null && $qtd['rolos'] >= PreOrcamentoService::MIN_ROLOS) {
-                $this->e['quantidade_rolos'] = $qtd['rolos'];
+            if ($qtd !== null) {
+                $this->guardarQuantidade($qtd, $texto);
+            }
+        }
+        if ($this->passo !== 'material' && empty($this->e['material_ok'])) {
+            $material = WhatsAppTexto::material($texto);
+            if ($material !== null && preg_match('/\b(material|plastico|papel)\b/', WhatsAppTexto::normalizar($texto))) {
+                $this->e['material'] = $material;
+                $this->e['material_ok'] = true;
+            }
+        }
+        if ($this->passo !== 'cores' && empty($this->e['cores_ok']) && preg_match('/\bcores?\b/', WhatsAppTexto::normalizar($texto))) {
+            $cores = WhatsAppTexto::cores($texto);
+            if ($cores !== null) {
+                $this->e['cores'] = $cores;
+                $this->e['cores_ok'] = true;
             }
         }
         if ($this->passo !== 'uso' && empty($this->e['uso_etiqueta']) && is_string($this->ia['uso'] ?? null) && mb_strlen($this->ia['uso']) >= 3) {
@@ -514,34 +651,74 @@ class WhatsAppRoteiro
     {
         unset($this->e['falhas']);
 
-        if (empty($this->e['uso_etiqueta'])) {
-            $this->passo = 'uso';
+        if (empty($this->e['pedido_fechado'])) {
+            if (empty($this->e['uso_etiqueta'])) {
+                $this->passo = 'uso';
 
-            return 'Para que você vai usar a etiqueta? Por exemplo, em qual produto ela vai.';
-        }
-        if (empty($this->e['tamanho_texto'])) {
-            $this->passo = 'tamanho';
+                return 'Para que você vai usar a etiqueta? Por exemplo, em qual produto ela vai.';
+            }
+            if (empty($this->e['tamanho_texto'])) {
+                $this->passo = 'tamanho';
 
-            return 'Qual é o tamanho da etiqueta? Pode mandar assim: 10x12 cm.';
-        }
-        if (empty($this->e['arte']) && empty($this->e['arte_link']) && empty($this->e['arte_pendente'])) {
-            $this->passo = 'arte';
+                return 'Qual é o tamanho da etiqueta? Pode mandar assim: 10x12 cm.';
+            }
+            if (empty($this->e['material_ok'])) {
+                $this->passo = 'material';
 
-            return 'Tem a arte da etiqueta? Pode enviar a foto ou o PDF aqui. Se ainda não tiver, responda "depois".';
-        }
-        if (empty($this->e['quantidade_rolos'])) {
-            $this->passo = 'quantidade';
+                return 'O material é plástico ou papel? Se não souber, responda "não sei".';
+            }
+            if (empty($this->e['cores_ok'])) {
+                $this->passo = 'cores';
 
-            return 'Quantos rolos você precisa? Cada rolo tem 1.000 etiquetas e o mínimo é '.PreOrcamentoService::MIN_ROLOS.' rolos.';
+                return 'Quantas cores tem a etiqueta? Se não souber, responda "não sei".';
+            }
+            if (empty($this->e['acabamento_ok'])) {
+                $this->passo = 'acabamento';
+
+                return 'A etiqueta tem acabamento? Responda sim ou não.';
+            }
+            if (empty($this->e['mais_arte_ok'])) {
+                $temArteAtual = ! empty($this->e['arte']) || ! empty($this->e['arte_link']) || ! empty($this->e['arte_pendente']);
+                if (! $temArteAtual) {
+                    $this->passo = 'arte';
+                    $outra = ! empty($this->e['modelos']);
+
+                    return $outra
+                        ? 'Pode enviar a próxima arte desta etiqueta. Se ainda não tiver, responda "depois".'
+                        : 'Tem a arte da etiqueta? Pode enviar a foto ou o PDF aqui. Se ainda não tiver, responda "depois".';
+                }
+                if (empty($this->e['quantidade'])) {
+                    $this->passo = 'quantidade';
+
+                    return 'Quantas etiquetas desta arte você precisa? Pode responder em etiquetas ou em rolos.';
+                }
+                $fechou = $this->fecharModeloAtual();
+                if ($fechou !== null) {
+                    return $fechou;
+                }
+                if (! empty($this->e['repeticao'])) {
+                    $this->e['mais_arte_ok'] = true;
+                    $this->fecharItemAtual();
+                    $this->e['pedido_fechado'] = true;
+                } else {
+                    $this->passo = 'mais_arte';
+
+                    return 'Essa etiqueta tem outra arte? Responda sim ou não.';
+                }
+            } else {
+                $this->passo = 'mais_item';
+
+                return 'Tem outra etiqueta, com outro tamanho ou outro uso? Responda sim ou não.';
+            }
         }
 
         $p = $this->e['parceiro'] ?? [];
         $falta = fn (string $campo): bool => empty($this->e[$campo]) && empty($p[$campo]);
 
         if ($falta('cnpj_cpf')) {
-            $this->passo = 'tipo_pessoa';
+            $this->passo = 'documento';
 
-            return 'Agora vou precisar de alguns dados para o cadastro. É pessoa física (CPF) ou empresa (CNPJ)?';
+            return 'Para o cadastro, envie o CPF ou o CNPJ.';
         }
         if (($this->e['tipo_pessoa'] ?? null) === 'PJ' && empty($this->e['razao_social']) && $p === []) {
             $this->passo = 'razao_social';
@@ -571,7 +748,7 @@ class WhatsAppRoteiro
         if ($falta('contato_nome') && ($p === [] || ! empty($this->e['cnpj_cpf']))) {
             $this->passo = 'contato';
 
-            return 'Qual é o nome do responsável pelo contato?';
+            return $this->perguntaNome();
         }
         if ($falta('email')) {
             $this->passo = 'email';
@@ -585,30 +762,31 @@ class WhatsAppRoteiro
     }
 
     /**
-     * @param  array{rolos: int, unidades: int|null}|null  $qtd
+     * @param  array{quantidade: int, unidade: 'etiquetas'|'rolos'}|null  $qtd
      */
-    private function aplicarQuantidade(?array $qtd, bool $confirmarConversao = true): string
+    private function aplicarQuantidade(?array $qtd, string $texto): string
     {
         if ($qtd === null) {
             return $this->proximo();
         }
-        $min = PreOrcamentoService::MIN_ROLOS;
-        if ($qtd['rolos'] < $min) {
-            $this->e['quantidade_sugerida'] = $min;
-            $this->passo = 'confirma_quantidade';
-
-            return "O pedido mínimo é de {$min} rolos (10.000 etiquetas). Posso considerar {$min} rolos?";
-        }
-        if ($confirmarConversao && $qtd['unidades'] !== null) {
-            $this->e['quantidade_sugerida'] = $qtd['rolos'];
-            $this->passo = 'confirma_quantidade';
-            $un = number_format($qtd['unidades'], 0, ',', '.');
-
-            return "{$un} etiquetas dão {$qtd['rolos']} rolos de 1.000. Posso considerar {$qtd['rolos']} rolos?";
-        }
-        $this->e['quantidade_rolos'] = $qtd['rolos'];
+        $this->guardarQuantidade($qtd, $texto);
 
         return $this->proximo();
+    }
+
+    /**
+     * @param  array{quantidade: int, unidade: 'etiquetas'|'rolos'}  $qtd
+     */
+    private function guardarQuantidade(array $qtd, string $texto): void
+    {
+        $this->e['quantidade'] = $qtd['quantidade'];
+        $this->e['quantidade_unidade'] = $qtd['unidade'];
+        $this->e['quantidade_texto'] = mb_substr(trim($texto), 0, 80);
+        if ($qtd['unidade'] === 'rolos') {
+            $this->e['quantidade_rolos'] = $qtd['quantidade'];
+        } else {
+            unset($this->e['quantidade_rolos']);
+        }
     }
 
     private function aplicarDocumento(string $doc): string
@@ -723,16 +901,24 @@ class WhatsAppRoteiro
     private function resumo(): string
     {
         $p = $this->e['parceiro'] ?? [];
-        $rolos = (int) $this->e['quantidade_rolos'];
-        $arte = ! empty($this->e['arte']) ? 'recebida' : ($this->e['arte_link'] ?? $this->e['arte_pendente'] ?? 'pendente');
-        $linhas = [
-            'Confira o seu pedido:',
-            'Uso: '.$this->e['uso_etiqueta'],
-            'Tamanho: '.$this->e['tamanho_texto'],
-            'Quantidade: '.$rolos.' rolos ('.number_format($rolos * PreOrcamentoService::ETIQ_POR_ROLO, 0, ',', '.').' etiquetas)',
-            'Arte: '.$arte,
-            'Cadastro: '.($p['nome'] ?? $this->e['razao_social'] ?? $this->e['contato_nome'] ?? ''),
-        ];
+        $linhas = ['Confira o seu pedido:'];
+        foreach (array_values(is_array($this->e['itens'] ?? null) ? $this->e['itens'] : []) as $i => $item) {
+            $material = match ($item['material'] ?? null) {
+                'plastico' => 'plástico',
+                'papel' => 'papel',
+                default => 'a confirmar',
+            };
+            $acabamento = ! array_key_exists('acabamento', $item) || $item['acabamento'] === null
+                ? 'a confirmar'
+                : ($item['acabamento'] ? ('sim'.(! empty($item['acabamento_texto']) ? ' — '.$item['acabamento_texto'] : '')) : 'não');
+            $linhas[] = 'Etiqueta '.($i + 1).': '.($item['uso_etiqueta'] ?? '').' · '.($item['tamanho_texto'] ?? '');
+            $linhas[] = 'Material: '.$material.' · Cores: '.($item['cores'] ?? 'a confirmar').' · Acabamento: '.$acabamento;
+            foreach (array_values($item['modelos'] ?? []) as $j => $modelo) {
+                $arte = ! empty($modelo['arte_origem']) ? 'recebida' : ($modelo['arte_link'] ?? $modelo['arte_pendente'] ?? 'pendente');
+                $linhas[] = ($modelo['nome'] ?? 'Arte '.($j + 1)).': '.$this->rotuloDe((int) ($modelo['quantidade'] ?? 0), (string) ($modelo['quantidade_unidade'] ?? 'etiquetas')).' · arte '.$arte;
+            }
+        }
+        $linhas[] = 'Cadastro: '.($p['nome'] ?? $this->e['razao_social'] ?? $this->e['contato_nome'] ?? '');
         if (! empty($this->e['cnpj_cpf'])) {
             $linhas[] = (strlen($this->e['cnpj_cpf']) === 11 ? 'CPF: ' : 'CNPJ: ').$this->e['cnpj_cpf'];
         }
@@ -753,8 +939,136 @@ class WhatsAppRoteiro
         return implode("\n", $linhas);
     }
 
+    private function rotuloQuantidade(): string
+    {
+        return $this->rotuloDe(
+            (int) ($this->e['quantidade'] ?? 0),
+            (string) ($this->e['quantidade_unidade'] ?? 'etiquetas'),
+        );
+    }
+
+    private function rotuloDe(int $n, string $unidade): string
+    {
+        $fmt = number_format($n, 0, ',', '.');
+
+        return $unidade === 'rolos'
+            ? $fmt.' '.($n === 1 ? 'rolo' : 'rolos')
+            : $fmt.' etiquetas';
+    }
+
+    private function perguntaNome(): string
+    {
+        return $this->pessoaFisica()
+            ? 'Qual é o seu nome completo?'
+            : 'Qual é o nome do responsável pelo contato?';
+    }
+
+    private function pessoaFisica(): bool
+    {
+        if (($this->e['tipo_pessoa'] ?? null) === 'PF') {
+            return true;
+        }
+        if (($this->e['tipo_pessoa'] ?? null) === 'PJ') {
+            return false;
+        }
+
+        return strlen((string) ($this->e['cnpj_cpf'] ?? '')) === 11;
+    }
+
+    private function fecharModeloAtual(): ?string
+    {
+        $temArte = ! empty($this->e['arte']) || ! empty($this->e['arte_link']) || ! empty($this->e['arte_pendente']);
+        if (! $temArte || empty($this->e['quantidade'])) {
+            return null;
+        }
+        $modelos = is_array($this->e['modelos'] ?? null) ? $this->e['modelos'] : [];
+        $limite = $this->limiteDeArtes();
+        if ($limite !== null) {
+            return $limite;
+        }
+        $arte = is_array($this->e['arte'] ?? null) ? $this->e['arte'] : null;
+        $modelos[] = [
+            'nome' => 'Arte '.(count($modelos) + 1),
+            'quantidade' => (int) $this->e['quantidade'],
+            'quantidade_unidade' => $this->e['quantidade_unidade'] ?? 'etiquetas',
+            'quantidade_texto' => $this->e['quantidade_texto'] ?? null,
+            'arte_origem' => $arte['path'] ?? null,
+            'arte_mime' => $arte['mime'] ?? null,
+            'arte_nome' => $arte['nome'] ?? null,
+            'arte_link' => $this->e['arte_link'] ?? null,
+            'arte_pendente' => $this->e['arte_pendente'] ?? null,
+        ];
+        $this->e['modelos'] = $modelos;
+        foreach (['arte', 'arte_link', 'arte_pendente', 'quantidade', 'quantidade_unidade', 'quantidade_texto', 'quantidade_rolos'] as $campo) {
+            unset($this->e[$campo]);
+        }
+
+        return null;
+    }
+
+    private function limiteDeArtes(): ?string
+    {
+        $modelos = is_array($this->e['modelos'] ?? null) ? $this->e['modelos'] : [];
+        if (count($modelos) >= 8) {
+            return $this->chamarEquipe('Esse pedido tem muitas artes. ');
+        }
+
+        return null;
+    }
+
+    private function fecharItemAtual(): void
+    {
+        $this->fecharModeloAtual();
+        $modelos = is_array($this->e['modelos'] ?? null) ? $this->e['modelos'] : [];
+        if ($modelos === [] && empty($this->e['uso_etiqueta'])) {
+            return;
+        }
+        $itens = is_array($this->e['itens'] ?? null) ? $this->e['itens'] : [];
+        $itens[] = [
+            'uso_etiqueta' => $this->e['uso_etiqueta'] ?? null,
+            'tamanho_texto' => $this->e['tamanho_texto'] ?? null,
+            'largura_mm' => $this->e['largura_mm'] ?? null,
+            'altura_mm' => $this->e['altura_mm'] ?? null,
+            'material' => $this->e['material'] ?? null,
+            'cores' => $this->e['cores'] ?? null,
+            'acabamento' => array_key_exists('acabamento', $this->e) ? $this->e['acabamento'] : null,
+            'acabamento_texto' => $this->e['acabamento_texto'] ?? null,
+            'modelos' => $modelos,
+        ];
+        $this->e['itens'] = $itens;
+        $this->limparItemAtual();
+    }
+
+    private function abrirNovoItem(): ?string
+    {
+        $this->fecharItemAtual();
+        if (count($this->e['itens'] ?? []) >= 5) {
+            return $this->chamarEquipe('Esse pedido tem muitas etiquetas. ');
+        }
+
+        return null;
+    }
+
+    private function limparItemAtual(): void
+    {
+        foreach ([
+            'uso_etiqueta', 'tamanho_texto', 'largura_mm', 'altura_mm', 'quantidade', 'quantidade_unidade',
+            'quantidade_texto', 'quantidade_rolos', 'material', 'material_ok', 'cores', 'cores_ok',
+            'acabamento', 'acabamento_texto', 'acabamento_ok', 'arte', 'arte_link', 'arte_pendente',
+            'modelos', 'mais_arte_ok',
+        ] as $campo) {
+            unset($this->e[$campo]);
+        }
+    }
+
+    private function limparPedido(): void
+    {
+        $this->limparItemAtual();
+        unset($this->e['itens'], $this->e['pedido_fechado'], $this->e['repeticao']);
+    }
+
     /**
-     * @return array{rolos: int, unidades: int|null}|null
+     * @return array{quantidade: int, unidade: 'etiquetas'|'rolos'}|null
      */
     private function lerQuantidade(string $texto, bool $solto): ?array
     {
@@ -762,11 +1076,11 @@ class WhatsAppRoteiro
         if ($qtd !== null) {
             return $qtd;
         }
-        if (is_numeric($this->ia['rolos'] ?? null)) {
-            return WhatsAppTexto::rolos((int) $this->ia['rolos'], null);
-        }
         if (is_numeric($this->ia['unidades'] ?? null)) {
-            return WhatsAppTexto::unidades((int) $this->ia['unidades']);
+            return WhatsAppTexto::pedida((int) $this->ia['unidades'], 'etiquetas');
+        }
+        if (is_numeric($this->ia['rolos'] ?? null)) {
+            return WhatsAppTexto::pedida((int) $this->ia['rolos'], 'rolos');
         }
 
         return null;

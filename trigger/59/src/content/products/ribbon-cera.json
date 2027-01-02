@@ -1,0 +1,39 @@
+{
+  "slug": "ribbon-cera",
+  "group": "Ribbons",
+  "seoTitle": "Ribbon Cera | Reta Etiquetas",
+  "seoDescription": "Ribbon de cera para impressão de código de barras em papel. Uso geral, baixo custo e alta velocidade.",
+  "eyebrow": "Ribbons",
+  "title": "Ribbon Cera",
+  "lead": "O ribbon de uso geral, com o melhor custo-benefício. Imprime a temperaturas baixas e preserva a cabeça de impressão.",
+  "image": "ribbon-cera.png",
+  "sections": [
+    {
+      "heading": "Quando usar",
+      "body": "Etiquetagem de uso geral em papel, sem exposição a abrasão, alta umidade ou temperaturas extremas: expedição, prateleiras, hortifrúti e varejo."
+    },
+    {
+      "heading": "Vantagens",
+      "bullets": [
+        "Alta velocidade de impressão",
+        "Menor desgaste da cabeça de impressão",
+        "Imprime em grande variedade de papéis"
+      ]
+    }
+  ],
+  "specs": [
+    {
+      "label": "Papéis",
+      "value": "Couchê, BOPP, poliéster, térmica"
+    },
+    {
+      "label": "Impressoras",
+      "value": "Argox, Zebra, Datamax, Elgin, Brother"
+    }
+  ],
+  "related": [
+    "ribbon-misto",
+    "ribbon-resina",
+    "etiqueta-couche"
+  ]
+}

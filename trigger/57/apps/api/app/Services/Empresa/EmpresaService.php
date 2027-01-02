@@ -4,6 +4,7 @@ namespace App\Services\Empresa;
 
 use App\Models\Empresa;
 use App\Services\A1\CertificadoA1Service;
+use App\Services\Fiscal\SetupFiscalService;
 use App\Support\CnaeLista;
 use App\Support\Cnpj;
 use Illuminate\Support\Facades\DB;
@@ -13,6 +14,7 @@ final class EmpresaService
 {
     public function __construct(
         private readonly CertificadoA1Service $a1,
+        private readonly SetupFiscalService $setupFiscal,
     ) {}
 
     /**
@@ -75,11 +77,16 @@ final class EmpresaService
             if ($existing) {
                 $existing->fill($payload);
                 $existing->save();
+                $fresh = $existing->fresh();
+                $this->setupFiscal->garantirSeed($fresh);
 
-                return $existing->fresh();
+                return $fresh;
             }
 
-            return Empresa::query()->create($payload);
+            $criada = Empresa::query()->create($payload);
+            $this->setupFiscal->garantirSeed($criada);
+
+            return $criada;
         });
     }
 
@@ -98,8 +105,14 @@ final class EmpresaService
             'email' => (bool) ($empresa && filled($empresa->email)),
             'telefone' => (bool) ($empresa && filled($empresa->telefone)),
             'serie_nfe' => (bool) ($empresa && $empresa->serie_nfe_default > 0),
+            'setup_fiscal' => $this->setupFiscal->apto($empresa),
             'certificado_a1' => $this->a1->aptoOperacional($empresa),
         ];
+
+        if ($empresa) {
+            $this->setupFiscal->garantirSeed($empresa);
+            $itens['setup_fiscal'] = $this->setupFiscal->apto($empresa);
+        }
 
         $fichaOk = ! in_array(false, array_diff_key($itens, ['certificado_a1' => false]), true);
 
@@ -124,6 +137,9 @@ final class EmpresaService
             if (! $itens[$k]) {
                 return 'completar_empresa';
             }
+        }
+        if (! ($itens['setup_fiscal'] ?? true)) {
+            return 'completar_setup_fiscal';
         }
         if (! $itens['certificado_a1']) {
             return 'certificado_a1';
